@@ -87,8 +87,9 @@ describe('homeProductStory — capability map contract', () => {
       home.productMapPairBodyJa,
       'あなたと、関係を知りたい相手の生年月日と、\n今の二人に近い答えをもとに、\n話しやすい時と、\nすれ違いが続く時の流れを見ていきます。',
     );
-    assert.equal(home.productMapPremiumTitleJa, '自分を深く読み解く');
+    assert.equal(home.productMapPremiumTitleJa, 'M55 プレミアムレポート');
     assert.equal(home.productMapPremiumLinkJa, 'プレミアムの内容を見る');
+    assert.match(home.productMapPremiumBodyJa, /読み解くプレミアムレポート/);
     assert.equal(home.productMapPairStatusJa, '無料・ログイン不要');
   });
 
@@ -101,7 +102,11 @@ describe('homeProductStory — capability map contract', () => {
   it('uses editorial headline wrapping for product map, pair, and premium H2', () => {
     assert.match(productMapSource, /HomeEditorialHeadline/);
     assert.match(pairFreeSource, /HomeEditorialHeadline/);
-    assert.match(homePanelSource, /HomeEditorialHeadline[\s\S]*premiumHeadlineJa/);
+    assert.match(
+      homePanelSource,
+      /HomeEditorialHeadline[\s\S]*id="m55-home-premium-preview-title"[\s\S]*premiumEyebrowJa/,
+    );
+    assert.match(homePanelSource, /premiumValueHeadline[\s\S]*premiumHeadlineJa/);
     assert.match(pairFreeSource, /renderProtectedJapaneseLine/);
     assert.match(pairFreeSource, /headlineSemanticUnit/);
   });
@@ -156,14 +161,16 @@ describe('homeProductStory — capability map contract', () => {
 });
 
 describe('homeProductStory — pair free dedicated section', () => {
-  it('renders pair section after self free and before premium, with premium before mechanism', () => {
+  it('integrates pair detail in the product map before free, with premium before mechanism', () => {
     const freeIdx = homePanelSource.indexOf('data-testid="m55-home-free-preview"');
     const pairIdx = homePanelSource.indexOf('<HomePairFreeSection');
     const premiumIdx = homePanelSource.indexOf('data-testid="m55-home-premium-preview"');
     const mechanismIdx = homePanelSource.indexOf('data-testid="m55-home-mechanism"');
     const finalIdx = homePanelSource.indexOf('data-testid="m55-home-final-cta"');
     assert.ok(freeIdx !== -1 && pairIdx !== -1 && premiumIdx !== -1 && mechanismIdx !== -1 && finalIdx !== -1);
-    assert.ok(freeIdx < pairIdx && pairIdx < premiumIdx, 'Pair Free must follow SELF/free and precede Premium');
+    assert.ok(pairIdx < freeIdx && freeIdx < premiumIdx, 'Pair detail belongs to product discovery before free detail');
+    assert.match(productMapSource, /<details[^>]*className=\{styles\.pairIntegratedDetail\}[\s\S]*?\{pairDetail\}/);
+    assert.match(homePanelSource, /pairDetail=\{<>[\s\S]*?<HomePairFreeSection/);
     assert.ok(premiumIdx < mechanismIdx && mechanismIdx < finalIdx, 'Premium must precede mechanism disclosure');
     assert.match(pairFreeSource, /data-testid="m55-home-pair-free"/);
   });
@@ -224,17 +231,20 @@ describe('homeProductStory — self free commercial copy', () => {
 describe('homeProductStory — premium copy and value bridge', () => {
   it('uses mandatory commercial premium headline, body, plan intro, and plan fit copy', () => {
     const { home } = TOP_FREE_ENTRY_PUBLIC_COPY;
-    assert.equal(
-      home.premiumHeadlineJa,
-      '自分の力が出やすい条件と、\n負担が重なり始める流れを読み解く。',
-    );
+    assert.equal(home.premiumEyebrowJa, 'M55 プレミアムレポート');
+    assert.equal(home.premiumHeadlineJa, '自分の「なぜ」から、日々の扱い方まで。');
+    assert.equal(Object.prototype.hasOwnProperty.call(home, 'premiumCuriosityBridgeJa'), false);
     assert.equal(
       home.premiumBodyJa,
-      '生年月日から見える基礎傾向と、いまの回答をもとに、\n自分の動き方、人との距離感、\n負担が重なり始める流れ、整え方を\nプレミアムレポートとして整理します。',
+      '無料で見えた反応を手がかりに、その背景や負担の重なり方、日々の扱い方を文章で掘り下げるデジタルレポートです。',
+    );
+    assert.equal(
+      home.premiumDigitalCueJa,
+      '画面で読むデジタルレポート。購入後はマイページから開き直せます。',
     );
     assert.equal(
       home.planComparisonIntroJa,
-      'どちらも、同じプレミアムレポートを読めます。\n違いは、購入後に追加で読み解けるテーマ数です。',
+      'どちらも、同じプレミアムレポートを読めます。\n違いは、追加読み解きがライトは1件、フルは合計5件であることだけです。',
     );
     assert.equal(
       home.planLightFitJa,
@@ -242,7 +252,7 @@ describe('homeProductStory — premium copy and value bridge', () => {
     );
     assert.equal(
       home.planFullFitJa,
-      '複数の気になるテーマを、\nまとめて深く見たい人へ。',
+      '気になるテーマを、1件ずつ、合計5件まで深く見たい人へ。',
     );
     assert.match(homePanelSource, /planLightFitJa/);
     assert.match(homePanelSource, /planFullFitJa/);
@@ -251,7 +261,7 @@ describe('homeProductStory — premium copy and value bridge', () => {
     assert.equal(homeBlob.includes('同じ土台を、4つの章で読み返せます。'), false);
   });
 
-  it('places value bridge at the start of premium dark stage before product preview', () => {
+  it('places value bridge in disclosure after the premium heading and before product preview', () => {
     const premiumStart = homePanelSource.indexOf('data-testid="m55-home-premium-preview"');
     const premiumBlock = homePanelSource.slice(premiumStart);
     const bridgeIndex = premiumBlock.indexOf('<HomePremiumValueBridge');
@@ -259,7 +269,14 @@ describe('homeProductStory — premium copy and value bridge', () => {
     const eyebrowIndex = premiumBlock.indexOf('premiumEyebrowJa');
     assert.ok(premiumStart !== -1 && bridgeIndex !== -1 && previewIndex !== -1);
     assert.ok(bridgeIndex < previewIndex);
-    assert.ok(bridgeIndex < eyebrowIndex);
+    assert.ok(eyebrowIndex < bridgeIndex);
+    assert.match(
+      premiumBlock,
+      /<details className=\{styles\.valueDetails\} open>[\s\S]*?<HomePremiumValueBridge/,
+    );
+    assert.match(premiumBlock, /premiumProductName/);
+    assert.match(premiumBlock, /premiumValueHeadline/);
+    assert.match(premiumBlock, /premiumDigitalCueJa/);
     assert.match(valueBridgeSource, /data-testid="m55-home-premium-value-bridge"/);
     assert.doesNotMatch(valueBridgeSource, /premiumValueBridgeHeadline/);
   });
@@ -267,26 +284,97 @@ describe('homeProductStory — premium copy and value bridge', () => {
   it('uses approved free-to-premium comparison copy without demeaning free tier', () => {
     const { home } = TOP_FREE_ENTRY_PUBLIC_COPY;
     assert.equal(home.premiumValueBridgeEyebrowJa, '自分の無料結果から、さらに深く');
-    assert.equal(
-      home.premiumValueBridgeLeadJa,
-      '無料は、今の自分を見る入口。\nプレミアムは、\nなぜそうなるかと、どう扱うかまで。',
-    );
+    assert.equal(home.premiumValueBridgeLeadJa, '文章で掘り下げ、扱い方を知る。');
     assert.equal(home.premiumValueBridgeFreeHeadingJa, '無料結果');
     assert.equal(home.premiumValueBridgePremiumHeadingJa, 'プレミアムレポート');
     assert.deepEqual(home.premiumValueBridgeFreeItemsJa, [
-      'いまの自分に出やすい反応',
-      'それが活きる場面と、重くなる場面',
+      'いまの自分に出やすい反応と、典型の場面',
+      'それが活きる条件と、重くなる条件',
       '自分に表れやすい資質',
     ]);
     assert.deepEqual(home.premiumValueBridgePremiumItemsJa, [
-      'その反応になる理由',
-      '力が出やすいときと、止まりやすいとき',
-      '戻り方と、人との距離での出方',
+      '見えている反応の重なりを、章の文章で読む',
+      '負担の構造と、具体的な扱い方',
+      '購入後に同じレポートを開き直す',
     ]);
     assert.match(valueBridgeSource, /premiumValueBridgeLead/);
     assert.equal(homeBlob.includes('premiumValueBridgeHeadlineJa'), false);
     assert.equal(homeBlob.includes('無料は不完全'), false);
     assert.equal(homeBlob.includes('無料では分からない'), false);
+  });
+
+  it('places brand benefit once beside product map and keeps premium digital cover adjacent to sample', () => {
+    const { home } = TOP_FREE_ENTRY_PUBLIC_COPY;
+    assert.equal(home.brandBenefitJa, '自分を知る。その先に、少し楽な毎日を。');
+    assert.match(homePanelSource, /m55-home-brand-value/);
+    assert.match(homePanelSource, /brandBenefitJa/);
+    assert.match(homePanelSource, /m55-home-premium-digital-cover/);
+    assert.match(homePanelSource, /premiumExhibitRow/);
+    assert.match(homePanelSource, /useState\(3\)/);
+    assert.equal(homeBlob.includes('効果を保証'), false);
+    assert.equal(homeBlob.includes('必ず楽になる'), false);
+  });
+
+  it('exposes meaning flow, always-visible free scene label, and product unit for purchase comprehension', () => {
+    const { home } = TOP_FREE_ENTRY_PUBLIC_COPY;
+    assert.equal(home.meaningFlowAriaJa, '自分のことを、違う角度から理解する');
+    assert.equal(home.meaningFlowStepsJa.length, 4);
+    assert.equal(home.meaningFlowStepsJa[3]?.labelJa, '日々の扱い方');
+    assert.deepEqual(home.lifeValueScenesJa.map((scene) => scene.key), ['relationships', 'work', 'close']);
+    assert.equal(home.lifeValueEyebrowJa, 'あなた自身のことから、日常まで');
+    assert.equal(home.lifeValueHeadlineJa, '自分のこと、どこまで知ってる？');
+    assert.equal(home.lifeValueScenesJa[0]?.tabCategoryJa, '人間関係');
+    assert.equal(home.lifeValueScenesJa[0]?.tabSceneJa, '伝えたあと');
+    assert.equal(home.lifeValueScenesJa[0]?.questionJa, '距離を伝えたあと、言い方を考え直すとき。');
+    assert.equal(home.lifeValueScenesJa[1]?.tabCategoryJa, '仕事');
+    assert.equal(home.lifeValueScenesJa[1]?.tabSceneJa, '頼まれごと');
+    assert.equal(home.lifeValueScenesJa[1]?.questionJa, '頼まれごとが重なり、何から始めるか迷うとき。');
+    assert.equal(home.lifeValueScenesJa[2]?.tabCategoryJa, '近しい関係');
+    assert.equal(home.lifeValueScenesJa[2]?.tabSceneJa, '距離の取り方');
+    assert.equal(home.lifeValueScenesJa[2]?.questionJa, '近い関係だからこそ、距離を見直しにくいとき。');
+    assert.equal(home.lifeValueSampleLinkJa, 'プレミアムの見本を読む');
+    assert.match(
+      home.lifeValueNoteJa,
+      /無料とPremiumの見本は、同一人物の前後比較ではありません/,
+    );
+    assert.match(homePanelSource, /m55-home-life-value/);
+    assert.match(homePanelSource, /role="tablist"/);
+    assert.match(homePanelSource, /role="tabpanel"/);
+    assert.match(homePanelSource, /event.key === 'ArrowRight'/);
+    assert.match(homePanelSource, /m55-home-premium-sample-reading/);
+    assert.match(homePanelSource, /PAID_DTR_SAVED_REPORT_PRICING\.light\.includedReplyCount/);
+    assert.match(homePanelSource, /PAID_DTR_SAVED_REPORT_PRICING\.full\.totalReplyCap/);
+    assert.match(homePanelSource, /PAID_DTR_CONSULT_REPLY\.goodQuestionExamplesJa/);
+    assert.match(homePanelSource, /入力テーマの例/);
+    assert.equal(homePanelSource.includes('返信の文章例は、ここにはありません'), false);
+    assert.equal(homePanelSource.includes('同じ読み解きを1件ずつ'), false);
+    assert.equal(homePanelSource.includes('m55-home-premium-curiosity'), false);
+    assert.equal(homePanelSource.includes('premiumCuriosityBridge'), false);
+    assert.match(homePanelSource, /\('relationships'\)/);
+    assert.match(homePanelSource, /homeLifeValueTabStack/);
+    assert.match(homePanelSource, /tabCategoryJa/);
+    assert.match(homePanelSource, /tabSceneJa/);
+    assert.ok(
+      home.lifeValueScenesJa.every(
+        (scene) =>
+          scene.tabCategoryJa &&
+          scene.tabSceneJa &&
+          scene.valueJa &&
+          scene.promptJa &&
+          scene.sourceJa,
+      ),
+    );
+    assert.deepEqual(
+      home.meaningFlowStepsJa.map((step) => step.labelJa),
+      ['自分に出やすい反応', '力が出やすい条件', '負担が重なる条件', '日々の扱い方'],
+    );
+    assert.equal(homeBlob.includes('保存版'), false);
+    assert.match(homePanelSource, /m55-home-meaning-flow/);
+    assert.match(homePanelSource, /m55-home-premium-product-unit/);
+    assert.match(homePanelSource, /共通の4章/);
+    assert.match(homePanelSource, /freePreviewSceneLabel/);
+    assert.match(valueBridgeSource, /premiumValueBridgeTierMark/);
+    assert.equal(homeBlob.includes('保存版'), false);
   });
 });
 
@@ -324,8 +412,10 @@ describe('homeProductStory — HOME terminology contract', () => {
 
   it('limits 読み解く to product value and headlines, not CTAs', () => {
     const { home } = TOP_FREE_ENTRY_PUBLIC_COPY;
-    assert.match(home.premiumHeadlineJa, /読み解く/);
-    assert.match(home.productMapPremiumTitleJa, /読み解く/);
+    assert.equal(home.premiumHeadlineJa, '自分の「なぜ」から、日々の扱い方まで。');
+    assert.match(home.premiumBodyJa, /デジタルレポート/);
+    assert.match(home.lifeValueSampleLinkJa, /プレミアムの見本を読む/);
+    assert.match(home.productMapPremiumBodyJa, /読み解く/);
     assert.match(home.productMapPairTitleJa, /読み解く/);
     assert.equal(home.productMapSelfCtaJa.includes('読み解く'), false);
     assert.equal(home.productMapPairCtaJa.includes('読み解く'), false);
@@ -368,5 +458,19 @@ describe('homeProductStory — final CTA and product facts', () => {
     for (const term of PROHIBITED_HOME_WORDING) {
       assert.equal(homeBlob.includes(term), false, `home copy must not include: ${term}`);
     }
+  });
+});
+
+// This is a user-interest editorial index, NOT six new product variants.
+describe('homeProductStory — self-first buyer-interest topics', () => {
+  it('starts with the self and strengths, then grounds four real-life interests', () => {
+    const home = TOP_FREE_ENTRY_PUBLIC_COPY.home;
+    assert.equal(home.lifeValueHeadlineJa, '自分のこと、どこまで知ってる？');
+    assert.deepEqual(home.lifeInterestTopicsJa.map((topic) => topic.key),
+      ['self','strength','love','work','relationship','strain']);
+    assert.ok(home.lifeInterestTopicsJa.every((topic) => topic.titleJa && topic.bodyJa));
+    assert.match(homePanelSource, /m55-home-interest-topics/);
+    assert.match(homePanelSource, /lifeInterestTopicsJa\.map/);
+    assert.equal(home.lifeValueScenesJa.length, 3, 'preserve three existing grounded examples');
   });
 });

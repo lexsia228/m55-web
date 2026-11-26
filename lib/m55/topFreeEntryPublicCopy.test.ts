@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { STATIC_M55_READ_STEPS } from '../../components/core/corePublicCopy';
+import { PAID_DTR_LP } from './paidDtrProductCopy';
 import { TOP_FREE_ENTRY_PUBLIC_COPY } from './topFreeEntryPublicCopy';
 
 const FORBIDDEN_PUBLIC_TERMS = [
@@ -159,9 +160,9 @@ describe('topFreeEntryPublicCopy — Product Truth alignment', () => {
     assert.equal(sf.lightPlanNameJa, 'M55 プレミアムレポート ライト');
     assert.equal(sf.lightPriceLabelJa, '¥1,000（税込）');
     assert.equal(sf.lightConsultReplyJa, '追加読み解き1件');
-    assert.equal(homeCopy.planLightNameJa, 'ライト');
+    assert.equal(homeCopy.planLightNameJa, 'M55 プレミアムレポート ライト');
     assert.equal(homeCopy.planLightPriceJa, '¥1,000（税込）');
-    assert.equal(homeCopy.planFullNameJa, 'フル');
+    assert.equal(homeCopy.planFullNameJa, 'M55 プレミアムレポート フル');
     assert.equal(homeCopy.planFullPriceJa, '¥1,480（税込）');
     assert.match(copy, /追加読み解き合計5件/);
     assert.match(copy, /追加読み解き1件/);
@@ -199,11 +200,16 @@ describe('topFreeEntryPublicCopy — Product Truth alignment', () => {
   it('includes reader-aligned four chapters and saved-plan CTA targets', () => {
     const blob = combinedPublicCopy();
     const labels = TOP_FREE_ENTRY_PUBLIC_COPY.formalChapters.map((ch) => ch.labelJa);
+    // Canonical TOC from PAID_DTR_LP / PAID_DTR_CHAPTERS — not HOME marketing value angles.
+    assert.deepEqual(
+      labels,
+      PAID_DTR_LP.chapters.items.map((ch) => `${ch.roman} ${ch.titleJa}`),
+    );
     assert.deepEqual(labels, [
-      'Ⅰ 自分の形を知る',
-      'Ⅱ 仕事・これからの進め方',
-      'Ⅲ 恋人・近い人との向き合い方',
-      'Ⅳ お金・生活・疲れの整え方',
+      'Ⅰ 輪郭を見る',
+      'Ⅱ 構造を読む',
+      'Ⅲ 無理を知る',
+      'Ⅳ 楽に扱う',
     ]);
     assert.match(blob, /プレミアムレポートを見る/);
     assert.match(blob, /\/dtr\/lp/);
