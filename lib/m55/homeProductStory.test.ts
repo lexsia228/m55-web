@@ -371,7 +371,7 @@ describe('homeProductStory — premium copy and value bridge', () => {
     assert.equal(homeBlob.includes('保存版'), false);
     assert.match(homePanelSource, /m55-home-meaning-flow/);
     assert.match(homePanelSource, /m55-home-premium-product-unit/);
-    assert.match(homePanelSource, /共通の4章/);
+    assert.match(homePanelSource, /両プラン共通/);
     assert.match(homePanelSource, /freePreviewSceneLabel/);
     assert.match(valueBridgeSource, /premiumValueBridgeTierMark/);
     assert.equal(homeBlob.includes('保存版'), false);

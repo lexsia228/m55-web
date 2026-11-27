@@ -759,7 +759,7 @@ export default function HomePanel() {
               {homeCopy.planComparisonIntroJa}
             </p>
             <p className={styles.planSharedChapters}>
-              <span className={styles.planSharedMark}>共通の4章</span>
+              <span className={styles.planSharedMark}>両プラン共通</span>
               <span className={styles.planSharedList}>
                 {PLAN_COMPARISON.chapterTitlesJa.join('　／　')}
               </span>
