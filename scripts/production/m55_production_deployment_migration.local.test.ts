@@ -1396,6 +1396,47 @@ describe('pair p5 production program', () => {
     assert.equal(misgrant.required_apply_versions.length, 0);
   });
 
+  it('110c. LF and Production CRLF baseline fulfill bodies are ABSENT; unknown body is PARTIAL', () => {
+    assert.equal(classifyPair3ObjectVerdict(fulfill(PAIR_FULFILL_PROSRC_MD5.base_20260713)), 'ABSENT');
+    assert.equal(
+      classifyPair3ObjectVerdict(fulfill(PAIR_FULFILL_PROSRC_MD5.base_20260713_production_crlf)),
+      'ABSENT',
+    );
+    assert.notEqual(
+      PAIR_FULFILL_PROSRC_MD5.base_20260713,
+      PAIR_FULFILL_PROSRC_MD5.base_20260713_production_crlf,
+    );
+    assert.equal(classifyPair3ObjectVerdict(fulfill('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')), 'PARTIAL');
+    const migration60713 = readFileSync(
+      join(ROOT, 'supabase/migrations/20260713000000_compatibility_purchase_delivery_v1.sql'),
+      'utf8',
+    );
+    const fulfillAnchor = 'CREATE OR REPLACE FUNCTION public.m55_fulfill_compatibility_report_v1';
+    assert.ok(migration60713.includes(fulfillAnchor));
+    const asOpen = migration60713.indexOf('AS $$', migration60713.indexOf(fulfillAnchor));
+    const endClose = migration60713.indexOf('END;\n$$', asOpen);
+    assert.ok(asOpen >= 0 && endClose > asOpen);
+    const bodyStart = asOpen + 'AS $$'.length;
+    const lfBody = `${migration60713.slice(bodyStart, endClose + 'END;'.length)}\n`;
+    const lfDerived = createHash('md5').update(lfBody).digest('hex');
+    const crlfDerived = createHash('md5').update(lfBody.replace(/\n/g, '\r\n')).digest('hex');
+    assert.equal(lfDerived, PAIR_FULFILL_PROSRC_MD5.base_20260713);
+    assert.equal(crlfDerived, PAIR_FULFILL_PROSRC_MD5.base_20260713_production_crlf);
+    assert.equal(classifyPair3ObjectVerdict(fulfill(lfDerived)), 'ABSENT');
+    assert.equal(classifyPair3ObjectVerdict(fulfill(crlfDerived)), 'ABSENT');
+    const tamperedMd5 = createHash('md5').update(`${lfBody.slice(0, -1)}X\n`).digest('hex');
+    assert.equal(classifyPair3ObjectVerdict(fulfill(tamperedMd5)), 'PARTIAL');
+    const prestatePlan = computePairApplySetFromObservation({
+      history_versions: [],
+      external_predecessor_count: 1,
+      version_object_state: absentObjects,
+      ...prestate,
+      fulfill_catalog: fulfill(PAIR_FULFILL_PROSRC_MD5.base_20260713_production_crlf),
+    });
+    assert.equal(prestatePlan.per_version_plan[2].status, 'REQUIRED_APPLY');
+    assert.equal(prestatePlan.stop_required, false);
+  });
+
   it('110b. authenticated EXECUTE on fulfill blocks Pair3 EXACT and old-body ABSENT', () => {
     const misauthCatalog = fulfill(PAIR_FULFILL_PROSRC_MD5.base_20260713, { authenticated_execute: true });
     assert.equal(classifyPair3ObjectVerdict(misauthCatalog), 'PARTIAL');

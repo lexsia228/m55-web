@@ -871,6 +871,7 @@ pair_objects AS (
             AND NOT has_function_privilege('authenticated', p.oid, 'EXECUTE')
             AND md5(p.prosrc) IN (
               '41a15c9bf1fb6ec59fbf1f6cefd61f2e',
+              '1e90a0b5421afd2e3026ddb9463490a7',
               '034a38e15248a40b801075444a5cc462'
             )
         )

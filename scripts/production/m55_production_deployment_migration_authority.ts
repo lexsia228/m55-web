@@ -992,13 +992,22 @@ export const PAIR_CANONICAL_VERSIONS = PAIR_MIGRATION_REGISTRY_PATHS.map((e) => 
  * Pair identity pin 034a38e15248a40b801075444a5cc462. Pair3 matches the recorded
  * Preview catalog pin 18a4736e1db1625712aae5b056c7650c. These are file-derived
  * pins, not a fresh Production catalog read.
+ * base_20260713_production_crlf is the observed pg_catalog md5(prosrc) when the
+ * same 20260713 fulfill body is stored with CRLF newlines (Production measured).
  */
 export const PAIR_FULFILL_PROSRC_MD5 = {
   base_20260713: '41a15c9bf1fb6ec59fbf1f6cefd61f2e',
+  base_20260713_production_crlf: '1e90a0b5421afd2e3026ddb9463490a7',
   pair1: '034a38e15248a40b801075444a5cc462',
   pair3: '18a4736e1db1625712aae5b056c7650c',
   pair4: '593f8f414c3c9a9fe5956563e35f9282',
 } as const;
+
+const PAIR_FULFILL_ABSENT_PROSRC_MD5 = new Set<string>([
+  PAIR_FULFILL_PROSRC_MD5.base_20260713,
+  PAIR_FULFILL_PROSRC_MD5.base_20260713_production_crlf,
+  PAIR_FULFILL_PROSRC_MD5.pair1,
+]);
 
 export type PairMigrationRegistryEntry = PairMigrationRegistryPath & {
   sha256: string;
@@ -1170,10 +1179,7 @@ export function classifyPair3ObjectVerdict(
   if (evidence.prosrc_md5 === PAIR_FULFILL_PROSRC_MD5.pair3 || evidence.prosrc_md5 === PAIR_FULFILL_PROSRC_MD5.pair4) {
     return 'EXACT';
   }
-  if (
-    evidence.prosrc_md5 === PAIR_FULFILL_PROSRC_MD5.base_20260713 ||
-    evidence.prosrc_md5 === PAIR_FULFILL_PROSRC_MD5.pair1
-  ) {
+  if (evidence.prosrc_md5 !== null && PAIR_FULFILL_ABSENT_PROSRC_MD5.has(evidence.prosrc_md5)) {
     return 'ABSENT';
   }
   return 'PARTIAL';
