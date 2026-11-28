@@ -580,6 +580,831 @@ apply_plan_resolved AS (
       || ap.chain_object_present_count::text
     ) AS current_schema_identity
   FROM apply_plan ap
+),
+pair_program AS (
+  SELECT
+    'M55_PAIR_P5_PRODUCTION_MIGRATION_PROGRAM_v1'::text AS pair_program_id,
+    ARRAY[
+      '20261009000000',
+      '20261010000000',
+      '20261013110000',
+      '20261030180000',
+      '20261115175500'
+    ]::text[] AS pair_versions,
+    '20261008200000'::text AS excluded_preview_ledger,
+    '20260713000000'::text AS external_predecessor
+),
+pair_counts AS (
+  SELECT
+    (SELECT count(*)::int FROM history_rows hr WHERE hr.version = pp.external_predecessor) AS pred_count,
+    (SELECT count(*)::int FROM history_rows hr WHERE hr.version = pp.pair_versions[1]) AS c1,
+    (SELECT count(*)::int FROM history_rows hr WHERE hr.version = pp.pair_versions[2]) AS c2,
+    (SELECT count(*)::int FROM history_rows hr WHERE hr.version = pp.pair_versions[3]) AS c3,
+    (SELECT count(*)::int FROM history_rows hr WHERE hr.version = pp.pair_versions[4]) AS c4,
+    (SELECT count(*)::int FROM history_rows hr WHERE hr.version = pp.pair_versions[5]) AS c5,
+    (SELECT count(*)::int FROM history_rows hr WHERE hr.version = pp.excluded_preview_ledger) AS ledger_count
+  FROM pair_program pp
+),
+pair_objects AS (
+  SELECT
+    CASE
+      WHEN to_regclass('public.compatibility_owned_report_identity_links') IS NOT NULL
+        AND EXISTS (
+          SELECT 1
+          FROM pg_constraint con
+          JOIN pg_class rel ON rel.oid = con.conrelid
+          JOIN pg_namespace ns ON ns.oid = rel.relnamespace
+          WHERE ns.nspname = 'public'
+            AND rel.relname = 'compatibility_purchase_contexts'
+            AND rel.relkind = 'r'
+            AND con.contype = 'c'
+            AND con.conname = 'compatibility_purchase_contexts_identity_pair_check'
+            AND con.convalidated
+            AND pg_get_constraintdef(con.oid, false) = 'CHECK ((((pair_identity_id IS NULL) AND (paid_context_id IS NULL)) OR ((pair_identity_id IS NOT NULL) AND (paid_context_id IS NOT NULL))))'
+        )
+        AND EXISTS (
+          SELECT 1
+          FROM pg_index i
+          JOIN pg_class ic ON ic.oid = i.indexrelid
+          JOIN pg_class tc ON tc.oid = i.indrelid
+          JOIN pg_namespace ins ON ins.oid = ic.relnamespace
+          JOIN pg_namespace tns ON tns.oid = tc.relnamespace
+          WHERE ins.nspname = 'public' AND tns.nspname = 'public'
+            AND ic.relname = 'compatibility_owned_report_identity_exact_ctx_idx'
+            AND tc.relname = 'compatibility_owned_report_identity_links'
+            AND i.indisunique
+            AND pg_get_expr(i.indpred, i.indrelid, true) = 'paid_context_id IS NOT NULL'
+            AND array_to_string(ARRAY(
+              SELECT att.attname
+              FROM unnest(i.indkey) WITH ORDINALITY AS k(attnum, ord)
+              JOIN pg_attribute att ON att.attrelid = tc.oid AND att.attnum = k.attnum
+              WHERE k.attnum > 0
+              ORDER BY k.ord
+            ), ',') = 'owner_user_id,pair_identity_id,paid_context_id'
+        )
+        AND EXISTS (
+          SELECT 1 FROM pg_proc p
+          WHERE p.oid = to_regprocedure('public.m55_compatibility_snapshot_columns_immutable_v1()')
+            AND p.prosecdef = false
+            AND EXISTS (
+              SELECT 1 FROM unnest(COALESCE(p.proconfig, ARRAY[]::text[])) AS cfg
+              WHERE cfg = 'search_path=public, pg_temp'
+            )
+            AND has_function_privilege('service_role', p.oid, 'EXECUTE')
+        )
+        AND EXISTS (
+          SELECT 1 FROM pg_constraint con
+          JOIN pg_class rel ON rel.oid = con.conrelid
+          JOIN pg_namespace ns ON ns.oid = rel.relnamespace
+          WHERE ns.nspname = 'public'
+            AND rel.relname = 'compatibility_owned_reports'
+            AND rel.relkind = 'r'
+            AND con.contype = 'u'
+            AND con.conname = 'compatibility_owned_reports_id_owner_unique'
+            AND con.convalidated
+            AND array_to_string(ARRAY(
+              SELECT att.attname
+              FROM unnest(con.conkey) WITH ORDINALITY AS k(attnum, ord)
+              JOIN pg_attribute att ON att.attrelid = rel.oid AND att.attnum = k.attnum
+              ORDER BY k.ord
+            ), ',') = 'id,owner_user_id'
+        )
+        AND EXISTS (
+          SELECT 1
+          FROM pg_trigger tg
+          JOIN pg_class c ON c.oid = tg.tgrelid
+          JOIN pg_namespace n ON n.oid = c.relnamespace
+          JOIN pg_proc p ON p.oid = tg.tgfoid
+          WHERE n.nspname = 'public'
+            AND c.relname = 'compatibility_owned_report_identity_links'
+            AND tg.tgname = 'compatibility_owned_report_identity_immutable'
+            AND NOT tg.tgisinternal
+            AND (tg.tgtype & 1) = 1
+            AND (tg.tgtype & 2) = 2
+            AND (tg.tgtype & 16) = 16
+            AND (tg.tgtype & 4) = 0
+            AND (tg.tgtype & 8) = 0
+            AND (tg.tgtype & 32) = 0
+            AND (tg.tgtype & 64) = 0
+            AND p.oid = to_regprocedure('public.m55_compatibility_owned_report_identity_immutable_v1()')
+            AND p.prosecdef = false
+            AND EXISTS (
+              SELECT 1 FROM unnest(COALESCE(p.proconfig, ARRAY[]::text[])) cfg
+              WHERE cfg = 'search_path=public, pg_temp'
+            )
+        )
+        AND EXISTS (
+          SELECT 1 FROM pg_class c
+          JOIN pg_namespace n ON n.oid = c.relnamespace
+          WHERE n.nspname = 'public'
+            AND c.relname = 'compatibility_owned_report_identity_links'
+            AND c.relkind = 'r'
+            AND c.relrowsecurity
+        )
+        AND (
+          SELECT count(*)::int
+          FROM pg_constraint con
+          JOIN pg_class src ON src.oid = con.conrelid
+          JOIN pg_namespace sns ON sns.oid = src.relnamespace
+          JOIN pg_class tgt ON tgt.oid = con.confrelid
+          JOIN pg_namespace tns ON tns.oid = tgt.relnamespace
+          WHERE sns.nspname = 'public' AND tns.nspname = 'public'
+            AND src.relname = 'compatibility_owned_report_identity_links'
+            AND tgt.relname = 'compatibility_owned_reports'
+            AND src.relkind = 'r' AND tgt.relkind = 'r'
+            AND con.contype = 'f'
+            AND con.conname = 'compatibility_owned_report_identity_links_report_owner_fk'
+            AND con.confdeltype = 'c'
+            AND con.confupdtype = 'a'
+            AND con.confmatchtype = 's'
+            AND con.convalidated
+            AND NOT con.condeferrable
+            AND NOT con.condeferred
+            AND array_to_string(ARRAY(
+              SELECT att.attname
+              FROM unnest(con.conkey) WITH ORDINALITY AS k(attnum, ord)
+              JOIN pg_attribute att ON att.attrelid = src.oid AND att.attnum = k.attnum
+              ORDER BY k.ord
+            ), ',') = 'report_id,owner_user_id'
+            AND array_to_string(ARRAY(
+              SELECT att.attname
+              FROM unnest(con.confkey) WITH ORDINALITY AS k(attnum, ord)
+              JOIN pg_attribute att ON att.attrelid = tgt.oid AND att.attnum = k.attnum
+              ORDER BY k.ord
+            ), ',') = 'id,owner_user_id'
+        ) = 1
+      THEN 'EXACT'
+      WHEN to_regclass('public.compatibility_owned_report_identity_links') IS NULL
+        AND to_regprocedure('public.m55_compatibility_snapshot_columns_immutable_v1()') IS NULL
+        AND to_regprocedure('public.m55_compatibility_owned_report_identity_immutable_v1()') IS NULL
+        AND NOT EXISTS (
+          SELECT 1 FROM pg_constraint con
+          JOIN pg_class rel ON rel.oid = con.conrelid
+          JOIN pg_namespace ns ON ns.oid = rel.relnamespace
+          WHERE ns.nspname = 'public' AND rel.relname = 'compatibility_purchase_contexts'
+            AND con.conname = 'compatibility_purchase_contexts_identity_pair_check'
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM pg_constraint con
+          JOIN pg_class rel ON rel.oid = con.conrelid
+          JOIN pg_namespace ns ON ns.oid = rel.relnamespace
+          WHERE ns.nspname = 'public' AND rel.relname = 'compatibility_owned_reports'
+            AND con.conname = 'compatibility_owned_reports_id_owner_unique'
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM pg_trigger tg
+          JOIN pg_class c ON c.oid = tg.tgrelid
+          JOIN pg_namespace n ON n.oid = c.relnamespace
+          WHERE n.nspname = 'public'
+            AND c.relname = 'compatibility_owned_report_identity_links'
+            AND tg.tgname = 'compatibility_owned_report_identity_immutable'
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM pg_constraint con
+          JOIN pg_class src ON src.oid = con.conrelid
+          JOIN pg_namespace sns ON sns.oid = src.relnamespace
+          WHERE sns.nspname = 'public'
+            AND src.relname = 'compatibility_owned_report_identity_links'
+            AND con.conname = 'compatibility_owned_report_identity_links_report_owner_fk'
+        )
+      THEN 'ABSENT'
+      ELSE 'PARTIAL'
+    END AS o1,
+    CASE
+      WHEN EXISTS (
+          SELECT 1
+          FROM pg_index i
+          JOIN pg_class ic ON ic.oid = i.indexrelid
+          JOIN pg_class tc ON tc.oid = i.indrelid
+          JOIN pg_namespace ins ON ins.oid = ic.relnamespace
+          JOIN pg_namespace tns ON tns.oid = tc.relnamespace
+          WHERE ins.nspname = 'public' AND tns.nspname = 'public'
+            AND ic.relname = 'compatibility_purchase_contexts_pending_tuple_uidx'
+            AND tc.relname = 'compatibility_purchase_contexts'
+            AND i.indisunique
+            AND pg_get_expr(i.indpred, i.indrelid, true) = 'status = ''pending''::text AND pair_identity_id IS NOT NULL AND paid_context_id IS NOT NULL'
+            AND array_to_string(ARRAY(
+              SELECT att.attname
+              FROM unnest(i.indkey) WITH ORDINALITY AS k(attnum, ord)
+              JOIN pg_attribute att ON att.attrelid = tc.oid AND att.attnum = k.attnum
+              WHERE k.attnum > 0
+              ORDER BY k.ord
+            ), ',') = 'owner_user_id,pair_identity_id,paid_context_id'
+        )
+        AND EXISTS (
+          SELECT 1 FROM pg_proc p
+          WHERE p.oid = to_regprocedure('public.m55_reserve_compatibility_checkout_v1(uuid, text, uuid, uuid, jsonb, text)')
+            AND p.prosecdef
+            AND EXISTS (SELECT 1 FROM unnest(COALESCE(p.proconfig, ARRAY[]::text[])) cfg WHERE cfg = 'search_path=public, pg_temp')
+            AND has_function_privilege('service_role', p.oid, 'EXECUTE')
+            AND NOT has_function_privilege('anon', p.oid, 'EXECUTE')
+            AND NOT has_function_privilege('authenticated', p.oid, 'EXECUTE')
+        )
+        AND EXISTS (
+          SELECT 1 FROM pg_proc p
+          WHERE p.oid = to_regprocedure('public.m55_acquire_compatibility_checkout_create_slot_v1(uuid, text, uuid)')
+            AND p.prosecdef
+            AND EXISTS (SELECT 1 FROM unnest(COALESCE(p.proconfig, ARRAY[]::text[])) cfg WHERE cfg = 'search_path=public, pg_temp')
+            AND has_function_privilege('service_role', p.oid, 'EXECUTE')
+            AND NOT has_function_privilege('anon', p.oid, 'EXECUTE')
+            AND NOT has_function_privilege('authenticated', p.oid, 'EXECUTE')
+        )
+        AND EXISTS (
+          SELECT 1 FROM pg_proc p
+          WHERE p.oid = to_regprocedure('public.m55_cas_attach_compatibility_checkout_session_v1(uuid, text, text, timestamptz, uuid)')
+            AND p.prosecdef
+            AND EXISTS (SELECT 1 FROM unnest(COALESCE(p.proconfig, ARRAY[]::text[])) cfg WHERE cfg = 'search_path=public, pg_temp')
+            AND has_function_privilege('service_role', p.oid, 'EXECUTE')
+            AND NOT has_function_privilege('anon', p.oid, 'EXECUTE')
+            AND NOT has_function_privilege('authenticated', p.oid, 'EXECUTE')
+        )
+        AND EXISTS (
+          SELECT 1 FROM pg_proc p
+          WHERE p.oid = to_regprocedure('public.m55_cas_release_compatibility_checkout_expired_v1(uuid, text, text, text, text)')
+            AND p.prosecdef
+            AND EXISTS (SELECT 1 FROM unnest(COALESCE(p.proconfig, ARRAY[]::text[])) cfg WHERE cfg = 'search_path=public, pg_temp')
+            AND has_function_privilege('service_role', p.oid, 'EXECUTE')
+            AND NOT has_function_privilege('anon', p.oid, 'EXECUTE')
+            AND NOT has_function_privilege('authenticated', p.oid, 'EXECUTE')
+        )
+        AND EXISTS (
+          SELECT 1 FROM pg_proc p
+          WHERE p.oid = to_regprocedure('public.m55_classify_pending_checkout_context_v1(public.compatibility_purchase_contexts)')
+            AND p.prosecdef = false
+            AND EXISTS (SELECT 1 FROM unnest(COALESCE(p.proconfig, ARRAY[]::text[])) cfg WHERE cfg = 'search_path=public, pg_temp')
+            AND has_function_privilege('service_role', p.oid, 'EXECUTE')
+            AND NOT has_function_privilege('anon', p.oid, 'EXECUTE')
+            AND NOT has_function_privilege('authenticated', p.oid, 'EXECUTE')
+        )
+      THEN 'EXACT'
+      WHEN to_regclass('public.compatibility_purchase_contexts_pending_tuple_uidx') IS NULL
+        AND to_regprocedure('public.m55_reserve_compatibility_checkout_v1(uuid, text, uuid, uuid, jsonb, text)') IS NULL
+        AND to_regprocedure('public.m55_acquire_compatibility_checkout_create_slot_v1(uuid, text, uuid)') IS NULL
+        AND to_regprocedure('public.m55_cas_attach_compatibility_checkout_session_v1(uuid, text, text, timestamptz, uuid)') IS NULL
+        AND to_regprocedure('public.m55_cas_release_compatibility_checkout_expired_v1(uuid, text, text, text, text)') IS NULL
+        AND to_regprocedure('public.m55_classify_pending_checkout_context_v1(public.compatibility_purchase_contexts)') IS NULL
+      THEN 'ABSENT'
+      ELSE 'PARTIAL'
+    END AS o2,
+    CASE
+      WHEN EXISTS (
+          SELECT 1 FROM pg_proc p
+          WHERE p.oid = to_regprocedure('public.m55_fulfill_compatibility_report_v1(uuid, text, text)')
+            AND p.prosecdef
+            AND EXISTS (SELECT 1 FROM unnest(COALESCE(p.proconfig, ARRAY[]::text[])) cfg WHERE cfg = 'search_path=public, pg_temp')
+            AND has_function_privilege('service_role', p.oid, 'EXECUTE')
+            AND NOT has_function_privilege('anon', p.oid, 'EXECUTE')
+            AND NOT has_function_privilege('authenticated', p.oid, 'EXECUTE')
+            AND md5(p.prosrc) IN (
+              '18a4736e1db1625712aae5b056c7650c',
+              '593f8f414c3c9a9fe5956563e35f9282'
+            )
+        )
+      THEN 'EXACT'
+      WHEN EXISTS (
+          SELECT 1 FROM pg_proc p
+          WHERE p.oid = to_regprocedure('public.m55_fulfill_compatibility_report_v1(uuid, text, text)')
+            AND p.prosecdef
+            AND EXISTS (SELECT 1 FROM unnest(COALESCE(p.proconfig, ARRAY[]::text[])) cfg WHERE cfg = 'search_path=public, pg_temp')
+            AND has_function_privilege('service_role', p.oid, 'EXECUTE')
+            AND NOT has_function_privilege('anon', p.oid, 'EXECUTE')
+            AND NOT has_function_privilege('authenticated', p.oid, 'EXECUTE')
+            AND md5(p.prosrc) IN (
+              '41a15c9bf1fb6ec59fbf1f6cefd61f2e',
+              '034a38e15248a40b801075444a5cc462'
+            )
+        )
+      THEN 'ABSENT'
+      ELSE 'PARTIAL'
+    END AS o3,
+    CASE
+      WHEN to_regclass('public.compatibility_consult_threads') IS NOT NULL
+        AND to_regclass('public.compatibility_consult_messages') IS NOT NULL
+        AND to_regclass('public.compatibility_consult_send_commits') IS NOT NULL
+        AND EXISTS (
+          SELECT 1 FROM pg_class c
+          JOIN pg_namespace n ON n.oid = c.relnamespace
+          WHERE n.nspname = 'public' AND c.relname = 'compatibility_consult_threads'
+            AND c.relkind = 'r' AND c.relrowsecurity AND c.relforcerowsecurity
+        )
+        AND EXISTS (
+          SELECT 1 FROM pg_class c
+          JOIN pg_namespace n ON n.oid = c.relnamespace
+          WHERE n.nspname = 'public' AND c.relname = 'compatibility_consult_messages'
+            AND c.relkind = 'r' AND c.relrowsecurity AND c.relforcerowsecurity
+        )
+        AND EXISTS (
+          SELECT 1 FROM pg_class c
+          JOIN pg_namespace n ON n.oid = c.relnamespace
+          WHERE n.nspname = 'public' AND c.relname = 'compatibility_consult_send_commits'
+            AND c.relkind = 'r' AND c.relrowsecurity AND c.relforcerowsecurity
+        )
+        AND EXISTS (
+          SELECT 1 FROM pg_attribute att
+          JOIN pg_class c ON c.oid = att.attrelid
+          JOIN pg_namespace n ON n.oid = c.relnamespace
+          WHERE n.nspname = 'public' AND c.relname = 'compatibility_consult_threads'
+            AND att.attname = 'owned_report_id' AND NOT att.attisdropped
+        )
+        AND EXISTS (
+          SELECT 1 FROM pg_attribute att
+          JOIN pg_class c ON c.oid = att.attrelid
+          JOIN pg_namespace n ON n.oid = c.relnamespace
+          WHERE n.nspname = 'public' AND c.relname = 'compatibility_consult_send_commits'
+            AND att.attname = 'thread_id' AND NOT att.attisdropped
+        )
+        AND EXISTS (
+          SELECT 1 FROM pg_proc p
+          WHERE p.oid = to_regprocedure('public.m55_compatibility_consult_send_reserve_v1(text, uuid, uuid, text, text)')
+            AND p.prosecdef
+            AND EXISTS (SELECT 1 FROM unnest(COALESCE(p.proconfig, ARRAY[]::text[])) cfg WHERE cfg = 'search_path=public, pg_temp')
+            AND has_function_privilege('service_role', p.oid, 'EXECUTE')
+            AND NOT has_function_privilege('anon', p.oid, 'EXECUTE')
+            AND NOT has_function_privilege('authenticated', p.oid, 'EXECUTE')
+        )
+        AND EXISTS (
+          SELECT 1 FROM pg_proc p
+          WHERE p.oid = to_regprocedure('public.m55_compatibility_consult_send_release_v1(text, uuid, text, uuid)')
+            AND p.prosecdef
+            AND EXISTS (SELECT 1 FROM unnest(COALESCE(p.proconfig, ARRAY[]::text[])) cfg WHERE cfg = 'search_path=public, pg_temp')
+            AND has_function_privilege('service_role', p.oid, 'EXECUTE')
+            AND NOT has_function_privilege('anon', p.oid, 'EXECUTE')
+            AND NOT has_function_privilege('authenticated', p.oid, 'EXECUTE')
+        )
+        AND EXISTS (
+          SELECT 1 FROM pg_proc p
+          WHERE p.oid = to_regprocedure('public.m55_compatibility_consult_reply_commit(text, uuid, uuid, text, text, text, uuid, timestamptz)')
+            AND p.prosecdef
+            AND EXISTS (SELECT 1 FROM unnest(COALESCE(p.proconfig, ARRAY[]::text[])) cfg WHERE cfg = 'search_path=public, pg_temp')
+            AND has_function_privilege('service_role', p.oid, 'EXECUTE')
+            AND NOT has_function_privilege('anon', p.oid, 'EXECUTE')
+            AND NOT has_function_privilege('authenticated', p.oid, 'EXECUTE')
+        )
+        AND EXISTS (
+          SELECT 1 FROM pg_proc p
+          WHERE p.oid = to_regprocedure('public.m55_ensure_compatibility_included_reply_thread_v1(uuid, text)')
+            AND p.prosecdef
+            AND EXISTS (SELECT 1 FROM unnest(COALESCE(p.proconfig, ARRAY[]::text[])) cfg WHERE cfg = 'search_path=public, pg_temp')
+            AND has_function_privilege('service_role', p.oid, 'EXECUTE')
+            AND NOT has_function_privilege('anon', p.oid, 'EXECUTE')
+            AND NOT has_function_privilege('authenticated', p.oid, 'EXECUTE')
+        )
+        AND EXISTS (
+          SELECT 1 FROM pg_proc p
+          WHERE p.oid = to_regprocedure('public.m55_backfill_compatibility_included_reply_threads_v1()')
+            AND p.prosecdef
+            AND EXISTS (SELECT 1 FROM unnest(COALESCE(p.proconfig, ARRAY[]::text[])) cfg WHERE cfg = 'search_path=public, pg_temp')
+            AND has_function_privilege('service_role', p.oid, 'EXECUTE')
+            AND NOT has_function_privilege('anon', p.oid, 'EXECUTE')
+            AND NOT has_function_privilege('authenticated', p.oid, 'EXECUTE')
+        )
+        AND (
+          SELECT count(*)::int
+          FROM pg_constraint con
+          JOIN pg_class src ON src.oid = con.conrelid
+          JOIN pg_namespace sns ON sns.oid = src.relnamespace
+          JOIN pg_class tgt ON tgt.oid = con.confrelid
+          JOIN pg_namespace tns ON tns.oid = tgt.relnamespace
+          WHERE sns.nspname = 'public' AND tns.nspname = 'public'
+            AND src.relname = 'compatibility_consult_messages'
+            AND tgt.relname = 'compatibility_consult_threads'
+            AND src.relkind = 'r' AND tgt.relkind = 'r'
+            AND con.contype = 'f'
+            AND con.confdeltype = 'c'
+            AND con.confupdtype = 'a'
+            AND con.confmatchtype = 's'
+            AND con.convalidated
+            AND NOT con.condeferrable
+            AND NOT con.condeferred
+            AND array_to_string(ARRAY(
+              SELECT att.attname FROM unnest(con.conkey) WITH ORDINALITY AS k(attnum, ord)
+              JOIN pg_attribute att ON att.attrelid = src.oid AND att.attnum = k.attnum
+              ORDER BY k.ord
+            ), ',') = 'thread_id'
+            AND array_to_string(ARRAY(
+              SELECT att.attname FROM unnest(con.confkey) WITH ORDINALITY AS k(attnum, ord)
+              JOIN pg_attribute att ON att.attrelid = tgt.oid AND att.attnum = k.attnum
+              ORDER BY k.ord
+            ), ',') = 'id'
+        ) = 1
+        AND (
+          SELECT count(*)::int
+          FROM pg_constraint con
+          JOIN pg_class src ON src.oid = con.conrelid
+          JOIN pg_namespace sns ON sns.oid = src.relnamespace
+          JOIN pg_class tgt ON tgt.oid = con.confrelid
+          JOIN pg_namespace tns ON tns.oid = tgt.relnamespace
+          WHERE sns.nspname = 'public' AND tns.nspname = 'public'
+            AND src.relname = 'compatibility_consult_threads'
+            AND tgt.relname = 'compatibility_owned_reports'
+            AND src.relkind = 'r' AND tgt.relkind = 'r'
+            AND con.contype = 'f'
+            AND con.conname = 'compatibility_consult_threads_report_owner_fk'
+            AND con.confdeltype = 'c'
+            AND con.confupdtype = 'a'
+            AND con.confmatchtype = 's'
+            AND con.convalidated
+            AND NOT con.condeferrable
+            AND NOT con.condeferred
+            AND array_to_string(ARRAY(
+              SELECT att.attname FROM unnest(con.conkey) WITH ORDINALITY AS k(attnum, ord)
+              JOIN pg_attribute att ON att.attrelid = src.oid AND att.attnum = k.attnum
+              ORDER BY k.ord
+            ), ',') = 'owned_report_id,owner_user_id'
+            AND array_to_string(ARRAY(
+              SELECT att.attname FROM unnest(con.confkey) WITH ORDINALITY AS k(attnum, ord)
+              JOIN pg_attribute att ON att.attrelid = tgt.oid AND att.attnum = k.attnum
+              ORDER BY k.ord
+            ), ',') = 'id,owner_user_id'
+        ) = 1
+        AND (
+          SELECT count(*)::int
+          FROM pg_constraint con
+          JOIN pg_class src ON src.oid = con.conrelid
+          JOIN pg_namespace sns ON sns.oid = src.relnamespace
+          WHERE sns.nspname = 'public'
+            AND src.relname = 'compatibility_consult_send_commits'
+            AND src.relkind = 'r'
+            AND con.contype = 'f'
+            AND con.confrelid = (
+              SELECT c.oid FROM pg_class c
+              JOIN pg_namespace n ON n.oid = c.relnamespace
+              WHERE n.nspname = 'public' AND c.relname = 'compatibility_consult_threads' AND c.relkind = 'r'
+            )
+        ) = 1
+      THEN 'EXACT'
+      WHEN to_regclass('public.compatibility_consult_threads') IS NULL
+        AND to_regclass('public.compatibility_consult_messages') IS NULL
+        AND to_regclass('public.compatibility_consult_send_commits') IS NULL
+        AND to_regprocedure('public.m55_compatibility_consult_send_reserve_v1(text, uuid, uuid, text, text)') IS NULL
+        AND to_regprocedure('public.m55_compatibility_consult_send_release_v1(text, uuid, text, uuid)') IS NULL
+        AND to_regprocedure('public.m55_compatibility_consult_reply_commit(text, uuid, uuid, text, text, text, uuid, timestamptz)') IS NULL
+        AND to_regprocedure('public.m55_ensure_compatibility_included_reply_thread_v1(uuid, text)') IS NULL
+        AND to_regprocedure('public.m55_backfill_compatibility_included_reply_threads_v1()') IS NULL
+      THEN 'ABSENT'
+      ELSE 'PARTIAL'
+    END AS o4,
+    CASE
+      WHEN (
+          SELECT count(*)::int
+          FROM pg_constraint con
+          JOIN pg_class src ON src.oid = con.conrelid
+          JOIN pg_namespace sns ON sns.oid = src.relnamespace
+          WHERE sns.nspname = 'public'
+            AND src.relname = 'compatibility_consult_send_commits'
+            AND src.relkind = 'r'
+            AND con.contype = 'f'
+            AND con.confrelid = (
+              SELECT c.oid FROM pg_class c
+              JOIN pg_namespace n ON n.oid = c.relnamespace
+              WHERE n.nspname = 'public' AND c.relname = 'compatibility_consult_threads' AND c.relkind = 'r'
+            )
+            AND con.confdeltype = 'c'
+            AND con.confupdtype = 'a'
+            AND con.confmatchtype = 's'
+            AND con.convalidated
+            AND NOT con.condeferrable
+            AND NOT con.condeferred
+            AND con.conkey = ARRAY[
+              (
+                SELECT att.attnum FROM pg_attribute att
+                WHERE att.attrelid = src.oid AND att.attname = 'thread_id' AND NOT att.attisdropped
+              )
+            ]::smallint[]
+            AND con.confkey = ARRAY[
+              (
+                SELECT att.attnum FROM pg_attribute att
+                WHERE att.attrelid = con.confrelid AND att.attname = 'id' AND NOT att.attisdropped
+              )
+            ]::smallint[]
+        ) = 1
+        AND (
+          SELECT count(*)::int
+          FROM pg_constraint con
+          JOIN pg_class src ON src.oid = con.conrelid
+          JOIN pg_namespace sns ON sns.oid = src.relnamespace
+          WHERE sns.nspname = 'public'
+            AND src.relname = 'compatibility_consult_send_commits'
+            AND src.relkind = 'r'
+            AND con.contype = 'f'
+            AND con.confrelid = (
+              SELECT c.oid FROM pg_class c
+              JOIN pg_namespace n ON n.oid = c.relnamespace
+              WHERE n.nspname = 'public' AND c.relname = 'compatibility_consult_threads' AND c.relkind = 'r'
+            )
+        ) = 1
+      THEN 'EXACT'
+      WHEN (
+          SELECT count(*)::int
+          FROM pg_constraint con
+          JOIN pg_class src ON src.oid = con.conrelid
+          JOIN pg_namespace sns ON sns.oid = src.relnamespace
+          WHERE sns.nspname = 'public'
+            AND src.relname = 'compatibility_consult_send_commits'
+            AND src.relkind = 'r'
+            AND con.contype = 'f'
+            AND con.confrelid = (
+              SELECT c.oid FROM pg_class c
+              JOIN pg_namespace n ON n.oid = c.relnamespace
+              WHERE n.nspname = 'public' AND c.relname = 'compatibility_consult_threads' AND c.relkind = 'r'
+            )
+            AND con.confdeltype = 'c'
+        ) = 0
+        AND (
+          SELECT count(*)::int
+          FROM pg_constraint con
+          JOIN pg_class src ON src.oid = con.conrelid
+          JOIN pg_namespace sns ON sns.oid = src.relnamespace
+          WHERE sns.nspname = 'public'
+            AND src.relname = 'compatibility_consult_send_commits'
+            AND src.relkind = 'r'
+            AND con.contype = 'f'
+            AND con.confrelid = (
+              SELECT c.oid FROM pg_class c
+              JOIN pg_namespace n ON n.oid = c.relnamespace
+              WHERE n.nspname = 'public' AND c.relname = 'compatibility_consult_threads' AND c.relkind = 'r'
+            )
+        ) <= 1
+      THEN 'ABSENT'
+      ELSE 'PARTIAL'
+    END AS o5
+),
+pair_s1 AS (
+  SELECT
+    c.*,
+    o.o1, o.o2, o.o3, o.o4, o.o5,
+    CASE
+      WHEN c.c1 > 1 THEN 'HISTORY_SCHEMA_CONFLICT'
+      WHEN c.c1 = 1 AND o.o1 = 'EXACT' THEN 'APPLIED_EXACT'
+      WHEN c.c1 = 1 AND o.o1 = 'UNKNOWN' THEN 'UNKNOWN'
+      WHEN c.c1 = 1 THEN 'HISTORY_SCHEMA_CONFLICT'
+      WHEN c.c1 = 0 AND o.o1 IN ('EXACT', 'PARTIAL') THEN 'OBJECT_STATE_PARTIAL'
+      WHEN c.c1 = 0 AND o.o1 = 'UNKNOWN' THEN 'UNKNOWN'
+      WHEN c.c1 = 0 AND o.o1 = 'ABSENT' AND c.pred_count = 1 THEN 'REQUIRED_APPLY'
+      WHEN c.pred_count IS DISTINCT FROM 1 THEN 'BLOCKED_BY_PREDECESSOR'
+      ELSE 'UNKNOWN'
+    END AS s1
+  FROM pair_counts c
+  CROSS JOIN pair_objects o
+),
+pair_s2 AS (
+  SELECT s.*,
+    CASE
+      WHEN s.c2 > 1 THEN 'HISTORY_SCHEMA_CONFLICT'
+      WHEN s.c2 = 1 AND s.o2 = 'EXACT' THEN 'APPLIED_EXACT'
+      WHEN s.c2 = 1 AND s.o2 = 'UNKNOWN' THEN 'UNKNOWN'
+      WHEN s.c2 = 1 THEN 'HISTORY_SCHEMA_CONFLICT'
+      WHEN s.c2 = 0 AND s.o2 IN ('EXACT', 'PARTIAL') THEN 'OBJECT_STATE_PARTIAL'
+      WHEN s.c2 = 0 AND s.o2 = 'UNKNOWN' THEN 'UNKNOWN'
+      WHEN s.c2 = 0 AND s.o2 = 'ABSENT' AND s.s1 IN ('APPLIED_EXACT', 'REQUIRED_APPLY') THEN 'REQUIRED_APPLY'
+      WHEN s.s1 NOT IN ('APPLIED_EXACT', 'REQUIRED_APPLY') THEN 'BLOCKED_BY_PREDECESSOR'
+      ELSE 'UNKNOWN'
+    END AS s2
+  FROM pair_s1 s
+),
+pair_s3 AS (
+  SELECT s.*,
+    CASE
+      WHEN s.c3 > 1 THEN 'HISTORY_SCHEMA_CONFLICT'
+      WHEN s.c3 = 1 AND s.o3 = 'EXACT' THEN 'APPLIED_EXACT'
+      WHEN s.c3 = 1 AND s.o3 = 'UNKNOWN' THEN 'UNKNOWN'
+      WHEN s.c3 = 1 THEN 'HISTORY_SCHEMA_CONFLICT'
+      WHEN s.c3 = 0 AND s.o3 IN ('EXACT', 'PARTIAL') THEN 'OBJECT_STATE_PARTIAL'
+      WHEN s.c3 = 0 AND s.o3 = 'UNKNOWN' THEN 'UNKNOWN'
+      WHEN s.c3 = 0 AND s.o3 = 'ABSENT' AND s.s2 IN ('APPLIED_EXACT', 'REQUIRED_APPLY') THEN 'REQUIRED_APPLY'
+      WHEN s.s2 NOT IN ('APPLIED_EXACT', 'REQUIRED_APPLY') THEN 'BLOCKED_BY_PREDECESSOR'
+      ELSE 'UNKNOWN'
+    END AS s3
+  FROM pair_s2 s
+),
+pair_s4 AS (
+  SELECT s.*,
+    CASE
+      WHEN s.c4 > 1 THEN 'HISTORY_SCHEMA_CONFLICT'
+      WHEN s.c4 = 1 AND s.o4 = 'EXACT' THEN 'APPLIED_EXACT'
+      WHEN s.c4 = 1 AND s.o4 = 'UNKNOWN' THEN 'UNKNOWN'
+      WHEN s.c4 = 1 THEN 'HISTORY_SCHEMA_CONFLICT'
+      WHEN s.c4 = 0 AND s.o4 IN ('EXACT', 'PARTIAL') THEN 'OBJECT_STATE_PARTIAL'
+      WHEN s.c4 = 0 AND s.o4 = 'UNKNOWN' THEN 'UNKNOWN'
+      WHEN s.c4 = 0 AND s.o4 = 'ABSENT' AND s.s3 IN ('APPLIED_EXACT', 'REQUIRED_APPLY') THEN 'REQUIRED_APPLY'
+      WHEN s.s3 NOT IN ('APPLIED_EXACT', 'REQUIRED_APPLY') THEN 'BLOCKED_BY_PREDECESSOR'
+      ELSE 'UNKNOWN'
+    END AS s4
+  FROM pair_s3 s
+),
+pair_s5 AS (
+  SELECT s.*,
+    CASE
+      WHEN s.c5 > 1 THEN 'HISTORY_SCHEMA_CONFLICT'
+      WHEN s.c5 = 1 AND s.o5 = 'EXACT' THEN 'APPLIED_EXACT'
+      WHEN s.c5 = 1 AND s.o5 = 'UNKNOWN' THEN 'UNKNOWN'
+      WHEN s.c5 = 1 THEN 'HISTORY_SCHEMA_CONFLICT'
+      WHEN s.c5 = 0 AND s.o5 IN ('EXACT', 'PARTIAL') THEN 'OBJECT_STATE_PARTIAL'
+      WHEN s.c5 = 0 AND s.o5 = 'UNKNOWN' THEN 'UNKNOWN'
+      WHEN s.c5 = 0 AND s.o5 = 'ABSENT' AND s.s4 IN ('APPLIED_EXACT', 'REQUIRED_APPLY') THEN 'REQUIRED_APPLY'
+      WHEN s.s4 NOT IN ('APPLIED_EXACT', 'REQUIRED_APPLY') THEN 'BLOCKED_BY_PREDECESSOR'
+      ELSE 'UNKNOWN'
+    END AS s5
+  FROM pair_s4 s
+),
+pair_resolved AS (
+  SELECT
+    pp.pair_program_id,
+    pp.pair_versions,
+    pp.excluded_preview_ledger,
+    s.s1, s.s2, s.s3, s.s4, s.s5,
+    ARRAY[s.s1, s.s2, s.s3, s.s4, s.s5]::text[] AS pair_statuses,
+    (
+      s.s1 = 'APPLIED_EXACT' AND s.s2 = 'APPLIED_EXACT' AND s.s3 = 'APPLIED_EXACT'
+      AND s.s4 = 'APPLIED_EXACT' AND s.s5 = 'APPLIED_EXACT'
+      AND s.ledger_count = 0
+      AND s.pred_count = 1
+    ) AS pair_history_object_contract_green,
+    false AS pair_release_safe,
+    false AS pair_purchase_wave_allowed,
+    'UNKNOWN'::text AS pair_old_app_new_schema,
+    'UNKNOWN'::text AS pair_new_app_old_schema,
+    'HOLD_COMPATIBILITY_UNPROVEN'::text AS pair_compatibility_classification,
+    md5(
+      'M55_PAIR_P5_PRODUCTION_MIGRATION_PROGRAM_v1'
+      || '|' || 'm55-soul-core'
+      || '|' || s.pred_count::text
+      || '|' || s.ledger_count::text
+      || '|' || COALESCE((SELECT string_agg(hr.version, ',' ORDER BY hr.version) FROM history_rows hr), '')
+      || '|' || COALESCE((
+        SELECT md5(p.prosrc)
+        FROM pg_proc p
+        WHERE p.oid = to_regprocedure('public.m55_fulfill_compatibility_report_v1(uuid, text, text)')
+      ), 'MISSING')
+      || '|' || s.o1 || '|' || s.o2 || '|' || s.o3 || '|' || s.o4 || '|' || s.o5
+      || '|' || CASE WHEN to_regclass('public.compatibility_consult_threads') IS NOT NULL THEN 'true' ELSE 'false' END
+      || '|' || CASE WHEN to_regclass('public.compatibility_consult_messages') IS NOT NULL THEN 'true' ELSE 'false' END
+      || '|' || CASE WHEN to_regclass('public.compatibility_consult_send_commits') IS NOT NULL THEN 'true' ELSE 'false' END
+      || '|' || (
+        SELECT count(*)::text
+        FROM pg_constraint con
+        JOIN pg_class src ON src.oid = con.conrelid
+        JOIN pg_namespace sns ON sns.oid = src.relnamespace
+        WHERE sns.nspname = 'public'
+          AND src.relname = 'compatibility_consult_send_commits'
+          AND src.relkind = 'r'
+          AND con.contype = 'f'
+          AND con.confrelid = (
+            SELECT c.oid FROM pg_class c
+            JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = 'public' AND c.relname = 'compatibility_consult_threads' AND c.relkind = 'r'
+          )
+          AND con.confdeltype = 'c'
+          AND con.confupdtype = 'a'
+          AND con.confmatchtype = 's'
+          AND con.convalidated
+          AND NOT con.condeferrable
+          AND NOT con.condeferred
+          AND con.conkey = ARRAY[
+            (
+              SELECT att.attnum FROM pg_attribute att
+              WHERE att.attrelid = src.oid AND att.attname = 'thread_id' AND NOT att.attisdropped
+            )
+          ]::smallint[]
+          AND con.confkey = ARRAY[
+            (
+              SELECT att.attnum FROM pg_attribute att
+              WHERE att.attrelid = con.confrelid AND att.attname = 'id' AND NOT att.attisdropped
+            )
+          ]::smallint[]
+      )
+      || '|' || CASE
+        WHEN EXISTS (
+          SELECT 1 FROM pg_proc p
+          WHERE p.oid = to_regprocedure('public.m55_compatibility_consult_send_reserve_v1(text, uuid, uuid, text, text)')
+            AND p.prosecdef
+            AND EXISTS (SELECT 1 FROM unnest(COALESCE(p.proconfig, ARRAY[]::text[])) cfg WHERE cfg = 'search_path=public, pg_temp')
+            AND has_function_privilege('service_role', p.oid, 'EXECUTE')
+            AND NOT has_function_privilege('anon', p.oid, 'EXECUTE')
+            AND NOT has_function_privilege('authenticated', p.oid, 'EXECUTE')
+        ) THEN 'true'
+        ELSE 'false'
+      END
+      || '|' || (
+        SELECT count(*)::text
+        FROM pg_constraint con
+        JOIN pg_class src ON src.oid = con.conrelid
+        JOIN pg_namespace sns ON sns.oid = src.relnamespace
+        WHERE sns.nspname = 'public'
+          AND src.relname = 'compatibility_consult_send_commits'
+          AND src.relkind = 'r'
+          AND con.contype = 'f'
+          AND con.confrelid = (
+            SELECT c.oid FROM pg_class c
+            JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = 'public' AND c.relname = 'compatibility_consult_threads' AND c.relkind = 'r'
+          )
+      )
+      || '|' || CASE
+        WHEN EXISTS (
+          SELECT 1 FROM pg_constraint con
+          JOIN pg_class rel ON rel.oid = con.conrelid
+          JOIN pg_namespace ns ON ns.oid = rel.relnamespace
+          WHERE ns.nspname = 'public'
+            AND rel.relname = 'compatibility_owned_reports'
+            AND con.contype = 'u'
+            AND con.conname = 'compatibility_owned_reports_id_owner_unique'
+            AND con.convalidated
+        ) THEN 'true' ELSE 'false'
+      END
+      || '|' || CASE
+        WHEN EXISTS (
+          SELECT 1 FROM pg_trigger tg
+          JOIN pg_class c ON c.oid = tg.tgrelid
+          JOIN pg_namespace n ON n.oid = c.relnamespace
+          WHERE n.nspname = 'public'
+            AND c.relname = 'compatibility_owned_report_identity_links'
+            AND tg.tgname = 'compatibility_owned_report_identity_immutable'
+            AND NOT tg.tgisinternal
+            AND (tg.tgtype & 16) = 16
+        ) THEN 'true' ELSE 'false'
+      END
+      || '|' || CASE
+        WHEN to_regprocedure('public.m55_acquire_compatibility_checkout_create_slot_v1(uuid, text, uuid)') IS NOT NULL
+          AND to_regprocedure('public.m55_cas_attach_compatibility_checkout_session_v1(uuid, text, text, timestamptz, uuid)') IS NOT NULL
+          AND to_regprocedure('public.m55_cas_release_compatibility_checkout_expired_v1(uuid, text, text, text, text)') IS NOT NULL
+        THEN 'true' ELSE 'false'
+      END
+      || '|' || CASE
+        WHEN (
+          SELECT count(*)::int
+          FROM pg_class c
+          JOIN pg_namespace n ON n.oid = c.relnamespace
+          WHERE n.nspname = 'public'
+            AND c.relname IN (
+              'compatibility_consult_threads',
+              'compatibility_consult_messages',
+              'compatibility_consult_send_commits'
+            )
+            AND c.relkind = 'r'
+            AND c.relrowsecurity
+            AND c.relforcerowsecurity
+        ) = 3 THEN 'true' ELSE 'false'
+      END
+      || '|' || CASE
+        WHEN to_regprocedure('public.m55_compatibility_consult_send_release_v1(text, uuid, text, uuid)') IS NOT NULL
+          AND to_regprocedure('public.m55_compatibility_consult_reply_commit(text, uuid, uuid, text, text, text, uuid, timestamptz)') IS NOT NULL
+        THEN 'true' ELSE 'false'
+      END
+      || '|' || CASE
+        WHEN EXISTS (
+          SELECT 1 FROM pg_constraint con
+          JOIN pg_class src ON src.oid = con.conrelid
+          JOIN pg_namespace sns ON sns.oid = src.relnamespace
+          WHERE sns.nspname = 'public'
+            AND src.relname = 'compatibility_owned_report_identity_links'
+            AND con.conname = 'compatibility_owned_report_identity_links_report_owner_fk'
+            AND con.confdeltype = 'c'
+        ) THEN 'true' ELSE 'false'
+      END
+      || '|' || CASE
+        WHEN EXISTS (
+          SELECT 1 FROM pg_proc p
+          WHERE p.oid = to_regprocedure('public.m55_classify_pending_checkout_context_v1(public.compatibility_purchase_contexts)')
+            AND p.prosecdef = false
+        ) THEN 'true' ELSE 'false'
+      END
+      || '|' || CASE
+        WHEN to_regprocedure('public.m55_ensure_compatibility_included_reply_thread_v1(uuid, text)') IS NOT NULL
+        THEN 'true' ELSE 'false'
+      END
+      || '|' || CASE
+        WHEN to_regprocedure('public.m55_backfill_compatibility_included_reply_threads_v1()') IS NOT NULL
+        THEN 'true' ELSE 'false'
+      END
+      || '|' || CASE
+        WHEN EXISTS (
+          SELECT 1 FROM pg_constraint con
+          JOIN pg_class src ON src.oid = con.conrelid
+          JOIN pg_namespace sns ON sns.oid = src.relnamespace
+          JOIN pg_class tgt ON tgt.oid = con.confrelid
+          JOIN pg_namespace tns ON tns.oid = tgt.relnamespace
+          WHERE sns.nspname = 'public' AND tns.nspname = 'public'
+            AND src.relname = 'compatibility_consult_messages'
+            AND tgt.relname = 'compatibility_consult_threads'
+            AND con.contype = 'f'
+            AND con.confdeltype = 'c'
+        ) THEN 'true' ELSE 'false'
+      END
+      || '|' || CASE
+        WHEN EXISTS (
+          SELECT 1 FROM pg_constraint con
+          JOIN pg_class src ON src.oid = con.conrelid
+          JOIN pg_namespace sns ON sns.oid = src.relnamespace
+          WHERE sns.nspname = 'public'
+            AND src.relname = 'compatibility_consult_threads'
+            AND con.conname = 'compatibility_consult_threads_report_owner_fk'
+            AND con.confdeltype = 'c'
+        ) THEN 'true' ELSE 'false'
+      END
+    ) AS pair_observed_preflight_identity
+  FROM pair_s5 s
+  CROSS JOIN pair_program pp
 )
 SELECT
   apr.preflight_classification,
@@ -636,5 +1461,39 @@ SELECT
       'CATEGORY-1-M55-PRODUCTION-MIGRATION-HISTORY-RECOVERY-PLANNING-REV1'::text
     ELSE
       'CATEGORY-1-M55-PRODUCTION-MIGRATION-APPLY-AUTHORITY-REVIEW'::text
-  END AS next_gate
+  END AS next_gate,
+  (SELECT pr.pair_program_id FROM pair_resolved pr) AS pair_program_id,
+  (SELECT pr.pair_versions FROM pair_resolved pr) AS pair_versions,
+  (SELECT pr.excluded_preview_ledger FROM pair_resolved pr) AS pair_excluded_preview_ledger,
+  (SELECT pr.pair_statuses FROM pair_resolved pr) AS pair_per_version_statuses,
+  (SELECT pr.pair_history_object_contract_green FROM pair_resolved pr) AS pair_history_object_contract_green,
+  (SELECT pr.pair_release_safe FROM pair_resolved pr) AS pair_release_safe,
+  (SELECT pr.pair_purchase_wave_allowed FROM pair_resolved pr) AS pair_purchase_wave_allowed,
+  (SELECT pr.pair_old_app_new_schema FROM pair_resolved pr) AS pair_old_app_new_schema,
+  (SELECT pr.pair_new_app_old_schema FROM pair_resolved pr) AS pair_new_app_old_schema,
+  (SELECT pr.pair_compatibility_classification FROM pair_resolved pr) AS pair_compatibility_classification,
+  (SELECT pr.pair_observed_preflight_identity FROM pair_resolved pr) AS pair_observed_preflight_identity,
+  (
+    SELECT COALESCE(array_agg(pp.pair_versions[i] ORDER BY i), ARRAY[]::text[])
+    FROM pair_resolved pr
+    CROSS JOIN pair_program pp
+    CROSS JOIN generate_series(1, 5) AS i
+    WHERE (pr.pair_statuses)[i] = 'REQUIRED_APPLY'
+      AND NOT ('HISTORY_SCHEMA_CONFLICT' = ANY (pr.pair_statuses))
+      AND NOT ('OBJECT_STATE_PARTIAL' = ANY (pr.pair_statuses))
+      AND NOT ('BLOCKED_BY_PREDECESSOR' = ANY (pr.pair_statuses))
+      AND NOT ('UNKNOWN' = ANY (pr.pair_statuses))
+      AND (SELECT pc.ledger_count FROM pair_counts pc) = 0
+      AND (SELECT pc.pred_count FROM pair_counts pc) = 1
+  ) AS pair_required_apply_versions,
+  (
+    SELECT
+      ('HISTORY_SCHEMA_CONFLICT' = ANY (pr.pair_statuses))
+      OR ('OBJECT_STATE_PARTIAL' = ANY (pr.pair_statuses))
+      OR ('BLOCKED_BY_PREDECESSOR' = ANY (pr.pair_statuses))
+      OR ('UNKNOWN' = ANY (pr.pair_statuses))
+      OR (SELECT pc.ledger_count FROM pair_counts pc) <> 0
+      OR (SELECT pc.pred_count FROM pair_counts pc) IS DISTINCT FROM 1
+    FROM pair_resolved pr
+  ) AS pair_stop_required
 FROM apply_plan_resolved apr;

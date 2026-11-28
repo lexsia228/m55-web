@@ -3,6 +3,7 @@
  * No network, DB, deploy, or credential access.
  */
 
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -915,6 +916,643 @@ export function validateApplySetDependency(required: readonly string[]): boolean
     if (CANONICAL_VERSIONS.indexOf(required[i - 1]) !== idx - 1) return false;
   }
   return true;
+}
+
+/** Pair P5 production program. Does not extend CANONICAL_VERSIONS or P1–P7 registry. */
+export const PAIR_P5_PRODUCTION_PROGRAM_ID = 'M55_PAIR_P5_PRODUCTION_MIGRATION_PROGRAM_v1' as const;
+export const PAIR_P5_EXCLUDED_PREVIEW_LEDGER_VERSION = '20261008200000' as const;
+export const PAIR_P5_EXTERNAL_PREDECESSOR_VERSION = '20260713000000' as const;
+export const PAIR_P5_PRODUCTION_PROJECT = PRODUCTION_SUPABASE_PROJECT;
+
+export type PairMigrationOrdinal = 'PAIR1' | 'PAIR2' | 'PAIR3' | 'PAIR4' | 'PAIR5';
+
+export type PairMigrationRegistryPath = {
+  ordinal: PairMigrationOrdinal;
+  version: string;
+  path: string;
+  git_blob_sha1: string;
+  sha256_pin: string;
+  predecessor: string;
+  object_classes: readonly string[];
+};
+
+export const PAIR_MIGRATION_REGISTRY_PATHS: readonly PairMigrationRegistryPath[] = [
+  {
+    ordinal: 'PAIR1',
+    version: '20261009000000',
+    path: 'supabase/migrations/20261009000000_m55_pair_owned_state_identity_v1.sql',
+    git_blob_sha1: '14a68e7b47c21b81aa8fce345972eee9f44bff3f',
+    sha256_pin: '193dee681b3e96c092729e563a69b3d3c47e6971a46928c7eddedf42849182fe',
+    predecessor: PAIR_P5_EXTERNAL_PREDECESSOR_VERSION,
+    object_classes: ['table', 'constraint', 'function', 'rls'],
+  },
+  {
+    ordinal: 'PAIR2',
+    version: '20261010000000',
+    path: 'supabase/migrations/20261010000000_m55_pair_checkout_reservation_v1.sql',
+    git_blob_sha1: '8647c1f30009a77ee233d2ffc6f3cc8e670d6d2a',
+    sha256_pin: 'f68bf6438267713ea0c14583191a6614a7a602a003b43e814c4d34561dae6640',
+    predecessor: '20261009000000',
+    object_classes: ['index', 'function'],
+  },
+  {
+    ordinal: 'PAIR3',
+    version: '20261013110000',
+    path: 'supabase/migrations/20261013110000_m55_pair_fulfill_tuple_advisory_v1.sql',
+    git_blob_sha1: '108f9f11150a5b7623fda27d38300fabd8db7a89',
+    sha256_pin: '82b74bfee724ef231062644dd9d5d51b0c5b68060ed0a05da28337d64bb42e75',
+    predecessor: '20261010000000',
+    object_classes: ['function'],
+  },
+  {
+    ordinal: 'PAIR4',
+    version: '20261030180000',
+    path: 'supabase/migrations/20261030180000_m55_pair_included_reply_consult_v1.sql',
+    git_blob_sha1: '07a72e7517b2a00c3f341562d8a07f92ce3f685c',
+    sha256_pin: '5f03094961af7a92dac46c306f0af85f469d77503bb95041b4b771aec70a0249',
+    predecessor: '20261013110000',
+    object_classes: ['table', 'function', 'rls', 'foreign_key'],
+  },
+  {
+    ordinal: 'PAIR5',
+    version: '20261115175500',
+    path: 'supabase/migrations/20261115175500_m55_pair_consult_send_commit_owner_delete_cascade_v1.sql',
+    git_blob_sha1: 'a22a40060662e76479d120f6a68313dcbcb1caf3',
+    sha256_pin: 'dba5b9602ac14cec140edbfb0c153d663adf1dc5c54a9970e2c6f181420b2402',
+    predecessor: '20261030180000',
+    object_classes: ['foreign_key'],
+  },
+];
+
+export const PAIR_CANONICAL_VERSIONS = PAIR_MIGRATION_REGISTRY_PATHS.map((e) => e.version);
+
+/**
+ * md5(prosrc) of public.m55_fulfill_compatibility_report_v1, extracted from the
+ * canonical migration body between AS $$ and $$;. Pair1 matches the existing
+ * Pair identity pin 034a38e15248a40b801075444a5cc462. Pair3 matches the recorded
+ * Preview catalog pin 18a4736e1db1625712aae5b056c7650c. These are file-derived
+ * pins, not a fresh Production catalog read.
+ */
+export const PAIR_FULFILL_PROSRC_MD5 = {
+  base_20260713: '41a15c9bf1fb6ec59fbf1f6cefd61f2e',
+  pair1: '034a38e15248a40b801075444a5cc462',
+  pair3: '18a4736e1db1625712aae5b056c7650c',
+  pair4: '593f8f414c3c9a9fe5956563e35f9282',
+} as const;
+
+export type PairMigrationRegistryEntry = PairMigrationRegistryPath & {
+  sha256: string;
+  bytes: number;
+  immutable: true;
+};
+
+export type PairObjectVerdict = 'EXACT' | 'ABSENT' | 'PARTIAL' | 'UNKNOWN';
+
+export type PairFulfillCatalogEvidence = {
+  prosrc_md5: string | null;
+  signature_present: boolean | null;
+  security_definer: boolean | null;
+  search_path_exact: boolean | null;
+  service_role_execute: boolean | null;
+  anon_execute: boolean | null;
+  authenticated_execute: boolean | null;
+};
+
+export type PairApplyObservation = {
+  history_versions: readonly string[];
+  external_predecessor_count: number;
+  version_object_state: Readonly<Record<string, PairObjectVerdict>>;
+  fulfill_catalog: PairFulfillCatalogEvidence | null;
+  consult_threads_present: boolean | null;
+  consult_messages_present: boolean | null;
+  consult_send_commits_present: boolean | null;
+  consult_reserve_security_exact: boolean | null;
+  cascade_fk_exact_count: number | null;
+  consult_thread_fk_total_count: number | null;
+  pair1_owner_unique_exact: boolean | null;
+  pair1_identity_trigger_exact: boolean | null;
+  pair1_identity_owner_fk_exact: boolean | null;
+  pair2_checkout_fns_exact: boolean | null;
+  pair2_classify_fn_exact: boolean | null;
+  pair4_rls_force_all_exact: boolean | null;
+  pair4_commit_fns_exact: boolean | null;
+  pair4_ensure_fn_exact: boolean | null;
+  pair4_backfill_fn_exact: boolean | null;
+  pair4_messages_thread_fk_exact: boolean | null;
+  pair4_threads_report_owner_fk_exact: boolean | null;
+};
+
+export type PairPerVersionPlanEntry = {
+  ordinal: PairMigrationOrdinal;
+  version: string;
+  status: PerVersionStatus;
+};
+
+export type PairApplyPlan = {
+  program_id: typeof PAIR_P5_PRODUCTION_PROGRAM_ID;
+  per_version_plan: readonly PairPerVersionPlanEntry[];
+  required_apply_versions: readonly string[];
+  already_applied_versions: readonly string[];
+  blocked_versions: readonly string[];
+  conflicting_versions: readonly string[];
+  unknown_versions: readonly string[];
+  preflight_identity: string;
+  apply_required: boolean;
+  stop_required: boolean;
+  pair_history_object_contract_green: boolean;
+  pair_release_safe: false;
+  purchase_wave_allowed: false;
+  old_app_new_schema: 'UNKNOWN';
+  new_app_old_schema: 'UNKNOWN';
+  compatibility_classification: 'HOLD_COMPATIBILITY_UNPROVEN';
+};
+
+export function buildPairMigrationRegistryFromFiles(root = process.cwd()): PairMigrationRegistryEntry[] {
+  return PAIR_MIGRATION_REGISTRY_PATHS.map((entry) => {
+    const content = readFileSync(join(root, entry.path));
+    return {
+      ...entry,
+      sha256: createHash('sha256').update(content).digest('hex'),
+      bytes: content.byteLength,
+      immutable: true as const,
+    };
+  });
+}
+
+export function computePairRegistrySha256(registry: readonly PairMigrationRegistryEntry[]): string {
+  return createHash('sha256')
+    .update(
+      JSON.stringify(
+        registry.map((r) => ({
+          ordinal: r.ordinal,
+          version: r.version,
+          path: r.path,
+          git_blob_sha1: r.git_blob_sha1,
+          sha256_pin: r.sha256_pin,
+          sha256: r.sha256,
+          bytes: r.bytes,
+          predecessor: r.predecessor,
+        })),
+      ),
+      'utf8',
+    )
+    .digest('hex');
+}
+
+export function validatePairMigrationRegistry(root = process.cwd()): { ok: boolean; failed_flags: string[] } {
+  const failed: string[] = [];
+  if (PAIR_MIGRATION_REGISTRY_PATHS.length !== 5) failed.push('HOLD_PAIR_REGISTRY_NOT_EXACTLY_FIVE');
+  if (PAIR_CANONICAL_VERSIONS.includes(PAIR_P5_EXCLUDED_PREVIEW_LEDGER_VERSION)) {
+    failed.push('HOLD_PAIR_PREVIEW_LEDGER_INCLUDED');
+  }
+  if (CANONICAL_VERSIONS.length !== 7) failed.push('HOLD_LEGACY_CANONICAL_DRIFT');
+  const seen = new Set<string>();
+  for (let i = 0; i < PAIR_MIGRATION_REGISTRY_PATHS.length; i++) {
+    const entry = PAIR_MIGRATION_REGISTRY_PATHS[i];
+    if (seen.has(entry.version)) failed.push('HOLD_PAIR_VERSION_DUPLICATE');
+    seen.add(entry.version);
+    if (i > 0 && entry.predecessor !== PAIR_MIGRATION_REGISTRY_PATHS[i - 1].version) {
+      failed.push('HOLD_PAIR_PREDECESSOR_MISMATCH');
+    }
+    if (i === 0 && entry.predecessor !== PAIR_P5_EXTERNAL_PREDECESSOR_VERSION) {
+      failed.push('HOLD_PAIR_EXTERNAL_PREDECESSOR_MISMATCH');
+    }
+  }
+  try {
+    const built = buildPairMigrationRegistryFromFiles(root);
+    if (built.length !== 5) failed.push('HOLD_PAIR_FILE_COUNT');
+    for (const row of built) {
+      const pinned = PAIR_MIGRATION_REGISTRY_PATHS.find((entry) => entry.version === row.version);
+      if (!pinned || row.sha256 !== pinned.sha256_pin) failed.push('HOLD_PAIR_SHA256_PIN_MISMATCH');
+      const blob = spawnSync('git', ['hash-object', row.path], { cwd: root, encoding: 'utf8' });
+      if (blob.status !== 0 || blob.stdout.trim() !== pinned?.git_blob_sha1) {
+        failed.push('HOLD_PAIR_GIT_BLOB_MISMATCH');
+      }
+    }
+  } catch {
+    failed.push('HOLD_PAIR_SOURCE_UNREADABLE');
+  }
+  return { ok: failed.length === 0, failed_flags: failed };
+}
+
+function pairHistoryCount(versions: readonly string[], version: string): number {
+  return versions.filter((v) => v === version).length;
+}
+
+function suppliedVerdict(input: PairApplyObservation, version: string): PairObjectVerdict {
+  const raw = input.version_object_state?.[version];
+  if (raw === 'EXACT' || raw === 'ABSENT' || raw === 'PARTIAL' || raw === 'UNKNOWN') return raw;
+  return 'UNKNOWN';
+}
+
+export function classifyPair3ObjectVerdict(
+  evidence: PairFulfillCatalogEvidence | null | undefined,
+): PairObjectVerdict {
+  if (!evidence) return 'UNKNOWN';
+  const observed = [
+    evidence.signature_present,
+    evidence.security_definer,
+    evidence.search_path_exact,
+    evidence.service_role_execute,
+    evidence.anon_execute,
+    evidence.authenticated_execute,
+  ];
+  if (observed.some((value) => value !== true && value !== false)) return 'UNKNOWN';
+  if (evidence.prosrc_md5 !== null && !/^[0-9a-f]{32}$/.test(evidence.prosrc_md5)) return 'UNKNOWN';
+  const securityExact =
+    evidence.signature_present === true &&
+    evidence.security_definer === true &&
+    evidence.search_path_exact === true &&
+    evidence.service_role_execute === true &&
+    evidence.anon_execute === false &&
+    evidence.authenticated_execute === false;
+  if (!securityExact) return 'PARTIAL';
+  if (evidence.prosrc_md5 === PAIR_FULFILL_PROSRC_MD5.pair3 || evidence.prosrc_md5 === PAIR_FULFILL_PROSRC_MD5.pair4) {
+    return 'EXACT';
+  }
+  if (
+    evidence.prosrc_md5 === PAIR_FULFILL_PROSRC_MD5.base_20260713 ||
+    evidence.prosrc_md5 === PAIR_FULFILL_PROSRC_MD5.pair1
+  ) {
+    return 'ABSENT';
+  }
+  return 'PARTIAL';
+}
+
+function knownBool(value: boolean | null | undefined): value is boolean {
+  return value === true || value === false;
+}
+
+function knownCount(value: number | null | undefined): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0;
+}
+
+function resolvePair1Verdict(input: PairApplyObservation, supplied: PairObjectVerdict): PairObjectVerdict {
+  if (
+    !knownBool(input.pair1_owner_unique_exact) ||
+    !knownBool(input.pair1_identity_trigger_exact) ||
+    !knownBool(input.pair1_identity_owner_fk_exact)
+  ) {
+    return 'UNKNOWN';
+  }
+  if (supplied === 'UNKNOWN') return 'UNKNOWN';
+  if (
+    !input.pair1_owner_unique_exact &&
+    !input.pair1_identity_trigger_exact &&
+    !input.pair1_identity_owner_fk_exact &&
+    supplied === 'ABSENT'
+  ) {
+    return 'ABSENT';
+  }
+  if (input.pair1_owner_unique_exact && input.pair1_identity_trigger_exact && input.pair1_identity_owner_fk_exact) {
+    return supplied;
+  }
+  return 'PARTIAL';
+}
+
+function resolvePair2Verdict(input: PairApplyObservation, supplied: PairObjectVerdict): PairObjectVerdict {
+  if (!knownBool(input.pair2_checkout_fns_exact) || !knownBool(input.pair2_classify_fn_exact)) return 'UNKNOWN';
+  if (supplied === 'UNKNOWN') return 'UNKNOWN';
+  if (!input.pair2_checkout_fns_exact && !input.pair2_classify_fn_exact && supplied === 'ABSENT') return 'ABSENT';
+  if (input.pair2_checkout_fns_exact && input.pair2_classify_fn_exact) return supplied;
+  return 'PARTIAL';
+}
+
+function resolvePair4Verdict(input: PairApplyObservation, supplied: PairObjectVerdict): PairObjectVerdict {
+  const flags = [
+    input.consult_threads_present,
+    input.consult_messages_present,
+    input.consult_send_commits_present,
+    input.consult_reserve_security_exact,
+    input.pair4_rls_force_all_exact,
+    input.pair4_commit_fns_exact,
+    input.pair4_ensure_fn_exact,
+    input.pair4_backfill_fn_exact,
+    input.pair4_messages_thread_fk_exact,
+    input.pair4_threads_report_owner_fk_exact,
+  ];
+  if (flags.some((value) => !knownBool(value))) return 'UNKNOWN';
+  if (supplied === 'UNKNOWN') return 'UNKNOWN';
+  const present = [
+    input.consult_threads_present,
+    input.consult_messages_present,
+    input.consult_send_commits_present,
+  ].filter((value) => value === true).length;
+  const contract =
+    input.consult_reserve_security_exact === true &&
+    input.pair4_rls_force_all_exact === true &&
+    input.pair4_commit_fns_exact === true &&
+    input.pair4_ensure_fn_exact === true &&
+    input.pair4_backfill_fn_exact === true &&
+    input.pair4_messages_thread_fk_exact === true &&
+    input.pair4_threads_report_owner_fk_exact === true;
+  if (
+    present === 0 &&
+    input.consult_reserve_security_exact === false &&
+    input.pair4_rls_force_all_exact === false &&
+    input.pair4_commit_fns_exact === false &&
+    input.pair4_ensure_fn_exact === false &&
+    input.pair4_backfill_fn_exact === false &&
+    input.pair4_messages_thread_fk_exact === false &&
+    input.pair4_threads_report_owner_fk_exact === false &&
+    supplied === 'ABSENT'
+  ) {
+    return 'ABSENT';
+  }
+  if (present === 3 && contract) return supplied;
+  return 'PARTIAL';
+}
+
+function resolvePair5Verdict(input: PairApplyObservation, supplied: PairObjectVerdict): PairObjectVerdict {
+  if (!knownCount(input.cascade_fk_exact_count) || !knownCount(input.consult_thread_fk_total_count)) return 'UNKNOWN';
+  if (supplied === 'UNKNOWN') return 'UNKNOWN';
+  if (input.cascade_fk_exact_count === 1 && input.consult_thread_fk_total_count === 1 && supplied === 'EXACT') {
+    return 'EXACT';
+  }
+  if (input.cascade_fk_exact_count === 0 && input.consult_thread_fk_total_count <= 1 && supplied === 'ABSENT') {
+    return 'ABSENT';
+  }
+  return 'PARTIAL';
+}
+
+function pairObjectVerdict(input: PairApplyObservation, version: string): PairObjectVerdict {
+  const supplied = suppliedVerdict(input, version);
+  if (version === PAIR_CANONICAL_VERSIONS[0]) return resolvePair1Verdict(input, supplied);
+  if (version === PAIR_CANONICAL_VERSIONS[1]) return resolvePair2Verdict(input, supplied);
+  if (version === PAIR_CANONICAL_VERSIONS[2]) return classifyPair3ObjectVerdict(input.fulfill_catalog);
+  if (version === PAIR_CANONICAL_VERSIONS[3]) return resolvePair4Verdict(input, supplied);
+  if (version === PAIR_CANONICAL_VERSIONS[4]) return resolvePair5Verdict(input, supplied);
+  return supplied;
+}
+
+function tokenBool(value: boolean | null | undefined): string {
+  if (value === true) return 'true';
+  if (value === false) return 'false';
+  return 'UNKNOWN';
+}
+
+function fulfillMd5Token(catalog: PairFulfillCatalogEvidence | null): string {
+  if (!catalog) return 'UNKNOWN';
+  if (catalog.signature_present === false && (catalog.prosrc_md5 === null || catalog.prosrc_md5 === '')) return 'MISSING';
+  if (typeof catalog.prosrc_md5 === 'string' && /^[0-9a-f]{32}$/.test(catalog.prosrc_md5)) return catalog.prosrc_md5;
+  return 'UNKNOWN';
+}
+
+export function buildPairObservedPreflightIdentityMaterial(
+  input: PairApplyObservation,
+  verdicts: readonly PairObjectVerdict[],
+  ledgerCount: number,
+): string {
+  const cascade = knownCount(input.cascade_fk_exact_count) ? String(input.cascade_fk_exact_count) : 'UNKNOWN';
+  const threadFkTotal = knownCount(input.consult_thread_fk_total_count)
+    ? String(input.consult_thread_fk_total_count)
+    : 'UNKNOWN';
+  return [
+    PAIR_P5_PRODUCTION_PROGRAM_ID,
+    PAIR_P5_PRODUCTION_PROJECT,
+    String(input.external_predecessor_count),
+    String(ledgerCount),
+    [...input.history_versions].sort().join(','),
+    fulfillMd5Token(input.fulfill_catalog),
+    ...verdicts,
+    tokenBool(input.consult_threads_present),
+    tokenBool(input.consult_messages_present),
+    tokenBool(input.consult_send_commits_present),
+    cascade,
+    tokenBool(input.consult_reserve_security_exact),
+    threadFkTotal,
+    tokenBool(input.pair1_owner_unique_exact),
+    tokenBool(input.pair1_identity_trigger_exact),
+    tokenBool(input.pair2_checkout_fns_exact),
+    tokenBool(input.pair4_rls_force_all_exact),
+    tokenBool(input.pair4_commit_fns_exact),
+    tokenBool(input.pair1_identity_owner_fk_exact),
+    tokenBool(input.pair2_classify_fn_exact),
+    tokenBool(input.pair4_ensure_fn_exact),
+    tokenBool(input.pair4_backfill_fn_exact),
+    tokenBool(input.pair4_messages_thread_fk_exact),
+    tokenBool(input.pair4_threads_report_owner_fk_exact),
+  ].join('|');
+}
+
+export function computePairApplySetFromObservation(input: PairApplyObservation): PairApplyPlan {
+  const ledgerCount = pairHistoryCount(input.history_versions, PAIR_P5_EXCLUDED_PREVIEW_LEDGER_VERSION);
+  const per_version_plan: PairPerVersionPlanEntry[] = [];
+  const verdicts: PairObjectVerdict[] = [];
+  let predecessorReady = input.external_predecessor_count === 1;
+  for (const entry of PAIR_MIGRATION_REGISTRY_PATHS) {
+    const count = pairHistoryCount(input.history_versions, entry.version);
+    const verdict = pairObjectVerdict(input, entry.version);
+    verdicts.push(verdict);
+    let status: PerVersionStatus;
+    if (count > 1) status = 'HISTORY_SCHEMA_CONFLICT';
+    else if (count === 1 && verdict === 'EXACT') status = 'APPLIED_EXACT';
+    else if (count === 1 && verdict === 'UNKNOWN') status = 'UNKNOWN';
+    else if (count === 1) status = 'HISTORY_SCHEMA_CONFLICT';
+    else if (count === 0 && (verdict === 'EXACT' || verdict === 'PARTIAL')) status = 'OBJECT_STATE_PARTIAL';
+    else if (count === 0 && verdict === 'UNKNOWN') status = 'UNKNOWN';
+    else if (count === 0 && verdict === 'ABSENT' && predecessorReady) status = 'REQUIRED_APPLY';
+    else if (!predecessorReady) status = 'BLOCKED_BY_PREDECESSOR';
+    else status = 'UNKNOWN';
+    per_version_plan.push({ ordinal: entry.ordinal, version: entry.version, status });
+    predecessorReady = predecessorReady && (status === 'APPLIED_EXACT' || status === 'REQUIRED_APPLY');
+  }
+  const already_applied_versions = per_version_plan.filter((r) => r.status === 'APPLIED_EXACT').map((r) => r.version);
+  const required_raw = per_version_plan.filter((r) => r.status === 'REQUIRED_APPLY').map((r) => r.version);
+  const blocked_versions = per_version_plan.filter((r) => r.status === 'BLOCKED_BY_PREDECESSOR').map((r) => r.version);
+  const conflicting_versions = per_version_plan.filter((r) => r.status === 'HISTORY_SCHEMA_CONFLICT').map((r) => r.version);
+  const unknown_versions = per_version_plan
+    .filter((r) => r.status === 'OBJECT_STATE_PARTIAL' || r.status === 'UNKNOWN')
+    .map((r) => r.version);
+  const predecessorExact = input.external_predecessor_count === 1;
+  const dirty =
+    blocked_versions.length + conflicting_versions.length + unknown_versions.length > 0 ||
+    ledgerCount > 0 ||
+    !predecessorExact;
+  const required_apply_versions = dirty ? [] : required_raw;
+  const pair_history_object_contract_green =
+    predecessorExact &&
+    ledgerCount === 0 &&
+    !dirty &&
+    required_raw.length === 0 &&
+    already_applied_versions.length === PAIR_CANONICAL_VERSIONS.length;
+  const preflight_identity = createHash('md5')
+    .update(buildPairObservedPreflightIdentityMaterial(input, verdicts, ledgerCount), 'utf8')
+    .digest('hex');
+  return {
+    program_id: PAIR_P5_PRODUCTION_PROGRAM_ID,
+    per_version_plan,
+    required_apply_versions,
+    already_applied_versions,
+    blocked_versions,
+    conflicting_versions,
+    unknown_versions,
+    preflight_identity,
+    apply_required: required_apply_versions.length > 0,
+    stop_required: dirty,
+    pair_history_object_contract_green,
+    pair_release_safe: false,
+    purchase_wave_allowed: false,
+    old_app_new_schema: 'UNKNOWN',
+    new_app_old_schema: 'UNKNOWN',
+    compatibility_classification: 'HOLD_COMPATIBILITY_UNPROVEN',
+  };
+}
+
+export type PairApprovalBinding = {
+  production_supabase_project: string;
+  approved_feature_head: string;
+  observed_feature_head: string;
+  pair_registry_sha256: string;
+  approved_required_apply_versions: readonly string[];
+  approved_already_applied_versions: readonly string[];
+  approved_preflight_identity: string;
+  observed_history_versions: readonly string[];
+  observed_external_predecessor_count: number;
+  observed_version_object_state: Readonly<Record<string, PairObjectVerdict>>;
+  observed_fulfill_catalog: PairFulfillCatalogEvidence | null;
+  observed_consult_threads_present: boolean | null;
+  observed_consult_messages_present: boolean | null;
+  observed_consult_send_commits_present: boolean | null;
+  observed_consult_reserve_security_exact: boolean | null;
+  observed_cascade_fk_exact_count: number | null;
+  observed_consult_thread_fk_total_count: number | null;
+  observed_pair1_owner_unique_exact: boolean | null;
+  observed_pair1_identity_trigger_exact: boolean | null;
+  observed_pair1_identity_owner_fk_exact: boolean | null;
+  observed_pair2_checkout_fns_exact: boolean | null;
+  observed_pair2_classify_fn_exact: boolean | null;
+  observed_pair4_rls_force_all_exact: boolean | null;
+  observed_pair4_commit_fns_exact: boolean | null;
+  observed_pair4_ensure_fn_exact: boolean | null;
+  observed_pair4_backfill_fn_exact: boolean | null;
+  observed_pair4_messages_thread_fk_exact: boolean | null;
+  observed_pair4_threads_report_owner_fk_exact: boolean | null;
+  observed_sql_preflight_identity: string;
+  commit_ack_class: 'NOT_STARTED' | 'DEFINITIVE_COMMIT_ACK' | 'COMMIT_ACK_AMBIGUOUS' | 'UNKNOWN';
+};
+
+export function validatePairApplySetDependency(required: readonly string[]): boolean {
+  if (required.length === 0) return true;
+  for (let i = 0; i < required.length; i++) {
+    const idx = PAIR_CANONICAL_VERSIONS.indexOf(required[i]);
+    if (idx < 0) return false;
+    if (i === 0) continue;
+    if (PAIR_CANONICAL_VERSIONS.indexOf(required[i - 1]) !== idx - 1) return false;
+  }
+  return true;
+}
+
+export function validatePairProductionApproval(binding: PairApprovalBinding, root = process.cwd()): {
+  ok: false;
+  identity_consistent: boolean;
+  production_authorization: 'HOLD_RUNTIME_CATALOG_UNBOUND';
+  failed_flags: string[];
+  pair_release_safe: false;
+  purchase_wave_allowed: false;
+} {
+  const failed: string[] = [];
+  const registry = validatePairMigrationRegistry(root);
+  if (!registry.ok) failed.push(...registry.failed_flags);
+  if (binding.production_supabase_project !== PAIR_P5_PRODUCTION_PROJECT) {
+    failed.push('HOLD_PAIR_PROJECT_MISMATCH');
+  }
+  if (!/^[0-9a-f]{40}$/.test(binding.approved_feature_head)) failed.push('HOLD_PAIR_FEATURE_HEAD_MISSING');
+  if (binding.observed_feature_head !== binding.approved_feature_head) {
+    failed.push('HOLD_PAIR_FEATURE_HEAD_MISMATCH');
+  }
+  if (binding.commit_ack_class !== 'NOT_STARTED' && binding.commit_ack_class !== 'DEFINITIVE_COMMIT_ACK') {
+    failed.push('HOLD_PAIR_AMBIGUOUS_COMMIT_NO_RETRY');
+  }
+  const observedPlan = computePairApplySetFromObservation({
+    history_versions: binding.observed_history_versions,
+    external_predecessor_count: binding.observed_external_predecessor_count,
+    version_object_state: binding.observed_version_object_state,
+    fulfill_catalog: binding.observed_fulfill_catalog,
+    consult_threads_present: binding.observed_consult_threads_present,
+    consult_messages_present: binding.observed_consult_messages_present,
+    consult_send_commits_present: binding.observed_consult_send_commits_present,
+    consult_reserve_security_exact: binding.observed_consult_reserve_security_exact,
+    cascade_fk_exact_count: binding.observed_cascade_fk_exact_count,
+    consult_thread_fk_total_count: binding.observed_consult_thread_fk_total_count,
+    pair1_owner_unique_exact: binding.observed_pair1_owner_unique_exact,
+    pair1_identity_trigger_exact: binding.observed_pair1_identity_trigger_exact,
+    pair1_identity_owner_fk_exact: binding.observed_pair1_identity_owner_fk_exact,
+    pair2_checkout_fns_exact: binding.observed_pair2_checkout_fns_exact,
+    pair2_classify_fn_exact: binding.observed_pair2_classify_fn_exact,
+    pair4_rls_force_all_exact: binding.observed_pair4_rls_force_all_exact,
+    pair4_commit_fns_exact: binding.observed_pair4_commit_fns_exact,
+    pair4_ensure_fn_exact: binding.observed_pair4_ensure_fn_exact,
+    pair4_backfill_fn_exact: binding.observed_pair4_backfill_fn_exact,
+    pair4_messages_thread_fk_exact: binding.observed_pair4_messages_thread_fk_exact,
+    pair4_threads_report_owner_fk_exact: binding.observed_pair4_threads_report_owner_fk_exact,
+  });
+  if (observedPlan.stop_required) failed.push('HOLD_PAIR_OBSERVATION_HOLD');
+  if (binding.approved_preflight_identity !== observedPlan.preflight_identity) {
+    failed.push('HOLD_PAIR_STALE_PREFLIGHT');
+  }
+  if (binding.observed_sql_preflight_identity !== observedPlan.preflight_identity) {
+    failed.push('HOLD_PAIR_SQL_IDENTITY_MISMATCH');
+  }
+  failed.push('HOLD_PAIR_RUNTIME_CATALOG_UNBOUND');
+  if (
+    binding.approved_already_applied_versions.length !== observedPlan.already_applied_versions.length ||
+    binding.approved_already_applied_versions.some((version, index) => version !== observedPlan.already_applied_versions[index])
+  ) {
+    failed.push('HOLD_PAIR_ALREADY_APPLIED_MISMATCH');
+  }
+  if (
+    binding.approved_required_apply_versions.length !== observedPlan.required_apply_versions.length ||
+    binding.approved_required_apply_versions.some((version, index) => version !== observedPlan.required_apply_versions[index])
+  ) {
+    failed.push('HOLD_PAIR_APPLY_SET_CHANGED');
+  }
+  let expectedSha = '';
+  try {
+    expectedSha = computePairRegistrySha256(buildPairMigrationRegistryFromFiles(root));
+  } catch {
+    failed.push('HOLD_PAIR_SOURCE_UNREADABLE');
+  }
+  if (!expectedSha || binding.pair_registry_sha256 !== expectedSha) failed.push('HOLD_PAIR_REGISTRY_SHA_MISMATCH');
+  if (!validatePairApplySetDependency(binding.approved_required_apply_versions)) {
+    failed.push('HOLD_PAIR_APPLY_SET_AMBIGUOUS');
+  }
+  const allNamed = [
+    ...binding.approved_required_apply_versions,
+    ...binding.approved_already_applied_versions,
+  ];
+  if (allNamed.includes(PAIR_P5_EXCLUDED_PREVIEW_LEDGER_VERSION)) failed.push('HOLD_PAIR_PREVIEW_LEDGER_INCLUDED');
+  for (const version of allNamed) {
+    if (!PAIR_CANONICAL_VERSIONS.includes(version)) failed.push('HOLD_PAIR_UNAPPROVED_VERSION');
+  }
+  if (!binding.approved_preflight_identity || binding.approved_preflight_identity.length !== 32) {
+    failed.push('HOLD_PAIR_PREFLIGHT_IDENTITY_MISSING');
+  }
+  const flags = [...new Set(failed)];
+  const identity_consistent = !flags.some((flag) =>
+    [
+      'HOLD_PAIR_STALE_PREFLIGHT',
+      'HOLD_PAIR_SQL_IDENTITY_MISMATCH',
+      'HOLD_PAIR_PREFLIGHT_IDENTITY_MISSING',
+      'HOLD_PAIR_ALREADY_APPLIED_MISMATCH',
+      'HOLD_PAIR_APPLY_SET_CHANGED',
+    ].includes(flag),
+  );
+  return {
+    ok: false,
+    identity_consistent,
+    production_authorization: 'HOLD_RUNTIME_CATALOG_UNBOUND',
+    failed_flags: flags,
+    pair_release_safe: false,
+    purchase_wave_allowed: false,
+  };
+}
+
+export function validatePairVersionApprovedForExecution(
+  version: string,
+  approvedRequired: readonly string[],
+): boolean {
+  return PAIR_CANONICAL_VERSIONS.includes(version) && approvedRequired.length === 1 && approvedRequired[0] === version;
 }
 
 export function validateVersionApprovedForExecution(
