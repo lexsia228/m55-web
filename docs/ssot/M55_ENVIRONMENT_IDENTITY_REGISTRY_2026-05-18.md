@@ -2533,3 +2533,39 @@
 | **Do not update via** | env change, deletion, redeploy, DB write, code change |
 
 **Prior evidence chain:** `M55-EVID-20260518-5Z-I-V-V-*` → `M55-EVID-20260518-5Z-I-V-U-*` → `M55-EVID-20260518-5Z-I-V-T-*` → `M55-EVID-20260518-5Z-I-V-S-*` → `M55-EVID-20260518-5Z-I-V-R-*` → `M55-EVID-20260518-5Z-I-V-Q-*` → `M55-EVID-20260518-5Z-I-V-P-*` → `M55-EVID-20260518-5Z-I-V-O-*` → `M55-EVID-20260518-5Z-I-V-N-*` → `M55-EVID-20260518-5Z-I-V-M-*` → `M55-EVID-20260518-5Z-I-V-L-*` → `M55-EVID-20260518-5Z-I-V-K-*` → `M55-EVID-20260518-5Z-I-V-J-*` → `M55-EVID-20260518-5Z-I-V-I-*` → `M55-EVID-20260518-5Z-I-V-H-*` → `M55-EVID-20260518-5Z-I-V-G-*` → `M55-EVID-20260518-5Z-I-W-*` → `M55-EVID-20260518-5Z-I-V-F-DEVICE-ORIGIN-*` → `M55-EVID-20260518-5Z-I-V-F-CLERK-ALIGNMENT-*` → `M55-EVID-20260518-5Z-I-V-E-*` → `M55-EVID-20260518-5Z-I-V-D-*` → `M55-EVID-20260518-5Z-I-V-C-*` → `M55-EVID-20260518-5Z-I-V-B-*` → `M55-EVID-20260518-5Z-I-V-A-*` → `M55-EVID-20260516-5Z-I-V-*`
+
+### Bridge note (2026-11-27 — docs-only main-track candidate)
+
+Section 11 below is preserved from feat/m55-seo-ai-discovery-v1 commit 8688a699 (registry-only supplement). It records Human observation only. It does not authorize Clerk secret use, HOME browser launch, merge, Production deployment, or lifting HOME STOP_USE.
+
+## 11. Clerk app / secret-key label supplement（2026-11-25 — observation only）
+
+**Status:** `HISTORICAL_OBSERVATION_ONLY` (2026-11-25 local registry supplement; not current Git/runtime authority). This section does not solve the Production-bound conflict, does not unblock HOME browser launch, and does not grant any credential use.
+
+**Scope:** one dated supplement. Sections 1 through 10 stay authoritative for their own dates. This section does not replace §1c, §2a, §2b, §2d, §2ag, §3 CK-11, or §3 HQ-01 / HQ-02, and it does not lift `do_not_touch`.
+
+**Historical local edit context (2026-11-25; not current state):** workspace `/Users/lexsia/Documents/M55_WORKTREE-seo-ai-discovery-v1`, branch `feat/m55-seo-ai-discovery-v1`, HEAD `163d12bf4053dc49008d7c8202ac1e66b5d8a851`, index empty, 41 pre-existing modified paths, this registry path clean. Registry blob before the edit: `703fd0c3e81f8c2bda4c348424d11244fcc70385`. GLOBAL NEXT remains `PAYOUT_AND_SETTLEMENT`.
+
+**Evidence, no secret values:**
+
+- Human UI, 2026-11-25: app selector shows separate apps `M55-core` and `M55-Official`. Displayed surface is `M55-core / Development`, domain `content-snake-42.clerk.accounts.dev`, marked verified. That display is not Production identity proof.
+- Same Human UI listing: secret-key labels `default` and `M55 R8 Isolated E2E` are two labels inside that one Development environment. They are not separate apps and not separate environments. No value and no consumer was shown.
+- Read-only result outside the repo: `/Users/lexsia/Downloads/M55_CLERK_EXISTING_ASSET_IDENTITY_READONLY_RESULT_20261125.txt`, SHA-256 `d8cde7c8dfec4dd57e38fb0c03fe5d37b9c89f4ed3091bb728172afc5391cec3`, 6001 bytes.
+
+| row_id | object_class | identity | parent | observed_2026-11-25 | historical_context_not_a_grant | current_consumer | stop_status |
+|--------|--------------|----------|--------|---------------------|--------------------------------|------------------|-------------|
+| **C11-01** | Clerk app + Development environment | `M55-core` / Development / `content-snake-42.clerk.accounts.dev` | Clerk app selector | Human UI domain displayed as verified | §1c Mac / main cockpit is history only. It does not authorize present use or decide Production | runtime consumer UNVERIFIED | HQ-01 `do_not_touch` remains. HOME use is STOP_USE until a separate Human grant and an exact runtime binding |
+| **C11-02** | Clerk app | `M55-Official` | Clerk app selector | Human UI confirms a distinct app | Domain `whole-halibut-25.clerk.accounts.dev` is historical §2g only. §2a Official-as-winner is superseded. §2b / §2d remain a publishable-match conflict. §2ag is a later narrow note, not fresh Production proof | HOME, R8, and Production binding UNVERIFIED | CK-11 stays `ask_human` / `production_bound` unclear. No winner selected here |
+| **C11-03** | Secret-key label | `default` | `M55-core` Development | Human UI existence only | A label is not an environment and not an app | worktree, port, and permitted consumer UNKNOWN | STOP_USE |
+| **C11-04** | Secret-key label | `M55 R8 Isolated E2E` | `M55-core` Development | Human UI existence only | The word R8 does not prove isolation or a runtime binding | current consumer and actual isolation UNKNOWN | STOP_USE |
+| **C11-05** | Local process route | HOME WT-060 `localhost:4331` | `/Users/lexsia/Documents/M55_WORKTREE-seo-ai-discovery-v1` | No listener at the 2026-11-25 Cursor check. Exact name `START_EXISTING_DEV_VALIDATION.sh` was not in WT-060 or the inspected home subtree | Absence in those scopes is not proof that no launcher exists anywhere. No same-instance attestation was in the worktree | HOME credential consumer UNVERIFIED | no launch |
+| **C11-06** | Local process route | R8 `localhost:3001` | process cwd `/Users/lexsia/Documents/M55_WORKTREE-r8-a-provider-onboarding-v1` | A node listener was observed in that other worktree | Port and cwd do not identify a Clerk app or a secret-key label | Clerk binding UNKNOWN | do not reuse this process for HOME |
+
+**Operating guard for this section:**
+
+- Do not create another Clerk app or secret key to resolve this confusion.
+- Do not substitute Production or Preview credentials for a local question.
+- Do not copy key values into chat, SSOT, or artifacts.
+- A Human choice of a label by name does not prove which process consumes it and does not enable a `:4331` launch.
+- Any exception to HQ-01, any secret-use grant, any provider or env mutation, and any change to `production_bound` needs its own Human gate plus fresh identity evidence.
+- This local edit confers no permission.
