@@ -2569,3 +2569,80 @@ Section 11 below is preserved from feat/m55-seo-ai-discovery-v1 commit 8688a699 
 - A Human choice of a label by name does not prove which process consumes it and does not enable a `:4331` launch.
 - Any exception to HQ-01, any secret-use grant, any provider or env mutation, and any change to `production_bound` needs its own Human gate plus fresh identity evidence.
 - This local edit confers no permission.
+
+## 12. Clerk asset identity ledger supplement（2026-11-28 — observation only）
+
+**Status:** `HISTORICAL_OBSERVATION_ONLY` (2026-11-28 local registry supplement; not current Git/runtime authority). Observations and durable inventory only. This section does not authorize credential use, secret creation or rotation, Clerk env mutation, HOME browser launch, Premium evidence generation, merge, or lifting §11 stop rules.
+
+**Scope:** one dated supplement appended after §11. Sections 1 through 11 are unchanged. This section does not replace §1c, §2a–§2d, §2ag, §3 CK-11, §3 HQ-01 / HQ-02, or §11 rows **C11-01** through **C11-06**.
+
+**Local edit context (2026-11-28):** workspace `/Users/lexsia/Documents/M55_WORKTREE-seo-ai-discovery-v1`, branch `feat/m55-seo-ai-discovery-v1`, HEAD `2ad89a1a3b9d0823818b6d18872596f59203128a`, index empty, 31 pre-existing modified paths unrelated to this file, this registry path edited alone. Registry blob immediately before §12 append: `67d3307e47de3c1cc05a24d3248302eaa23f14b5`. GLOBAL CURRENT/NEXT remains `PAYOUT_AND_SETTLEMENT`.
+
+**Separation rule:** Human UI and HTTP observations recorded here are **not** grants. `intended_purpose` is planning intent or naming only until `verified_runtime_consumer` is proven with lane-specific evidence. A credential **label** or **name** does not prove tenant isolation, lane ownership, or permission to reuse.
+
+### 12a. Production runtime identity — read-only pass（2026-11-28）
+
+**Pinned Human/Vercel observation (no secret decode):** project `m55-webv2`, domain `m-55.jp`, deployment `dpl_7y76sgPX8c89AJzgFiAcgFB8fQKu`, target Production, READY, branch `main`, SHA `b71577dd3401539177c7d451e949d23205a44179`. Clerk env vars exist on Production and Preview as **separate scopes**; app binding from Vercel UI alone: **UNVERIFIED**.
+
+**Anonymous public HTTP GET（same pass, hostname-only extraction):**
+
+| check | result |
+|-------|--------|
+| `GET https://m-55.jp` | HTTP 200 |
+| Publishable prefix class visible in public HTML | **`pk_live_`** (full key not recorded) |
+| `*.clerk.accounts.dev` substring in HTML or sampled `/_next/static` chunks | **not found** |
+| Frontend API hostname derived in-process from publishable material | **UNVERIFIED** (decode/parser did not emit a stable hostname; no secret value stored) |
+
+**Comparison to Development Clerk frontends (not asserted as Production binding):**
+
+| reference | Frontend API hostname (historical / Human UI) |
+|-----------|-----------------------------------------------|
+| M55-core Development | `content-snake-42.clerk.accounts.dev` |
+| M55-Official Development | `whole-halibut-25.clerk.accounts.dev` |
+
+**Stop line:** Production `pk_live_` on the public page is **not** proof that Production runtime equals either Development app above. Do not infer backend secret ownership from frontend hostname or prefix class alone.
+
+### 12b. Human Clerk dashboard observations（2026-11-28 JST）
+
+Relative “Last used” strings are copied as **UI display text** at observation time. They are **not** converted to calendar dates in this section.
+
+### 12c. Asset register（no secret values）
+
+| row_id | stable_asset_identity | app / environment / public_domain | credential_label | created (Human UI) | last_used_display (Human UI) | evidence_source / observedAt | intended_purpose | verified_runtime_consumer | owning_lane | permitted_operation | STOP / protection | unresolved_binding | future reassignment / rotation |
+|--------|----------------------|-----------------------------------|------------------|-------------------|------------------------------|------------------------------|------------------|---------------------------|-------------|---------------------|-------------------|--------------------|-------------------------------|
+| **C12-01** | Clerk app **M55-core** Development frontend | **M55-core** / Development / **content-snake-42**.clerk.accounts.dev | *(frontend surface — not a secret key)* | not re-recorded this pass | not re-recorded this pass | Human UI 2026-11-28; §11 **C11-01** | launch-validation / test-user namespace（Control Tower historical role） | **UNVERIFIED** for HOME WT-060 | GLOBAL HQ / M55-core namespace | **inspect_only** dashboard | **HQ-01** `do_not_touch`; HOME **STOP_USE** | Production vs Development winner; Production hostname for live traffic | no env mutation without Human gate; no new keys without grant |
+| **C12-02** | Secret key **M55 R8 Isolated E2E** | **M55-core** / Development / content-snake-42… | **M55 R8 Isolated E2E** | **2026-11-12** | **Used 4d ago** | Human UI 2026-11-28 | name suggests R8 isolation | **UNVERIFIED** — label does not prove R8 consumer; §11 **C11-04** | R8 lane name-only | **none** for HOME UIUX | **STOP_USE**; **no UIUX reuse**; HQ-01 unchanged | actual process/port/worktree consumer unknown | reassignment requires lane proof + Human grant; not substitutable for GitHub E2E secrets |
+| **C12-03** | Secret key **default** (M55-core Development) | **M55-core** / Development / content-snake-42… | **default** | prior §11 existence only | not observed 2026-11-28 | §11 **C11-03** | unknown | **UNVERIFIED** | unknown | **none** | **STOP_USE** | consumer unknown | do not select by label alone |
+| **C12-04** | Clerk app **M55-Official** Development | **M55-Official** / Development / **whole-halibut-25**.clerk.accounts.dev | *(frontend surface)* | not re-recorded | not re-recorded | Human UI 2026-11-28; §11 **C11-02** | customer-facing app namespace (historical) | **UNVERIFIED** for HOME / Production proof | M55-Official | **inspect_only** | **CK-11** `ask_human`; `production_bound` unclear | §2b / §2d publishable conflict history | no winner here |
+| **C12-05** | Secret key **M55-Standard-Key** | **M55-Official** / Development / whole-halibut-25… | **M55-Standard-Key** | **2026-02-25** | **Used 6mo ago** | Human UI 2026-11-28 | standard named dev secret | **UNVERIFIED** | M55-Official Dev | **none** without grant | **STOP_USE** for cross-lane reuse | not linked to CI E2E secrets | rotation only via Human + lane record |
+| **C12-06** | Secret key **default** (M55-Official Development) | **M55-Official** / Development / whole-halibut-25… | **default** | **2026-02-23** | **Used 9mo ago** | Human UI 2026-11-28 | unknown | **UNVERIFIED** | unknown | **none** | **STOP_USE** for cross-lane reuse | consumer unknown | do not infer from age alone |
+| **C12-07** | Clerk UI capability “Add new key” (M55-Official Development) | **M55-Official** / Development | *(UI action — not an asset)* | n/a | n/a | Human UI 2026-11-28 | future key creation entry point | n/a | n/a | **inspect_only** | **no key created**; **not approved** | any new HOME key remains **candidate only** | new keys require explicit Human grant + §12 row before use |
+| **C12-08** | GitHub Actions secret **M55_E2E_CLERK_PUBLISHABLE_KEY** | repo **lexsia228/m55-web** | secret name (not Clerk label) | n/a | updated **2026-07-30T06:35:36Z** | `gh secret list` metadata; commit **6eb5c942** wiring | CI **M55_E2E_CLEAN_CAPTURE** browser gates | **m55-audit-gate** browser steps（`.github/workflows/audit.yml`）when secrets present | CI / commercial quality gates | **CI read by Actions only**; **no local WT-060 copy required** for CI | **do not mutate** secrets this lane | **UNVERIFIED** Clerk app + secret **label** binding | confirm dashboard label ↔ secret without pasting values; no rotation in this lane |
+| **C12-09** | GitHub Actions secret **M55_E2E_CLERK_SECRET_KEY** | repo **lexsia228/m55-web** | secret name | n/a | updated **2026-07-30T06:39:11Z** | same as **C12-08** | paired sk for E2E clean capture | same as **C12-08** | CI | same as **C12-08** | same as **C12-08** | same as **C12-08** | same as **C12-08** |
+| **C12-10** | CI consumer bundle (three browser gates) | n/a | uses **C12-08** + **C12-09** | wired **2026-07-30** | success refs **44320704126**, **41696024585** | workflow + run metadata | `npm run test:e2e:commercial-visual-quality`, `test:e2e:method-authority-placement`, `test:e2e:commercial-quality-control-plane` | **verified historical** when those runs were green | PR CI lane | **workflow function only** — `m55-audit-gate` may invoke browser gates on PR events; **§12 does not grant** a CI rerun; **do not recommend** ad-hoc workflow rerun while Premium proof records remain **stale**; **does not** commit Premium PNG/PDF | Premium proof generator **not** in workflow | stale Premium records separate failure mode | no workflow add required for existing wiring |
+| **C12-11** | HOME lane WT-060 local auth path | `/Users/lexsia/Documents/M55_WORKTREE-seo-ai-discovery-v1` | n/a | n/a | n/a | §11 **C11-05**; Human 2026-11-28 | HOME UIUX / Premium canonical runner | **not established** on Mac | HOME UIUX (#258) | **HOLD** — no `:4331` launch | **STOP** Premium gen in dirty tree; use **port 3000** in isolated root only | no approved Mac credential handoff | after auth preflight + exact-source disposable root |
+| **C12-12** | R8 local route (do not conflate) | other worktree / **localhost:3001** | n/a | n/a | n/a | §11 **C11-06** | R8 lane | **UNVERIFIED** Clerk binding | R8 | **no reuse for HOME** | separate from HOME **3000** | port ≠ app proof | unchanged |
+
+**Chronology guard:** **C12-02** (`M55 R8 Isolated E2E`, created **2026-11-12**) must **not** be treated as the same object as **C12-08** / **C12-09** (GitHub secrets last updated **2026-07-30**).
+
+**Tenant isolation guard:** Adding a new Development secret key under M55-Official (or M55-core) **does not** by itself achieve tenant or lane isolation. Isolation requires documented **owner lane**, **verified consumer**, environment separation, and an explicit Human grant row before any use.
+
+**Future asset operations rule (registry-level, not authorization):**
+
+**Before creation (planning registry row only — not a key in Clerk):** record `intended_purpose`, `owning_lane`, `intended_runtime_consumer` (target lane/process—**not** verified proof), `environment identity` (app / environment / public domain names), `permitted_operation` (planned scope), and **explicit Human authorization** to create or to extend reuse beyond an already-proven consumer.
+
+**After creation and before any runtime use:** record `actual credential identity` (app, environment, secret label—**no values**), `verified_runtime_consumer` (lane-specific runtime proof), `environment separation evidence`, **explicit use authorization**, and a **durable registry update** (e.g. §12 row amendment). Creation does not substitute for verification; verification does not retroactively authorize skipped planning.
+
+1. Never enable use from **name alone** (e.g. “R8” in a label, “Standard” in a label, or “E2E” in a GitHub secret name).
+2. **Candidate** HOME keys (including any future M55-Official “Add new key” outcome) stay **not created / not usable** in SSOT until post-creation fields above are recorded and Human grant is explicit.
+3. GitHub E2E secrets: **change prohibited** in this lane without a separate Human/security gate. Binding to a Clerk app or secret **label** remains **UNVERIFIED** until dashboard↔secret correspondence is recorded without values.
+4. Premium experience evidence: **forbidden** in the dirty WT-060 tree; runner may delete prior governed evidence on start — use exact-HEAD disposable root only after dedicated auth preflight GO.
+
+**Human confirmation gap (single item, if Production app must be named):** In Clerk dashboard + Vercel Production **names only** (no values), confirm which Clerk **Production** instance (not Development `content-snake-42` / `whole-halibut-25`) binds `m55-webv2` Production at SHA `b71577dd…`. This pass found public `pk_live_` only; hostname **UNVERIFIED**.
+
+**Operating guard for this section:**
+
+- This edit confers no permission to use, copy, rotate, or create keys.
+- Do not replay full Clerk asset archaeology; update only via dated supplements or explicit invalidation.
+- Do not equate CI E2E secrets with R8-labeled or HOME-local credentials.
+- Any lift of STOP_USE or HQ-01 requires a new Human gate and fresh runtime evidence—not this section alone.
