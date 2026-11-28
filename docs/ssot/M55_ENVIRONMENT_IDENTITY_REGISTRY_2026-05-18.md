@@ -2534,15 +2534,17 @@
 
 **Prior evidence chain:** `M55-EVID-20260518-5Z-I-V-V-*` → `M55-EVID-20260518-5Z-I-V-U-*` → `M55-EVID-20260518-5Z-I-V-T-*` → `M55-EVID-20260518-5Z-I-V-S-*` → `M55-EVID-20260518-5Z-I-V-R-*` → `M55-EVID-20260518-5Z-I-V-Q-*` → `M55-EVID-20260518-5Z-I-V-P-*` → `M55-EVID-20260518-5Z-I-V-O-*` → `M55-EVID-20260518-5Z-I-V-N-*` → `M55-EVID-20260518-5Z-I-V-M-*` → `M55-EVID-20260518-5Z-I-V-L-*` → `M55-EVID-20260518-5Z-I-V-K-*` → `M55-EVID-20260518-5Z-I-V-J-*` → `M55-EVID-20260518-5Z-I-V-I-*` → `M55-EVID-20260518-5Z-I-V-H-*` → `M55-EVID-20260518-5Z-I-V-G-*` → `M55-EVID-20260518-5Z-I-W-*` → `M55-EVID-20260518-5Z-I-V-F-DEVICE-ORIGIN-*` → `M55-EVID-20260518-5Z-I-V-F-CLERK-ALIGNMENT-*` → `M55-EVID-20260518-5Z-I-V-E-*` → `M55-EVID-20260518-5Z-I-V-D-*` → `M55-EVID-20260518-5Z-I-V-C-*` → `M55-EVID-20260518-5Z-I-V-B-*` → `M55-EVID-20260518-5Z-I-V-A-*` → `M55-EVID-20260516-5Z-I-V-*`
 
----
+### Bridge note (2026-11-27 — docs-only main-track candidate)
+
+Section 11 below is preserved from feat/m55-seo-ai-discovery-v1 commit 8688a699 (registry-only supplement). It records Human observation only. It does not authorize Clerk secret use, HOME browser launch, merge, Production deployment, or lifting HOME STOP_USE.
 
 ## 11. Clerk app / secret-key label supplement（2026-11-25 — observation only）
 
-**Status:** `LOCAL_REGISTRY_DELTA_READY_FOR_HUMAN_REVIEW`. This section does not solve the Production-bound conflict, does not unblock HOME browser launch, and does not grant any credential use.
+**Status:** `HISTORICAL_OBSERVATION_ONLY` (2026-11-25 local registry supplement; not current Git/runtime authority). This section does not solve the Production-bound conflict, does not unblock HOME browser launch, and does not grant any credential use.
 
 **Scope:** one dated supplement. Sections 1 through 10 stay authoritative for their own dates. This section does not replace §1c, §2a, §2b, §2d, §2ag, §3 CK-11, or §3 HQ-01 / HQ-02, and it does not lift `do_not_touch`.
 
-**Rechecked before this edit:** workspace `/Users/lexsia/Documents/M55_WORKTREE-seo-ai-discovery-v1`, branch `feat/m55-seo-ai-discovery-v1`, HEAD `163d12bf4053dc49008d7c8202ac1e66b5d8a851`, index empty, 41 pre-existing modified paths, this registry path clean. Registry blob before the edit: `703fd0c3e81f8c2bda4c348424d11244fcc70385`. GLOBAL NEXT remains `PAYOUT_AND_SETTLEMENT`.
+**Historical local edit context (2026-11-25; not current state):** workspace `/Users/lexsia/Documents/M55_WORKTREE-seo-ai-discovery-v1`, branch `feat/m55-seo-ai-discovery-v1`, HEAD `163d12bf4053dc49008d7c8202ac1e66b5d8a851`, index empty, 41 pre-existing modified paths, this registry path clean. Registry blob before the edit: `703fd0c3e81f8c2bda4c348424d11244fcc70385`. GLOBAL NEXT remains `PAYOUT_AND_SETTLEMENT`.
 
 **Evidence, no secret values:**
 
