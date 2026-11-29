@@ -1226,6 +1226,16 @@ pair_resolved AS (
     'UNKNOWN'::text AS pair_old_app_new_schema,
     'UNKNOWN'::text AS pair_new_app_old_schema,
     'HOLD_COMPATIBILITY_UNPROVEN'::text AS pair_compatibility_classification,
+    'MIGRATE_THEN_DEPLOY'::text AS pair_provisional_rollout_order,
+    'CANDIDATE_UNPROVEN'::text AS pair_static_old_app_new_schema,
+    NOT (
+      s.s1 = 'APPLIED_EXACT' AND s.s2 = 'APPLIED_EXACT' AND s.s3 = 'APPLIED_EXACT'
+      AND s.s4 = 'APPLIED_EXACT' AND s.s5 = 'APPLIED_EXACT'
+      AND s.ledger_count = 0
+      AND s.pred_count = 1
+    ) AS pair_static_new_app_old_schema_incompatible,
+    'UNWIRED'::text AS pair_runtime_catalog_binding,
+    'HOLD_RUNTIME_CATALOG_UNBOUND'::text AS pair_production_authorization,
     md5(
       'M55_PAIR_P5_PRODUCTION_MIGRATION_PROGRAM_v1'
       || '|' || 'm55-soul-core'
@@ -1473,6 +1483,11 @@ SELECT
   (SELECT pr.pair_old_app_new_schema FROM pair_resolved pr) AS pair_old_app_new_schema,
   (SELECT pr.pair_new_app_old_schema FROM pair_resolved pr) AS pair_new_app_old_schema,
   (SELECT pr.pair_compatibility_classification FROM pair_resolved pr) AS pair_compatibility_classification,
+  (SELECT pr.pair_provisional_rollout_order FROM pair_resolved pr) AS pair_provisional_rollout_order,
+  (SELECT pr.pair_static_old_app_new_schema FROM pair_resolved pr) AS pair_static_old_app_new_schema,
+  (SELECT pr.pair_static_new_app_old_schema_incompatible FROM pair_resolved pr) AS pair_static_new_app_old_schema_incompatible,
+  (SELECT pr.pair_runtime_catalog_binding FROM pair_resolved pr) AS pair_runtime_catalog_binding,
+  (SELECT pr.pair_production_authorization FROM pair_resolved pr) AS pair_production_authorization,
   (SELECT pr.pair_observed_preflight_identity FROM pair_resolved pr) AS pair_observed_preflight_identity,
   (
     SELECT COALESCE(array_agg(pp.pair_versions[i] ORDER BY i), ARRAY[]::text[])

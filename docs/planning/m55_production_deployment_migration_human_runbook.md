@@ -55,6 +55,52 @@ Per-version planning classifies each P1–P7 as exactly one of:
 - `OBJECT_STATE_PARTIAL`
 - `UNKNOWN`
 
+## Pair P5 production migration program (bounded appendix)
+
+Status: **planning-only / not an execution authorization**
+Program: `M55_PAIR_P5_PRODUCTION_MIGRATION_PROGRAM_v1` on branch `feat/m55-pair-p5-owned-state-identity-v1` (PR #251)
+Authority surface: `scripts/production/m55_production_deployment_migration_authority.ts` Pair validators only
+
+### Human-approved cutover sequence (does not inherit across gates)
+
+1. Keep **current Production app** on `origin/main` until compatibility and per-version migration evidence are complete.
+2. Run **read-only** preflight/postcheck; bind Human approval to exact `required_apply_versions` from live observation.
+3. From the **five-version canonical allowlist**, apply on Production (`m55-soul-core`) **only** versions that a **fresh** read-only preflight marks `REQUIRED_APPLY`, each **one version per transaction**, with definitive COMMIT ACK and fresh postcheck after each (never blind-apply all five):
+   - Allowlist order: `20261009000000` → `20261010000000` → `20261013110000` → `20261030180000` → `20261115175500`
+   - Human approval must bind to that preflight’s exact `required_apply_versions` (subset may be empty when all five are already `APPLIED_EXACT`).
+   - Exclude Preview-only `20261008200000` forever on Production.
+4. **Separate Human GO** required for PR #251 merge to `main`. **Fresh confirmation required:** whether merge triggers an automatic Vercel Production deploy is **not asserted here**—confirm current project settings before merge.
+5. **Separate Human GO** for post-merge Production deploy verification and bounded runtime smoke.
+6. Purchase, webhook replay, live checkout, and deletion smoke remain blocked until explicitly authorized elsewhere.
+
+### Provisional Pair P5 compatibility (static, not operational GREEN)
+
+| Field | Value | Meaning |
+|---|---|---|
+| `provisional_rollout_order` | `MIGRATE_THEN_DEPLOY` | Human-approved **direction** only |
+| `static_old_app_new_schema` | `CANDIDATE_UNPROVEN` | Legacy app on new schema after migrations **not** proven GREEN |
+| `static_new_app_old_schema_incompatible` | negation of `pair_history_object_contract_green` (five `APPLIED_EXACT` **and** `ledger_count = 0` **and** `pred_count = 1`) | Static fail-closed signal; not operational GREEN |
+| `compatibility_classification` | `HOLD_COMPATIBILITY_UNPROVEN` | No `MIGRATE_THEN_DEPLOY_REQUIRED` executable promotion from static hints |
+| `production_authorization` | `HOLD_RUNTIME_CATALOG_UNBOUND` | SQL preflight cannot authorize apply without trusted runtime binding |
+| `runtime_catalog_binding` | `UNWIRED` | Observation-to-approval wiring not complete in this lane |
+
+### Safety conditions called out in Pair authority
+
+- **P3** replaces `m55_fulfill_compatibility_report_v1`; treat webhook/fulfillment overlap as a **concurrency window** until postcheck GREEN after P3.
+- **P4→P5**: between P4 apply and P5 `20261115175500`, consult `thread_id` FK may remain `ON DELETE RESTRICT`; account deletion can fail if send commits exist—P5 is required before deletion safety is restored.
+- **Concurrent checkout + webhook** during migration apply: assume **unsafe** until independent read-only verification at rest.
+- **Main merge** may trigger Vercel Production deployment depending on live project settings—**confirm fresh before merge**; **DB apply GO does not authorize merge** and **merge GO does not authorize DB apply**.
+
+### Pair P5 STOP (in addition to matrix below)
+
+- `HOLD_PAIR_RUNTIME_CATALOG_UNBOUND` or `HOLD_PAIR_RUNTIME_CATALOG_BINDING_UNPROVEN`
+- `HOLD_PAIR_STALE_PREFLIGHT` / `HOLD_PAIR_SQL_IDENTITY_MISMATCH`
+- `HOLD_PAIR_PREVIEW_LEDGER_INCLUDED`
+- Any fabricated approval object without matching SQL preflight identity
+- Claiming `TRUSTED_PRODUCTION_BOUND` without a separately authorized binding gate
+
+Pair P5 SQL outputs are **SELECT-only**; they document readiness labels only. **This appendix does not authorize Production apply.**
+
 ## Conditional rollout order (compatibility-bound)
 
 Rollout order is selected only after compatibility audit GREEN. Deploy-before-compatibility-audit is forbidden.

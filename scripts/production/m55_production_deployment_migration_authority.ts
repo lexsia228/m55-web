@@ -1057,6 +1057,34 @@ export type PairPerVersionPlanEntry = {
   status: PerVersionStatus;
 };
 
+export const PAIR_P5_PROVISIONAL_ROLLOUT_ORDER = 'MIGRATE_THEN_DEPLOY' as const;
+export const PAIR_P5_STATIC_OLD_APP_NEW_SCHEMA = 'CANDIDATE_UNPROVEN' as const;
+export const PAIR_P5_RUNTIME_CATALOG_BINDING_STATES = ['UNWIRED', 'TRUSTED_PRODUCTION_BOUND'] as const;
+export type PairP5RuntimeCatalogBindingState = (typeof PAIR_P5_RUNTIME_CATALOG_BINDING_STATES)[number];
+
+/** Human-approved cutover direction only; does not authorize migration apply or deploy. */
+export type PairP5CutoverCompatibilityAssessment = {
+  compatibility_classification: 'HOLD_COMPATIBILITY_UNPROVEN';
+  provisional_rollout_order: typeof PAIR_P5_PROVISIONAL_ROLLOUT_ORDER;
+  static_old_app_new_schema: typeof PAIR_P5_STATIC_OLD_APP_NEW_SCHEMA;
+  static_new_app_old_schema_incompatible: boolean;
+  migrate_then_deploy_executable: false;
+  runtime_operational_green: false;
+};
+
+export function assessPairP5CutoverCompatibility(input: {
+  pair_history_object_contract_green: boolean;
+}): PairP5CutoverCompatibilityAssessment {
+  return {
+    compatibility_classification: 'HOLD_COMPATIBILITY_UNPROVEN',
+    provisional_rollout_order: PAIR_P5_PROVISIONAL_ROLLOUT_ORDER,
+    static_old_app_new_schema: PAIR_P5_STATIC_OLD_APP_NEW_SCHEMA,
+    static_new_app_old_schema_incompatible: !input.pair_history_object_contract_green,
+    migrate_then_deploy_executable: false,
+    runtime_operational_green: false,
+  };
+}
+
 export type PairApplyPlan = {
   program_id: typeof PAIR_P5_PRODUCTION_PROGRAM_ID;
   per_version_plan: readonly PairPerVersionPlanEntry[];
@@ -1074,6 +1102,11 @@ export type PairApplyPlan = {
   old_app_new_schema: 'UNKNOWN';
   new_app_old_schema: 'UNKNOWN';
   compatibility_classification: 'HOLD_COMPATIBILITY_UNPROVEN';
+  provisional_rollout_order: typeof PAIR_P5_PROVISIONAL_ROLLOUT_ORDER;
+  static_old_app_new_schema: typeof PAIR_P5_STATIC_OLD_APP_NEW_SCHEMA;
+  static_new_app_old_schema_incompatible: boolean;
+  runtime_catalog_binding: 'UNWIRED';
+  production_authorization: 'HOLD_RUNTIME_CATALOG_UNBOUND';
 };
 
 export function buildPairMigrationRegistryFromFiles(root = process.cwd()): PairMigrationRegistryEntry[] {
@@ -1385,6 +1418,9 @@ export function computePairApplySetFromObservation(input: PairApplyObservation):
   const preflight_identity = createHash('md5')
     .update(buildPairObservedPreflightIdentityMaterial(input, verdicts, ledgerCount), 'utf8')
     .digest('hex');
+  const cutover = assessPairP5CutoverCompatibility({
+    pair_history_object_contract_green,
+  });
   return {
     program_id: PAIR_P5_PRODUCTION_PROGRAM_ID,
     per_version_plan,
@@ -1401,7 +1437,12 @@ export function computePairApplySetFromObservation(input: PairApplyObservation):
     purchase_wave_allowed: false,
     old_app_new_schema: 'UNKNOWN',
     new_app_old_schema: 'UNKNOWN',
-    compatibility_classification: 'HOLD_COMPATIBILITY_UNPROVEN',
+    compatibility_classification: cutover.compatibility_classification,
+    provisional_rollout_order: cutover.provisional_rollout_order,
+    static_old_app_new_schema: cutover.static_old_app_new_schema,
+    static_new_app_old_schema_incompatible: !pair_history_object_contract_green,
+    runtime_catalog_binding: 'UNWIRED',
+    production_authorization: 'HOLD_RUNTIME_CATALOG_UNBOUND',
   };
 }
 
@@ -1436,6 +1477,19 @@ export type PairApprovalBinding = {
   observed_pair4_threads_report_owner_fk_exact: boolean | null;
   observed_sql_preflight_identity: string;
   commit_ack_class: 'NOT_STARTED' | 'DEFINITIVE_COMMIT_ACK' | 'COMMIT_ACK_AMBIGUOUS' | 'UNKNOWN';
+  /** Untrusted caller claims do not authorize Production apply; TRUSTED requires a separate Human-bound wiring gate. */
+  claimed_runtime_catalog_binding?: PairP5RuntimeCatalogBindingState;
+};
+
+export type PairProductionAuthorizationAssessment = {
+  ok: false;
+  production_authorization: 'HOLD_RUNTIME_CATALOG_UNBOUND';
+  runtime_catalog_binding: 'UNWIRED';
+  binding_verification_flags: string[];
+  cutover_compatibility: PairP5CutoverCompatibilityAssessment;
+  identity_consistent: boolean;
+  pair_release_safe: false;
+  purchase_wave_allowed: false;
 };
 
 export function validatePairApplySetDependency(required: readonly string[]): boolean {
@@ -1447,6 +1501,48 @@ export function validatePairApplySetDependency(required: readonly string[]): boo
     if (PAIR_CANONICAL_VERSIONS.indexOf(required[i - 1]) !== idx - 1) return false;
   }
   return true;
+}
+
+export function assessPairProductionAuthorization(
+  binding: PairApprovalBinding,
+  root = process.cwd(),
+): PairProductionAuthorizationAssessment {
+  const validation = validatePairProductionApproval(binding, root);
+  const observedPlan = computePairApplySetFromObservation({
+    history_versions: binding.observed_history_versions,
+    external_predecessor_count: binding.observed_external_predecessor_count,
+    version_object_state: binding.observed_version_object_state,
+    fulfill_catalog: binding.observed_fulfill_catalog,
+    consult_threads_present: binding.observed_consult_threads_present,
+    consult_messages_present: binding.observed_consult_messages_present,
+    consult_send_commits_present: binding.observed_consult_send_commits_present,
+    consult_reserve_security_exact: binding.observed_consult_reserve_security_exact,
+    cascade_fk_exact_count: binding.observed_cascade_fk_exact_count,
+    consult_thread_fk_total_count: binding.observed_consult_thread_fk_total_count,
+    pair1_owner_unique_exact: binding.observed_pair1_owner_unique_exact,
+    pair1_identity_trigger_exact: binding.observed_pair1_identity_trigger_exact,
+    pair1_identity_owner_fk_exact: binding.observed_pair1_identity_owner_fk_exact,
+    pair2_checkout_fns_exact: binding.observed_pair2_checkout_fns_exact,
+    pair2_classify_fn_exact: binding.observed_pair2_classify_fn_exact,
+    pair4_rls_force_all_exact: binding.observed_pair4_rls_force_all_exact,
+    pair4_commit_fns_exact: binding.observed_pair4_commit_fns_exact,
+    pair4_ensure_fn_exact: binding.observed_pair4_ensure_fn_exact,
+    pair4_backfill_fn_exact: binding.observed_pair4_backfill_fn_exact,
+    pair4_messages_thread_fk_exact: binding.observed_pair4_messages_thread_fk_exact,
+    pair4_threads_report_owner_fk_exact: binding.observed_pair4_threads_report_owner_fk_exact,
+  });
+  return {
+    ok: false,
+    production_authorization: 'HOLD_RUNTIME_CATALOG_UNBOUND',
+    runtime_catalog_binding: 'UNWIRED',
+    binding_verification_flags: validation.failed_flags,
+    cutover_compatibility: assessPairP5CutoverCompatibility({
+      pair_history_object_contract_green: observedPlan.pair_history_object_contract_green,
+    }),
+    identity_consistent: validation.identity_consistent,
+    pair_release_safe: false,
+    purchase_wave_allowed: false,
+  };
 }
 
 export function validatePairProductionApproval(binding: PairApprovalBinding, root = process.cwd()): {
@@ -1499,6 +1595,9 @@ export function validatePairProductionApproval(binding: PairApprovalBinding, roo
   }
   if (binding.observed_sql_preflight_identity !== observedPlan.preflight_identity) {
     failed.push('HOLD_PAIR_SQL_IDENTITY_MISMATCH');
+  }
+  if (binding.claimed_runtime_catalog_binding === 'TRUSTED_PRODUCTION_BOUND') {
+    failed.push('HOLD_PAIR_RUNTIME_CATALOG_BINDING_UNPROVEN');
   }
   failed.push('HOLD_PAIR_RUNTIME_CATALOG_UNBOUND');
   if (

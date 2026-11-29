@@ -58,6 +58,10 @@ import {
   sqlHasSingleTopLevelSelect,
   PAIR_CANONICAL_VERSIONS,
   PAIR_FULFILL_PROSRC_MD5,
+  PAIR_P5_PROVISIONAL_ROLLOUT_ORDER,
+  PAIR_P5_STATIC_OLD_APP_NEW_SCHEMA,
+  assessPairP5CutoverCompatibility,
+  assessPairProductionAuthorization,
   PAIR_MIGRATION_REGISTRY_PATHS,
   PAIR_P5_EXCLUDED_PREVIEW_LEDGER_VERSION,
   buildPairMigrationRegistryFromFiles,
@@ -995,6 +999,11 @@ describe('pair p5 production program', () => {
     assert.equal(plan.compatibility_classification, 'HOLD_COMPATIBILITY_UNPROVEN');
     assert.equal(plan.old_app_new_schema, 'UNKNOWN');
     assert.equal(plan.new_app_old_schema, 'UNKNOWN');
+    assert.equal(plan.static_old_app_new_schema, PAIR_P5_STATIC_OLD_APP_NEW_SCHEMA);
+    assert.equal(plan.provisional_rollout_order, PAIR_P5_PROVISIONAL_ROLLOUT_ORDER);
+    assert.equal(plan.static_new_app_old_schema_incompatible, !plan.pair_history_object_contract_green);
+    assert.equal(plan.runtime_catalog_binding, 'UNWIRED');
+    assert.equal(plan.production_authorization, 'HOLD_RUNTIME_CATALOG_UNBOUND');
   });
 
   it('103. missing predecessor, history/object drift, and wrong cascade hold', () => {
@@ -1048,6 +1057,11 @@ describe('pair p5 production program', () => {
     assert.equal(plan.pair_release_safe, false);
     assert.equal(plan.purchase_wave_allowed, false);
     assert.equal(plan.required_apply_versions.length, 0);
+    assert.equal(plan.old_app_new_schema, 'UNKNOWN');
+    assert.equal(plan.new_app_old_schema, 'UNKNOWN');
+    assert.equal(plan.static_new_app_old_schema_incompatible, !plan.pair_history_object_contract_green);
+    assert.equal(plan.compatibility_classification, 'HOLD_COMPATIBILITY_UNPROVEN');
+    assert.equal(plan.production_authorization, 'HOLD_RUNTIME_CATALOG_UNBOUND');
   });
 
   it('105. stale approval, excluded ledger, and multi-version execution hold', () => {
@@ -1203,6 +1217,12 @@ describe('pair p5 production program', () => {
     );
     assert.match(preflight, /pair_observed_preflight_identity/);
     assert.match(postcheck, /pair_observed_preflight_identity/);
+    assert.match(preflight, /pair_provisional_rollout_order/);
+    assert.match(postcheck, /pair_provisional_rollout_order/);
+    assert.match(preflight, /pair_runtime_catalog_binding/);
+    assert.match(postcheck, /pair_production_authorization/);
+    assert.match(preflight, /HOLD_RUNTIME_CATALOG_UNBOUND/);
+    assert.match(postcheck, /CANDIDATE_UNPROVEN/);
     assert.match(preflight, /compatibility_consult_messages/);
     assert.match(postcheck, /compatibility_consult_messages/);
     assert.match(postcheck, /s\.s1 = 'APPLIED_EXACT' AND s\.s2 = 'APPLIED_EXACT' AND s\.s3 = 'APPLIED_EXACT'/);
@@ -1706,5 +1726,137 @@ describe('pair p5 production program', () => {
     assert.equal(prestatePlan.per_version_plan.every((row) => row.status === 'REQUIRED_APPLY'), true);
     assert.equal(prestatePlan.pair_history_object_contract_green, false);
     assert.equal(prestatePlan.stop_required, false);
+  });
+
+  it('117. cutover compatibility stays HOLD; runtime catalog stays UNWIRED; forged trust claim fails', () => {
+    const cutoverPre = assessPairP5CutoverCompatibility({ pair_history_object_contract_green: false });
+    assert.equal(cutoverPre.compatibility_classification, 'HOLD_COMPATIBILITY_UNPROVEN');
+    assert.equal(cutoverPre.provisional_rollout_order, PAIR_P5_PROVISIONAL_ROLLOUT_ORDER);
+    assert.equal(cutoverPre.migrate_then_deploy_executable, false);
+    assert.equal(cutoverPre.static_new_app_old_schema_incompatible, true);
+
+    const cutoverPost = assessPairP5CutoverCompatibility({ pair_history_object_contract_green: true });
+    assert.equal(cutoverPost.compatibility_classification, 'HOLD_COMPATIBILITY_UNPROVEN');
+    assert.equal(cutoverPost.migrate_then_deploy_executable, false);
+    assert.equal(cutoverPost.static_new_app_old_schema_incompatible, false);
+
+    const ready = computePairApplySetFromObservation({
+      history_versions: [],
+      external_predecessor_count: 1,
+      version_object_state: absentObjects,
+      ...prestate,
+    });
+    const sha = computePairRegistrySha256(buildPairMigrationRegistryFromFiles(ROOT));
+    const bindingBase = {
+      production_supabase_project: PRODUCTION_SUPABASE_PROJECT,
+      approved_feature_head: 'c123137f619afe97c72a6c6ea63f8c667a1b995d',
+      observed_feature_head: 'c123137f619afe97c72a6c6ea63f8c667a1b995d',
+      pair_registry_sha256: sha,
+      approved_required_apply_versions: [...ready.required_apply_versions],
+      approved_already_applied_versions: [],
+      approved_preflight_identity: ready.preflight_identity,
+      observed_history_versions: [],
+      observed_external_predecessor_count: 1,
+      observed_version_object_state: absentObjects,
+      observed_fulfill_catalog: prestate.fulfill_catalog,
+      observed_consult_threads_present: false,
+      observed_consult_messages_present: false,
+      observed_consult_send_commits_present: false,
+      observed_consult_reserve_security_exact: false,
+      observed_cascade_fk_exact_count: 0,
+      observed_consult_thread_fk_total_count: 0,
+      observed_pair1_owner_unique_exact: false,
+      observed_pair1_identity_trigger_exact: false,
+      observed_pair1_identity_owner_fk_exact: false,
+      observed_pair2_checkout_fns_exact: false,
+      observed_pair2_classify_fn_exact: false,
+      observed_pair4_rls_force_all_exact: false,
+      observed_pair4_commit_fns_exact: false,
+      observed_pair4_ensure_fn_exact: false,
+      observed_pair4_backfill_fn_exact: false,
+      observed_pair4_messages_thread_fk_exact: false,
+      observed_pair4_threads_report_owner_fk_exact: false,
+      observed_sql_preflight_identity: ready.preflight_identity,
+      commit_ack_class: 'NOT_STARTED' as const,
+    };
+    const forged = validatePairProductionApproval(
+      { ...bindingBase, observed_consult_send_commits_present: false },
+      ROOT,
+    );
+    assert.equal(forged.ok, false);
+    assert.match(forged.failed_flags.join(','), /HOLD_PAIR_RUNTIME_CATALOG_UNBOUND/);
+
+    const trustedClaim = validatePairProductionApproval(
+      {
+        ...bindingBase,
+        claimed_runtime_catalog_binding: 'TRUSTED_PRODUCTION_BOUND',
+      },
+      ROOT,
+    );
+    assert.equal(trustedClaim.ok, false);
+    assert.match(trustedClaim.failed_flags.join(','), /HOLD_PAIR_RUNTIME_CATALOG_BINDING_UNPROVEN/);
+    assert.match(trustedClaim.failed_flags.join(','), /HOLD_PAIR_RUNTIME_CATALOG_UNBOUND/);
+
+    const assessed = assessPairProductionAuthorization(bindingBase as Parameters<typeof assessPairProductionAuthorization>[0], ROOT);
+    assert.equal(assessed.ok, false);
+    assert.equal(assessed.runtime_catalog_binding, 'UNWIRED');
+    assert.equal(assessed.production_authorization, 'HOLD_RUNTIME_CATALOG_UNBOUND');
+    assert.equal(assessed.cutover_compatibility.migrate_then_deploy_executable, false);
+  });
+
+  it('118. static_new_app_old_schema_incompatible tracks pair_history_object_contract_green; SQL aligned; auth always HOLD', () => {
+    const ledgerMix = computePairApplySetFromObservation({
+      history_versions: [PAIR_P5_EXCLUDED_PREVIEW_LEDGER_VERSION, ...PAIR_CANONICAL_VERSIONS],
+      external_predecessor_count: 1,
+      version_object_state: exactObjects,
+      ...applied,
+    });
+    assert.equal(ledgerMix.pair_history_object_contract_green, false);
+    assert.equal(ledgerMix.static_new_app_old_schema_incompatible, true);
+    assert.equal(ledgerMix.old_app_new_schema, 'UNKNOWN');
+    assert.equal(ledgerMix.production_authorization, 'HOLD_RUNTIME_CATALOG_UNBOUND');
+
+    const predBad = computePairApplySetFromObservation({
+      history_versions: [...PAIR_CANONICAL_VERSIONS],
+      external_predecessor_count: 0,
+      version_object_state: exactObjects,
+      ...applied,
+    });
+    assert.equal(predBad.per_version_plan.every((r) => r.status === 'APPLIED_EXACT'), true);
+    assert.equal(predBad.pair_history_object_contract_green, false);
+    assert.equal(predBad.static_new_app_old_schema_incompatible, true);
+
+    const clean = computePairApplySetFromObservation({
+      history_versions: [...PAIR_CANONICAL_VERSIONS],
+      external_predecessor_count: 1,
+      version_object_state: exactObjects,
+      ...applied,
+    });
+    assert.equal(clean.pair_history_object_contract_green, true);
+    assert.equal(clean.static_new_app_old_schema_incompatible, false);
+    assert.equal(clean.pair_release_safe, false);
+    assert.equal(clean.purchase_wave_allowed, false);
+
+    const partial = computePairApplySetFromObservation({
+      history_versions: [PAIR_CANONICAL_VERSIONS[0], PAIR_CANONICAL_VERSIONS[1]],
+      external_predecessor_count: 1,
+      version_object_state: {
+        ...absentObjects,
+        [PAIR_CANONICAL_VERSIONS[0]]: 'EXACT',
+        [PAIR_CANONICAL_VERSIONS[1]]: 'EXACT',
+      },
+      ...prestate,
+    });
+    assert.equal(partial.pair_history_object_contract_green, false);
+    assert.equal(partial.static_new_app_old_schema_incompatible, true);
+
+    const preflight = readFileSync(PREFLIGHT_SQL, 'utf8');
+    const postcheck = readFileSync(POSTCHECK_SQL, 'utf8');
+    const alignedSnippet =
+      /NOT \(\s+s\.s1 = 'APPLIED_EXACT'[\s\S]*s\.ledger_count = 0\s+AND s\.pred_count = 1\s+\) AS pair_static_new_app_old_schema_incompatible/;
+    assert.match(preflight, alignedSnippet);
+    assert.match(postcheck, alignedSnippet);
+    assert.equal(parseSqlMutationKeywords(preflight).length, 0);
+    assert.equal(parseSqlMutationKeywords(postcheck).length, 0);
   });
 });
