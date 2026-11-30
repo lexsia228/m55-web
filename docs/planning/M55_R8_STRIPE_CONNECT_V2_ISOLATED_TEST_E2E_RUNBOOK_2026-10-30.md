@@ -2,6 +2,28 @@
 
 **Scope:** local / isolated verification only. No Production or Preview mutation. No live keys. No secret values in logs, chat, git, or review patches.
 
+## Stripe TEST platform governance（2026-11-30）
+
+**Canonical R8 integrated TEST platform:** Stripe TEST suffix **GUK14O**（registry `docs/ssot/M55_ENVIRONMENT_IDENTITY_REGISTRY_2026-05-18.md` §1d）.
+**Preserved commerce TEST catalog:** suffix **K2DCT5** — do **not** use for R8 integrated purchase workaround.
+**Credential separation in `.env.m55-r8-isolated.local`:**
+
+| Env name | Lane | Platform |
+|----------|------|----------|
+| `M55_STRIPE_CONNECT_SECRET_KEY` | Connect / provider | **GUK14O**（bound） |
+| `M55_R8_STRIPE_CONNECT_WEBHOOK_SECRET` | `POST /api/stripe/connect/webhook` | **GUK14O** |
+| `STRIPE_SECRET_KEY` | Buyer checkout + `POST /api/stripe/webhook` client | **GUK14O** when integrated; **unset** until separate Human GO |
+| `STRIPE_WEBHOOK_SECRET` | Buyer webhook signatures | **unset** until separate Human GO |
+
+Do **not** assume the Connect secret authorizes buyer checkout. Do **not** point buyer commerce at **K2DCT5** for integrated R8 E2E.
+
+**Stripe CLI binaries（paths only — no secrets):**
+
+| Binary | Version | Use |
+|--------|---------|-----|
+| `$HOME/.local/share/m55-r8/stripe-cli/1.55.15/stripe` | 1.55.15 | R8 isolated listener tooling |
+| Homebrew `stripe` | 1.40.9 | Historical/global lanes — not R8 canonical |
+
 ## Two lanes (do not mix)
 
 | Lane | Purpose | Stripe Connect account owner |
@@ -76,11 +98,16 @@ Isolated HTTP ingress: **`POST /api/stripe/connect/webhook`** when:
 - alignment script passes
 - `M55_R8_STRIPE_CONNECT_WEBHOOK_SECRET` (Stripe test `whsec_…`)
 
-Stripe CLI example (Human local):
+Stripe CLI example (Human local — prefer isolated **1.55.15** binary; **separate** listener from buyer commerce; **do not start without Human GO**):
 
 ```bash
-stripe listen --forward-to localhost:3000/api/stripe/connect/webhook
+"$HOME/.local/share/m55-r8/stripe-cli/1.55.15/stripe" listen \
+  --events-from @self \
+  --events v2.core.account.updated \
+  --forward-to http://localhost:3001/api/stripe/connect/webhook
 ```
+
+Buyer commerce forwarding（when separately authorized）must use **`STRIPE_WEBHOOK_SECRET`** on `/api/stripe/webhook` — not the Connect signing secret.
 
 **Implemented:** signature verification, allowed Connect event types, DB append to `m55_r8_provider_onboarding_events_v1`, idempotency by `stripe_evt:<event id>`.  
 **Not yet applied from webhooks:** automatic payout-capability snapshot sync (`snapshotSyncApplied: false` until v2 event shape is evidenced in isolation).

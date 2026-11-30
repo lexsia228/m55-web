@@ -153,6 +153,32 @@
 
 ---
 
+## 1d. R8 Stripe TEST environment governance（2026-11-30 — explicit Human approval）
+
+**Human approval:** explicit authorization in gate **M55 R8 — STRIPE ENVIRONMENT GOVERNANCE CORRECTION & ATOMIC DURABILITY**（2026-11-30）— GUK14O integrated canonical; K2DCT5 ACTIVE_PRESERVE; production unchanged; new sandbox prohibited; environment deletion prohibited; commerce-only purchase on K2DCT5 rejected.
+
+**Canonical authority for integrated R8 isolated TEST:** platform suffix **GUK14O**（Human label: New business サンドボックス）.
+**Preserved commerce TEST catalog (not R8 integrated canonical):** platform suffix **K2DCT5**（Human label: M55WEB テスト環境）.
+**Production commerce:** unchanged — `stripe.account.M55WEB` **live**（§1, CK-08）.
+**Prohibited:** new Stripe sandbox/account creation · environment deletion/name change · commerce-only purchase on **K2DCT5** as an R8 integrated workaround.
+
+**Same-platform rule (Separate Charges and Transfers):** buyer charges (`STRIPE_SECRET_KEY`) and Connect connected accounts (`M55_STRIPE_CONNECT_SECRET_KEY`) must belong to the **same Stripe platform account** for integrated checkout + commission E2E. Suffix match across TEST/LIVE modes does **not** prove same environment.
+
+| stable_id | provider | mode | platform_suffix6 | human_label | creation_date | creation_reason | human_approval_ref | actual_consumers | worktree_runtime_binding | credential_storage_metadata | product_price_ownership | webhook_ownership | dependencies | lifecycle | retirement_condition | evidence_source | observation_date |
+|-----------|----------|------|------------------|-------------|---------------|-----------------|-------------------|------------------|---------------------------|----------------------------|-------------------------|-------------------|--------------|-----------|---------------------|-----------------|------------------|
+| `stripe.test.platform.GUK14O` | Stripe | TEST | GUK14O | New business サンドボックス | **UNKNOWN**（Dashboard） | R8-A isolated Connect v2 proof lane | commit `6c216c47`（2026-10-29）; explicit Human approval gate 2026-11-30（§1d header） | `stripeConnectAdapter`, `POST /api/stripe/connect/webhook`, R8 provider onboarding | `feat/m55-r8-a-provider-onboarding-v1` · `.env.m55-r8-isolated.local` · stack `m55_r8_isolated_stack_20261105` | `M55_STRIPE_CONNECT_SECRET_KEY` → isolated env file（gitignored, mode 600）; `STRIPE_SECRET_KEY` **unset**; buyer `STRIPE_WEBHOOK_SECRET` **unset**; `M55_R8_STRIPE_CONNECT_WEBHOOK_SECRET` → isolated env file | Human-observed product count **0**（2026-11-29）; **candidate** one Full TEST Product+Price on A only（separate Human GO for Stripe mutation） | Connect: `M55_R8_STRIPE_CONNECT_WEBHOOK_SECRET` → `/api/stripe/connect/webhook` | Supabase isolated stack · existing bound connected account suffix **chZc6A** · qualified touch evidence（no recreate） | **ACTIVE_CANONICAL_R8_INTEGRATED_TEST** | Human GO + evidence that integrated E2E superseded or platform retired; **no auto-delete** | GET `/v1/account` via isolated Connect key（2026-11-29）; `.artifact/_webhook_step3/delivery/ENVIRONMENT-IDENTITY.json` | 2026-11-30 |
+| `stripe.test.platform.K2DCT5` | Stripe | TEST | K2DCT5 | M55WEB テスト環境 | **UNKNOWN** | Historical commerce TEST catalog; not R8 integrated canonical | **UNKNOWN**（Dashboard create）; explicit Human approval preserve decision（2026-11-30） | `lib/stripe.ts`, `app/api/purchase/checkout`, `app/api/stripe/webhook`（when bound） | Not bound to R8 isolated env; Homebrew Stripe CLI default profile metadata（**no secret values in git**） | TEST commerce credentials **not** in R8 isolated file; full values **PRIVATE_EVIDENCE_VAULT_ONLY** | Human-observed **14** products; existing **M55 プレミアムレポート フル** JPY **1480**; Product/Price GET verification **NOT_RUN** | Buyer lane `STRIPE_WEBHOOK_SECRET` when commerce listener armed — **separate** from Connect secret | Production **live** M55WEB registry（CK-08）— **do not conflate** TEST catalog with LIVE credentials | **ACTIVE_PRESERVE** | Explicit Human retirement only; **not** eligible for deletion while catalog reuse pending | Human observation（2026-11-29）; `ops/registries/config_id_registry.json` production metadata | 2026-11-30 |
+
+**Operational CLI assets（non-secret paths only）:**
+
+| asset_id | path | version | purpose | distinct_from |
+|----------|------|---------|---------|---------------|
+| `m55.r8.stripe_cli.isolated` | `$HOME/.local/share/m55-r8/stripe-cli/1.55.15/stripe` | 1.55.15 | R8 isolated lane listener tooling（**not started** by SSOT edits） | Homebrew `/opt/homebrew/bin/stripe` **1.40.9** — historical reply-ticket / global CLI |
+
+**Price / account ID storage:** full Stripe Product id, Price id, and `acct_*` values remain **PRIVATE_EVIDENCE_VAULT_ONLY** — record only suffix6, env var **names**, and `vault_ref` / isolated-file pointers in `ops/registries/*`.
+
+---
+
 ## 1b. UI unlock verification（`5Z-I-W` — redacted）
 
 | Check | Result | Notes |
@@ -2195,6 +2221,8 @@
 | **CK-06** | Supabase **`m55-soul-core` / main / PRODUCTION** | **canonical** | **yes** | **use** | **prohibited** | **Supabase** |
 | **CK-07** | Supabase app tables **`user_id` = Clerk userId** | **canonical** | **yes** | **use** | **prohibited** | **SSOT** |
 | **CK-08** | Stripe **`M55WEB` live** | **canonical** | **yes** | **use** | **prohibited** | **Stripe** |
+| **CK-12** | Stripe TEST **`GUK14O`**（R8 integrated canonical） | **canonical** | **no** | **use_r8_isolated_only** | **prohibited** | **§1d** |
+| **CK-13** | Stripe TEST **`K2DCT5`**（commerce catalog preserve） | **hold_preserve** | **no** | **inspect_only** | **prohibited** | **§1d** |
 | **CK-09** | Stripe product lane **`DTR_CORE_STATIC_V1`** | **canonical** | **yes** | **use** | **prohibited** | **Stripe** |
 | **CK-10** | Stripe webhook intent **`/api/stripe/webhook` on m55-webv2** | **canonical** | **yes** | **inspect_only** | **prohibited** | **SSOT** |
 | **CK-11** | Clerk app **`M55-Official`**（**winner unresolved — conflict**） | **canonical** | **unclear** | **ask_human** | **prohibited** | **Clerk** |

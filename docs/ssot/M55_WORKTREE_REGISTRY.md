@@ -1541,6 +1541,23 @@ All other prior registry worktrees, including WT-001 and WT-009: **REMOVED** fro
 
 ---
 
+## R8 isolated Stripe environment binding（2026-11-30 — durable lane note）
+
+| Field | Value |
+|---|---|
+| **Path** | `/Users/lexsia/Documents/M55_WORKTREE-r8-a-provider-onboarding-v1` |
+| **Branch** | `feat/m55-r8-a-provider-onboarding-v1` |
+| **Lane** | R8-A provider onboarding + R8 isolated formal E2E |
+| **Local stack** | `m55_r8_isolated_stack_20261105`（API **54321** · Postgres **54322**） |
+| **Isolated env file** | `.env.m55-r8-isolated.local`（worktree `.env.local` symlink） |
+| **Stripe TEST canonical（integrated）** | platform suffix **GUK14O** — see `docs/ssot/M55_ENVIRONMENT_IDENTITY_REGISTRY_2026-05-18.md` §1d |
+| **Stripe TEST preserved commerce catalog** | platform suffix **K2DCT5** — preserve; not integrated canonical |
+| **Stripe CLI（R8 isolated）** | `$HOME/.local/share/m55-r8/stripe-cli/1.55.15/stripe` |
+| **Runbook** | `docs/planning/M55_R8_STRIPE_CONNECT_V2_ISOLATED_TEST_E2E_RUNBOOK_2026-10-30.md` |
+| **Volatile Git** | `npm run m55:context` after `git fetch origin` |
+
+---
+
 ## Non-worktree directories explicitly excluded
 
 The following paths under `/Users/lexsia/Documents/` are **not** Git worktrees and are **not** rows in this registry:
