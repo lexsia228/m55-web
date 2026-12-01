@@ -81,11 +81,8 @@ jobs:
       # substitute: these specs measure the eight required viewports for
       # overflow, clipping, fixed overlap, contrast, focus, desktop width,
       # plan co-visibility, and method placement order.
-      # packages.microsoft.com returned HTTP 403 during apt dependency install
-      # on the hosted runner. Browser binary only; OS libraries are not assured.
-      # Downstream browser gates remain fail-closed.
       - name: Install Playwright Chromium (locked)
-        run: npx playwright install chromium
+        run: npx playwright install --with-deps chromium
 
       - name: M55 commercial visual quality browser gate
         run: npm run test:e2e:commercial-visual-quality
