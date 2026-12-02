@@ -3614,7 +3614,7 @@
 .wrap .premiumChapterBody { color:#263a40; font-size:1rem; line-height:2.15; margin:0 0 22px; text-wrap:pretty; }
 .wrap .premiumChapterToolbar { grid-column:1; grid-row:3; flex-wrap:wrap; gap:8px; padding:16px 20px 24px; }
 .wrap .premiumChapterStep { color:#173a37; min-height:44px; border-color:#9bb0a4; }
-.wrap .premiumSampleDisclaimer { grid-column:1/-1; padding:18px 26px; color:#c3d1cb; font-size:.875rem; line-height:1.8; }
+.wrap .premiumSampleDisclaimer { grid-column:1/-1; padding:18px 26px; color:#173a37; font-size:.875rem; line-height:1.8; }
 .wrap .planComparisonSurface { background:#f5f0e7; color:#0b1a2b; border-radius:0; padding:clamp(24px,3vw,40px); margin-top:36px; }
 .wrap .planComparisonLead { color:#0b1a2b; font:500 clamp(1.2rem,2vw,1.4rem)/1.75 'Hiragino Mincho ProN','Yu Mincho',serif; text-wrap:pretty; max-width:40rem; }
 .wrap .planComparisonRow { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%, 18rem),1fr)); gap:0; }
@@ -3723,14 +3723,14 @@
 .wrap .finalCtaGroup { align-items:center; justify-content:center; margin-inline:auto; gap:16px; }
 .chapterPurpose { display:block; margin-top:6px; font-size:.72rem; line-height:1.65; font-weight:400; color:inherit; opacity:.88; }
 .wrap .premiumChapterPanel { scroll-margin-top:calc(var(--m55-home-header-height,80px) + 24px); }
-.wrap .premiumSampleDisclaimer { color:#c3d1cb; }
+.wrap .premiumSampleDisclaimer { color:#173a37; }
 .planSharedChapters { border-block:1px solid #bdcbbd; padding:18px 0; line-height:2; text-wrap:pretty; }
 .wrap .premiumProductUnit { border-color:rgba(82,113,116,.45); background:rgba(8,18,32,.28); padding:22px 18px 12px; }
 .wrap .planSharedMark { color:#285f61; border-color:#8da9a0; background:rgba(125,168,164,.18); }
 .wrap .meaningFlow { margin-top:24px; }
 .planDelta { color:#285f61; font-weight:600; margin:20px 0; text-wrap:pretty; }
 .wrap .premiumDarkStage .planDelta,
-.wrap .premiumDarkStage .planUpgradeNote { color:#e4f0ea; font-weight:600; line-height:1.85; text-wrap:pretty; }
+.wrap .premiumDarkStage .planUpgradeNote { color:#263c3c; font-weight:600; line-height:1.85; text-wrap:pretty; }
 .wrap .planUpgradeNote { margin:0 0 18px; }
 /* Soften 701–900 poster discontinuity without changing the intentional ≤700 mobile crop. */
 @media(min-width:701px) and (max-width:900px) {
