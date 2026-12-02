@@ -101,7 +101,7 @@
       "env_name": "STRIPE_PRICE_DTR_CORE_FULL_V1",
       "provider": "stripe",
       "environment": "test",
-      "purpose": "R8 integrated canonical TEST platform GUK14O; candidate one Full one_time Price JPY 1480 for dtr_core_full_v1; Stripe object not created in this gate",
+      "purpose": "R8 integrated canonical TEST GUK14O; one Full one_time Price JPY 1480 inclusive tax; Human Dashboard create visual GREEN 2026-12-02 (SSOT); re-create prohibited; lookup key m55_r8_test_dtr_core_full_v1_jpy1480; API/readback and env bind pending; purchase not authorized",
       "expected_amount": 1480,
       "currency": "JPY",
       "product_key": "dtr_core_full_v1",

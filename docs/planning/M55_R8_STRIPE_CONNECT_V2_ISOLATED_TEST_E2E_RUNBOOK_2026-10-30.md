@@ -17,6 +17,24 @@
 
 Do **not** assume the Connect secret authorizes buyer checkout. Do **not** point buyer commerce at **K2DCT5** for integrated R8 E2E.
 
+## R8 canonical Full commerce fixture（lifecycle 2026-12-02）
+
+**Human create GO（2026-12-02）:** Product + default Price on **GUK14O** — Dashboard display **M55-R8-INTEGRATED-TEST**（visual observation）; Human visual **GREEN**; **re-create prohibited**; **no purchase**.
+
+**Registry documentation gate（separate）:** external asset SSOT/registry rows — **not** Price-id vault, API GET, or env bind.
+
+| Item | Value |
+|------|--------|
+| Product name | M55 プレミアムレポート フル |
+| `productId` / SKU | `dtr_core_full_v1` |
+| Amount | JPY **1480** · one_time · inclusive tax |
+| Lookup key（input） | `m55_r8_test_dtr_core_full_v1_jpy1480` |
+| Checkout contract | `POST /api/purchase/checkout` · `metadata.productId` · `STRIPE_PRICE_DTR_CORE_FULL_V1`（**unset** until bind GO） |
+| Buyer webhook contract | `checkout.session.completed` + `payment_intent.succeeded` · buyer `STRIPE_WEBHOOK_SECRET`（≠ Connect） |
+| Env bind name | `STRIPE_PRICE_DTR_CORE_FULL_V1` → `.env.m55-r8-isolated.local` only when authorized（full Price id **not in git**） |
+| Registry row | `STRIPE_PRICE_DTR_CORE_FULL_V1_R8_CANONICAL_TEST` — config registry L0 until readback |
+| Pending | Stripe API GET parity · lookup readback · buyer `STRIPE_SECRET_KEY` + `STRIPE_WEBHOOK_SECRET` bind |
+
 **Stripe CLI binaries（paths only — no secrets):**
 
 | Binary | Version | Use |
