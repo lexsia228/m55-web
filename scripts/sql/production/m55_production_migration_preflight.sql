@@ -1511,5 +1511,9 @@ SELECT
       OR (SELECT pc.ledger_count FROM pair_counts pc) <> 0
       OR (SELECT pc.pred_count FROM pair_counts pc) IS DISTINCT FROM 1
     FROM pair_resolved pr
-  ) AS pair_stop_required
+  ) AS pair_stop_required,
+  (SELECT pc.ledger_count FROM pair_counts pc) AS pair_observation_preview_ledger_count,
+  (SELECT pc.pred_count FROM pair_counts pc) AS pair_observation_external_predecessor_count,
+  'm55-soul-core'::text AS pair_expected_production_project,
+  'SELECT_ONLY_UNVERIFIED'::text AS pair_catalog_observation_trust_class
 FROM apply_plan_resolved apr;

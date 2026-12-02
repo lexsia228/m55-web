@@ -1304,5 +1304,9 @@ SELECT
   (SELECT pp.pair_runtime_catalog_binding FROM pair_post pp) AS pair_runtime_catalog_binding,
   (SELECT pp.pair_production_authorization FROM pair_post pp) AS pair_production_authorization,
   (SELECT pp.pair_observed_preflight_identity FROM pair_post pp) AS pair_observed_preflight_identity,
-  (SELECT pp.pair_approval_setting_present FROM pair_post pp) AS pair_approval_setting_present
+  (SELECT pp.pair_approval_setting_present FROM pair_post pp) AS pair_approval_setting_present,
+  (SELECT pc.ledger_count FROM pair_counts pc) AS pair_observation_preview_ledger_count,
+  (SELECT pc.pred_count FROM pair_counts pc) AS pair_observation_external_predecessor_count,
+  'm55-soul-core'::text AS pair_expected_production_project,
+  'SELECT_ONLY_UNVERIFIED'::text AS pair_catalog_observation_trust_class
 FROM classification c;

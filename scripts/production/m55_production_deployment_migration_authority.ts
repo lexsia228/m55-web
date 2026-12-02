@@ -1062,6 +1062,476 @@ export const PAIR_P5_STATIC_OLD_APP_NEW_SCHEMA = 'CANDIDATE_UNPROVEN' as const;
 export const PAIR_P5_RUNTIME_CATALOG_BINDING_STATES = ['UNWIRED', 'TRUSTED_PRODUCTION_BOUND'] as const;
 export type PairP5RuntimeCatalogBindingState = (typeof PAIR_P5_RUNTIME_CATALOG_BINDING_STATES)[number];
 
+/** Preview Supabase identity pins — must never authorize Production catalog binding. */
+export const PAIR_FORBIDDEN_PREVIEW_SUPABASE_ORG = 'm55-preview' as const;
+export const PAIR_FORBIDDEN_PREVIEW_SUPABASE_PROJECT = 'm55-soul-preview' as const;
+
+export const PAIR_SQL_CATALOG_OBSERVATION_TRUST_CLASSES = [
+  'SELECT_ONLY_UNVERIFIED',
+  'HOLD_INCOMPLETE',
+] as const;
+export type PairSqlCatalogObservationTrustClass = (typeof PAIR_SQL_CATALOG_OBSERVATION_TRUST_CLASSES)[number];
+
+/**
+ * Caller-supplied snapshot of Pair columns from read-only preflight/postcheck SELECT.
+ * Receipt of this object does not prove a trusted Production session; TS verifies structure only.
+ */
+export type PairSqlPreflightCatalogObservation = {
+  pair_program_id: string;
+  pair_versions: readonly string[];
+  pair_per_version_statuses: readonly string[];
+  pair_observed_preflight_identity: string;
+  pair_required_apply_versions: readonly string[];
+  pair_history_object_contract_green: boolean;
+  pair_observation_preview_ledger_count: number;
+  pair_observation_external_predecessor_count: number;
+  pair_runtime_catalog_binding: string;
+  pair_production_authorization: string;
+  pair_catalog_observation_trust_class: string;
+  pair_expected_production_project: string;
+};
+
+const PAIR_SQL_ROW_STRING_FIELDS = [
+  'pair_program_id',
+  'pair_observed_preflight_identity',
+  'pair_runtime_catalog_binding',
+  'pair_production_authorization',
+  'pair_catalog_observation_trust_class',
+  'pair_expected_production_project',
+] as const;
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isStringArray(value: unknown): value is string[] {
+  if (!Array.isArray(value)) return false;
+  return value.every((entry) => typeof entry === 'string');
+}
+
+export function validatePairSqlCatalogRowShape(row: unknown): { shape_valid: boolean; failed_flags: string[] } {
+  const failed: string[] = [];
+  if (!isPlainObject(row)) {
+    failed.push('HOLD_PAIR_SQL_ROW_SHAPE_INVALID');
+    return { shape_valid: false, failed_flags: failed };
+  }
+  for (const key of PAIR_SQL_ROW_STRING_FIELDS) {
+    const value = row[key];
+    if (typeof value !== 'string' || value.length === 0) {
+      failed.push('HOLD_PAIR_SQL_ROW_FIELD_SHAPE');
+      break;
+    }
+  }
+  if (!isStringArray(row.pair_versions)) {
+    failed.push('HOLD_PAIR_SQL_VERSIONS_SHAPE');
+  } else {
+    for (const version of row.pair_versions) {
+      if (typeof version !== 'string') {
+        failed.push('HOLD_PAIR_SQL_VERSION_ELEMENT_SHAPE');
+        break;
+      }
+    }
+  }
+  if (!isStringArray(row.pair_per_version_statuses)) {
+    failed.push('HOLD_PAIR_SQL_STATUSES_SHAPE');
+  } else {
+    for (const status of row.pair_per_version_statuses) {
+      if (typeof status !== 'string') {
+        failed.push('HOLD_PAIR_SQL_STATUS_ELEMENT_SHAPE');
+        break;
+      }
+    }
+  }
+  if (!isStringArray(row.pair_required_apply_versions)) {
+    failed.push('HOLD_PAIR_SQL_REQUIRED_APPLY_SHAPE');
+  } else {
+    for (const version of row.pair_required_apply_versions) {
+      if (typeof version !== 'string') {
+        failed.push('HOLD_PAIR_SQL_REQUIRED_APPLY_ELEMENT_SHAPE');
+        break;
+      }
+    }
+  }
+  if (typeof row.pair_history_object_contract_green !== 'boolean') {
+    failed.push('HOLD_PAIR_SQL_GREEN_FIELD_SHAPE');
+  }
+  if (
+    typeof row.pair_observation_preview_ledger_count !== 'number' ||
+    !Number.isInteger(row.pair_observation_preview_ledger_count) ||
+    row.pair_observation_preview_ledger_count < 0
+  ) {
+    failed.push('HOLD_PAIR_SQL_LEDGER_COUNT_INVALID');
+  }
+  if (
+    typeof row.pair_observation_external_predecessor_count !== 'number' ||
+    !Number.isInteger(row.pair_observation_external_predecessor_count) ||
+    row.pair_observation_external_predecessor_count < 0
+  ) {
+    failed.push('HOLD_PAIR_SQL_PREDECESSOR_COUNT_INVALID');
+  }
+  return { shape_valid: failed.length === 0, failed_flags: [...new Set(failed)] };
+}
+
+export function validatePairApprovalBindingTopLevelShape(binding: unknown): string[] {
+  if (!isPlainObject(binding)) {
+    return ['HOLD_PAIR_APPROVAL_BINDING_SHAPE_INVALID'];
+  }
+  return [];
+}
+
+export function validatePairBindingObservationShape(binding: unknown): string[] {
+  const failed: string[] = [...validatePairApprovalBindingTopLevelShape(binding)];
+  if (failed.length > 0) {
+    return failed;
+  }
+  const b = binding as PairApprovalBinding;
+  if (!Array.isArray(b.observed_history_versions)) {
+    failed.push('HOLD_PAIR_OBSERVED_HISTORY_SHAPE');
+  } else {
+    for (const version of b.observed_history_versions) {
+      if (typeof version !== 'string') {
+        failed.push('HOLD_PAIR_OBSERVED_HISTORY_ELEMENT_SHAPE');
+        break;
+      }
+    }
+  }
+  if (
+    typeof b.observed_external_predecessor_count !== 'number' ||
+    !Number.isInteger(b.observed_external_predecessor_count) ||
+    b.observed_external_predecessor_count < 0
+  ) {
+    failed.push('HOLD_PAIR_BINDING_PREDECESSOR_COUNT_TYPE');
+  }
+  if (
+    b.observed_version_object_state === null ||
+    typeof b.observed_version_object_state !== 'object' ||
+    Array.isArray(b.observed_version_object_state)
+  ) {
+    failed.push('HOLD_PAIR_OBSERVED_OBJECT_STATE_SHAPE');
+  }
+  if (!Array.isArray(b.approved_required_apply_versions)) {
+    failed.push('HOLD_PAIR_APPROVED_REQUIRED_APPLY_SHAPE');
+  } else {
+    for (const version of b.approved_required_apply_versions) {
+      if (typeof version !== 'string') {
+        failed.push('HOLD_PAIR_APPROVED_REQUIRED_APPLY_ELEMENT_SHAPE');
+        break;
+      }
+    }
+  }
+  if (!Array.isArray(b.approved_already_applied_versions)) {
+    failed.push('HOLD_PAIR_APPROVED_ALREADY_APPLIED_SHAPE');
+  } else {
+    for (const version of b.approved_already_applied_versions) {
+      if (typeof version !== 'string') {
+        failed.push('HOLD_PAIR_APPROVED_ALREADY_APPLIED_ELEMENT_SHAPE');
+        break;
+      }
+    }
+  }
+  if (typeof b.production_supabase_project !== 'string') {
+    failed.push('HOLD_PAIR_PRODUCTION_PROJECT_SHAPE');
+  }
+  if (typeof b.approved_feature_head !== 'string') {
+    failed.push('HOLD_PAIR_APPROVED_FEATURE_HEAD_SHAPE');
+  }
+  if (typeof b.observed_feature_head !== 'string') {
+    failed.push('HOLD_PAIR_OBSERVED_FEATURE_HEAD_SHAPE');
+  }
+  if (typeof b.approved_preflight_identity !== 'string') {
+    failed.push('HOLD_PAIR_APPROVED_PREFLIGHT_IDENTITY_SHAPE');
+  }
+  if (typeof b.observed_sql_preflight_identity !== 'string') {
+    failed.push('HOLD_PAIR_OBSERVED_SQL_PREFLIGHT_IDENTITY_SHAPE');
+  }
+  if (typeof b.pair_registry_sha256 !== 'string') {
+    failed.push('HOLD_PAIR_REGISTRY_SHA_SHAPE');
+  }
+  if (typeof b.commit_ack_class !== 'string') {
+    failed.push('HOLD_PAIR_COMMIT_ACK_SHAPE');
+  }
+  failed.push(...validatePairFulfillCatalogEvidenceShape(b.observed_fulfill_catalog));
+  return [...new Set(failed)];
+}
+
+const PAIR_FULFILL_CATALOG_BOOL_FIELDS = [
+  'signature_present',
+  'security_definer',
+  'search_path_exact',
+  'service_role_execute',
+  'anon_execute',
+  'authenticated_execute',
+] as const;
+
+export function validatePairFulfillCatalogEvidenceShape(catalog: unknown): string[] {
+  if (catalog === null || catalog === undefined) return [];
+  if (!isPlainObject(catalog)) return ['HOLD_PAIR_FULFILL_CATALOG_SHAPE'];
+  const record = catalog as Record<string, unknown>;
+  const failed: string[] = [];
+  for (const key of PAIR_FULFILL_CATALOG_BOOL_FIELDS) {
+    const value = record[key];
+    if (value !== null && value !== undefined && typeof value !== 'boolean') {
+      failed.push('HOLD_PAIR_FULFILL_CATALOG_FIELD_SHAPE');
+      break;
+    }
+  }
+  const md5 = record.prosrc_md5;
+  if (md5 !== null && md5 !== undefined && typeof md5 !== 'string') {
+    failed.push('HOLD_PAIR_FULFILL_PROSRC_MD5_SHAPE');
+  }
+  return failed;
+}
+
+export function validatePairObservedExternalPredecessorCount(sqlCount: unknown, bindingCount: unknown): string[] {
+  if (
+    typeof bindingCount !== 'number' ||
+    !Number.isInteger(bindingCount) ||
+    bindingCount < 0
+  ) {
+    return ['HOLD_PAIR_BINDING_PREDECESSOR_COUNT_TYPE'];
+  }
+  if (typeof sqlCount !== 'number' || !Number.isInteger(sqlCount) || sqlCount < 0) {
+    return ['HOLD_PAIR_SQL_PREDECESSOR_COUNT_INVALID'];
+  }
+  if (sqlCount !== bindingCount) {
+    return ['HOLD_PAIR_PREDECESSOR_COUNT_MISMATCH'];
+  }
+  return [];
+}
+
+function validateProvidedProductionLabel(
+  value: unknown,
+  field:
+    | 'HOLD_PAIR_OBSERVED_ORG_LABEL_TYPE'
+    | 'HOLD_PAIR_OBSERVED_PROJECT_LABEL_TYPE'
+    | 'HOLD_PAIR_OBSERVED_ENVIRONMENT_LABEL_TYPE',
+): { failed: string[]; normalized: string | null } {
+  if (value === undefined || value === null) return { failed: [], normalized: null };
+  if (typeof value !== 'string') return { failed: [field], normalized: null };
+  const trimmed = value.trim();
+  if (trimmed.length === 0) {
+    if (field === 'HOLD_PAIR_OBSERVED_ORG_LABEL_TYPE') return { failed: ['HOLD_PAIR_OBSERVED_ORG_LABEL_EMPTY'], normalized: null };
+    if (field === 'HOLD_PAIR_OBSERVED_PROJECT_LABEL_TYPE') return { failed: ['HOLD_PAIR_OBSERVED_PROJECT_LABEL_EMPTY'], normalized: null };
+    return { failed: ['HOLD_PAIR_OBSERVED_ENVIRONMENT_LABEL_EMPTY'], normalized: null };
+  }
+  return { failed: [], normalized: trimmed };
+}
+
+function isPerVersionStatus(value: string): value is PerVersionStatus {
+  return (PER_VERSION_STATUSES as readonly string[]).includes(value);
+}
+
+function pairStatusesImplyDirty(
+  statuses: readonly PerVersionStatus[],
+  ledgerCount: number,
+  predecessorCount: number,
+): boolean {
+  return (
+    statuses.some((status) =>
+      ['HISTORY_SCHEMA_CONFLICT', 'OBJECT_STATE_PARTIAL', 'BLOCKED_BY_PREDECESSOR', 'UNKNOWN'].includes(status),
+    ) ||
+    ledgerCount > 0 ||
+    predecessorCount !== 1
+  );
+}
+
+function deriveRequiredApplyFromSqlStatuses(
+  statuses: readonly PerVersionStatus[],
+  ledgerCount: number,
+  predecessorCount: number,
+): string[] {
+  if (pairStatusesImplyDirty(statuses, ledgerCount, predecessorCount)) return [];
+  const required: string[] = [];
+  for (let i = 0; i < statuses.length; i++) {
+    if (statuses[i] === 'REQUIRED_APPLY') required.push(PAIR_CANONICAL_VERSIONS[i]);
+  }
+  return required;
+}
+
+export function validatePairProductionHumanIdentityLabels(input: {
+  observed_human_supabase_org?: string | null;
+  observed_human_supabase_project?: string | null;
+  observed_human_supabase_environment?: string | null;
+  observed_ui_identity_exact?: boolean | null;
+}): string[] {
+  const failed: string[] = [];
+  const orgParsed = validateProvidedProductionLabel(
+    input.observed_human_supabase_org,
+    'HOLD_PAIR_OBSERVED_ORG_LABEL_TYPE',
+  );
+  const projectParsed = validateProvidedProductionLabel(
+    input.observed_human_supabase_project,
+    'HOLD_PAIR_OBSERVED_PROJECT_LABEL_TYPE',
+  );
+  const environmentParsed = validateProvidedProductionLabel(
+    input.observed_human_supabase_environment,
+    'HOLD_PAIR_OBSERVED_ENVIRONMENT_LABEL_TYPE',
+  );
+  failed.push(...orgParsed.failed, ...projectParsed.failed, ...environmentParsed.failed);
+  const org = orgParsed.normalized;
+  const project = projectParsed.normalized;
+  const environment = environmentParsed.normalized;
+  if (org === PAIR_FORBIDDEN_PREVIEW_SUPABASE_ORG || project === PAIR_FORBIDDEN_PREVIEW_SUPABASE_PROJECT) {
+    failed.push('HOLD_PAIR_PREVIEW_IDENTITY_MIXIN');
+  }
+  if (org !== null && org !== PRODUCTION_SUPABASE_ORG) {
+    failed.push('HOLD_PAIR_OBSERVED_ORG_LABEL_MISMATCH');
+  }
+  if (project !== null && project !== PAIR_P5_PRODUCTION_PROJECT) {
+    failed.push('HOLD_PAIR_OBSERVED_PROJECT_LABEL_MISMATCH');
+  }
+  if (environment !== null && environment !== PRODUCTION_SUPABASE_ENVIRONMENT) {
+    failed.push('HOLD_PAIR_OBSERVED_ENVIRONMENT_LABEL_MISMATCH');
+  }
+  if (
+    input.observed_ui_identity_exact !== undefined &&
+    input.observed_ui_identity_exact !== null &&
+    typeof input.observed_ui_identity_exact !== 'boolean'
+  ) {
+    failed.push('HOLD_PAIR_UI_IDENTITY_EXACT_SHAPE');
+  } else if (input.observed_ui_identity_exact === true && (org !== PRODUCTION_SUPABASE_ORG || project !== PAIR_P5_PRODUCTION_PROJECT)) {
+    failed.push('HOLD_PAIR_UI_IDENTITY_CLAIM_UNPROVEN');
+  }
+  return [...new Set(failed)];
+}
+
+export function validatePairSqlPreflightCatalogObservation(row: unknown): {
+  structure_valid: boolean;
+  observation_trust_class: PairSqlCatalogObservationTrustClass;
+  failed_flags: string[];
+} {
+  const shape = validatePairSqlCatalogRowShape(row);
+  if (!shape.shape_valid) {
+    return {
+      structure_valid: false,
+      observation_trust_class: 'HOLD_INCOMPLETE',
+      failed_flags: shape.failed_flags,
+    };
+  }
+  const typed = row as PairSqlPreflightCatalogObservation;
+  const failed: string[] = [];
+  if (typed.pair_program_id !== PAIR_P5_PRODUCTION_PROGRAM_ID) {
+    failed.push('HOLD_PAIR_SQL_PROGRAM_MISMATCH');
+  }
+  if (typed.pair_versions.length !== PAIR_CANONICAL_VERSIONS.length) {
+    failed.push('HOLD_PAIR_SQL_VERSION_COUNT');
+  } else {
+    for (let i = 0; i < PAIR_CANONICAL_VERSIONS.length; i++) {
+      if (typed.pair_versions[i] !== PAIR_CANONICAL_VERSIONS[i]) failed.push('HOLD_PAIR_SQL_VERSION_ORDER');
+    }
+  }
+  if (typed.pair_per_version_statuses.length !== PAIR_CANONICAL_VERSIONS.length) {
+    failed.push('HOLD_PAIR_SQL_STATUS_COUNT');
+  } else {
+    for (const status of typed.pair_per_version_statuses) {
+      if (!isPerVersionStatus(status)) failed.push('HOLD_PAIR_SQL_STATUS_UNKNOWN');
+    }
+  }
+  if (
+    typeof typed.pair_observed_preflight_identity !== 'string' ||
+    !/^[0-9a-f]{32}$/.test(typed.pair_observed_preflight_identity)
+  ) {
+    failed.push('HOLD_PAIR_SQL_PREFLIGHT_IDENTITY_SHAPE');
+  }
+  if (typed.pair_production_authorization !== 'HOLD_RUNTIME_CATALOG_UNBOUND') {
+    failed.push('HOLD_PAIR_SQL_AUTHORIZATION_SPOOF');
+  }
+  if (typed.pair_runtime_catalog_binding !== 'UNWIRED') {
+    failed.push('HOLD_PAIR_SQL_RUNTIME_BINDING_SPOOF');
+  }
+  if (typed.pair_catalog_observation_trust_class !== 'SELECT_ONLY_UNVERIFIED') {
+    if (typed.pair_catalog_observation_trust_class === 'HOLD_INCOMPLETE') {
+      failed.push('HOLD_PAIR_SQL_TRUST_CLASS_HOLD_INCOMPLETE');
+    } else if (typed.pair_catalog_observation_trust_class === 'TRUSTED_PRODUCTION_BOUND') {
+      failed.push('HOLD_PAIR_SQL_TRUST_CLASS_SPOOF');
+    } else {
+      failed.push('HOLD_PAIR_SQL_TRUST_CLASS_UNKNOWN');
+    }
+  }
+  if (typed.pair_expected_production_project !== PAIR_P5_PRODUCTION_PROJECT) {
+    failed.push('HOLD_PAIR_SQL_EXPECTED_PROJECT_MISMATCH');
+  }
+  if (typed.pair_observation_preview_ledger_count > 0) {
+    failed.push('HOLD_PAIR_PREVIEW_LEDGER_INCLUDED');
+  }
+  const statuses: PerVersionStatus[] = [];
+  let statusesTyped = true;
+  for (const status of typed.pair_per_version_statuses) {
+    if (!isPerVersionStatus(status)) {
+      statusesTyped = false;
+      break;
+    }
+    statuses.push(status);
+  }
+  if (statusesTyped) {
+    const impliedRequired = deriveRequiredApplyFromSqlStatuses(
+      statuses,
+      typed.pair_observation_preview_ledger_count,
+      typed.pair_observation_external_predecessor_count,
+    );
+    if (
+      impliedRequired.length !== typed.pair_required_apply_versions.length ||
+      impliedRequired.some((version, index) => version !== typed.pair_required_apply_versions[index])
+    ) {
+      failed.push('HOLD_PAIR_SQL_REQUIRED_APPLY_INCONSISTENT');
+    }
+  }
+  const structure_valid = failed.length === 0;
+  return {
+    structure_valid,
+    observation_trust_class: structure_valid ? 'SELECT_ONLY_UNVERIFIED' : 'HOLD_INCOMPLETE',
+    failed_flags: [...new Set(failed)],
+  };
+}
+
+export function buildPairSqlCatalogObservationFromPlan(
+  plan: PairApplyPlan,
+  counts: { preview_ledger_count: number; external_predecessor_count: number },
+): PairSqlPreflightCatalogObservation {
+  return {
+    pair_program_id: PAIR_P5_PRODUCTION_PROGRAM_ID,
+    pair_versions: [...PAIR_CANONICAL_VERSIONS],
+    pair_per_version_statuses: plan.per_version_plan.map((entry) => entry.status),
+    pair_observed_preflight_identity: plan.preflight_identity,
+    pair_required_apply_versions: [...plan.required_apply_versions],
+    pair_history_object_contract_green: plan.pair_history_object_contract_green,
+    pair_observation_preview_ledger_count: counts.preview_ledger_count,
+    pair_observation_external_predecessor_count: counts.external_predecessor_count,
+    pair_runtime_catalog_binding: 'UNWIRED',
+    pair_production_authorization: 'HOLD_RUNTIME_CATALOG_UNBOUND',
+    pair_catalog_observation_trust_class: 'SELECT_ONLY_UNVERIFIED',
+    pair_expected_production_project: PAIR_P5_PRODUCTION_PROJECT,
+  };
+}
+
+export function reconcilePairSqlCatalogObservationWithPlan(row: unknown, plan: PairApplyPlan): string[] {
+  const shape = validatePairSqlCatalogRowShape(row);
+  if (!shape.shape_valid) {
+    return shape.failed_flags;
+  }
+  const typed = row as PairSqlPreflightCatalogObservation;
+  const failed: string[] = [];
+  if (typed.pair_observed_preflight_identity !== plan.preflight_identity) {
+    failed.push('HOLD_PAIR_SQL_PLAN_IDENTITY_MISMATCH');
+  }
+  if (
+    plan.per_version_plan.length !== typed.pair_per_version_statuses.length ||
+    plan.per_version_plan.some((entry, index) => entry.status !== typed.pair_per_version_statuses[index])
+  ) {
+    failed.push('HOLD_PAIR_SQL_PLAN_STATUS_MISMATCH');
+  }
+  if (
+    typed.pair_required_apply_versions.length !== plan.required_apply_versions.length ||
+    typed.pair_required_apply_versions.some((version, index) => version !== plan.required_apply_versions[index])
+  ) {
+    failed.push('HOLD_PAIR_SQL_PLAN_APPLY_SET_MISMATCH');
+  }
+  if (typed.pair_history_object_contract_green !== plan.pair_history_object_contract_green) {
+    failed.push('HOLD_PAIR_SQL_PLAN_GREEN_MISMATCH');
+  }
+  return failed;
+}
+
 /** Human-approved cutover direction only; does not authorize migration apply or deploy. */
 export type PairP5CutoverCompatibilityAssessment = {
   compatibility_classification: 'HOLD_COMPATIBILITY_UNPROVEN';
@@ -1181,6 +1651,34 @@ function pairHistoryCount(versions: readonly string[], version: string): number 
   return versions.filter((v) => v === version).length;
 }
 
+/** Preview-only ledger version `20261008200000` occurrences in observed history (not total history length). */
+export function countPairPreviewLedgerInObservedHistory(history_versions: readonly string[]): number {
+  return pairHistoryCount(history_versions, PAIR_P5_EXCLUDED_PREVIEW_LEDGER_VERSION);
+}
+
+/** Runtime type check first; then exact match against preview-ledger version occurrences only. */
+export function validatePairObservedPreviewLedgerCount(
+  reported_count: unknown,
+  history_versions: unknown,
+): string[] {
+  if (typeof reported_count !== 'number' || !Number.isInteger(reported_count) || reported_count < 0) {
+    return ['HOLD_PAIR_PREVIEW_LEDGER_COUNT_TYPE'];
+  }
+  if (!Array.isArray(history_versions)) {
+    return ['HOLD_PAIR_OBSERVED_HISTORY_SHAPE'];
+  }
+  for (const version of history_versions) {
+    if (typeof version !== 'string') {
+      return ['HOLD_PAIR_OBSERVED_HISTORY_ELEMENT_SHAPE'];
+    }
+  }
+  const expected = countPairPreviewLedgerInObservedHistory(history_versions);
+  if (reported_count !== expected) {
+    return ['HOLD_PAIR_PREVIEW_LEDGER_COUNT_MISMATCH'];
+  }
+  return [];
+}
+
 function suppliedVerdict(input: PairApplyObservation, version: string): PairObjectVerdict {
   const raw = input.version_object_state?.[version];
   if (raw === 'EXACT' || raw === 'ABSENT' || raw === 'PARTIAL' || raw === 'UNKNOWN') return raw;
@@ -1191,6 +1689,8 @@ export function classifyPair3ObjectVerdict(
   evidence: PairFulfillCatalogEvidence | null | undefined,
 ): PairObjectVerdict {
   if (!evidence) return 'UNKNOWN';
+  if (!isPlainObject(evidence)) return 'UNKNOWN';
+  if (validatePairFulfillCatalogEvidenceShape(evidence).length > 0) return 'UNKNOWN';
   const observed = [
     evidence.signature_present,
     evidence.security_definer,
@@ -1200,7 +1700,8 @@ export function classifyPair3ObjectVerdict(
     evidence.authenticated_execute,
   ];
   if (observed.some((value) => value !== true && value !== false)) return 'UNKNOWN';
-  if (evidence.prosrc_md5 !== null && !/^[0-9a-f]{32}$/.test(evidence.prosrc_md5)) return 'UNKNOWN';
+  const md5 = evidence.prosrc_md5;
+  if (md5 !== null && typeof md5 === 'string' && !/^[0-9a-f]{32}$/.test(md5)) return 'UNKNOWN';
   const securityExact =
     evidence.signature_present === true &&
     evidence.security_definer === true &&
@@ -1332,6 +1833,7 @@ function tokenBool(value: boolean | null | undefined): string {
 
 function fulfillMd5Token(catalog: PairFulfillCatalogEvidence | null): string {
   if (!catalog) return 'UNKNOWN';
+  if (validatePairFulfillCatalogEvidenceShape(catalog).length > 0) return 'UNKNOWN';
   if (catalog.signature_present === false && (catalog.prosrc_md5 === null || catalog.prosrc_md5 === '')) return 'MISSING';
   if (typeof catalog.prosrc_md5 === 'string' && /^[0-9a-f]{32}$/.test(catalog.prosrc_md5)) return catalog.prosrc_md5;
   return 'UNKNOWN';
@@ -1479,12 +1981,20 @@ export type PairApprovalBinding = {
   commit_ack_class: 'NOT_STARTED' | 'DEFINITIVE_COMMIT_ACK' | 'COMMIT_ACK_AMBIGUOUS' | 'UNKNOWN';
   /** Untrusted caller claims do not authorize Production apply; TRUSTED requires a separate Human-bound wiring gate. */
   claimed_runtime_catalog_binding?: PairP5RuntimeCatalogBindingState;
+  /** Optional SELECT-only preflight/postcheck row snapshot; structure-checked, never auto-trusted. */
+  observed_sql_catalog_row?: PairSqlPreflightCatalogObservation | null;
+  observed_human_supabase_org?: string | null;
+  observed_human_supabase_project?: string | null;
+  observed_human_supabase_environment?: string | null;
+  observed_ui_identity_exact?: boolean | null;
 };
 
 export type PairProductionAuthorizationAssessment = {
   ok: false;
   production_authorization: 'HOLD_RUNTIME_CATALOG_UNBOUND';
   runtime_catalog_binding: 'UNWIRED';
+  catalog_observation_trust_class: PairSqlCatalogObservationTrustClass;
+  catalog_observation_structure_valid: boolean;
   binding_verification_flags: string[];
   cutover_compatibility: PairP5CutoverCompatibilityAssessment;
   identity_consistent: boolean;
@@ -1504,37 +2014,71 @@ export function validatePairApplySetDependency(required: readonly string[]): boo
 }
 
 export function assessPairProductionAuthorization(
-  binding: PairApprovalBinding,
+  binding: unknown,
   root = process.cwd(),
 ): PairProductionAuthorizationAssessment {
   const validation = validatePairProductionApproval(binding, root);
-  const observedPlan = computePairApplySetFromObservation({
-    history_versions: binding.observed_history_versions,
-    external_predecessor_count: binding.observed_external_predecessor_count,
-    version_object_state: binding.observed_version_object_state,
-    fulfill_catalog: binding.observed_fulfill_catalog,
-    consult_threads_present: binding.observed_consult_threads_present,
-    consult_messages_present: binding.observed_consult_messages_present,
-    consult_send_commits_present: binding.observed_consult_send_commits_present,
-    consult_reserve_security_exact: binding.observed_consult_reserve_security_exact,
-    cascade_fk_exact_count: binding.observed_cascade_fk_exact_count,
-    consult_thread_fk_total_count: binding.observed_consult_thread_fk_total_count,
-    pair1_owner_unique_exact: binding.observed_pair1_owner_unique_exact,
-    pair1_identity_trigger_exact: binding.observed_pair1_identity_trigger_exact,
-    pair1_identity_owner_fk_exact: binding.observed_pair1_identity_owner_fk_exact,
-    pair2_checkout_fns_exact: binding.observed_pair2_checkout_fns_exact,
-    pair2_classify_fn_exact: binding.observed_pair2_classify_fn_exact,
-    pair4_rls_force_all_exact: binding.observed_pair4_rls_force_all_exact,
-    pair4_commit_fns_exact: binding.observed_pair4_commit_fns_exact,
-    pair4_ensure_fn_exact: binding.observed_pair4_ensure_fn_exact,
-    pair4_backfill_fn_exact: binding.observed_pair4_backfill_fn_exact,
-    pair4_messages_thread_fk_exact: binding.observed_pair4_messages_thread_fk_exact,
-    pair4_threads_report_owner_fk_exact: binding.observed_pair4_threads_report_owner_fk_exact,
-  });
+  const bindingShapeReady = validatePairBindingObservationShape(binding).length === 0;
+  const bindingTyped = isPlainObject(binding) ? (binding as PairApprovalBinding) : null;
+  const observedPlan = computePairApplySetFromObservation(
+    bindingShapeReady && bindingTyped
+      ? {
+          history_versions: bindingTyped.observed_history_versions,
+          external_predecessor_count: bindingTyped.observed_external_predecessor_count,
+          version_object_state: bindingTyped.observed_version_object_state,
+          fulfill_catalog: bindingTyped.observed_fulfill_catalog,
+          consult_threads_present: bindingTyped.observed_consult_threads_present,
+          consult_messages_present: bindingTyped.observed_consult_messages_present,
+          consult_send_commits_present: bindingTyped.observed_consult_send_commits_present,
+          consult_reserve_security_exact: bindingTyped.observed_consult_reserve_security_exact,
+          cascade_fk_exact_count: bindingTyped.observed_cascade_fk_exact_count,
+          consult_thread_fk_total_count: bindingTyped.observed_consult_thread_fk_total_count,
+          pair1_owner_unique_exact: bindingTyped.observed_pair1_owner_unique_exact,
+          pair1_identity_trigger_exact: bindingTyped.observed_pair1_identity_trigger_exact,
+          pair1_identity_owner_fk_exact: bindingTyped.observed_pair1_identity_owner_fk_exact,
+          pair2_checkout_fns_exact: bindingTyped.observed_pair2_checkout_fns_exact,
+          pair2_classify_fn_exact: bindingTyped.observed_pair2_classify_fn_exact,
+          pair4_rls_force_all_exact: bindingTyped.observed_pair4_rls_force_all_exact,
+          pair4_commit_fns_exact: bindingTyped.observed_pair4_commit_fns_exact,
+          pair4_ensure_fn_exact: bindingTyped.observed_pair4_ensure_fn_exact,
+          pair4_backfill_fn_exact: bindingTyped.observed_pair4_backfill_fn_exact,
+          pair4_messages_thread_fk_exact: bindingTyped.observed_pair4_messages_thread_fk_exact,
+          pair4_threads_report_owner_fk_exact: bindingTyped.observed_pair4_threads_report_owner_fk_exact,
+        }
+      : {
+          history_versions: [],
+          external_predecessor_count: 0,
+          version_object_state: Object.fromEntries(PAIR_CANONICAL_VERSIONS.map((v) => [v, 'UNKNOWN' as const])),
+          fulfill_catalog: null,
+          consult_threads_present: null,
+          consult_messages_present: null,
+          consult_send_commits_present: null,
+          consult_reserve_security_exact: null,
+          cascade_fk_exact_count: null,
+          consult_thread_fk_total_count: null,
+          pair1_owner_unique_exact: null,
+          pair1_identity_trigger_exact: null,
+          pair1_identity_owner_fk_exact: null,
+          pair2_checkout_fns_exact: null,
+          pair2_classify_fn_exact: null,
+          pair4_rls_force_all_exact: null,
+          pair4_commit_fns_exact: null,
+          pair4_ensure_fn_exact: null,
+          pair4_backfill_fn_exact: null,
+          pair4_messages_thread_fk_exact: null,
+          pair4_threads_report_owner_fk_exact: null,
+        },
+  );
+  const sqlStructure =
+    bindingTyped?.observed_sql_catalog_row != null
+      ? validatePairSqlPreflightCatalogObservation(bindingTyped.observed_sql_catalog_row)
+      : null;
   return {
     ok: false,
     production_authorization: 'HOLD_RUNTIME_CATALOG_UNBOUND',
     runtime_catalog_binding: 'UNWIRED',
+    catalog_observation_trust_class: sqlStructure?.observation_trust_class ?? 'HOLD_INCOMPLETE',
+    catalog_observation_structure_valid: sqlStructure?.structure_valid ?? false,
     binding_verification_flags: validation.failed_flags,
     cutover_compatibility: assessPairP5CutoverCompatibility({
       pair_history_object_contract_green: observedPlan.pair_history_object_contract_green,
@@ -1545,7 +2089,7 @@ export function assessPairProductionAuthorization(
   };
 }
 
-export function validatePairProductionApproval(binding: PairApprovalBinding, root = process.cwd()): {
+export function validatePairProductionApproval(binding: unknown, root = process.cwd()): {
   ok: false;
   identity_consistent: boolean;
   production_authorization: 'HOLD_RUNTIME_CATALOG_UNBOUND';
@@ -1554,63 +2098,184 @@ export function validatePairProductionApproval(binding: PairApprovalBinding, roo
   purchase_wave_allowed: false;
 } {
   const failed: string[] = [];
+  const topLevelFlags = validatePairApprovalBindingTopLevelShape(binding);
+  if (topLevelFlags.length > 0) {
+    failed.push(...topLevelFlags, 'HOLD_PAIR_RUNTIME_CATALOG_UNBOUND');
+    return {
+      ok: false,
+      identity_consistent: false,
+      production_authorization: 'HOLD_RUNTIME_CATALOG_UNBOUND',
+      failed_flags: [...new Set(failed)],
+      pair_release_safe: false,
+      purchase_wave_allowed: false,
+    };
+  }
+  const bindingObj = binding as PairApprovalBinding;
   const registry = validatePairMigrationRegistry(root);
   if (!registry.ok) failed.push(...registry.failed_flags);
-  if (binding.production_supabase_project !== PAIR_P5_PRODUCTION_PROJECT) {
+  if (bindingObj.production_supabase_project !== PAIR_P5_PRODUCTION_PROJECT) {
     failed.push('HOLD_PAIR_PROJECT_MISMATCH');
   }
-  if (!/^[0-9a-f]{40}$/.test(binding.approved_feature_head)) failed.push('HOLD_PAIR_FEATURE_HEAD_MISSING');
-  if (binding.observed_feature_head !== binding.approved_feature_head) {
+  failed.push(
+    ...validatePairProductionHumanIdentityLabels({
+      observed_human_supabase_org: bindingObj.observed_human_supabase_org,
+      observed_human_supabase_project: bindingObj.observed_human_supabase_project,
+      observed_human_supabase_environment: bindingObj.observed_human_supabase_environment,
+      observed_ui_identity_exact: bindingObj.observed_ui_identity_exact,
+    }),
+  );
+  const bindingShapeFlags = validatePairBindingObservationShape(bindingObj);
+  failed.push(...bindingShapeFlags);
+  const bindingShapeReady = bindingShapeFlags.length === 0;
+  if (typeof bindingObj.approved_feature_head === 'string' && !/^[0-9a-f]{40}$/.test(bindingObj.approved_feature_head)) {
+    failed.push('HOLD_PAIR_FEATURE_HEAD_MISSING');
+  }
+  if (
+    typeof bindingObj.approved_feature_head === 'string' &&
+    typeof bindingObj.observed_feature_head === 'string' &&
+    bindingObj.observed_feature_head !== bindingObj.approved_feature_head
+  ) {
     failed.push('HOLD_PAIR_FEATURE_HEAD_MISMATCH');
   }
-  if (binding.commit_ack_class !== 'NOT_STARTED' && binding.commit_ack_class !== 'DEFINITIVE_COMMIT_ACK') {
+  if (
+    typeof bindingObj.commit_ack_class === 'string' &&
+    bindingObj.commit_ack_class !== 'NOT_STARTED' &&
+    bindingObj.commit_ack_class !== 'DEFINITIVE_COMMIT_ACK'
+  ) {
     failed.push('HOLD_PAIR_AMBIGUOUS_COMMIT_NO_RETRY');
   }
-  const observedPlan = computePairApplySetFromObservation({
-    history_versions: binding.observed_history_versions,
-    external_predecessor_count: binding.observed_external_predecessor_count,
-    version_object_state: binding.observed_version_object_state,
-    fulfill_catalog: binding.observed_fulfill_catalog,
-    consult_threads_present: binding.observed_consult_threads_present,
-    consult_messages_present: binding.observed_consult_messages_present,
-    consult_send_commits_present: binding.observed_consult_send_commits_present,
-    consult_reserve_security_exact: binding.observed_consult_reserve_security_exact,
-    cascade_fk_exact_count: binding.observed_cascade_fk_exact_count,
-    consult_thread_fk_total_count: binding.observed_consult_thread_fk_total_count,
-    pair1_owner_unique_exact: binding.observed_pair1_owner_unique_exact,
-    pair1_identity_trigger_exact: binding.observed_pair1_identity_trigger_exact,
-    pair1_identity_owner_fk_exact: binding.observed_pair1_identity_owner_fk_exact,
-    pair2_checkout_fns_exact: binding.observed_pair2_checkout_fns_exact,
-    pair2_classify_fn_exact: binding.observed_pair2_classify_fn_exact,
-    pair4_rls_force_all_exact: binding.observed_pair4_rls_force_all_exact,
-    pair4_commit_fns_exact: binding.observed_pair4_commit_fns_exact,
-    pair4_ensure_fn_exact: binding.observed_pair4_ensure_fn_exact,
-    pair4_backfill_fn_exact: binding.observed_pair4_backfill_fn_exact,
-    pair4_messages_thread_fk_exact: binding.observed_pair4_messages_thread_fk_exact,
-    pair4_threads_report_owner_fk_exact: binding.observed_pair4_threads_report_owner_fk_exact,
-  });
+  const observedPlan = computePairApplySetFromObservation(
+    bindingShapeReady
+      ? {
+          history_versions: bindingObj.observed_history_versions,
+          external_predecessor_count: bindingObj.observed_external_predecessor_count,
+          version_object_state: bindingObj.observed_version_object_state,
+          fulfill_catalog: bindingObj.observed_fulfill_catalog,
+          consult_threads_present: bindingObj.observed_consult_threads_present,
+          consult_messages_present: bindingObj.observed_consult_messages_present,
+          consult_send_commits_present: bindingObj.observed_consult_send_commits_present,
+          consult_reserve_security_exact: bindingObj.observed_consult_reserve_security_exact,
+          cascade_fk_exact_count: bindingObj.observed_cascade_fk_exact_count,
+          consult_thread_fk_total_count: bindingObj.observed_consult_thread_fk_total_count,
+          pair1_owner_unique_exact: bindingObj.observed_pair1_owner_unique_exact,
+          pair1_identity_trigger_exact: bindingObj.observed_pair1_identity_trigger_exact,
+          pair1_identity_owner_fk_exact: bindingObj.observed_pair1_identity_owner_fk_exact,
+          pair2_checkout_fns_exact: bindingObj.observed_pair2_checkout_fns_exact,
+          pair2_classify_fn_exact: bindingObj.observed_pair2_classify_fn_exact,
+          pair4_rls_force_all_exact: bindingObj.observed_pair4_rls_force_all_exact,
+          pair4_commit_fns_exact: bindingObj.observed_pair4_commit_fns_exact,
+          pair4_ensure_fn_exact: bindingObj.observed_pair4_ensure_fn_exact,
+          pair4_backfill_fn_exact: bindingObj.observed_pair4_backfill_fn_exact,
+          pair4_messages_thread_fk_exact: bindingObj.observed_pair4_messages_thread_fk_exact,
+          pair4_threads_report_owner_fk_exact: bindingObj.observed_pair4_threads_report_owner_fk_exact,
+        }
+      : {
+          history_versions: [],
+          external_predecessor_count: 0,
+          version_object_state: Object.fromEntries(PAIR_CANONICAL_VERSIONS.map((v) => [v, 'UNKNOWN' as const])),
+          fulfill_catalog: null,
+          consult_threads_present: null,
+          consult_messages_present: null,
+          consult_send_commits_present: null,
+          consult_reserve_security_exact: null,
+          cascade_fk_exact_count: null,
+          consult_thread_fk_total_count: null,
+          pair1_owner_unique_exact: null,
+          pair1_identity_trigger_exact: null,
+          pair1_identity_owner_fk_exact: null,
+          pair2_checkout_fns_exact: null,
+          pair2_classify_fn_exact: null,
+          pair4_rls_force_all_exact: null,
+          pair4_commit_fns_exact: null,
+          pair4_ensure_fn_exact: null,
+          pair4_backfill_fn_exact: null,
+          pair4_messages_thread_fk_exact: null,
+          pair4_threads_report_owner_fk_exact: null,
+        },
+  );
   if (observedPlan.stop_required) failed.push('HOLD_PAIR_OBSERVATION_HOLD');
-  if (binding.approved_preflight_identity !== observedPlan.preflight_identity) {
+  if (bindingObj.approved_preflight_identity !== observedPlan.preflight_identity) {
     failed.push('HOLD_PAIR_STALE_PREFLIGHT');
   }
-  if (binding.observed_sql_preflight_identity !== observedPlan.preflight_identity) {
+  if (bindingObj.observed_sql_preflight_identity !== observedPlan.preflight_identity) {
     failed.push('HOLD_PAIR_SQL_IDENTITY_MISMATCH');
   }
-  if (binding.claimed_runtime_catalog_binding === 'TRUSTED_PRODUCTION_BOUND') {
+  if (bindingObj.claimed_runtime_catalog_binding === 'TRUSTED_PRODUCTION_BOUND') {
     failed.push('HOLD_PAIR_RUNTIME_CATALOG_BINDING_UNPROVEN');
   }
-  failed.push('HOLD_PAIR_RUNTIME_CATALOG_UNBOUND');
-  if (
-    binding.approved_already_applied_versions.length !== observedPlan.already_applied_versions.length ||
-    binding.approved_already_applied_versions.some((version, index) => version !== observedPlan.already_applied_versions[index])
-  ) {
-    failed.push('HOLD_PAIR_ALREADY_APPLIED_MISMATCH');
+  if (!bindingObj.observed_sql_catalog_row) {
+    failed.push('HOLD_PAIR_SQL_CATALOG_OBSERVATION_MISSING');
+  } else {
+    failed.push(
+      ...validatePairObservedPreviewLedgerCount(
+        bindingObj.observed_sql_catalog_row.pair_observation_preview_ledger_count,
+        bindingObj.observed_history_versions,
+      ),
+    );
+    failed.push(
+      ...validatePairObservedExternalPredecessorCount(
+        bindingObj.observed_sql_catalog_row.pair_observation_external_predecessor_count,
+        bindingObj.observed_external_predecessor_count,
+      ),
+    );
+    const sqlValidation = validatePairSqlPreflightCatalogObservation(bindingObj.observed_sql_catalog_row);
+    failed.push(...sqlValidation.failed_flags);
+    if (sqlValidation.structure_valid) {
+      failed.push(...reconcilePairSqlCatalogObservationWithPlan(bindingObj.observed_sql_catalog_row, observedPlan));
+    }
+    if (isPlainObject(bindingObj.observed_sql_catalog_row)) {
+      const identity = bindingObj.observed_sql_catalog_row.pair_observed_preflight_identity;
+      if (typeof identity === 'string' && identity !== bindingObj.observed_sql_preflight_identity) {
+        failed.push('HOLD_PAIR_SQL_ROW_BINDING_IDENTITY_DIVERGE');
+      }
+    }
   }
-  if (
-    binding.approved_required_apply_versions.length !== observedPlan.required_apply_versions.length ||
-    binding.approved_required_apply_versions.some((version, index) => version !== observedPlan.required_apply_versions[index])
-  ) {
-    failed.push('HOLD_PAIR_APPLY_SET_CHANGED');
+  if (Array.isArray(bindingObj.observed_history_versions)) {
+    const historyDup = new Set(bindingObj.observed_history_versions);
+    if (historyDup.size !== bindingObj.observed_history_versions.length) {
+      failed.push('HOLD_PAIR_OBSERVED_HISTORY_DUPLICATE');
+    }
+  }
+  if (bindingShapeReady) {
+    for (const version of PAIR_CANONICAL_VERSIONS) {
+      if (!(version in bindingObj.observed_version_object_state)) {
+        failed.push('HOLD_PAIR_OBSERVED_OBJECT_STATE_INCOMPLETE');
+        break;
+      }
+    }
+    for (const key of Object.keys(bindingObj.observed_version_object_state)) {
+      const verdict = bindingObj.observed_version_object_state[key];
+      if (verdict !== 'EXACT' && verdict !== 'ABSENT' && verdict !== 'PARTIAL' && verdict !== 'UNKNOWN') {
+        failed.push('HOLD_PAIR_OBSERVED_OBJECT_VERDICT_INVALID');
+        break;
+      }
+    }
+  }
+  failed.push('HOLD_PAIR_RUNTIME_CATALOG_UNBOUND');
+  if (bindingShapeReady) {
+    if (
+      bindingObj.approved_already_applied_versions.length !== observedPlan.already_applied_versions.length ||
+      bindingObj.approved_already_applied_versions.some((version, index) => version !== observedPlan.already_applied_versions[index])
+    ) {
+      failed.push('HOLD_PAIR_ALREADY_APPLIED_MISMATCH');
+    }
+    if (
+      bindingObj.approved_required_apply_versions.length !== observedPlan.required_apply_versions.length ||
+      bindingObj.approved_required_apply_versions.some((version, index) => version !== observedPlan.required_apply_versions[index])
+    ) {
+      failed.push('HOLD_PAIR_APPLY_SET_CHANGED');
+    }
+    if (!validatePairApplySetDependency(bindingObj.approved_required_apply_versions)) {
+      failed.push('HOLD_PAIR_APPLY_SET_AMBIGUOUS');
+    }
+    const allNamed = [
+      ...bindingObj.approved_required_apply_versions,
+      ...bindingObj.approved_already_applied_versions,
+    ];
+    if (allNamed.includes(PAIR_P5_EXCLUDED_PREVIEW_LEDGER_VERSION)) failed.push('HOLD_PAIR_PREVIEW_LEDGER_INCLUDED');
+    for (const version of allNamed) {
+      if (!PAIR_CANONICAL_VERSIONS.includes(version)) failed.push('HOLD_PAIR_UNAPPROVED_VERSION');
+    }
   }
   let expectedSha = '';
   try {
@@ -1618,19 +2283,16 @@ export function validatePairProductionApproval(binding: PairApprovalBinding, roo
   } catch {
     failed.push('HOLD_PAIR_SOURCE_UNREADABLE');
   }
-  if (!expectedSha || binding.pair_registry_sha256 !== expectedSha) failed.push('HOLD_PAIR_REGISTRY_SHA_MISMATCH');
-  if (!validatePairApplySetDependency(binding.approved_required_apply_versions)) {
-    failed.push('HOLD_PAIR_APPLY_SET_AMBIGUOUS');
+  if (
+    typeof bindingObj.pair_registry_sha256 === 'string' &&
+    (!expectedSha || bindingObj.pair_registry_sha256 !== expectedSha)
+  ) {
+    failed.push('HOLD_PAIR_REGISTRY_SHA_MISMATCH');
   }
-  const allNamed = [
-    ...binding.approved_required_apply_versions,
-    ...binding.approved_already_applied_versions,
-  ];
-  if (allNamed.includes(PAIR_P5_EXCLUDED_PREVIEW_LEDGER_VERSION)) failed.push('HOLD_PAIR_PREVIEW_LEDGER_INCLUDED');
-  for (const version of allNamed) {
-    if (!PAIR_CANONICAL_VERSIONS.includes(version)) failed.push('HOLD_PAIR_UNAPPROVED_VERSION');
-  }
-  if (!binding.approved_preflight_identity || binding.approved_preflight_identity.length !== 32) {
+  if (
+    typeof bindingObj.approved_preflight_identity !== 'string' ||
+    bindingObj.approved_preflight_identity.length !== 32
+  ) {
     failed.push('HOLD_PAIR_PREFLIGHT_IDENTITY_MISSING');
   }
   const flags = [...new Set(failed)];

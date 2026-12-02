@@ -62,6 +62,8 @@ import {
   PAIR_P5_STATIC_OLD_APP_NEW_SCHEMA,
   assessPairP5CutoverCompatibility,
   assessPairProductionAuthorization,
+  buildPairSqlCatalogObservationFromPlan,
+  countPairPreviewLedgerInObservedHistory,
   PAIR_MIGRATION_REGISTRY_PATHS,
   PAIR_P5_EXCLUDED_PREVIEW_LEDGER_VERSION,
   buildPairMigrationRegistryFromFiles,
@@ -962,6 +964,18 @@ describe('pair p5 production program', () => {
     pair4_threads_report_owner_fk_exact: true as boolean | null,
   };
 
+  function pairSqlCatalogRowFor(
+    plan: ReturnType<typeof computePairApplySetFromObservation>,
+    history_versions: readonly string[],
+    external_predecessor_count: number,
+  ) {
+    const preview_ledger_count = history_versions.filter((v) => v === PAIR_P5_EXCLUDED_PREVIEW_LEDGER_VERSION).length;
+    return buildPairSqlCatalogObservationFromPlan(plan, {
+      preview_ledger_count,
+      external_predecessor_count,
+    });
+  }
+
   it('100. legacy canonical chain stays seven', () => {
     assert.equal(CANONICAL_VERSIONS.length, 7);
     assert.equal(MIGRATION_REGISTRY_PATHS.length, 7);
@@ -1103,6 +1117,7 @@ describe('pair p5 production program', () => {
       observed_pair4_messages_thread_fk_exact: false,
       observed_pair4_threads_report_owner_fk_exact: false,
       observed_sql_preflight_identity: observed.preflight_identity,
+      observed_sql_catalog_row: pairSqlCatalogRowFor(observed, [], 1),
       commit_ack_class: 'NOT_STARTED',
     }, ROOT);
     assert.equal(stale.ok, false);
@@ -1140,6 +1155,7 @@ describe('pair p5 production program', () => {
       observed_pair4_messages_thread_fk_exact: false,
       observed_pair4_threads_report_owner_fk_exact: false,
       observed_sql_preflight_identity: observed.preflight_identity,
+      observed_sql_catalog_row: pairSqlCatalogRowFor(observed, [], 1),
       commit_ack_class: 'NOT_STARTED',
     }, ROOT);
     assert.equal(fakeHead.ok, false);
@@ -1175,6 +1191,7 @@ describe('pair p5 production program', () => {
       observed_pair4_messages_thread_fk_exact: false,
       observed_pair4_threads_report_owner_fk_exact: false,
       observed_sql_preflight_identity: observed.preflight_identity,
+      observed_sql_catalog_row: pairSqlCatalogRowFor(observed, [], 1),
       commit_ack_class: 'COMMIT_ACK_AMBIGUOUS',
     }, ROOT);
     assert.equal(ambiguous.ok, false);
@@ -1202,6 +1219,10 @@ describe('pair p5 production program', () => {
     assert.match(preflight, /to_regprocedure/);
     assert.match(preflight, /indisunique/);
     assert.match(preflight, /ledger_count/);
+    assert.match(preflight, /pair_catalog_observation_trust_class/);
+    assert.match(preflight, /SELECT_ONLY_UNVERIFIED/);
+    assert.match(preflight, /pair_expected_production_project/);
+    assert.match(postcheck, /pair_catalog_observation_trust_class/);
     assert.match(postcheck, /sns\.nspname = 'public'/);
     for (const pin of Object.values(PAIR_FULFILL_PROSRC_MD5)) {
       assert.equal(preflight.includes(pin), true);
@@ -1566,6 +1587,7 @@ describe('pair p5 production program', () => {
       observed_pair4_messages_thread_fk_exact: false,
       observed_pair4_threads_report_owner_fk_exact: false,
       observed_sql_preflight_identity: ready.preflight_identity,
+      observed_sql_catalog_row: pairSqlCatalogRowFor(ready, [], 1),
       commit_ack_class: 'NOT_STARTED',
     }, ROOT);
     assert.equal(matched.identity_consistent, true);
@@ -1604,6 +1626,7 @@ describe('pair p5 production program', () => {
       observed_pair4_messages_thread_fk_exact: false,
       observed_pair4_threads_report_owner_fk_exact: false,
       observed_sql_preflight_identity: 'd'.repeat(32),
+      observed_sql_catalog_row: pairSqlCatalogRowFor(ready, [], 1),
       commit_ack_class: 'NOT_STARTED',
     }, ROOT);
     assert.equal(mismatched.identity_consistent, false);
@@ -1777,6 +1800,7 @@ describe('pair p5 production program', () => {
       observed_pair4_messages_thread_fk_exact: false,
       observed_pair4_threads_report_owner_fk_exact: false,
       observed_sql_preflight_identity: ready.preflight_identity,
+      observed_sql_catalog_row: pairSqlCatalogRowFor(ready, [], 1),
       commit_ack_class: 'NOT_STARTED' as const,
     };
     const forged = validatePairProductionApproval(
@@ -1801,6 +1825,8 @@ describe('pair p5 production program', () => {
     assert.equal(assessed.ok, false);
     assert.equal(assessed.runtime_catalog_binding, 'UNWIRED');
     assert.equal(assessed.production_authorization, 'HOLD_RUNTIME_CATALOG_UNBOUND');
+    assert.equal(assessed.catalog_observation_structure_valid, true);
+    assert.equal(assessed.catalog_observation_trust_class, 'SELECT_ONLY_UNVERIFIED');
     assert.equal(assessed.cutover_compatibility.migrate_then_deploy_executable, false);
   });
 
@@ -1858,5 +1884,392 @@ describe('pair p5 production program', () => {
     assert.match(postcheck, alignedSnippet);
     assert.equal(parseSqlMutationKeywords(preflight).length, 0);
     assert.equal(parseSqlMutationKeywords(postcheck).length, 0);
+  });
+
+  it('119. runtime catalog observation binding stays fail-closed; Preview and forged trust rejected', () => {
+    const ready = computePairApplySetFromObservation({
+      history_versions: [],
+      external_predecessor_count: 1,
+      version_object_state: absentObjects,
+      ...prestate,
+    });
+    const sha = computePairRegistrySha256(buildPairMigrationRegistryFromFiles(ROOT));
+    const head = 'd751347ec407da0a1189f9f8509e183fce3cc1ff';
+    const base = {
+      production_supabase_project: PRODUCTION_SUPABASE_PROJECT,
+      approved_feature_head: head,
+      observed_feature_head: head,
+      pair_registry_sha256: sha,
+      approved_required_apply_versions: [...ready.required_apply_versions],
+      approved_already_applied_versions: [],
+      approved_preflight_identity: ready.preflight_identity,
+      observed_history_versions: [] as string[],
+      observed_external_predecessor_count: 1,
+      observed_version_object_state: absentObjects,
+      observed_fulfill_catalog: prestate.fulfill_catalog,
+      observed_consult_threads_present: false,
+      observed_consult_messages_present: false,
+      observed_consult_send_commits_present: false,
+      observed_consult_reserve_security_exact: false,
+      observed_cascade_fk_exact_count: 0,
+      observed_consult_thread_fk_total_count: 0,
+      observed_pair1_owner_unique_exact: false,
+      observed_pair1_identity_trigger_exact: false,
+      observed_pair1_identity_owner_fk_exact: false,
+      observed_pair2_checkout_fns_exact: false,
+      observed_pair2_classify_fn_exact: false,
+      observed_pair4_rls_force_all_exact: false,
+      observed_pair4_commit_fns_exact: false,
+      observed_pair4_ensure_fn_exact: false,
+      observed_pair4_backfill_fn_exact: false,
+      observed_pair4_messages_thread_fk_exact: false,
+      observed_pair4_threads_report_owner_fk_exact: false,
+      observed_sql_preflight_identity: ready.preflight_identity,
+      observed_sql_catalog_row: pairSqlCatalogRowFor(ready, [], 1),
+      commit_ack_class: 'NOT_STARTED' as const,
+    };
+
+    const previewMixin = validatePairProductionApproval(
+      {
+        ...base,
+        observed_human_supabase_project: 'm55-soul-preview',
+        observed_human_supabase_org: 'm55-preview',
+      },
+      ROOT,
+    );
+    assert.equal(previewMixin.ok, false);
+    assert.match(previewMixin.failed_flags.join(','), /HOLD_PAIR_PREVIEW_IDENTITY_MIXIN/);
+
+    const trustedSqlSpoof = validatePairProductionApproval(
+      {
+        ...base,
+        observed_sql_catalog_row: {
+          ...pairSqlCatalogRowFor(ready, [], 1),
+          pair_runtime_catalog_binding: 'TRUSTED_PRODUCTION_BOUND',
+        },
+      },
+      ROOT,
+    );
+    assert.match(trustedSqlSpoof.failed_flags.join(','), /HOLD_PAIR_SQL_RUNTIME_BINDING_SPOOF/);
+
+    const missingRow = validatePairProductionApproval({ ...base, observed_sql_catalog_row: null }, ROOT);
+    assert.match(missingRow.failed_flags.join(','), /HOLD_PAIR_SQL_CATALOG_OBSERVATION_MISSING/);
+
+    const tamperedApply = validatePairProductionApproval(
+      {
+        ...base,
+        approved_required_apply_versions: [PAIR_CANONICAL_VERSIONS[0], PAIR_CANONICAL_VERSIONS[2]],
+      },
+      ROOT,
+    );
+    assert.match(tamperedApply.failed_flags.join(','), /HOLD_PAIR_APPLY_SET_CHANGED/);
+
+    const ledgerPlan = computePairApplySetFromObservation({
+      history_versions: [PAIR_P5_EXCLUDED_PREVIEW_LEDGER_VERSION],
+      external_predecessor_count: 1,
+      version_object_state: absentObjects,
+      ...prestate,
+    });
+    const ledgerRow = {
+      ...pairSqlCatalogRowFor(ledgerPlan, [PAIR_P5_EXCLUDED_PREVIEW_LEDGER_VERSION], 1),
+      pair_observation_preview_ledger_count: 1,
+    };
+    const ledgerSql = validatePairProductionApproval(
+      {
+        ...base,
+        approved_required_apply_versions: [],
+        observed_history_versions: [PAIR_P5_EXCLUDED_PREVIEW_LEDGER_VERSION],
+        observed_sql_catalog_row: ledgerRow,
+        observed_sql_preflight_identity: ledgerPlan.preflight_identity,
+        approved_preflight_identity: ledgerPlan.preflight_identity,
+      },
+      ROOT,
+    );
+    assert.match(ledgerSql.failed_flags.join(','), /HOLD_PAIR_PREVIEW_LEDGER_INCLUDED/);
+
+    const wellFormed = validatePairProductionApproval(base, ROOT);
+    assert.equal(wellFormed.ok, false);
+    assert.equal(wellFormed.production_authorization, 'HOLD_RUNTIME_CATALOG_UNBOUND');
+    assert.match(wellFormed.failed_flags.join(','), /HOLD_PAIR_RUNTIME_CATALOG_UNBOUND/);
+    assert.equal(wellFormed.pair_release_safe, false);
+
+    const assessed = assessPairProductionAuthorization(base, ROOT);
+    assert.equal(assessed.catalog_observation_structure_valid, true);
+    assert.equal(assessed.runtime_catalog_binding, 'UNWIRED');
+
+    const fullHistory = [...PAIR_CANONICAL_VERSIONS];
+    assert.equal(countPairPreviewLedgerInObservedHistory(fullHistory), 0);
+    const fullHistoryPlan = computePairApplySetFromObservation({
+      history_versions: fullHistory,
+      external_predecessor_count: 1,
+      version_object_state: exactObjects,
+      ...applied,
+    });
+    const pollutedCount = validatePairProductionApproval(
+      {
+        ...base,
+        observed_history_versions: fullHistory,
+        observed_version_object_state: exactObjects,
+        approved_required_apply_versions: [],
+        approved_preflight_identity: fullHistoryPlan.preflight_identity,
+        observed_sql_preflight_identity: fullHistoryPlan.preflight_identity,
+        observed_fulfill_catalog: applied.fulfill_catalog,
+        observed_consult_threads_present: applied.consult_threads_present,
+        observed_consult_messages_present: applied.consult_messages_present,
+        observed_consult_send_commits_present: applied.consult_send_commits_present,
+        observed_consult_reserve_security_exact: applied.consult_reserve_security_exact,
+        observed_cascade_fk_exact_count: applied.cascade_fk_exact_count,
+        observed_consult_thread_fk_total_count: applied.consult_thread_fk_total_count,
+        observed_pair1_owner_unique_exact: applied.pair1_owner_unique_exact,
+        observed_pair1_identity_trigger_exact: applied.pair1_identity_trigger_exact,
+        observed_pair1_identity_owner_fk_exact: applied.pair1_identity_owner_fk_exact,
+        observed_pair2_checkout_fns_exact: applied.pair2_checkout_fns_exact,
+        observed_pair2_classify_fn_exact: applied.pair2_classify_fn_exact,
+        observed_pair4_rls_force_all_exact: applied.pair4_rls_force_all_exact,
+        observed_pair4_commit_fns_exact: applied.pair4_commit_fns_exact,
+        observed_pair4_ensure_fn_exact: applied.pair4_ensure_fn_exact,
+        observed_pair4_backfill_fn_exact: applied.pair4_backfill_fn_exact,
+        observed_pair4_messages_thread_fk_exact: applied.pair4_messages_thread_fk_exact,
+        observed_pair4_threads_report_owner_fk_exact: applied.pair4_threads_report_owner_fk_exact,
+        observed_sql_catalog_row: {
+          ...pairSqlCatalogRowFor(fullHistoryPlan, fullHistory, 1),
+          pair_observation_preview_ledger_count: fullHistory.length,
+        },
+      },
+      ROOT,
+    );
+    assert.match(pollutedCount.failed_flags.join(','), /HOLD_PAIR_PREVIEW_LEDGER_COUNT_MISMATCH/);
+
+    const previewOnce = [PAIR_P5_EXCLUDED_PREVIEW_LEDGER_VERSION, ...PAIR_CANONICAL_VERSIONS];
+    assert.equal(countPairPreviewLedgerInObservedHistory(previewOnce), 1);
+    const previewPlan = computePairApplySetFromObservation({
+      history_versions: previewOnce,
+      external_predecessor_count: 1,
+      version_object_state: exactObjects,
+      ...applied,
+    });
+    const underReported = validatePairProductionApproval(
+      {
+        ...base,
+        observed_history_versions: previewOnce,
+        observed_version_object_state: exactObjects,
+        approved_required_apply_versions: [],
+        approved_preflight_identity: previewPlan.preflight_identity,
+        observed_sql_preflight_identity: previewPlan.preflight_identity,
+        observed_fulfill_catalog: applied.fulfill_catalog,
+        observed_consult_threads_present: applied.consult_threads_present,
+        observed_consult_messages_present: applied.consult_messages_present,
+        observed_consult_send_commits_present: applied.consult_send_commits_present,
+        observed_consult_reserve_security_exact: applied.consult_reserve_security_exact,
+        observed_cascade_fk_exact_count: applied.cascade_fk_exact_count,
+        observed_consult_thread_fk_total_count: applied.consult_thread_fk_total_count,
+        observed_pair1_owner_unique_exact: applied.pair1_owner_unique_exact,
+        observed_pair1_identity_trigger_exact: applied.pair1_identity_trigger_exact,
+        observed_pair1_identity_owner_fk_exact: applied.pair1_identity_owner_fk_exact,
+        observed_pair2_checkout_fns_exact: applied.pair2_checkout_fns_exact,
+        observed_pair2_classify_fn_exact: applied.pair2_classify_fn_exact,
+        observed_pair4_rls_force_all_exact: applied.pair4_rls_force_all_exact,
+        observed_pair4_commit_fns_exact: applied.pair4_commit_fns_exact,
+        observed_pair4_ensure_fn_exact: applied.pair4_ensure_fn_exact,
+        observed_pair4_backfill_fn_exact: applied.pair4_backfill_fn_exact,
+        observed_pair4_messages_thread_fk_exact: applied.pair4_messages_thread_fk_exact,
+        observed_pair4_threads_report_owner_fk_exact: applied.pair4_threads_report_owner_fk_exact,
+        observed_sql_catalog_row: {
+          ...pairSqlCatalogRowFor(previewPlan, previewOnce, 1),
+          pair_observation_preview_ledger_count: 0,
+        },
+      },
+      ROOT,
+    );
+    assert.match(underReported.failed_flags.join(','), /HOLD_PAIR_PREVIEW_LEDGER_COUNT_MISMATCH/);
+
+    const badType = validatePairProductionApproval(
+      {
+        ...base,
+        observed_sql_catalog_row: {
+          ...pairSqlCatalogRowFor(ready, [], 1),
+          pair_observation_preview_ledger_count: '1' as unknown as number,
+        },
+      },
+      ROOT,
+    );
+    assert.match(badType.failed_flags.join(','), /HOLD_PAIR_PREVIEW_LEDGER_COUNT_TYPE/);
+
+    const missingMeta = validatePairProductionApproval(
+      {
+        ...base,
+        observed_sql_catalog_row: {
+          ...pairSqlCatalogRowFor(ready, [], 1),
+          pair_catalog_observation_trust_class: undefined as unknown as string,
+        },
+      },
+      ROOT,
+    );
+    assert.match(missingMeta.failed_flags.join(','), /HOLD_PAIR_SQL_ROW_FIELD_SHAPE/);
+
+    const holdIncompleteTrust = validatePairProductionApproval(
+      {
+        ...base,
+        observed_sql_catalog_row: {
+          ...pairSqlCatalogRowFor(ready, [], 1),
+          pair_catalog_observation_trust_class: 'HOLD_INCOMPLETE',
+        },
+      },
+      ROOT,
+    );
+    assert.match(holdIncompleteTrust.failed_flags.join(','), /HOLD_PAIR_SQL_TRUST_CLASS_HOLD_INCOMPLETE/);
+
+    const badOrgLabel = validatePairProductionApproval(
+      { ...base, observed_human_supabase_org: 'm55-preview' },
+      ROOT,
+    );
+    assert.match(badOrgLabel.failed_flags.join(','), /HOLD_PAIR_PREVIEW_IDENTITY_MIXIN|HOLD_PAIR_OBSERVED_ORG_LABEL_MISMATCH/);
+
+    const orgLabelType = validatePairProductionApproval(
+      { ...base, observed_human_supabase_org: 42 as unknown as string },
+      ROOT,
+    );
+    assert.match(orgLabelType.failed_flags.join(','), /HOLD_PAIR_OBSERVED_ORG_LABEL_TYPE/);
+
+    const predMismatch = validatePairProductionApproval(
+      {
+        ...base,
+        observed_sql_catalog_row: {
+          ...pairSqlCatalogRowFor(ready, [], 1),
+          pair_observation_external_predecessor_count: 0,
+        },
+      },
+      ROOT,
+    );
+    assert.match(predMismatch.failed_flags.join(','), /HOLD_PAIR_PREDECESSOR_COUNT_MISMATCH/);
+
+    const malformedRow = validatePairProductionApproval(
+      {
+        ...base,
+        observed_sql_catalog_row: { pair_versions: 'not-array' } as unknown as typeof base.observed_sql_catalog_row,
+      },
+      ROOT,
+    );
+    assert.match(malformedRow.failed_flags.join(','), /HOLD_PAIR_SQL_ROW_SHAPE_INVALID|HOLD_PAIR_SQL_VERSIONS_SHAPE/);
+    assert.doesNotMatch(malformedRow.failed_flags.join(','), /HOLD_PAIR_SQL_PLAN_STATUS_MISMATCH/);
+
+    const normalObject = validatePairProductionApproval(base, ROOT);
+    assert.equal(normalObject.failed_flags.includes('HOLD_PAIR_OBSERVED_OBJECT_STATE_SHAPE'), false);
+
+    const missingVerdict = validatePairProductionApproval(
+      {
+        ...base,
+        observed_version_object_state: Object.fromEntries(
+          PAIR_CANONICAL_VERSIONS.slice(0, 4).map((v) => [v, 'ABSENT' as const]),
+        ),
+      },
+      ROOT,
+    );
+    assert.match(missingVerdict.failed_flags.join(','), /HOLD_PAIR_OBSERVED_OBJECT_STATE_INCOMPLETE/);
+
+    const badApproved = validatePairProductionApproval(
+      { ...base, approved_required_apply_versions: null as unknown as string[] },
+      ROOT,
+    );
+    assert.match(badApproved.failed_flags.join(','), /HOLD_PAIR_APPROVED_REQUIRED_APPLY_SHAPE/);
+    assert.equal(badApproved.failed_flags.includes('HOLD_PAIR_APPLY_SET_CHANGED'), false);
+
+    const assessedBadApproved = assessPairProductionAuthorization(
+      { ...base, approved_required_apply_versions: null as unknown as string[] },
+      ROOT,
+    );
+    assert.equal(assessedBadApproved.ok, false);
+    assert.match(
+      assessedBadApproved.binding_verification_flags.join(','),
+      /HOLD_PAIR_APPROVED_REQUIRED_APPLY_SHAPE/,
+    );
+    assert.equal(assessedBadApproved.binding_verification_flags.includes('HOLD_PAIR_APPLY_SET_CHANGED'), false);
+
+    const wrongOrgNonPreview = validatePairProductionApproval(
+      { ...base, observed_human_supabase_org: 'wrong-organization' },
+      ROOT,
+    );
+    assert.match(wrongOrgNonPreview.failed_flags.join(','), /HOLD_PAIR_OBSERVED_ORG_LABEL_MISMATCH/);
+    assert.equal(wrongOrgNonPreview.failed_flags.includes('HOLD_PAIR_PREVIEW_IDENTITY_MIXIN'), false);
+
+    for (const malformed of [null, undefined, [], 'not-binding'] as const) {
+      const approval = validatePairProductionApproval(malformed, ROOT);
+      assert.equal(approval.ok, false);
+      assert.match(approval.failed_flags.join(','), /HOLD_PAIR_APPROVAL_BINDING_SHAPE_INVALID/);
+      const assessed = assessPairProductionAuthorization(malformed, ROOT);
+      assert.equal(assessed.ok, false);
+      assert.match(assessed.binding_verification_flags.join(','), /HOLD_PAIR_APPROVAL_BINDING_SHAPE_INVALID/);
+    }
+
+    const badVerdictBinding = validatePairProductionApproval(
+      {
+        ...base,
+        observed_version_object_state: {
+          ...absentObjects,
+          [PAIR_CANONICAL_VERSIONS[0]]: 'BAD' as unknown as (typeof absentObjects)[string],
+        },
+      },
+      ROOT,
+    );
+    assert.match(badVerdictBinding.failed_flags.join(','), /HOLD_PAIR_OBSERVED_OBJECT_VERDICT_INVALID/);
+
+    const featureHeadObject = validatePairProductionApproval(
+      { ...base, approved_feature_head: { toString: null } as unknown as string },
+      ROOT,
+    );
+    assert.equal(featureHeadObject.ok, false);
+    assert.match(featureHeadObject.failed_flags.join(','), /HOLD_PAIR_APPROVED_FEATURE_HEAD_SHAPE/);
+    assert.doesNotMatch(featureHeadObject.failed_flags.join(','), /TypeError/);
+
+    const assessedBadHead = assessPairProductionAuthorization(
+      { ...base, approved_feature_head: { toString: null } as unknown as string },
+      ROOT,
+    );
+    assert.equal(assessedBadHead.ok, false);
+    assert.match(assessedBadHead.binding_verification_flags.join(','), /HOLD_PAIR_APPROVED_FEATURE_HEAD_SHAPE/);
+
+    const badPreflightId = validatePairProductionApproval(
+      { ...base, approved_preflight_identity: { toString: null } as unknown as string },
+      ROOT,
+    );
+    assert.match(
+      badPreflightId.failed_flags.join(','),
+      /HOLD_PAIR_APPROVED_PREFLIGHT_IDENTITY_SHAPE|HOLD_PAIR_PREFLIGHT_IDENTITY_MISSING/,
+    );
+
+    assert.equal(
+      classifyPair3ObjectVerdict({
+        prosrc_md5: { toString: null } as unknown as string,
+        signature_present: false,
+        security_definer: false,
+        search_path_exact: false,
+        service_role_execute: false,
+        anon_execute: false,
+        authenticated_execute: false,
+      }),
+      'UNKNOWN',
+    );
+
+    const badFulfillBinding = validatePairProductionApproval(
+      {
+        ...base,
+        observed_fulfill_catalog: {
+          prosrc_md5: { toString: null },
+          signature_present: false,
+          security_definer: false,
+          search_path_exact: false,
+          service_role_execute: false,
+          anon_execute: false,
+          authenticated_execute: false,
+        } as unknown as typeof base.observed_fulfill_catalog,
+      },
+      ROOT,
+    );
+    assert.match(badFulfillBinding.failed_flags.join(','), /HOLD_PAIR_FULFILL_PROSRC_MD5_SHAPE/);
+
+    const wellFormedScalars = validatePairProductionApproval(base, ROOT);
+    assert.equal(wellFormedScalars.failed_flags.includes('HOLD_PAIR_APPROVED_FEATURE_HEAD_SHAPE'), false);
+    assert.equal(wellFormedScalars.failed_flags.includes('HOLD_PAIR_APPROVED_PREFLIGHT_IDENTITY_SHAPE'), false);
+    assert.equal(wellFormedScalars.failed_flags.includes('HOLD_PAIR_FULFILL_PROSRC_MD5_SHAPE'), false);
   });
 });
