@@ -1415,33 +1415,6 @@ Owns Stripe/provider integration, hosted onboarding, KYC readiness, payout batch
 
 **Human approval:** explicit authorization in gate **M55 R8 — STRIPE ENVIRONMENT GOVERNANCE CORRECTION & ATOMIC DURABILITY**（2026-11-30）.
 
-**Integrated R8 isolated TEST canonical platform:** Stripe TEST suffix **GUK14O**（New business サンドボックス）— retains existing Creator, Connect, webhook, qualified-touch, and isolated DB assets.
-
-**Preserved commerce TEST environment:** suffix **K2DCT5**（M55WEB テスト環境）— retains existing product/price catalog and historical commerce verification assets; **not** the R8 integrated canonical platform.
-
-**Rejected:** commerce-only purchase on **K2DCT5** as an R8 integrated workaround; new sandbox creation; deletion or rename of either environment.
-
-**Same-platform integration rule:** under **Separate Charges and Transfers**, checkout charges and Connect connected accounts must share one Stripe **platform** identity. Canonical registry: `docs/ssot/M55_ENVIRONMENT_IDENTITY_REGISTRY_2026-05-18.md` §1d.
-
-**Unexecuted commerce fixture plan（platform GUK14O only — Stripe mutation requires separate Human GO）:**
-
-| Field | Contract |
-|---|---|
-| Product public name | M55 プレミアムレポート フル（`lib/m55/contracts/m55CommercialFunnelContract.ts` · `selfPremiumFull`） |
-| SKU / `product_key` | `dtr_core_full_v1` |
-| Currency / amount | JPY **1480** |
-| Stripe type | one_time Price |
-| Checkout route | `POST /api/purchase/checkout` with `productId` + session `metadata.productId`（`lib/oneTimeCheckout.ts` env `STRIPE_PRICE_DTR_CORE_FULL_V1`） |
-| Webhook lane | `checkout.session.completed` + `payment_intent.succeeded` on `POST /api/stripe/webhook` with **buyer** `STRIPE_WEBHOOK_SECRET`（separate from Connect signing secret） |
-| Tax / metadata | **UNKNOWN** until Product Authority + Dashboard GET on created objects; do not copy unrelated catalog rows from **K2DCT5** |
-| Commerce credential | **UNKNOWN** whether an existing same-platform TEST commerce secret is already authorized on **GUK14O**; Connect credential does **not** auto-authorize buyer checkout |
-
-**Future approvals（separate gates）:** Stripe Product/Price creation on **GUK14O** · commerce credential binding · buyer webhook listener · one Human TEST purchase.
-
-### R8 Stripe TEST platform governance（2026-11-30 — explicit Human approval）
-
-**Human approval:** explicit authorization in gate **M55 R8 — STRIPE ENVIRONMENT GOVERNANCE CORRECTION & ATOMIC DURABILITY**（2026-11-30）.
-
 **Integrated R8 isolated TEST canonical platform:** Stripe TEST suffix **GUK14O**（Human-observed Dashboard display **M55-R8-INTEGRATED-TEST** 2026-12-02）— retains existing Creator, Connect, webhook, qualified-touch, and isolated DB assets.
 
 **Preserved commerce TEST environment:** suffix **K2DCT5**（M55WEB テスト環境）— retains existing product/price catalog and historical commerce verification assets; **not** the R8 integrated canonical platform.
