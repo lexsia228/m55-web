@@ -3967,46 +3967,16 @@
   }
   .wrap .productMapEditorial:has(.pairIntegratedDetail[open]) > .productMapItemPrimary {
     align-self: start;
-    height: auto;
-    position: relative;
-    z-index: 1;
   }
   .wrap .productMapEditorial:has(.pairIntegratedDetail[open]) > .productMapItemSecondary:not(.productMapItemPremium) {
-    grid-column: 1 / -1;
-    grid-row: 1;
-    display: grid;
-    grid-template-columns: 1.15fr 1fr;
-    column-gap: 40px;
-    align-content: start;
     align-self: start;
-    height: auto;
-    justify-content: start;
-    background: transparent;
-    border: 0;
-    box-shadow: none;
-    pointer-events: none;
+    min-width: 0;
   }
-  .wrap .productMapEditorial:has(.pairIntegratedDetail[open]) > .productMapItemSecondary:not(.productMapItemPremium) > * {
-    grid-column: 2;
-    pointer-events: auto;
-  }
-  .wrap .productMapEditorial:has(.pairIntegratedDetail[open]) .pairIntegratedDetail {
-    grid-column: 1 / -1;
-    display: grid;
-    grid-template-columns: 1.15fr 1fr;
-    column-gap: 40px;
-    margin-top: 0;
-  }
-  .wrap .productMapEditorial:has(.pairIntegratedDetail[open]) .pairIntegratedDetail > summary {
-    grid-column: 2;
-  }
-  .wrap .productMapEditorial:has(.pairIntegratedDetail[open]) .pairIntegratedDetail > :not(summary) {
-    grid-column: 1 / -1;
-  }
-  .wrap .productMapEditorial:has(.pairIntegratedDetail[open]) > .productMapItemPremium {
-    grid-row: 2;
-  }
-  .wrap .productMapEditorial:has(.pairIntegratedDetail[open]) > .productMapItemQuiet {
-    grid-row: 3;
+  .wrap .productMapEditorial:has(.pairIntegratedDetail[open]) .productMapPairDetailBody {
+    box-sizing: border-box;
+    width: calc(215% + 40px);
+    margin-left: calc(-115% - 40px);
+    margin-top: 12px;
+    min-width: 0;
   }
 }

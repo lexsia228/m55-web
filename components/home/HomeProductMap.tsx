@@ -145,7 +145,7 @@ export default function HomeProductMap({
               <p className={styles.productMapStatus}>{pairStatusJa}</p>
               <details className={styles.pairIntegratedDetail}>
                 <summary>{pairTitleJa}</summary>
-                {pairDetail}
+                <div className={styles.productMapPairDetailBody}>{pairDetail}</div>
               </details>
               <Link
                 href={HOME_PAIR_READING_PUBLIC_HREF}
