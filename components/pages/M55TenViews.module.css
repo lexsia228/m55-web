@@ -160,33 +160,6 @@
   }
 }
 
-@media (max-width: 360px) {
-  .cardGrid {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 14px;
-  }
-
-  .cardBody {
-    padding: 14px 14px 16px;
-  }
-
-  .viewName {
-    font-size: 14px;
-    line-height: 1.45;
-    letter-spacing: 0.01em;
-    text-wrap: balance;
-  }
-
-  .viewTagline {
-    font-size: 11px;
-    margin-bottom: 8px;
-  }
-
-  .viewDesc {
-    font-size: 12px;
-    line-height: 1.65;
-  }
-}
 
 .cardSymbol {
   width: 36px;
@@ -429,5 +402,67 @@
 .depthPrimaryCta:focus-visible {
   outline: 2px solid rgba(107, 95, 168, 0.65);
   outline-offset: 3px;
+}
+
+/* ≤360: image + name/description row. Kept last so it wins over earlier card rules. */
+@media (max-width: 360px) {
+  .cardGrid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .viewCard {
+    display: grid;
+    grid-template-columns: 68px minmax(0, 1fr);
+    align-items: start;
+    height: auto;
+    text-align: left;
+  }
+
+  .cardImageWrap {
+    width: 68px;
+    height: auto;
+    aspect-ratio: 4 / 5;
+    border-radius: 12px 0 0 12px;
+    grid-row: 1;
+  }
+
+  .cardImage {
+    width: 68px;
+    height: auto;
+    aspect-ratio: 4 / 5;
+    object-fit: cover;
+  }
+
+  .cardBody {
+    min-width: 0;
+    padding: 10px 12px 12px;
+  }
+
+  .cardSymbol {
+    width: 28px;
+    height: 28px;
+    margin: 0 0 6px;
+  }
+
+  .viewName {
+    font-size: 16px;
+    line-height: 1.45;
+    overflow-wrap: break-word;
+    word-break: normal;
+    text-wrap: wrap;
+  }
+
+  .viewTagline {
+    font-size: 12px;
+    margin-bottom: 6px;
+  }
+
+  .viewDesc {
+    font-size: 13px;
+    line-height: 1.65;
+    overflow-wrap: break-word;
+    word-break: normal;
+  }
 }
 
