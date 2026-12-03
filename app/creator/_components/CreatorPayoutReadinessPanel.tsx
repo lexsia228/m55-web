@@ -40,6 +40,7 @@ export function CreatorPayoutReadinessPanel({ profileStatus, providerReturnSessi
   const [bundle, setBundle] = useState<ReadinessBundle | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [syncMessage, setSyncMessage] = useState('');
   const [taxPayeeType, setTaxPayeeType] = useState<'INDIVIDUAL' | 'CORPORATION'>('INDIVIDUAL');
   const [invoiceStatus, setInvoiceStatus] = useState<'NOT_REGISTERED' | 'REGISTERED' | 'NOT_APPLICABLE'>('NOT_REGISTERED');
   const [invoiceNumber, setInvoiceNumber] = useState('');
@@ -50,9 +51,8 @@ export function CreatorPayoutReadinessPanel({ profileStatus, providerReturnSessi
     profileStatus === 'SUSPENDED' ||
     profileStatus === 'REVOKED';
 
-  const load = useCallback(async (refreshProvider: boolean) => {
+  const load = useCallback(async () => {
     const params = new URLSearchParams();
-    if (refreshProvider) params.set('refreshProvider', '1');
     if (providerReturnSessionId) params.set('session', providerReturnSessionId);
     const qs = params.toString();
     const response = await fetch(`/api/creator/provider/status${qs ? `?${qs}` : ''}`, { cache: 'no-store' });
@@ -82,8 +82,59 @@ export function CreatorPayoutReadinessPanel({ profileStatus, providerReturnSessi
 
   useEffect(() => {
     if (!showPanel) return;
-    load(Boolean(providerReturnSessionId)).catch(() => setError('受取準備の状況を取得できませんでした。'));
+    load().catch(() => setError('受取準備の状況を取得できませんでした。'));
   }, [showPanel, load, providerReturnSessionId]);
+
+  async function confirmProviderSnapshot() {
+    setBusy(true);
+    setSyncMessage('');
+    setError('');
+    const clientKey = createOnboardingClientIdempotencyKeyV1();
+    try {
+      const response = await fetch('/api/creator/provider/sync-snapshot', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ idempotencyKey: clientKey }),
+      });
+      const data = (await response.json()) as {
+        error?: string;
+        retryable?: boolean;
+        outcome?: string;
+        readiness?: Record<string, unknown>;
+        taxProfile?: ReadinessBundle['taxProfile'];
+        adapterMode?: string;
+      };
+      if (!response.ok) {
+        if (data.error === 'RATE_LIMITED') {
+          setSyncMessage('しばらく待ってから再度お試しください。');
+        } else if (data.error === 'ISOLATED_RUNTIME_NOT_VERIFIED') {
+          setSyncMessage('受取状態の再確認は、隔離環境の準備が整ってから行えます。');
+        } else {
+          setSyncMessage('受取状態を再確認できませんでした。時間をおいて再度お試しください。');
+        }
+        return;
+      }
+      const linkState = parseR8StripeLinkStateV1(data.readiness?.providerLinkState);
+      if (!linkState || !data.readiness) {
+        setSyncMessage('再確認後の状態を読み取れませんでした。');
+        return;
+      }
+      setBundle({
+        readiness: { ...(data.readiness as R8PublicReadinessSnapshotV1), providerLinkState: linkState },
+        taxProfile: data.taxProfile ?? null,
+        adapterMode: data.adapterMode ?? '',
+      });
+      setSyncMessage(
+        data.outcome === 'NOOP_UNCHANGED'
+          ? 'Stripeの記録に変更はありませんでした。表示を更新しました。'
+          : '受取状態を再確認しました。',
+      );
+    } catch {
+      setSyncMessage('受取状態を再確認できませんでした。');
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function saveTaxProfile() {
     setBusy(true);
@@ -99,7 +150,7 @@ export function CreatorPayoutReadinessPanel({ profileStatus, providerReturnSessi
         }),
       });
       if (!response.ok) throw new Error('税務プロフィールを保存できませんでした。');
-      await load(false);
+      await load();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '保存できませんでした。');
     } finally {
@@ -233,10 +284,23 @@ export function CreatorPayoutReadinessPanel({ profileStatus, providerReturnSessi
         }
         if (stripeCta === 'AWAITING_PROVIDER_SYNC') {
           return (
-            <p className={styles.statusMeta}>
-              Stripe 側の記録は要件を満たしているように見えますが、M55の保存同期が古いか未確認のため、受取準備完了として扱えません。
-              紹介URLの新規発行もまだできません。再登録は不要な場合があります。
-            </p>
+            <div>
+              <p className={styles.statusMeta}>
+                Stripe 側の記録は要件を満たしているように見えますが、M55の保存同期が古いか未確認のため、受取準備完了として扱えません。
+                紹介URLの新規発行もまだできません。再登録は不要な場合があります。
+              </p>
+              <div className={styles.cardActions}>
+                <button
+                  type="button"
+                  className={styles.buttonPrimary}
+                  disabled={busy}
+                  onClick={confirmProviderSnapshot}
+                >
+                  受取状態を再確認
+                </button>
+              </div>
+              {syncMessage ? <p className={styles.statusMeta}>{syncMessage}</p> : null}
+            </div>
           );
         }
         if (stripeCta === 'PROVIDER_ERROR_SUPPORT') {

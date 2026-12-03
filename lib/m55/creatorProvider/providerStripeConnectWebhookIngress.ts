@@ -69,12 +69,66 @@ export type VerifiedConnectWebhookParseResultV1 =
       idempotencyKey: string;
       livemode: boolean;
       thinEvent: boolean;
+      eventCreatedAtUtc: string | null;
     };
 
 export function classifyConnectWebhookEventTypeV1(eventType: string): StripeConnectWebhookApiGenerationV1 | null {
   if (eventType.startsWith('v2.core.')) return 'v2_core';
   if (ALLOWED_V1_CONNECT_WEBHOOK_TYPES.has(eventType)) return 'v1_connect';
   return null;
+}
+
+const STRIPE_EVENT_CREATED_UNIX_SECOND_MIN_V1 = 1_000_000_000;
+const STRIPE_EVENT_CREATED_UNIX_SECOND_MAX_V1 = 9_999_999_999;
+const STRIPE_EVENT_CREATED_FUTURE_SKEW_MS_V1 = 60_000;
+/** Official v2 example: 2024-09-26T17:46:22.134Z. Zulu and millisecond precision only. */
+const STRIPE_V2_EVENT_CREATED_UTC_V1 =
+  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})\.(\d{3})Z$/;
+
+function parseV2StripeEventCreatedAtUtcV1(created: string, nowMs: number): string | null {
+  const match = STRIPE_V2_EVENT_CREATED_UTC_V1.exec(created);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const hour = Number(match[4]);
+  const minute = Number(match[5]);
+  const second = Number(match[6]);
+  const millis = Number(match[7]);
+  if (month < 1 || month > 12 || day < 1 || hour > 23 || minute > 59 || second > 59) return null;
+  const ms = Date.UTC(year, month - 1, day, hour, minute, second, millis);
+  const date = new Date(ms);
+  if (
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() !== month - 1 ||
+    date.getUTCDate() !== day ||
+    date.getUTCHours() !== hour ||
+    date.getUTCMinutes() !== minute ||
+    date.getUTCSeconds() !== second ||
+    date.getUTCMilliseconds() !== millis
+  ) {
+    return null;
+  }
+  const unixSecond = Math.floor(ms / 1000);
+  if (unixSecond < STRIPE_EVENT_CREATED_UNIX_SECOND_MIN_V1 || unixSecond > STRIPE_EVENT_CREATED_UNIX_SECOND_MAX_V1) {
+    return null;
+  }
+  if (ms > nowMs + STRIPE_EVENT_CREATED_FUTURE_SKEW_MS_V1) return null;
+  return date.toISOString();
+}
+
+/** v1 created is integer Unix seconds. v2 created is UTC `YYYY-MM-DDTHH:mm:ss.sssZ`. Unknown or invalid stays null. */
+export function parseStripeEventCreatedAtV1(created: unknown, nowMs: number = Date.now()): string | null {
+  if (typeof created === 'string') return parseV2StripeEventCreatedAtUtcV1(created, nowMs);
+  if (typeof created !== 'number' || !Number.isInteger(created)) return null;
+  if (created < STRIPE_EVENT_CREATED_UNIX_SECOND_MIN_V1 || created > STRIPE_EVENT_CREATED_UNIX_SECOND_MAX_V1) {
+    return null;
+  }
+  const ms = created * 1000;
+  if (ms > nowMs + STRIPE_EVENT_CREATED_FUTURE_SKEW_MS_V1) return null;
+  const date = new Date(ms);
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toISOString();
 }
 
 export function parseVerifiedStripeConnectWebhookEventV1(
@@ -114,6 +168,7 @@ export function parseVerifiedStripeConnectWebhookEventV1(
     idempotencyKey: `stripe_evt:${event.id}`,
     livemode: false,
     thinEvent,
+    eventCreatedAtUtc: parseStripeEventCreatedAtV1(event.created),
   };
 }
 
@@ -143,6 +198,20 @@ function extractConnectAccountIdFromStripeEventV1(
   if (typeof obj.id === 'string' && obj.id.startsWith('acct_')) return obj.id;
   if (typeof obj.account === 'string' && obj.account.startsWith('acct_')) return obj.account;
   return null;
+}
+
+export function isConnectWebhookEventEligibleForSnapshotSyncV1(
+  parsed: Extract<VerifiedConnectWebhookParseResultV1, { ok: true }>,
+): boolean {
+  const syncTypes = new Set([
+    'account.updated',
+    'capability.updated',
+    'v2.core.account.updated',
+    'v2.core.account[configuration.recipient].updated',
+    'v2.core.account[requirements].updated',
+    'v2.core.account[configuration.recipient].capability_status_updated',
+  ]);
+  return syncTypes.has(parsed.eventType);
 }
 
 export function buildNormalizedCapabilityEventFromVerifiedWebhookV1(
@@ -220,22 +289,56 @@ export type ConnectWebhookHttpDispositionV1 =
   | { status: 200; body: Record<string, unknown> }
   | { status: 400; body: { error: string } }
   | { status: 422; body: { error: string } }
-  | { status: 503; body: { error: string; retryable?: boolean } };
+  | {
+      status: 503;
+      body: { error: string; retryable?: boolean; persisted?: boolean; duplicate?: boolean };
+    };
 
 /** Maps persist outcome to Stripe-retry-safe HTTP (no success without DB receipt). */
+export type ConnectWebhookPersistSuccessV1 = {
+  ok: true;
+  duplicate: boolean;
+  accountIdSuffix: string;
+  eventType: string;
+  apiGeneration: StripeConnectWebhookApiGenerationV1;
+  thinEvent: boolean;
+  snapshotSync: {
+    attempted: boolean;
+    proven: boolean;
+    outcome?: 'SYNCED' | 'NOOP_UNCHANGED';
+    retryable?: boolean;
+    duplicateCompleted?: boolean;
+  };
+};
+
 export function mapConnectWebhookPersistResultToHttpV1(
   handled:
-    | { ok: true; duplicate: boolean; accountIdSuffix: string; eventType: string; apiGeneration: StripeConnectWebhookApiGenerationV1; thinEvent: boolean }
-    | { ok: false; reason: 'ACCOUNT_UNBOUND' | 'DB_UNAVAILABLE' | 'MALFORMED' },
+    | ConnectWebhookPersistSuccessV1
+    | { ok: false; reason: 'ACCOUNT_UNBOUND' | 'DB_UNAVAILABLE' | 'MALFORMED' | 'SYNC_RETRYABLE' },
 ): ConnectWebhookHttpDispositionV1 {
   if (!handled.ok) {
     if (handled.reason === 'ACCOUNT_UNBOUND') {
       return { status: 503, body: { error: 'ACCOUNT_UNBOUND', retryable: true } };
     }
-    if (handled.reason === 'DB_UNAVAILABLE') {
+    if (handled.reason === 'DB_UNAVAILABLE' || handled.reason === 'SYNC_RETRYABLE') {
       return { status: 503, body: { error: 'STORAGE_UNAVAILABLE', retryable: true } };
     }
     return { status: 422, body: { error: 'EVENT_REJECTED' } };
+  }
+  if (
+    handled.snapshotSync.attempted &&
+    !handled.snapshotSync.proven &&
+    handled.snapshotSync.duplicateCompleted !== true
+  ) {
+    return {
+      status: 503,
+      body: {
+        error: 'SNAPSHOT_SYNC_UNPROVEN',
+        retryable: true,
+        persisted: true,
+        duplicate: handled.duplicate,
+      },
+    };
   }
   return {
     status: 200,
@@ -247,8 +350,9 @@ export function mapConnectWebhookPersistResultToHttpV1(
       apiGeneration: handled.apiGeneration,
       thinEvent: handled.thinEvent,
       persisted: true,
-      snapshotSyncApplied: false,
-      snapshotSyncProven: false,
+      snapshotSyncApplied: handled.snapshotSync.proven,
+      snapshotSyncProven: handled.snapshotSync.proven,
+      snapshotSyncOutcome: handled.snapshotSync.outcome ?? null,
     },
   };
 }

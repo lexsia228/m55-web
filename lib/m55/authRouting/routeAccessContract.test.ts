@@ -142,6 +142,7 @@ const R7_APPLICATION_ROUTE_TEMPLATES = [
   '/api/creator/provider/status',
   '/api/creator/provider/tax-profile',
   '/api/creator/provider/onboarding',
+  '/api/creator/provider/sync-snapshot',
   '/api/stripe/connect/webhook',
   '/api/creator/statement',
   '/api/internal/creator-payout-exceptions',
@@ -157,6 +158,7 @@ const R7_PROTECTED_CREATOR_API_SAMPLES = [
   '/api/creator/provider/status',
   '/api/creator/provider/tax-profile',
   '/api/creator/provider/onboarding',
+  '/api/creator/provider/sync-snapshot',
   '/api/creator/statement',
 ] as const;
 
@@ -207,7 +209,7 @@ describe('routeAccessContract — exhaustive inventory', () => {
   it('discovers the current application route count (R7 + R8-A provider APIs)', () => {
     const templates = discoverApplicationRouteTemplates(ROOT);
     // 96 baseline + /api/stripe/connect/webhook + /api/creator/statement + /api/internal/creator-payout-exceptions
-    assert.equal(templates.length, 99);
+    assert.equal(templates.length, 100);
     for (const template of R7_APPLICATION_ROUTE_TEMPLATES) {
       assert.equal(templates.includes(template), true, `missing R7 template ${template}`);
     }
@@ -223,8 +225,8 @@ describe('routeAccessContract — protected regression', () => {
     }
   });
 
-  it('keeps all 27 protected static Route Handlers protected', () => {
-    assert.equal(PROTECTED_API_PATHS.length, 27);
+  it('keeps all 28 protected static Route Handlers protected', () => {
+    assert.equal(PROTECTED_API_PATHS.length, 28);
     for (const path of PROTECTED_API_PATHS) {
       assert.equal(classifyRouteAccess(path), 'protected', path);
       assert.equal(matchesProtectedRoutePath(path), true, path);

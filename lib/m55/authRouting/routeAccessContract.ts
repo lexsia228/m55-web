@@ -108,6 +108,7 @@ export const PROTECTED_API_PATHS = [
   '/api/creator/provider/status',
   '/api/creator/provider/tax-profile',
   '/api/creator/provider/onboarding',
+  '/api/creator/provider/sync-snapshot',
   '/api/creator/statement',
   '/api/internal/creator-review',
   '/api/internal/creator-compliance',

@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import {
   assertIsolatedConnectWebhookMutationPermittedLiveV1,
+  isConnectWebhookEventEligibleForSnapshotSyncV1,
   mapConnectWebhookPersistResultToHttpV1,
+  parseStripeEventCreatedAtV1,
   parseVerifiedStripeConnectWebhookEventV1,
   resolveProviderStripeWebhookIngressModeV1,
   verifyStripeConnectWebhookSignatureV1,
@@ -117,9 +121,159 @@ describe('R8 isolated Stripe Connect webhook ingress', () => {
       eventType: 'v2.core.account.updated',
       apiGeneration: 'v2_core',
       thinEvent: true,
+      snapshotSync: { attempted: false, proven: false },
     });
     assert.equal(ok.status, 200);
     assert.equal((ok.body as { persisted?: boolean }).persisted, true);
     assert.equal((ok.body as { snapshotSyncProven?: boolean }).snapshotSyncProven, false);
+
+    const retry = mapConnectWebhookPersistResultToHttpV1({
+      ok: true,
+      duplicate: false,
+      accountIdSuffix: 'abcd1234',
+      eventType: 'account.updated',
+      apiGeneration: 'v1_connect',
+      thinEvent: false,
+      snapshotSync: { attempted: true, proven: false, retryable: true },
+    });
+    assert.equal(retry.status, 503);
+    const unproven = mapConnectWebhookPersistResultToHttpV1({
+      ok: true,
+      duplicate: false,
+      accountIdSuffix: 'abcd1234',
+      eventType: 'account.updated',
+      apiGeneration: 'v1_connect',
+      thinEvent: false,
+      snapshotSync: { attempted: true, proven: false, retryable: false },
+    });
+    assert.equal(unproven.status, 503);
+    const completedAgain = mapConnectWebhookPersistResultToHttpV1({
+      ok: true,
+      duplicate: true,
+      accountIdSuffix: 'abcd1234',
+      eventType: 'account.updated',
+      apiGeneration: 'v1_connect',
+      thinEvent: false,
+      snapshotSync: {
+        attempted: true,
+        proven: false,
+        outcome: 'SYNCED',
+        duplicateCompleted: true,
+      },
+    });
+    assert.equal(completedAgain.status, 200);
+  });
+
+  it('persists downgrade on capability-down webhook before optional snapshot sync', () => {
+    const src = readFileSync(
+      join(process.cwd(), 'lib/m55/creatorProvider/providerStripeConnectWebhookService.ts'),
+      'utf8',
+    );
+    assert.match(src, /persistProviderConnectWebhookV1/);
+    assert.match(src, /const recordDowngrade = snapshotEligible \|\| normalized.capabilityDowngrade/);
+    assert.match(src, /eventCreatedAtUtc: parsed.eventCreatedAtUtc/);
+    assert.match(src, /duplicateCompleted/);
+  });
+
+  it('classifies account.updated as snapshot-sync eligible', () => {
+    const parsed = parseVerifiedStripeConnectWebhookEventV1({
+      id: 'evt_eligible',
+      type: 'account.updated',
+      livemode: false,
+      created: 1_700_000_000,
+      data: { object: { id: 'acct_eligible12345' } },
+    } as any);
+    assert.equal(parsed.ok, true);
+    if (!parsed.ok) return;
+    assert.equal(isConnectWebhookEventEligibleForSnapshotSyncV1(parsed), true);
+    assert.equal(parsed.eventCreatedAtUtc, '2023-11-14T22:13:20.000Z');
+  });
+
+  it('accepts only integer Stripe event.created seconds', () => {
+    const now = Date.parse('2026-11-21T00:00:00.000Z');
+    assert.equal(parseStripeEventCreatedAtV1(1_700_000_000, now), '2023-11-14T22:13:20.000Z');
+    assert.equal(parseStripeEventCreatedAtV1(1_000_000_000, now), '2001-09-09T01:46:40.000Z');
+    assert.equal(parseStripeEventCreatedAtV1(999_999_999, now), null);
+    assert.equal(parseStripeEventCreatedAtV1(10_000_000_000, now), null);
+    assert.equal(parseStripeEventCreatedAtV1(undefined, now), null);
+    assert.equal(parseStripeEventCreatedAtV1(null, now), null);
+    assert.equal(parseStripeEventCreatedAtV1(1.5, now), null);
+    assert.equal(parseStripeEventCreatedAtV1('1700000000', now), null);
+    assert.equal(parseStripeEventCreatedAtV1(1_700_000_000_000, now), null);
+    assert.equal(parseStripeEventCreatedAtV1(true, now), null);
+    assert.equal(parseStripeEventCreatedAtV1({}, now), null);
+  });
+
+  it('accepts an official v2 UTC timestamp without changing its milliseconds', () => {
+    const now = Date.parse('2026-11-21T00:00:00.000Z');
+    const created = '2024-09-26T17:46:22.134Z';
+    assert.equal(parseStripeEventCreatedAtV1(created, now), created);
+    assert.equal(parseStripeEventCreatedAtV1('2024-02-29T00:00:00.000Z', now), '2024-02-29T00:00:00.000Z');
+  });
+
+  it('rejects ambiguous, impossible, or non-Zulu created strings', () => {
+    const now = Date.parse('2026-11-21T00:00:00.000Z');
+    const rejected = [
+      '2024-09-26T17:46:22Z',
+      '2024-09-26T17:46:22.13Z',
+      '2024-09-26T17:46:22.1340Z',
+      '2024-09-26T17:46:22.134',
+      '2024-09-26T17:46:22.134+00:00',
+      '2024-09-26T17:46:22.134z',
+      '2024-09-26 17:46:22.134Z',
+      '2023-02-29T00:00:00.000Z',
+      '2024-02-31T00:00:00.000Z',
+      '2024-13-01T00:00:00.000Z',
+      '2024-00-10T00:00:00.000Z',
+      '2024-09-26T24:00:00.000Z',
+      '2024-09-26T17:46:60.000Z',
+      '2001-09-09T01:46:39.999Z',
+      '',
+    ];
+    for (const created of rejected) {
+      assert.equal(parseStripeEventCreatedAtV1(created, now), null, created);
+    }
+  });
+
+  it('keeps the 60 second future skew boundary for v1 and v2', () => {
+    const now = Date.parse('2026-11-21T00:00:00.000Z');
+    const plus60Seconds = Math.floor(now / 1000) + 60;
+    const at60 = new Date(now + 60_000).toISOString();
+    const at61 = new Date(now + 61_000).toISOString();
+    assert.equal(parseStripeEventCreatedAtV1(plus60Seconds, now), at60);
+    assert.equal(parseStripeEventCreatedAtV1(plus60Seconds + 1, now), null);
+    assert.equal(parseStripeEventCreatedAtV1(at60, now), at60);
+    assert.equal(parseStripeEventCreatedAtV1(at61, now), null);
+  });
+
+  it('propagates an official v2 created timestamp into eventCreatedAtUtc', () => {
+    const created = '2024-09-26T17:46:22.134Z';
+    const parsed = parseVerifiedStripeConnectWebhookEventV1({
+      id: 'evt_v2_created',
+      type: 'v2.core.account.updated',
+      livemode: false,
+      created,
+      related_object: { id: 'acct_v2created1234', type: 'v2.core.account' },
+    } as any);
+    assert.equal(parsed.ok, true);
+    if (!parsed.ok) return;
+    assert.equal(parsed.thinEvent, true);
+    assert.equal(parsed.apiGeneration, 'v2_core');
+    assert.equal(parsed.eventCreatedAtUtc, created);
+    assert.equal(isConnectWebhookEventEligibleForSnapshotSyncV1(parsed), true);
+  });
+
+  it('does not let a duplicate receipt skip snapshot sync when created is present', () => {
+    const src = readFileSync(
+      join(process.cwd(), 'lib/m55/creatorProvider/providerStripeConnectWebhookService.ts'),
+      'utf8',
+    );
+    const persistAt = src.indexOf('persist = await persistProviderConnectWebhookV1');
+    const nullAt = src.indexOf('if (parsed.eventCreatedAtUtc == null)');
+    const syncAt = src.indexOf('const webhookSync = await attemptProviderSnapshotSyncForWebhookV1');
+    assert.ok(persistAt > 0 && nullAt > persistAt && syncAt > nullAt);
+    const guarded = src.slice(persistAt, syncAt);
+    assert.equal(/if\s*\(\s*persist\.receiptDuplicate/.test(guarded), false);
+    assert.equal(/if\s*\(\s*duplicate\b/.test(guarded), false);
   });
 });

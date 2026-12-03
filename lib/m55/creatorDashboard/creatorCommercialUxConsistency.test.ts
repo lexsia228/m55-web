@@ -119,5 +119,8 @@ describe('creator commercial UX consistency', () => {
     const panel = readFileSync(join(root, 'app/creator/_components/CreatorPayoutReadinessPanel.tsx'), 'utf8');
     assert.match(panel, /parseR8StripeLinkStateV1/);
     assert.match(panel, /R8PublicReadinessSnapshotV1/);
+    assert.match(panel, /confirmProviderSnapshot/);
+    assert.match(panel, /sync-snapshot/);
+    assert.doesNotMatch(panel, /refreshProvider',\s*'1'/);
   });
 });

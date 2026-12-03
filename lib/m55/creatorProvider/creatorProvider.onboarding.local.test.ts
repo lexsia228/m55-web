@@ -100,8 +100,15 @@ describe('R8-A API routes — fail-closed markers', () => {
     assert.match(src, /requireIsolatedProviderMutationPermitV1\(\)[\s\S]*upsertTaxProfileV1/);
     assert.match(
       src,
-      /requireIsolatedProviderMutationPermitV1\(\)[\s\S]*syncProviderSnapshotV1/,
+      /requireIsolatedProviderMutationPermitV1\(\)[\s\S]*reserveProviderSnapshotSyncV1[\s\S]*finalizeProviderSnapshotSyncV1/,
     );
+    assert.match(src, /syncCreatorProviderSnapshotForSessionV1/);
+    assert.match(src, /ctx\.profileStatus !== 'ACTIVE'/);
+    assert.match(src, /reserveProviderSnapshotSyncV1/);
+    assert.match(src, /finalizeProviderSnapshotSyncV1/);
+    assert.match(src, /failProviderSnapshotSyncV1/);
+    assert.match(src, /LEGACY_REFRESH_REJECTED/);
+    assert.match(src, /attemptProviderSnapshotSyncForWebhookV1/);
   });
 
   it('connect webhook route is isolated-gated and signature verified', () => {
