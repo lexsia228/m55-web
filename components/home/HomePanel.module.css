@@ -3561,12 +3561,13 @@
 .wrap .posterHeroBottomStack { align-items:flex-start; max-width:32rem; margin:24px 0 0; }
 .wrap .posterHeroCta { border-radius:4px; background:#f1e8d6; color:#0b1a2b; box-shadow:none; min-height:54px; padding:15px 30px; }
 .wrap .posterHeroSupport,.wrap .posterHeroTrust { color:#f1e8d6; text-align:left; text-shadow:none; font-size:1rem; }
-.wrap .productMapEditorial { display:grid; grid-template-columns:1.15fr 1fr; gap:0 40px; border:0; margin-top:40px; align-items:start; }
+.wrap .productMapEditorial { display:grid; grid-template-columns:1.15fr 1fr; grid-template-rows:auto auto auto; gap:0 40px; border:0; margin-top:40px; align-items:stretch; }
 .wrap .productMapItem { padding:28px 0; border:0; border-bottom:1px solid #b3c2b7; border-radius:0; background:none; min-width:0; }
-.wrap .productMapItemPrimary { grid-row:span 2; padding:40px; display:flex; flex-direction:column; justify-content:center; gap:8px; background:#e2e9df; border:1px solid #c6d1c4; box-shadow:0 18px 48px rgba(11,26,43,.05); }
+.wrap .productMapItemPrimary { grid-column:1; grid-row:1; padding:40px; display:flex; flex-direction:column; justify-content:center; gap:8px; background:#e2e9df; border:1px solid #c6d1c4; box-shadow:0 18px 48px rgba(11,26,43,.05); }
 .wrap .productMapItemSecondary { padding-block:26px; }
-.wrap .productMapItemPremium { padding:28px 24px; background:#f5f0e7; border:1px solid #c4b7a2; border-bottom:1px solid #c4b7a2; box-shadow:0 16px 40px rgba(11,26,43,.06); }
-.wrap .productMapItemQuiet { grid-column:1/-1; display:grid; grid-template-columns:minmax(10rem,1fr) minmax(0,2fr); gap:10px 28px; padding:22px 0; opacity:.82; border-bottom:0; border-top:1px dashed #b3c2b7; }
+.wrap .productMapItemSecondary:not(.productMapItemPremium) { grid-column:2; grid-row:1; }
+.wrap .productMapItemPremium { grid-column:1/-1; grid-row:2; padding:28px 24px; background:#f5f0e7; border:1px solid #c4b7a2; border-bottom:1px solid #c4b7a2; box-shadow:0 16px 40px rgba(11,26,43,.06); }
+.wrap .productMapItemQuiet { grid-column:1/-1; grid-row:3; display:grid; grid-template-columns:minmax(10rem,1fr) minmax(0,2fr); gap:10px 28px; padding:22px 0; opacity:.82; border-bottom:0; border-top:1px dashed #b3c2b7; }
 .wrap .productMapLaneMark { margin:0 0 10px; color:#285f61; letter-spacing:.14em; }
 .wrap .productMapItemPremium .productMapLaneMark { color:#805b41; }
 .wrap .productMapTitle { font:500 1.5rem/1.7 'Hiragino Mincho ProN','Yu Mincho',serif; text-wrap:balance; }
@@ -3656,8 +3657,10 @@
  .wrap .lowerSection { padding:40px 24px; }
  .wrap .posterHeroTitleBlite { font-size:1.8rem; }
  .wrap .productMapEditorial { display:block; margin-top:24px; }
- .wrap .productMapItemPrimary { padding:24px; grid-row:auto; }
- .wrap .productMapItemQuiet { display:block; }
+ .wrap .productMapItemPrimary { padding:24px; grid-column:auto; grid-row:auto; }
+ .wrap .productMapItemSecondary:not(.productMapItemPremium) { grid-column:auto; grid-row:auto; }
+ .wrap .productMapItemPremium { grid-column:auto; grid-row:auto; }
+ .wrap .productMapItemQuiet { display:block; grid-column:auto; grid-row:auto; }
  .freeExhibition { grid-template-columns:1fr; }
  .qualityArtwork { height:230px; }
  .qualityArtwork img { object-position:center 42%; }
