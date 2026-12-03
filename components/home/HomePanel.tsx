@@ -594,7 +594,12 @@ export default function HomePanel() {
               </li>
             ))}
           </ul></details>
-          <Link href="/ten-views" className={styles.textLink}>{homeCopy.tenAssetTeaserLinkJa}</Link>
+          <HomeTenAssetTeaser
+            eyebrowJa={homeCopy.tenAssetTeaserEyebrowJa}
+            headlineJa={homeCopy.tenAssetTeaserHeadlineJa}
+            bodyJa={homeCopy.tenAssetTeaserBodyJa}
+            linkJa={homeCopy.tenAssetTeaserLinkJa}
+          />
           <div className={styles.integratedActions}>
             <FreeCtaButton
               stage={funnelStage}
@@ -891,12 +896,6 @@ export default function HomePanel() {
           <div className={styles.methodModelStage}>
             <HomeMethodModel />
           </div>
-          <HomeTenAssetTeaser
-            eyebrowJa={homeCopy.tenAssetTeaserEyebrowJa}
-            headlineJa={homeCopy.tenAssetTeaserHeadlineJa}
-            bodyJa={homeCopy.tenAssetTeaserBodyJa}
-            linkJa={homeCopy.tenAssetTeaserLinkJa}
-          />
           </div>
         </details>
         </section>

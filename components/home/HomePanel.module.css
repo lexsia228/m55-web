@@ -2585,37 +2585,47 @@
 .tenAssetIndexGrid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  column-gap: 16px;
-  row-gap: 0;
+  gap: 14px 12px;
   list-style: none;
   margin: 0 0 10px;
   padding: 0;
-  border-top: 1px solid rgba(11, 26, 43, 0.1);
 }
 
 .tenAssetIndexCell {
-  padding: 12px 0;
-  border-bottom: 1px solid rgba(11, 26, 43, 0.06);
+  display: grid;
+  gap: 6px;
+  min-width: 0;
   box-sizing: border-box;
+}
+
+.tenAssetIndexImage {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 5;
+  object-fit: cover;
+  object-position: center 22%;
+  background: #dfe4d7;
 }
 
 .tenAssetIndexPersona {
   margin: 0;
   font-family: "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 600;
   line-height: 1.45;
   color: #0b1a2b;
-  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 .tenAssetIndexQuality {
-  margin: 4px 0 0;
+  margin: 0;
   font-family: "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
   font-size: 10px;
   font-weight: 400;
   line-height: 1.45;
-  color: rgba(11, 26, 43, 0.58);
+  color: #173a37;
+  overflow-wrap: anywhere;
 }
 
 .tenAssetTeaserLink {
@@ -2643,12 +2653,7 @@
 @media (min-width: 768px) {
   .tenAssetIndexGrid {
     grid-template-columns: repeat(5, minmax(0, 1fr));
-    column-gap: 20px;
-  }
-
-  .tenAssetIndexCell {
-    padding: 14px 0;
-    border-bottom: 1px solid rgba(11, 26, 43, 0.06);
+    gap: 16px 18px;
   }
 
   .tenAssetIndexPersona {
@@ -2656,7 +2661,7 @@
   }
 
   .tenAssetIndexQuality {
-    font-size: 11px;
+    font-size: 12px;
   }
 }
 
@@ -2750,11 +2755,6 @@
   .tenAssetTeaserBand {
     margin-top: 28px;
     padding-top: 24px;
-  }
-
-  .tenAssetIndexCell {
-    padding-top: 10px;
-    padding-bottom: 10px;
   }
 }
 
