@@ -2650,7 +2650,22 @@
   outline-offset: 2px;
 }
 
-@media (min-width: 768px) {
+@media (min-width: 481px) and (max-width: 799px) {
+  .tenAssetIndexGrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px 14px;
+  }
+
+  .tenAssetIndexPersona {
+    font-size: 12px;
+  }
+
+  .tenAssetIndexQuality {
+    font-size: 11px;
+  }
+}
+
+@media (min-width: 800px) {
   .tenAssetIndexGrid {
     grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 16px 18px;
@@ -3563,9 +3578,9 @@
 .wrap .posterHeroSupport,.wrap .posterHeroTrust { color:#f1e8d6; text-align:left; text-shadow:none; font-size:1rem; }
 .wrap .productMapEditorial { display:grid; grid-template-columns:1.15fr 1fr; grid-template-rows:auto auto auto; gap:0 40px; border:0; margin-top:40px; align-items:stretch; }
 .wrap .productMapItem { padding:28px 0; border:0; border-bottom:1px solid #b3c2b7; border-radius:0; background:none; min-width:0; }
-.wrap .productMapItemPrimary { grid-column:1; grid-row:1; padding:40px; display:flex; flex-direction:column; justify-content:center; gap:8px; background:#e2e9df; border:1px solid #c6d1c4; box-shadow:0 18px 48px rgba(11,26,43,.05); }
+.wrap .productMapItemPrimary { grid-column:1; grid-row:1; padding:40px; display:flex; flex-direction:column; justify-content:flex-start; gap:8px; background:#e2e9df; border:1px solid #c6d1c4; box-shadow:0 18px 48px rgba(11,26,43,.05); }
 .wrap .productMapItemSecondary { padding-block:26px; }
-.wrap .productMapItemSecondary:not(.productMapItemPremium) { grid-column:2; grid-row:1; }
+.wrap .productMapItemSecondary:not(.productMapItemPremium) { grid-column:2; grid-row:1; display:flex; flex-direction:column; justify-content:flex-start; gap:0; min-height:0; }
 .wrap .productMapItemPremium { grid-column:1/-1; grid-row:2; padding:28px 24px; background:#f5f0e7; border:1px solid #c4b7a2; border-bottom:1px solid #c4b7a2; box-shadow:0 16px 40px rgba(11,26,43,.06); }
 .wrap .productMapItemQuiet { grid-column:1/-1; grid-row:3; display:grid; grid-template-columns:minmax(10rem,1fr) minmax(0,2fr); gap:10px 28px; padding:22px 0; opacity:.82; border-bottom:0; border-top:1px dashed #b3c2b7; }
 .wrap .productMapLaneMark { margin:0 0 10px; color:#285f61; letter-spacing:.14em; }
@@ -3860,4 +3875,62 @@
   .wrap .homeLifeInterestAtlasItem { padding: 10px 0 7px; }
   .wrap .homeLifeInterestAtlasTitle { font-size: 15px; }
   .wrap .homeLifeInterestAtlasBody { font-size: 12px; }
+}
+
+/* Perspective Folio — finite interaction accents (HOME) */
+.wrap .homeLifeValueTab {
+  transition: background-color 0.22s ease, border-bottom-color 0.22s ease, color 0.22s ease;
+}
+.wrap .premiumChapterTab {
+  transition: background-color 0.22s ease, color 0.22s ease, box-shadow 0.22s ease;
+}
+.wrap .premiumChapterTabActive {
+  box-shadow: inset 3px 0 0 #173a37;
+}
+.wrap .posterHeroCta,
+.wrap .ctaFree,
+.wrap .ctaPaidSolid,
+.wrap .productMapActionLink,
+.wrap .productMapItemPrimary .productMapActionLink,
+.wrap .textLink,
+.wrap .tenAssetTeaserLink,
+.wrap .homeLifeValueSampleLink {
+  transition: background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease, opacity 0.18s ease;
+}
+.wrap .posterHeroCta:hover { background:#fffdf8; color:#0b1a2b; }
+.wrap .productMapItemPrimary .productMapActionLink:hover { background:#173a37; color:#fffdf8; }
+.wrap .pairIntegratedDetail summary,
+.wrap .resultDetails summary,
+.wrap .valueDetails summary,
+.wrap .mechanismSummary {
+  position: relative;
+  padding-inline-end: 1.75rem;
+}
+.wrap .pairIntegratedDetail summary::-webkit-details-marker,
+.wrap .resultDetails summary::-webkit-details-marker,
+.wrap .valueDetails summary::-webkit-details-marker,
+.wrap .mechanismSummary::-webkit-details-marker {
+  display: none;
+}
+.wrap .pairIntegratedDetail summary::after,
+.wrap .resultDetails summary::after,
+.wrap .valueDetails summary::after,
+.wrap .mechanismSummary::after {
+  content: '+';
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 1.1rem;
+  line-height: 1;
+  font-weight: 500;
+  color: #285f61;
+  transition: transform 0.2s ease, color 0.2s ease;
+}
+.wrap .valueDetails summary::after { color: #7da8a4; }
+.wrap .pairIntegratedDetail[open] summary::after,
+.wrap .resultDetails[open] summary::after,
+.wrap .valueDetails[open] summary::after,
+.wrap .mechanismDisclosure[open] .mechanismSummary::after {
+  transform: translateY(-50%) rotate(45deg);
 }
