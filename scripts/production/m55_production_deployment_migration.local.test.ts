@@ -58,6 +58,13 @@ import {
   sqlHasSingleTopLevelSelect,
   PAIR_CANONICAL_VERSIONS,
   PAIR_FULFILL_PROSRC_MD5,
+  PAIR_SNAPSHOT_COLUMNS_IMMUTABLE_PROSRC_MD5,
+  PAIR_SNAPSHOT_PREDECESSOR_ABSENT_PROSRC_MD5,
+  PAIR_OWNED_REPORT_IMMUTABLE_PROSRC_MD5,
+  classifyPair1CatalogVerdict,
+  type Pair1CatalogEvidence,
+  PAIR_O1_EXACT_FULFILL_PREFIX_SEMANTIC_FIXTURES,
+  pairFulfillProsrcAllowedForExactO1,
   PAIR_P5_PROVISIONAL_ROLLOUT_ORDER,
   PAIR_P5_STATIC_OLD_APP_NEW_SCHEMA,
   assessPairP5CutoverCompatibility,
@@ -1228,6 +1235,25 @@ describe('pair p5 production program', () => {
       assert.equal(preflight.includes(pin), true);
       assert.equal(postcheck.includes(pin), true);
     }
+    for (const pin of Object.values(PAIR_SNAPSHOT_COLUMNS_IMMUTABLE_PROSRC_MD5)) {
+      assert.equal(preflight.includes(pin), true);
+      assert.equal(postcheck.includes(pin), true);
+    }
+    for (const pin of Object.values(PAIR_OWNED_REPORT_IMMUTABLE_PROSRC_MD5)) {
+      assert.equal(preflight.includes(pin), true);
+      assert.equal(postcheck.includes(pin), true);
+    }
+    assert.equal(preflight.includes('pc.pred_count = 0'), true);
+    assert.equal(preflight.includes('pc.pred_count = 1'), true);
+    assert.equal(postcheck.includes('pc.pred_count = 0'), true);
+    assert.equal(postcheck.includes('pc.pred_count = 1'), true);
+    assert.equal(preflight.includes('tg.tgenabled = \'O\''), true);
+    assert.equal(
+      preflight.includes(
+        'to_regclass(\'public.compatibility_purchase_contexts\') IS NOT NULL\n          AND to_regclass(\'public.compatibility_owned_reports\') IS NOT NULL',
+      ),
+      false,
+    );
     assert.equal(
       preflight.includes("to_regprocedure('public.m55_fulfill_compatibility_report_v1(uuid, text, text)') IS NULL"),
       false,
@@ -1476,6 +1502,322 @@ describe('pair p5 production program', () => {
     });
     assert.equal(prestatePlan.per_version_plan[2].status, 'REQUIRED_APPLY');
     assert.equal(prestatePlan.stop_required, false);
+  });
+
+  it('110d. predecessor snapshot body pins match migrations and SQL include delivery triggers', () => {
+    const extractSnapshotBodyMd5 = (relativePath: string) => {
+      const sql = readFileSync(join(ROOT, relativePath), 'utf8');
+      const anchor = 'CREATE OR REPLACE FUNCTION public.m55_compatibility_snapshot_columns_immutable_v1()';
+      const asOpen = sql.indexOf('AS $$', sql.indexOf(anchor));
+      const endClose = sql.indexOf('END;\n$$', asOpen);
+      assert.ok(asOpen >= 0 && endClose > asOpen);
+      const bodyStart = asOpen + 'AS $$'.length;
+      const lfBody = `${sql.slice(bodyStart, endClose + 'END;'.length)}\n`;
+      const lf = createHash('md5').update(lfBody).digest('hex');
+      const crlf = createHash('md5').update(lfBody.replace(/\n/g, '\r\n')).digest('hex');
+      return { lf, crlf };
+    };
+    const delivery = extractSnapshotBodyMd5(
+      'supabase/migrations/20260713000000_compatibility_purchase_delivery_v1.sql',
+    );
+    const pair1Migration = extractSnapshotBodyMd5(
+      'supabase/migrations/20261009000000_m55_pair_owned_state_identity_v1.sql',
+    );
+    assert.equal(delivery.lf, PAIR_SNAPSHOT_COLUMNS_IMMUTABLE_PROSRC_MD5.base_20260713);
+    assert.equal(delivery.crlf, PAIR_SNAPSHOT_COLUMNS_IMMUTABLE_PROSRC_MD5.base_20260713_production_crlf);
+    assert.equal(pair1Migration.lf, PAIR_SNAPSHOT_COLUMNS_IMMUTABLE_PROSRC_MD5.pair1);
+    assert.equal(pair1Migration.crlf, PAIR_SNAPSHOT_COLUMNS_IMMUTABLE_PROSRC_MD5.pair1_production_crlf);
+    assert.equal(PAIR_SNAPSHOT_PREDECESSOR_ABSENT_PROSRC_MD5.has(delivery.lf), true);
+    const migration60713 = readFileSync(
+      join(ROOT, 'supabase/migrations/20260713000000_compatibility_purchase_delivery_v1.sql'),
+      'utf8',
+    );
+    const ownedAnchor = 'CREATE OR REPLACE FUNCTION public.m55_compatibility_owned_report_immutable_v1()';
+    const ownedAs = migration60713.indexOf('AS $$', migration60713.indexOf(ownedAnchor));
+    const ownedEnd = migration60713.indexOf('END;\n$$', ownedAs);
+    const ownedBody = `${migration60713.slice(ownedAs + 'AS $$'.length, ownedEnd + 'END;'.length)}\n`;
+    assert.equal(
+      createHash('md5').update(ownedBody).digest('hex'),
+      PAIR_OWNED_REPORT_IMMUTABLE_PROSRC_MD5.base_20260713,
+    );
+    const preflightSql = readFileSync(PREFLIGHT_SQL, 'utf8');
+    const postcheckSql = readFileSync(POSTCHECK_SQL, 'utf8');
+    assert.match(preflightSql, /compatibility_purchase_context_snapshot_immutable/);
+    assert.match(postcheckSql, /compatibility_purchase_context_snapshot_immutable/);
+    assert.match(preflightSql, /m55_compatibility_owned_report_immutable_v1\(\)/);
+  });
+
+  it('110e. pair1 fulfill without P1 catalog objects stops apply while Pair3 stays ABSENT', () => {
+    assert.equal(classifyPair3ObjectVerdict(fulfill(PAIR_FULFILL_PROSRC_MD5.pair1)), 'ABSENT');
+    const partialFulfillOnly = computePairApplySetFromObservation({
+      history_versions: [],
+      external_predecessor_count: 1,
+      version_object_state: { ...absentObjects, [PAIR_CANONICAL_VERSIONS[0]]: 'PARTIAL' },
+      ...prestate,
+      fulfill_catalog: fulfill(PAIR_FULFILL_PROSRC_MD5.pair1),
+    });
+    assert.equal(partialFulfillOnly.stop_required, true);
+    assert.equal(partialFulfillOnly.required_apply_versions.length, 0);
+    assert.equal(partialFulfillOnly.per_version_plan[0].status, 'OBJECT_STATE_PARTIAL');
+  });
+
+  it('111g. Pair1 catalog classifier negative regression mirrors o1 SQL semantics', () => {
+    const basePredecessor = (): Pair1CatalogEvidence => ({
+      external_predecessor_history_count: 1,
+      pair1_history_count: 0,
+      pair3_history_count: 0,
+      pair4_history_count: 0,
+      purchase_contexts_present: true,
+      owned_reports_present: true,
+      pair_identity_column_present: false,
+      paid_context_column_present: false,
+      identity_links_present: false,
+      identity_pair_check_present: false,
+      owned_reports_id_owner_unique_present: false,
+      identity_immutable_helper_present: false,
+      identity_links_immutable_trigger_present: false,
+      snapshot_present: true,
+      snapshot_prosrc_md5: PAIR_SNAPSHOT_COLUMNS_IMMUTABLE_PROSRC_MD5.base_20260713,
+      snapshot_security_exact: true,
+      purchase_context_snapshot_trigger_exact: true,
+      owned_report_immutable_present: true,
+      owned_report_immutable_prosrc_md5: PAIR_OWNED_REPORT_IMMUTABLE_PROSRC_MD5.base_20260713,
+      owned_report_immutable_trigger_exact: true,
+      fulfill_prosrc_md5: PAIR_FULFILL_PROSRC_MD5.base_20260713,
+      fulfill_security_exact: true,
+      pair1_owner_unique_exact: false,
+      pair1_identity_trigger_exact: false,
+      pair1_identity_owner_fk_exact: false,
+    });
+    assert.equal(classifyPair1CatalogVerdict(basePredecessor()), 'ABSENT');
+    assert.equal(
+      classifyPair1CatalogVerdict({
+        ...basePredecessor(),
+        external_predecessor_history_count: 0,
+        purchase_contexts_present: false,
+        owned_reports_present: false,
+        snapshot_present: false,
+        snapshot_prosrc_md5: null,
+        owned_report_immutable_present: false,
+        owned_report_immutable_prosrc_md5: null,
+        fulfill_prosrc_md5: null,
+      }),
+      'ABSENT',
+    );
+    assert.equal(
+      classifyPair1CatalogVerdict({ ...basePredecessor(), purchase_contexts_present: false }),
+      'PARTIAL',
+    );
+    assert.equal(
+      classifyPair1CatalogVerdict({ ...basePredecessor(), owned_reports_present: false }),
+      'PARTIAL',
+    );
+    assert.equal(
+      classifyPair1CatalogVerdict({
+        ...basePredecessor(),
+        external_predecessor_history_count: 0,
+        purchase_contexts_present: true,
+        owned_reports_present: false,
+      }),
+      'PARTIAL',
+    );
+    assert.equal(
+      classifyPair1CatalogVerdict({ ...basePredecessor(), snapshot_present: false, snapshot_prosrc_md5: null }),
+      'PARTIAL',
+    );
+    assert.equal(
+      classifyPair1CatalogVerdict({
+        ...basePredecessor(),
+        purchase_context_snapshot_trigger_exact: false,
+      }),
+      'PARTIAL',
+    );
+    assert.equal(
+      classifyPair1CatalogVerdict({
+        ...basePredecessor(),
+        fulfill_prosrc_md5: PAIR_FULFILL_PROSRC_MD5.pair1,
+      }),
+      'PARTIAL',
+    );
+    assert.equal(
+      classifyPair1CatalogVerdict({
+        ...basePredecessor(),
+        identity_links_present: true,
+        identity_pair_check_present: true,
+        pair1_owner_unique_exact: true,
+        pair1_identity_trigger_exact: true,
+        pair1_identity_owner_fk_exact: true,
+        snapshot_prosrc_md5: PAIR_SNAPSHOT_COLUMNS_IMMUTABLE_PROSRC_MD5.pair1,
+        fulfill_prosrc_md5: PAIR_FULFILL_PROSRC_MD5.base_20260713,
+      }),
+      'PARTIAL',
+    );
+    const p1ExactCatalog = (patch: Partial<Pair1CatalogEvidence> = {}): Pair1CatalogEvidence => ({
+      ...basePredecessor(),
+      identity_links_present: true,
+      identity_pair_check_present: true,
+      pair1_owner_unique_exact: true,
+      pair1_identity_trigger_exact: true,
+      pair1_identity_owner_fk_exact: true,
+      snapshot_present: true,
+      snapshot_security_exact: true,
+      snapshot_prosrc_md5: PAIR_SNAPSHOT_COLUMNS_IMMUTABLE_PROSRC_MD5.pair1,
+      fulfill_security_exact: true,
+      pair1_history_count: 1,
+      pair3_history_count: 0,
+      pair4_history_count: 0,
+      fulfill_prosrc_md5: PAIR_FULFILL_PROSRC_MD5.pair1,
+      ...patch,
+    });
+    assert.equal(classifyPair1CatalogVerdict(p1ExactCatalog()), 'EXACT');
+    assert.equal(
+      classifyPair1CatalogVerdict(
+        p1ExactCatalog({
+          pair1_history_count: 1,
+          pair3_history_count: 1,
+          pair4_history_count: 0,
+          fulfill_prosrc_md5: PAIR_FULFILL_PROSRC_MD5.pair3,
+        }),
+      ),
+      'EXACT',
+    );
+    assert.equal(
+      classifyPair1CatalogVerdict(
+        p1ExactCatalog({ fulfill_prosrc_md5: PAIR_FULFILL_PROSRC_MD5.pair3 }),
+      ),
+      'PARTIAL',
+    );
+    assert.equal(classifyPair3ObjectVerdict(fulfill(PAIR_FULFILL_PROSRC_MD5.pair3)), 'EXACT');
+  });
+
+  it('111h. o1 EXACT SQL fulfill uses history-prefix branches; predecessor ABSENT fulfill stays 60713-only', () => {
+    const assertO1ExactFulfillPins = (sql: string) => {
+      const o1Start = sql.indexOf('pair_objects AS');
+      const o1End = sql.indexOf('END AS o1,', o1Start);
+      assert.ok(o1Start >= 0 && o1End > o1Start);
+      const o1Block = sql.slice(o1Start, o1End);
+      const fulfillAnchor =
+        ") = 1\n        AND EXISTS (\n          SELECT 1 FROM pg_proc p\n          WHERE p.oid = to_regprocedure('public.m55_fulfill_compatibility_report_v1(uuid, text, text)')";
+      const exactAt = o1Block.indexOf(fulfillAnchor);
+      assert.ok(exactAt >= 0, fulfillAnchor);
+      const exactSlice = o1Block.slice(exactAt, exactAt + 1100);
+      assert.equal(exactSlice.includes('pc.c4 >= 1'), true);
+      assert.equal(exactSlice.includes('pc.c3 >= 1 AND pc.c4 = 0'), true);
+      assert.equal(exactSlice.includes('pc.c1 >= 1 AND pc.c3 = 0 AND pc.c4 = 0'), true);
+      assert.equal(exactSlice.includes(PAIR_FULFILL_PROSRC_MD5.pair4), true);
+      assert.equal(exactSlice.includes(PAIR_FULFILL_PROSRC_MD5.pair3), true);
+      assert.equal(exactSlice.includes(PAIR_FULFILL_PROSRC_MD5.pair1), true);
+      const predAt = o1Block.indexOf(
+        "WHEN to_regclass('public.compatibility_owned_report_identity_links') IS NULL\n        AND pc.pred_count = 1",
+      );
+      assert.ok(predAt > exactAt);
+      const predSlice = o1Block.slice(predAt);
+      assert.equal(predSlice.includes(PAIR_FULFILL_PROSRC_MD5.base_20260713), true);
+      assert.equal(predSlice.includes(PAIR_FULFILL_PROSRC_MD5.pair3), false);
+      assert.equal(predSlice.includes(PAIR_FULFILL_PROSRC_MD5.pair4), false);
+    };
+    assertO1ExactFulfillPins(readFileSync(PREFLIGHT_SQL, 'utf8'));
+    assertO1ExactFulfillPins(readFileSync(POSTCHECK_SQL, 'utf8'));
+  });
+
+  it('111i. o1 fulfill-history semantic table rejects prefix drift and matches SQL branch markers', () => {
+    for (const row of PAIR_O1_EXACT_FULFILL_PREFIX_SEMANTIC_FIXTURES) {
+      const allowed = pairFulfillProsrcAllowedForExactO1(row.prosrc_md5, {
+        pair1_history_count: row.pair1_history_count,
+        pair3_history_count: row.pair3_history_count,
+        pair4_history_count: row.pair4_history_count,
+      });
+      assert.equal(allowed, row.allowed, JSON.stringify(row));
+    }
+    const p1ExactCatalog = (patch: Partial<Pair1CatalogEvidence> = {}): Pair1CatalogEvidence => ({
+      external_predecessor_history_count: 1,
+      pair1_history_count: 1,
+      pair3_history_count: 0,
+      pair4_history_count: 0,
+      purchase_contexts_present: true,
+      owned_reports_present: true,
+      pair_identity_column_present: true,
+      paid_context_column_present: true,
+      identity_links_present: true,
+      identity_pair_check_present: true,
+      owned_reports_id_owner_unique_present: true,
+      identity_immutable_helper_present: true,
+      identity_links_immutable_trigger_present: true,
+      snapshot_present: true,
+      snapshot_prosrc_md5: PAIR_SNAPSHOT_COLUMNS_IMMUTABLE_PROSRC_MD5.pair1,
+      snapshot_security_exact: true,
+      purchase_context_snapshot_trigger_exact: true,
+      owned_report_immutable_present: true,
+      owned_report_immutable_prosrc_md5: PAIR_OWNED_REPORT_IMMUTABLE_PROSRC_MD5.base_20260713,
+      owned_report_immutable_trigger_exact: true,
+      fulfill_prosrc_md5: PAIR_FULFILL_PROSRC_MD5.pair1,
+      fulfill_security_exact: true,
+      pair1_owner_unique_exact: true,
+      pair1_identity_trigger_exact: true,
+      pair1_identity_owner_fk_exact: true,
+      ...patch,
+    });
+    assert.equal(
+      classifyPair1CatalogVerdict(
+        p1ExactCatalog({
+          pair3_history_count: 1,
+          fulfill_prosrc_md5: PAIR_FULFILL_PROSRC_MD5.pair1,
+        }),
+      ),
+      'PARTIAL',
+    );
+    assert.equal(
+      classifyPair1CatalogVerdict(
+        p1ExactCatalog({
+          pair3_history_count: 0,
+          pair4_history_count: 1,
+          fulfill_prosrc_md5: PAIR_FULFILL_PROSRC_MD5.pair1,
+        }),
+      ),
+      'PARTIAL',
+    );
+    assert.equal(
+      classifyPair1CatalogVerdict(
+        p1ExactCatalog({ pair1_identity_trigger_exact: false }),
+      ),
+      'PARTIAL',
+    );
+    assert.equal(
+      classifyPair1CatalogVerdict(
+        p1ExactCatalog({
+          snapshot_prosrc_md5: PAIR_SNAPSHOT_COLUMNS_IMMUTABLE_PROSRC_MD5.base_20260713,
+        }),
+      ),
+      'PARTIAL',
+    );
+    const preflight = readFileSync(PREFLIGHT_SQL, 'utf8');
+    assert.equal(
+      sqlClassificationCount(preflight, [
+        'pc.c4 >= 1',
+        'pc.c3 >= 1 AND pc.c4 = 0',
+        'pc.c1 >= 1 AND pc.c3 = 0 AND pc.c4 = 0',
+      ]),
+      3,
+    );
+    const o1Start = preflight.indexOf('pair_objects AS');
+    const o1End = preflight.indexOf('END AS o1,', o1Start);
+    const o1Block = preflight.slice(o1Start, o1End);
+    assert.equal((o1Block.match(/tg\.tgenabled = 'O'/g) ?? []).length, 2);
+    assert.equal(sqlHasSingleTopLevelSelect(preflight), true);
+    assert.equal(parseSqlMutationKeywords(preflight).length, 0);
+  });
+
+  it('110f. predecessor baseline all absent objects yields ordered five-version apply set', () => {
+    const plan = computePairApplySetFromObservation({
+      history_versions: [],
+      external_predecessor_count: 1,
+      version_object_state: absentObjects,
+      ...prestate,
+    });
+    assert.deepEqual([...plan.required_apply_versions], [...PAIR_CANONICAL_VERSIONS]);
+    assert.equal(plan.stop_required, false);
+    assert.equal(plan.per_version_plan[0].status, 'REQUIRED_APPLY');
+    assert.equal(plan.per_version_plan[4].status, 'REQUIRED_APPLY');
   });
 
   it('110b. authenticated EXECUTE on fulfill blocks Pair3 EXACT and old-body ABSENT', () => {

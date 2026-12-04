@@ -651,6 +651,10 @@ pair_objects AS (
               WHERE cfg = 'search_path=public, pg_temp'
             )
             AND has_function_privilege('service_role', p.oid, 'EXECUTE')
+            AND md5(p.prosrc) IN (
+              '1be04ec855cf80bab54d25f87824cb9d',
+              '6dabf35b3d06561b887a346b5a01dae8'
+            )
         )
         AND EXISTS (
           SELECT 1 FROM pg_constraint con
@@ -733,9 +737,22 @@ pair_objects AS (
               ORDER BY k.ord
             ), ',') = 'id,owner_user_id'
         ) = 1
+        AND EXISTS (
+          SELECT 1 FROM pg_proc p
+          WHERE p.oid = to_regprocedure('public.m55_fulfill_compatibility_report_v1(uuid, text, text)')
+            AND p.prosecdef
+            AND EXISTS (SELECT 1 FROM unnest(COALESCE(p.proconfig, ARRAY[]::text[])) cfg WHERE cfg = 'search_path=public, pg_temp')
+            AND has_function_privilege('service_role', p.oid, 'EXECUTE')
+            AND NOT has_function_privilege('anon', p.oid, 'EXECUTE')
+            AND NOT has_function_privilege('authenticated', p.oid, 'EXECUTE')
+            AND (
+              (pc.c4 >= 1 AND md5(p.prosrc) IN ('593f8f414c3c9a9fe5956563e35f9282'))
+              OR (pc.c3 >= 1 AND pc.c4 = 0 AND md5(p.prosrc) IN ('18a4736e1db1625712aae5b056c7650c'))
+              OR (pc.c1 >= 1 AND pc.c3 = 0 AND pc.c4 = 0 AND md5(p.prosrc) IN ('034a38e15248a40b801075444a5cc462'))
+            )
+        )
       THEN 'EXACT'
       WHEN to_regclass('public.compatibility_owned_report_identity_links') IS NULL
-        AND to_regprocedure('public.m55_compatibility_snapshot_columns_immutable_v1()') IS NULL
         AND to_regprocedure('public.m55_compatibility_owned_report_identity_immutable_v1()') IS NULL
         AND NOT EXISTS (
           SELECT 1 FROM pg_constraint con
@@ -766,6 +783,154 @@ pair_objects AS (
           WHERE sns.nspname = 'public'
             AND src.relname = 'compatibility_owned_report_identity_links'
             AND con.conname = 'compatibility_owned_report_identity_links_report_owner_fk'
+        )
+        AND pc.pred_count = 0
+        AND to_regprocedure('public.m55_compatibility_snapshot_columns_immutable_v1()') IS NULL
+        AND to_regclass('public.compatibility_purchase_contexts') IS NULL
+        AND to_regclass('public.compatibility_owned_reports') IS NULL
+      THEN 'ABSENT'
+      WHEN to_regclass('public.compatibility_owned_report_identity_links') IS NULL
+        AND pc.pred_count = 1
+        AND to_regprocedure('public.m55_compatibility_owned_report_identity_immutable_v1()') IS NULL
+        AND NOT EXISTS (
+          SELECT 1 FROM pg_constraint con
+          JOIN pg_class rel ON rel.oid = con.conrelid
+          JOIN pg_namespace ns ON ns.oid = rel.relnamespace
+          WHERE ns.nspname = 'public' AND rel.relname = 'compatibility_purchase_contexts'
+            AND con.conname = 'compatibility_purchase_contexts_identity_pair_check'
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM pg_constraint con
+          JOIN pg_class rel ON rel.oid = con.conrelid
+          JOIN pg_namespace ns ON ns.oid = rel.relnamespace
+          WHERE ns.nspname = 'public' AND rel.relname = 'compatibility_owned_reports'
+            AND con.conname = 'compatibility_owned_reports_id_owner_unique'
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM pg_trigger tg
+          JOIN pg_class c ON c.oid = tg.tgrelid
+          JOIN pg_namespace n ON n.oid = c.relnamespace
+          WHERE n.nspname = 'public'
+            AND c.relname = 'compatibility_owned_report_identity_links'
+            AND tg.tgname = 'compatibility_owned_report_identity_immutable'
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM pg_constraint con
+          JOIN pg_class src ON src.oid = con.conrelid
+          JOIN pg_namespace sns ON sns.oid = src.relnamespace
+          WHERE sns.nspname = 'public'
+            AND src.relname = 'compatibility_owned_report_identity_links'
+            AND con.conname = 'compatibility_owned_report_identity_links_report_owner_fk'
+        )
+        AND to_regclass('public.compatibility_purchase_contexts') IS NOT NULL
+        AND to_regclass('public.compatibility_owned_reports') IS NOT NULL
+        AND NOT EXISTS (
+          SELECT 1
+          FROM pg_attribute att
+          JOIN pg_class c ON c.oid = att.attrelid
+          JOIN pg_namespace n ON n.oid = c.relnamespace
+          WHERE n.nspname = 'public'
+            AND c.relname = 'compatibility_purchase_contexts'
+            AND c.relkind = 'r'
+            AND att.attname = 'pair_identity_id'
+            AND att.attnum > 0
+            AND NOT att.attisdropped
+        )
+        AND NOT EXISTS (
+          SELECT 1
+          FROM pg_attribute att
+          JOIN pg_class c ON c.oid = att.attrelid
+          JOIN pg_namespace n ON n.oid = c.relnamespace
+          WHERE n.nspname = 'public'
+            AND c.relname = 'compatibility_purchase_contexts'
+            AND c.relkind = 'r'
+            AND att.attname = 'paid_context_id'
+            AND att.attnum > 0
+            AND NOT att.attisdropped
+        )
+        AND EXISTS (
+          SELECT 1 FROM pg_proc p
+          WHERE p.oid = to_regprocedure('public.m55_compatibility_snapshot_columns_immutable_v1()')
+            AND p.prosecdef = false
+            AND EXISTS (
+              SELECT 1 FROM unnest(COALESCE(p.proconfig, ARRAY[]::text[])) AS cfg
+              WHERE cfg = 'search_path=public, pg_temp'
+            )
+            AND has_function_privilege('service_role', p.oid, 'EXECUTE')
+            AND md5(p.prosrc) IN (
+              '2aaa136ff4548bb5ebbff264807defe3',
+              'e6daad0651a0122a78dc8e27b7989bb5'
+            )
+        )
+        AND EXISTS (
+          SELECT 1
+          FROM pg_trigger tg
+          JOIN pg_class c ON c.oid = tg.tgrelid
+          JOIN pg_namespace n ON n.oid = c.relnamespace
+          JOIN pg_proc p ON p.oid = tg.tgfoid
+          WHERE n.nspname = 'public'
+            AND c.relname = 'compatibility_purchase_contexts'
+            AND c.relkind = 'r'
+            AND tg.tgname = 'compatibility_purchase_context_snapshot_immutable'
+            AND NOT tg.tgisinternal
+            AND tg.tgenabled = 'O'
+            AND (tg.tgtype & 1) = 1
+            AND (tg.tgtype & 2) = 2
+            AND (tg.tgtype & 16) = 16
+            AND (tg.tgtype & 4) = 0
+            AND (tg.tgtype & 8) = 0
+            AND p.oid = to_regprocedure('public.m55_compatibility_snapshot_columns_immutable_v1()')
+        )
+        AND EXISTS (
+          SELECT 1 FROM pg_proc p
+          WHERE p.oid = to_regprocedure('public.m55_compatibility_owned_report_immutable_v1()')
+            AND p.prosecdef = false
+            AND EXISTS (
+              SELECT 1 FROM unnest(COALESCE(p.proconfig, ARRAY[]::text[])) AS cfg
+              WHERE cfg = 'search_path=public, pg_temp'
+            )
+            AND has_function_privilege('service_role', p.oid, 'EXECUTE')
+            AND md5(p.prosrc) IN (
+              'a73dac7290526372651988f4062e3815',
+              '4d392e3bdf839b043b3df5dcafa1f4e3'
+            )
+        )
+        AND EXISTS (
+          SELECT 1
+          FROM pg_trigger tg
+          JOIN pg_class c ON c.oid = tg.tgrelid
+          JOIN pg_namespace n ON n.oid = c.relnamespace
+          JOIN pg_proc p ON p.oid = tg.tgfoid
+          WHERE n.nspname = 'public'
+            AND c.relname = 'compatibility_owned_reports'
+            AND c.relkind = 'r'
+            AND tg.tgname = 'compatibility_owned_report_immutable'
+            AND NOT tg.tgisinternal
+            AND tg.tgenabled = 'O'
+            AND (tg.tgtype & 1) = 1
+            AND (tg.tgtype & 2) = 2
+            AND (tg.tgtype & 16) = 16
+            AND (tg.tgtype & 4) = 0
+            AND (tg.tgtype & 8) = 0
+            AND p.oid = to_regprocedure('public.m55_compatibility_owned_report_immutable_v1()')
+        )
+        AND EXISTS (
+          SELECT 1 FROM pg_proc p
+          WHERE p.oid = to_regprocedure('public.m55_fulfill_compatibility_report_v1(uuid, text, text)')
+            AND p.prosecdef
+            AND EXISTS (SELECT 1 FROM unnest(COALESCE(p.proconfig, ARRAY[]::text[])) cfg WHERE cfg = 'search_path=public, pg_temp')
+            AND has_function_privilege('service_role', p.oid, 'EXECUTE')
+            AND NOT has_function_privilege('anon', p.oid, 'EXECUTE')
+            AND NOT has_function_privilege('authenticated', p.oid, 'EXECUTE')
+            AND md5(p.prosrc) IN (
+              '41a15c9bf1fb6ec59fbf1f6cefd61f2e',
+              '1e90a0b5421afd2e3026ddb9463490a7'
+            )
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM pg_proc p
+          WHERE p.oid = to_regprocedure('public.m55_fulfill_compatibility_report_v1(uuid, text, text)')
+            AND md5(p.prosrc) IN ('034a38e15248a40b801075444a5cc462')
         )
       THEN 'ABSENT'
       ELSE 'PARTIAL'
@@ -1129,6 +1294,7 @@ pair_objects AS (
       THEN 'ABSENT'
       ELSE 'PARTIAL'
     END AS o5
+  FROM pair_counts pc
 ),
 pair_s1 AS (
   SELECT

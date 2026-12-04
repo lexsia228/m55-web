@@ -1003,6 +1003,44 @@ export const PAIR_FULFILL_PROSRC_MD5 = {
   pair4: '593f8f414c3c9a9fe5956563e35f9282',
 } as const;
 
+/**
+ * md5(prosrc) of public.m55_compatibility_snapshot_columns_immutable_v1 from
+ * 20260713000000 (delivery predecessor) and 20261009000000 (Pair1 identity).
+ * Pair1 replaces snapshot columns immutable and fulfill in the same migration.
+ */
+export const PAIR_SNAPSHOT_COLUMNS_IMMUTABLE_PROSRC_MD5 = {
+  base_20260713: '2aaa136ff4548bb5ebbff264807defe3',
+  base_20260713_production_crlf: 'e6daad0651a0122a78dc8e27b7989bb5',
+  pair1: '1be04ec855cf80bab54d25f87824cb9d',
+  pair1_production_crlf: '6dabf35b3d06561b887a346b5a01dae8',
+} as const;
+
+export const PAIR_SNAPSHOT_PREDECESSOR_ABSENT_PROSRC_MD5 = new Set<string>([
+  PAIR_SNAPSHOT_COLUMNS_IMMUTABLE_PROSRC_MD5.base_20260713,
+  PAIR_SNAPSHOT_COLUMNS_IMMUTABLE_PROSRC_MD5.base_20260713_production_crlf,
+]);
+
+/** md5(prosrc) of public.m55_compatibility_owned_report_immutable_v1 from 20260713000000. */
+export const PAIR_OWNED_REPORT_IMMUTABLE_PROSRC_MD5 = {
+  base_20260713: 'a73dac7290526372651988f4062e3815',
+  base_20260713_production_crlf: '4d392e3bdf839b043b3df5dcafa1f4e3',
+} as const;
+
+const PAIR_OWNED_REPORT_IMMUTABLE_PREDECESSOR_MD5 = new Set<string>([
+  PAIR_OWNED_REPORT_IMMUTABLE_PROSRC_MD5.base_20260713,
+  PAIR_OWNED_REPORT_IMMUTABLE_PROSRC_MD5.base_20260713_production_crlf,
+]);
+
+const PAIR_PAIR1_SNAPSHOT_EXACT_MD5 = new Set<string>([
+  PAIR_SNAPSHOT_COLUMNS_IMMUTABLE_PROSRC_MD5.pair1,
+  PAIR_SNAPSHOT_COLUMNS_IMMUTABLE_PROSRC_MD5.pair1_production_crlf,
+]);
+
+const PAIR_PREDECESSOR_FULFILL_ABSENT_MD5 = new Set<string>([
+  PAIR_FULFILL_PROSRC_MD5.base_20260713,
+  PAIR_FULFILL_PROSRC_MD5.base_20260713_production_crlf,
+]);
+
 const PAIR_FULFILL_ABSENT_PROSRC_MD5 = new Set<string>([
   PAIR_FULFILL_PROSRC_MD5.base_20260713,
   PAIR_FULFILL_PROSRC_MD5.base_20260713_production_crlf,
@@ -1716,6 +1754,263 @@ export function classifyPair3ObjectVerdict(
   if (evidence.prosrc_md5 !== null && PAIR_FULFILL_ABSENT_PROSRC_MD5.has(evidence.prosrc_md5)) {
     return 'ABSENT';
   }
+  return 'PARTIAL';
+}
+
+/**
+ * Offline mirror of pair_objects.o1 SQL (preflight/postcheck). Used for negative
+ * regression without supplying version_object_state into the apply planner.
+ */
+export type PairFulfillHistoryPrefixCounts = {
+  pair1_history_count: number;
+  pair3_history_count: number;
+  pair4_history_count: number;
+};
+
+/** Mirrors o1 EXACT fulfill md5 × Pair1/Pair3/Pair4 history prefix in preflight/postcheck SQL. */
+export const PAIR_O1_EXACT_FULFILL_PREFIX_SEMANTIC_FIXTURES = [
+  {
+    pair1_history_count: 1,
+    pair3_history_count: 0,
+    pair4_history_count: 0,
+    prosrc_md5: PAIR_FULFILL_PROSRC_MD5.pair1,
+    allowed: true,
+  },
+  {
+    pair1_history_count: 1,
+    pair3_history_count: 0,
+    pair4_history_count: 0,
+    prosrc_md5: PAIR_FULFILL_PROSRC_MD5.pair3,
+    allowed: false,
+  },
+  {
+    pair1_history_count: 1,
+    pair3_history_count: 1,
+    pair4_history_count: 0,
+    prosrc_md5: PAIR_FULFILL_PROSRC_MD5.pair3,
+    allowed: true,
+  },
+  {
+    pair1_history_count: 1,
+    pair3_history_count: 1,
+    pair4_history_count: 0,
+    prosrc_md5: PAIR_FULFILL_PROSRC_MD5.pair1,
+    allowed: false,
+  },
+  {
+    pair1_history_count: 1,
+    pair3_history_count: 1,
+    pair4_history_count: 1,
+    prosrc_md5: PAIR_FULFILL_PROSRC_MD5.pair4,
+    allowed: true,
+  },
+  {
+    pair1_history_count: 1,
+    pair3_history_count: 1,
+    pair4_history_count: 1,
+    prosrc_md5: PAIR_FULFILL_PROSRC_MD5.pair3,
+    allowed: false,
+  },
+  {
+    pair1_history_count: 1,
+    pair3_history_count: 0,
+    pair4_history_count: 1,
+    prosrc_md5: PAIR_FULFILL_PROSRC_MD5.pair1,
+    allowed: false,
+  },
+  {
+    pair1_history_count: 1,
+    pair3_history_count: 0,
+    pair4_history_count: 1,
+    prosrc_md5: PAIR_FULFILL_PROSRC_MD5.pair4,
+    allowed: true,
+  },
+  {
+    pair1_history_count: 0,
+    pair3_history_count: 0,
+    pair4_history_count: 0,
+    prosrc_md5: PAIR_FULFILL_PROSRC_MD5.pair1,
+    allowed: false,
+  },
+] as const;
+
+export function pairFulfillProsrcAllowedForExactO1(
+  prosrc_md5: string | null,
+  counts: PairFulfillHistoryPrefixCounts,
+): boolean {
+  if (prosrc_md5 === null || typeof prosrc_md5 !== 'string' || !/^[0-9a-f]{32}$/.test(prosrc_md5)) {
+    return false;
+  }
+  const c1 = counts.pair1_history_count;
+  const c3 = counts.pair3_history_count;
+  const c4 = counts.pair4_history_count;
+  if (!Number.isInteger(c1) || !Number.isInteger(c3) || !Number.isInteger(c4) || c1 < 0 || c3 < 0 || c4 < 0) {
+    return false;
+  }
+  if (c4 >= 1) return prosrc_md5 === PAIR_FULFILL_PROSRC_MD5.pair4;
+  if (c3 >= 1 && c4 === 0) return prosrc_md5 === PAIR_FULFILL_PROSRC_MD5.pair3;
+  if (c1 >= 1 && c3 === 0 && c4 === 0) return prosrc_md5 === PAIR_FULFILL_PROSRC_MD5.pair1;
+  return false;
+}
+
+export type Pair1CatalogEvidence = {
+  external_predecessor_history_count: number | null;
+  pair1_history_count: number | null;
+  pair3_history_count: number | null;
+  pair4_history_count: number | null;
+  purchase_contexts_present: boolean | null;
+  owned_reports_present: boolean | null;
+  pair_identity_column_present: boolean | null;
+  paid_context_column_present: boolean | null;
+  identity_links_present: boolean | null;
+  identity_pair_check_present: boolean | null;
+  owned_reports_id_owner_unique_present: boolean | null;
+  identity_immutable_helper_present: boolean | null;
+  identity_links_immutable_trigger_present: boolean | null;
+  snapshot_present: boolean | null;
+  snapshot_prosrc_md5: string | null;
+  snapshot_security_exact: boolean | null;
+  purchase_context_snapshot_trigger_exact: boolean | null;
+  owned_report_immutable_present: boolean | null;
+  owned_report_immutable_prosrc_md5: string | null;
+  owned_report_immutable_trigger_exact: boolean | null;
+  fulfill_prosrc_md5: string | null;
+  fulfill_security_exact: boolean | null;
+  pair1_owner_unique_exact: boolean | null;
+  pair1_identity_trigger_exact: boolean | null;
+  pair1_identity_owner_fk_exact: boolean | null;
+};
+
+function pair1CatalogMd5Known(md5: string | null | undefined): boolean {
+  return md5 === null || (typeof md5 === 'string' && /^[0-9a-f]{32}$/.test(md5));
+}
+
+function pair1P1FootprintAbsent(evidence: Pair1CatalogEvidence): boolean | null {
+  const fields = [
+    evidence.identity_links_present,
+    evidence.identity_immutable_helper_present,
+    evidence.identity_pair_check_present,
+    evidence.owned_reports_id_owner_unique_present,
+    evidence.identity_links_immutable_trigger_present,
+  ];
+  if (fields.some((value) => !knownBool(value))) return null;
+  return fields.every((value) => value === false);
+}
+
+function pair1PredecessorDeliveryFingerprintExact(evidence: Pair1CatalogEvidence): boolean | null {
+  const boolFields = [
+    evidence.purchase_contexts_present,
+    evidence.owned_reports_present,
+    evidence.pair_identity_column_present,
+    evidence.paid_context_column_present,
+    evidence.snapshot_present,
+    evidence.snapshot_security_exact,
+    evidence.purchase_context_snapshot_trigger_exact,
+    evidence.owned_report_immutable_present,
+    evidence.owned_report_immutable_trigger_exact,
+    evidence.fulfill_security_exact,
+  ];
+  if (boolFields.some((value) => !knownBool(value))) return null;
+  if (
+    !evidence.purchase_contexts_present ||
+    !evidence.owned_reports_present ||
+    evidence.pair_identity_column_present ||
+    evidence.paid_context_column_present ||
+    !evidence.snapshot_present ||
+    !evidence.snapshot_security_exact ||
+    !evidence.purchase_context_snapshot_trigger_exact ||
+    !evidence.owned_report_immutable_present ||
+    !evidence.owned_report_immutable_trigger_exact ||
+    !evidence.fulfill_security_exact
+  ) {
+    return false;
+  }
+  if (!pair1CatalogMd5Known(evidence.snapshot_prosrc_md5)) return null;
+  if (!pair1CatalogMd5Known(evidence.owned_report_immutable_prosrc_md5)) return null;
+  if (!pair1CatalogMd5Known(evidence.fulfill_prosrc_md5)) return null;
+  if (
+    evidence.snapshot_prosrc_md5 === null ||
+    !PAIR_SNAPSHOT_PREDECESSOR_ABSENT_PROSRC_MD5.has(evidence.snapshot_prosrc_md5)
+  ) {
+    return false;
+  }
+  if (
+    evidence.owned_report_immutable_prosrc_md5 === null ||
+    !PAIR_OWNED_REPORT_IMMUTABLE_PREDECESSOR_MD5.has(evidence.owned_report_immutable_prosrc_md5)
+  ) {
+    return false;
+  }
+  if (
+    evidence.fulfill_prosrc_md5 === null ||
+    !PAIR_PREDECESSOR_FULFILL_ABSENT_MD5.has(evidence.fulfill_prosrc_md5)
+  ) {
+    return false;
+  }
+  if (evidence.fulfill_prosrc_md5 === PAIR_FULFILL_PROSRC_MD5.pair1) return false;
+  return true;
+}
+
+export function classifyPair1CatalogVerdict(
+  evidence: Pair1CatalogEvidence | null | undefined,
+): PairObjectVerdict {
+  if (!evidence) return 'UNKNOWN';
+  if (!knownCount(evidence.external_predecessor_history_count)) return 'UNKNOWN';
+  if (
+    !pair1CatalogMd5Known(evidence.snapshot_prosrc_md5) ||
+    !pair1CatalogMd5Known(evidence.owned_report_immutable_prosrc_md5) ||
+    !pair1CatalogMd5Known(evidence.fulfill_prosrc_md5)
+  ) {
+    return 'UNKNOWN';
+  }
+
+  const p1FootprintAbsent = pair1P1FootprintAbsent(evidence);
+  if (p1FootprintAbsent === null) return 'UNKNOWN';
+
+  const pair1ExactFlags = [
+    evidence.pair1_owner_unique_exact,
+    evidence.pair1_identity_trigger_exact,
+    evidence.pair1_identity_owner_fk_exact,
+  ];
+  const pair1ExactKnown = pair1ExactFlags.every((value) => knownBool(value));
+  const pair1ExactAllTrue = pair1ExactKnown && pair1ExactFlags.every((value) => value === true);
+
+  if (
+    evidence.identity_links_present === true &&
+    evidence.identity_pair_check_present === true &&
+    pair1ExactAllTrue &&
+    evidence.snapshot_present === true &&
+    evidence.snapshot_security_exact === true &&
+    evidence.snapshot_prosrc_md5 !== null &&
+    PAIR_PAIR1_SNAPSHOT_EXACT_MD5.has(evidence.snapshot_prosrc_md5) &&
+    evidence.fulfill_security_exact === true &&
+    knownCount(evidence.pair1_history_count) &&
+    knownCount(evidence.pair3_history_count) &&
+    knownCount(evidence.pair4_history_count) &&
+    pairFulfillProsrcAllowedForExactO1(evidence.fulfill_prosrc_md5, {
+      pair1_history_count: evidence.pair1_history_count,
+      pair3_history_count: evidence.pair3_history_count,
+      pair4_history_count: evidence.pair4_history_count,
+    })
+  ) {
+    return 'EXACT';
+  }
+
+  if (p1FootprintAbsent) {
+    if (
+      evidence.external_predecessor_history_count === 0 &&
+      evidence.snapshot_present === false &&
+      evidence.purchase_contexts_present === false &&
+      evidence.owned_reports_present === false
+    ) {
+      return 'ABSENT';
+    }
+    if (evidence.external_predecessor_history_count === 1) {
+      const predecessorExact = pair1PredecessorDeliveryFingerprintExact(evidence);
+      if (predecessorExact === true) return 'ABSENT';
+      if (predecessorExact === null) return 'UNKNOWN';
+    }
+  }
+
   return 'PARTIAL';
 }
 
