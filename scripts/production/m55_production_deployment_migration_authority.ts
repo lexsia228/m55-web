@@ -1104,6 +1104,141 @@ export type PairP5RuntimeCatalogBindingState = (typeof PAIR_P5_RUNTIME_CATALOG_B
 export const PAIR_FORBIDDEN_PREVIEW_SUPABASE_ORG = 'm55-preview' as const;
 export const PAIR_FORBIDDEN_PREVIEW_SUPABASE_PROJECT = 'm55-soul-preview' as const;
 
+/** Pinned Production **app** commit at Pair P5 readiness gate (main @ review start). */
+export const PAIR_P5_PINNED_PRODUCTION_APP_COMMIT =
+  '96077400756aa13dd1d910cad761aaa6bf4e93cb' as const;
+
+export const PAIR_CA_PIN_IDENTITY_MARKER = 'SUPABASE_ROOT_2021_CANONICAL_DER_SHA256_MATCH' as const;
+
+export const PAIR_PRODUCTION_OBSERVATION_SQL_REL_PATHS = {
+  preflight: 'scripts/sql/production/m55_production_migration_preflight.sql',
+  postcheck: 'scripts/sql/production/m55_production_migration_postcheck.sql',
+} as const;
+
+export type PairProductionObservationSqlArtifact = {
+  readonly rel_path: string;
+  readonly sha256: string;
+  readonly bytes: number;
+  readonly lines: number;
+};
+
+export type PairProductionObservationSqlManifest = {
+  readonly preflight: PairProductionObservationSqlArtifact;
+  readonly postcheck: PairProductionObservationSqlArtifact;
+};
+
+export function buildPairProductionObservationSqlManifest(root = process.cwd()): PairProductionObservationSqlManifest {
+  const readArtifact = (rel_path: string): PairProductionObservationSqlArtifact => {
+    const content = readFileSync(join(root, rel_path), 'utf8');
+    const lines = content.length === 0 ? 0 : content.split(/\n/u).length;
+    return {
+      rel_path,
+      sha256: createHash('sha256').update(content, 'utf8').digest('hex'),
+      bytes: Buffer.byteLength(content, 'utf8'),
+      lines,
+    };
+  };
+  return {
+    preflight: readArtifact(PAIR_PRODUCTION_OBSERVATION_SQL_REL_PATHS.preflight),
+    postcheck: readArtifact(PAIR_PRODUCTION_OBSERVATION_SQL_REL_PATHS.postcheck),
+  };
+}
+
+export function readPairProductionObservationSql(
+  root: string,
+  kind: 'preflight' | 'postcheck',
+): string {
+  const rel =
+    kind === 'preflight'
+      ? PAIR_PRODUCTION_OBSERVATION_SQL_REL_PATHS.preflight
+      : PAIR_PRODUCTION_OBSERVATION_SQL_REL_PATHS.postcheck;
+  return readFileSync(join(root, rel), 'utf8');
+}
+
+/** Human GUC labels for Production observation SQL (no secrets). */
+export const PAIR_PRODUCTION_OBSERVATION_HUMAN_GUC_SQL = [
+  `SELECT set_config('m55.production.human_supabase_org_confirmed', '${PRODUCTION_SUPABASE_ORG}', true)`,
+  `SELECT set_config('m55.production.human_supabase_project_confirmed', '${PRODUCTION_SUPABASE_PROJECT}', true)`,
+  `SELECT set_config('m55.production.human_supabase_environment_confirmed', '${PRODUCTION_SUPABASE_ENVIRONMENT}', true)`,
+] as const;
+
+export const PAIR_RUNTIME_CATALOG_BINDING_EVIDENCE_PROVENANCES = [
+  'LOCAL_DISPOSABLE_SYNTHETIC',
+  'PRODUCTION_HUMAN_READ_ONLY_SESSION',
+] as const;
+
+export type PairRuntimeCatalogBindingEvidenceProvenance =
+  (typeof PAIR_RUNTIME_CATALOG_BINDING_EVIDENCE_PROVENANCES)[number];
+
+export type PairRuntimeCatalogBindingEvidence = {
+  provenance: PairRuntimeCatalogBindingEvidenceProvenance;
+  observation_sql_preflight_sha256: string;
+  observation_sql_postcheck_sha256: string;
+  observed_preflight_postcheck_identity_match: boolean;
+  approved_connection_mechanism?: (typeof APPROVED_CONNECTION_MECHANISMS)[number];
+  ca_pin_identity_marker?: string;
+};
+
+export type PairMigrationStageCompatibilityAssessment = {
+  pair_canonical_applied_count: number;
+  static_old_app_new_schema: typeof PAIR_P5_STATIC_OLD_APP_NEW_SCHEMA;
+  static_new_app_old_schema_incompatible: boolean;
+  provisional_rollout_order: typeof PAIR_P5_PROVISIONAL_ROLLOUT_ORDER;
+  concurrent_checkout_fulfillment_risk: boolean;
+  account_deletion_fk_safe: boolean;
+  p3_fulfill_body_active: boolean;
+  hold_reasons: readonly string[];
+};
+
+/** LOCAL/synthetic stage assessment — never promotes OLD_APP_NEW_SCHEMA operational GREEN. */
+export function assessPairMigrationStageCompatibility(input: {
+  pair_canonical_applied_count: number;
+  external_predecessor_count: number;
+  preview_ledger_history_count: number;
+  fulfill_prosrc_md5: string | null;
+  messages_thread_fk_on_delete: 'RESTRICT' | 'CASCADE' | 'UNKNOWN';
+}): PairMigrationStageCompatibilityAssessment {
+  const count = Math.max(0, Math.min(PAIR_CANONICAL_VERSIONS.length, input.pair_canonical_applied_count));
+  const history_green =
+    count === PAIR_CANONICAL_VERSIONS.length &&
+    input.external_predecessor_count === 1 &&
+    input.preview_ledger_history_count === 0;
+  const hold_reasons: string[] = [];
+  if (input.preview_ledger_history_count > 0) {
+    hold_reasons.push('HOLD_PAIR_PREVIEW_LEDGER_INCLUDED');
+  }
+  if (input.external_predecessor_count !== 1) {
+    hold_reasons.push('HOLD_PAIR_EXTERNAL_PREDECESSOR_COUNT');
+  }
+  if (count > 0 && count < PAIR_CANONICAL_VERSIONS.length) {
+    hold_reasons.push('HOLD_PAIR_MIGRATION_IN_PROGRESS');
+  }
+  const p3_fulfill_body_active =
+    count >= 3 &&
+    input.fulfill_prosrc_md5 !== null &&
+    (input.fulfill_prosrc_md5 === PAIR_FULFILL_PROSRC_MD5.pair3 ||
+      input.fulfill_prosrc_md5 === PAIR_FULFILL_PROSRC_MD5.pair4);
+  if (p3_fulfill_body_active && count < PAIR_CANONICAL_VERSIONS.length) {
+    hold_reasons.push('HOLD_PAIR_P3_FULFILL_CONCURRENCY_WINDOW');
+  }
+  const concurrent_checkout_fulfillment_risk = count > 0 && count < PAIR_CANONICAL_VERSIONS.length;
+  const account_deletion_fk_safe =
+    history_green && input.messages_thread_fk_on_delete === 'CASCADE';
+  if (count >= 4 && input.messages_thread_fk_on_delete === 'RESTRICT') {
+    hold_reasons.push('HOLD_PAIR_P4_P5_DELETION_FK_RESTRICT');
+  }
+  return {
+    pair_canonical_applied_count: count,
+    static_old_app_new_schema: PAIR_P5_STATIC_OLD_APP_NEW_SCHEMA,
+    static_new_app_old_schema_incompatible: !history_green,
+    provisional_rollout_order: PAIR_P5_PROVISIONAL_ROLLOUT_ORDER,
+    concurrent_checkout_fulfillment_risk,
+    account_deletion_fk_safe,
+    p3_fulfill_body_active,
+    hold_reasons: [...new Set(hold_reasons)],
+  };
+}
+
 export const PAIR_SQL_CATALOG_OBSERVATION_TRUST_CLASSES = [
   'SELECT_ONLY_UNVERIFIED',
   'HOLD_INCOMPLETE',
@@ -2300,12 +2435,113 @@ export type PairApprovalBinding = {
   observed_human_supabase_project?: string | null;
   observed_human_supabase_environment?: string | null;
   observed_ui_identity_exact?: boolean | null;
+  observed_sql_postcheck_preflight_identity?: string;
+  runtime_catalog_binding_evidence?: PairRuntimeCatalogBindingEvidence | null;
+  /** Explicit Human execution GO only — never set by LOCAL synthetic proof. */
+  human_production_migration_apply_authorized?: boolean;
 };
+
+export function evaluatePairRuntimeCatalogBinding(
+  binding: PairApprovalBinding,
+  root = process.cwd(),
+): {
+  derived_runtime_catalog_binding: PairP5RuntimeCatalogBindingState;
+  failed_flags: string[];
+  evidence_provenance: PairRuntimeCatalogBindingEvidenceProvenance | null;
+} {
+  const failed: string[] = [];
+  const evidence = binding.runtime_catalog_binding_evidence;
+  if (binding.claimed_runtime_catalog_binding === 'TRUSTED_PRODUCTION_BOUND') {
+    failed.push('HOLD_PAIR_RUNTIME_CATALOG_CLAIMED_WITHOUT_EVALUATOR');
+  }
+  if (!evidence) {
+    failed.push('HOLD_PAIR_RUNTIME_CATALOG_EVIDENCE_MISSING');
+    return { derived_runtime_catalog_binding: 'UNWIRED', failed_flags: failed, evidence_provenance: null };
+  }
+  if (!PAIR_RUNTIME_CATALOG_BINDING_EVIDENCE_PROVENANCES.includes(evidence.provenance)) {
+    failed.push('HOLD_PAIR_RUNTIME_CATALOG_EVIDENCE_PROVENANCE_UNKNOWN');
+    return {
+      derived_runtime_catalog_binding: 'UNWIRED',
+      failed_flags: failed,
+      evidence_provenance: null,
+    };
+  }
+  let manifest: PairProductionObservationSqlManifest;
+  try {
+    manifest = buildPairProductionObservationSqlManifest(root);
+  } catch {
+    failed.push('HOLD_PAIR_OBSERVATION_SQL_MANIFEST_UNREADABLE');
+    return {
+      derived_runtime_catalog_binding: 'UNWIRED',
+      failed_flags: failed,
+      evidence_provenance: evidence.provenance,
+    };
+  }
+  if (evidence.observation_sql_preflight_sha256 !== manifest.preflight.sha256) {
+    failed.push('HOLD_PAIR_OBSERVATION_SQL_PREFLIGHT_SHA_MISMATCH');
+  }
+  if (evidence.observation_sql_postcheck_sha256 !== manifest.postcheck.sha256) {
+    failed.push('HOLD_PAIR_OBSERVATION_SQL_POSTCHECK_SHA_MISMATCH');
+  }
+  if (!evidence.observed_preflight_postcheck_identity_match) {
+    failed.push('HOLD_PAIR_PREFLIGHT_POSTCHECK_IDENTITY_DIVERGE');
+  }
+  if (
+    typeof binding.observed_sql_postcheck_preflight_identity === 'string' &&
+    binding.observed_sql_postcheck_preflight_identity !== binding.observed_sql_preflight_identity
+  ) {
+    failed.push('HOLD_PAIR_PREFLIGHT_POSTCHECK_IDENTITY_DIVERGE');
+  }
+  if (evidence.provenance === 'LOCAL_DISPOSABLE_SYNTHETIC') {
+    failed.push('HOLD_PAIR_RUNTIME_CATALOG_LOCAL_SYNTHETIC_ONLY');
+    return {
+      derived_runtime_catalog_binding: 'UNWIRED',
+      failed_flags: [...new Set(failed)],
+      evidence_provenance: evidence.provenance,
+    };
+  }
+  if (binding.observed_ui_identity_exact !== true) {
+    failed.push('HOLD_PAIR_UI_IDENTITY_NOT_EXACT');
+  }
+  if (
+    !evidence.approved_connection_mechanism ||
+    !APPROVED_CONNECTION_MECHANISMS.includes(evidence.approved_connection_mechanism)
+  ) {
+    failed.push('HOLD_PAIR_CONNECTION_MECHANISM_UNAPPROVED');
+  }
+  if (evidence.ca_pin_identity_marker !== PAIR_CA_PIN_IDENTITY_MARKER) {
+    failed.push('HOLD_PAIR_CA_PIN_MISMATCH');
+  }
+  if (binding.approved_feature_head !== PAIR_P5_PINNED_PRODUCTION_APP_COMMIT) {
+    failed.push('HOLD_PAIR_PRODUCTION_APP_COMMIT_MISMATCH');
+  }
+  if (binding.observed_feature_head !== binding.approved_feature_head) {
+    failed.push('HOLD_PAIR_FEATURE_HEAD_MISMATCH');
+  }
+  if (
+    binding.commit_ack_class === 'COMMIT_ACK_AMBIGUOUS' ||
+    binding.commit_ack_class === 'UNKNOWN'
+  ) {
+    failed.push('HOLD_PAIR_AMBIGUOUS_COMMIT_NO_RETRY');
+  }
+  if (failed.length > 0) {
+    return {
+      derived_runtime_catalog_binding: 'UNWIRED',
+      failed_flags: [...new Set(failed)],
+      evidence_provenance: evidence.provenance,
+    };
+  }
+  return {
+    derived_runtime_catalog_binding: 'TRUSTED_PRODUCTION_BOUND',
+    failed_flags: [],
+    evidence_provenance: evidence.provenance,
+  };
+}
 
 export type PairProductionAuthorizationAssessment = {
   ok: false;
   production_authorization: 'HOLD_RUNTIME_CATALOG_UNBOUND';
-  runtime_catalog_binding: 'UNWIRED';
+  runtime_catalog_binding: PairP5RuntimeCatalogBindingState;
   catalog_observation_trust_class: PairSqlCatalogObservationTrustClass;
   catalog_observation_structure_valid: boolean;
   binding_verification_flags: string[];
@@ -2386,10 +2622,12 @@ export function assessPairProductionAuthorization(
     bindingTyped?.observed_sql_catalog_row != null
       ? validatePairSqlPreflightCatalogObservation(bindingTyped.observed_sql_catalog_row)
       : null;
+  const runtimeBindingEval =
+    bindingTyped !== null ? evaluatePairRuntimeCatalogBinding(bindingTyped, root) : null;
   return {
     ok: false,
     production_authorization: 'HOLD_RUNTIME_CATALOG_UNBOUND',
-    runtime_catalog_binding: 'UNWIRED',
+    runtime_catalog_binding: runtimeBindingEval?.derived_runtime_catalog_binding ?? 'UNWIRED',
     catalog_observation_trust_class: sqlStructure?.observation_trust_class ?? 'HOLD_INCOMPLETE',
     catalog_observation_structure_valid: sqlStructure?.structure_valid ?? false,
     binding_verification_flags: validation.failed_flags,
@@ -2406,6 +2644,7 @@ export function validatePairProductionApproval(binding: unknown, root = process.
   ok: false;
   identity_consistent: boolean;
   production_authorization: 'HOLD_RUNTIME_CATALOG_UNBOUND';
+  runtime_catalog_binding: PairP5RuntimeCatalogBindingState;
   failed_flags: string[];
   pair_release_safe: false;
   purchase_wave_allowed: false;
@@ -2418,6 +2657,7 @@ export function validatePairProductionApproval(binding: unknown, root = process.
       ok: false,
       identity_consistent: false,
       production_authorization: 'HOLD_RUNTIME_CATALOG_UNBOUND',
+      runtime_catalog_binding: 'UNWIRED',
       failed_flags: [...new Set(failed)],
       pair_release_safe: false,
       purchase_wave_allowed: false,
@@ -2513,9 +2753,6 @@ export function validatePairProductionApproval(binding: unknown, root = process.
   if (bindingObj.observed_sql_preflight_identity !== observedPlan.preflight_identity) {
     failed.push('HOLD_PAIR_SQL_IDENTITY_MISMATCH');
   }
-  if (bindingObj.claimed_runtime_catalog_binding === 'TRUSTED_PRODUCTION_BOUND') {
-    failed.push('HOLD_PAIR_RUNTIME_CATALOG_BINDING_UNPROVEN');
-  }
   if (!bindingObj.observed_sql_catalog_row) {
     failed.push('HOLD_PAIR_SQL_CATALOG_OBSERVATION_MISSING');
   } else {
@@ -2564,7 +2801,15 @@ export function validatePairProductionApproval(binding: unknown, root = process.
       }
     }
   }
-  failed.push('HOLD_PAIR_RUNTIME_CATALOG_UNBOUND');
+  const runtimeBindingEval = evaluatePairRuntimeCatalogBinding(bindingObj, root);
+  failed.push(...runtimeBindingEval.failed_flags);
+  const runtime_catalog_binding = runtimeBindingEval.derived_runtime_catalog_binding;
+  if (runtime_catalog_binding !== 'TRUSTED_PRODUCTION_BOUND') {
+    failed.push('HOLD_PAIR_RUNTIME_CATALOG_UNBOUND');
+  }
+  if (bindingObj.human_production_migration_apply_authorized !== true) {
+    failed.push('HOLD_PAIR_PRODUCTION_APPLY_NOT_HUMAN_AUTHORIZED');
+  }
   if (bindingShapeReady) {
     if (
       bindingObj.approved_already_applied_versions.length !== observedPlan.already_applied_versions.length ||
@@ -2622,6 +2867,7 @@ export function validatePairProductionApproval(binding: unknown, root = process.
     ok: false,
     identity_consistent,
     production_authorization: 'HOLD_RUNTIME_CATALOG_UNBOUND',
+    runtime_catalog_binding,
     failed_flags: flags,
     pair_release_safe: false,
     purchase_wave_allowed: false,
@@ -3172,6 +3418,11 @@ export const PAIR_DISPOSABLE_PG_PROOF_SESSION_SQL = [
   `SET LOCAL max_parallel_workers_per_gather = 0`,
   `SET LOCAL work_mem = '8MB'`,
   `SET LOCAL temp_buffers = '8MB'`,
+] as const;
+
+export const PAIR_PRODUCTION_OBSERVATION_SESSION_SQL = [
+  ...PAIR_PRODUCTION_OBSERVATION_HUMAN_GUC_SQL,
+  ...PAIR_DISPOSABLE_PG_PROOF_SESSION_SQL,
 ] as const;
 
 export function pairObjectVerdictsFromSqlProofRow(row: {

@@ -86,6 +86,13 @@ import {
   buildPairProgramIsolatedPreflightProofSql,
   buildPairProgramIsolatedPostcheckProofSql,
   PAIR_DISPOSABLE_PG_PROOF_SESSION_SQL,
+  PAIR_PRODUCTION_OBSERVATION_SESSION_SQL,
+  PAIR_CA_PIN_IDENTITY_MARKER,
+  PAIR_P5_PINNED_PRODUCTION_APP_COMMIT,
+  assessPairMigrationStageCompatibility,
+  buildPairProductionObservationSqlManifest,
+  evaluatePairRuntimeCatalogBinding,
+  readPairProductionObservationSql,
   assertPairSqlObservedIdentityMatchesTsMaterial,
   pairObjectVerdictsFromSqlProofRow,
   reconcilePairSqlCatalogObservationWithPlan,
@@ -2205,7 +2212,10 @@ describe('pair p5 production program', () => {
       ROOT,
     );
     assert.equal(trustedClaim.ok, false);
-    assert.match(trustedClaim.failed_flags.join(','), /HOLD_PAIR_RUNTIME_CATALOG_BINDING_UNPROVEN/);
+    assert.match(
+      trustedClaim.failed_flags.join(','),
+      /HOLD_PAIR_RUNTIME_CATALOG_CLAIMED_WITHOUT_EVALUATOR/,
+    );
     assert.match(trustedClaim.failed_flags.join(','), /HOLD_PAIR_RUNTIME_CATALOG_UNBOUND/);
 
     const assessed = assessPairProductionAuthorization(bindingBase as Parameters<typeof assessPairProductionAuthorization>[0], ROOT);
@@ -3201,4 +3211,297 @@ describe('pair p5 production migration disposable PostgreSQL proof', () => {
       ]);
     },
   );
+});
+
+async function pairP5RunFullCanonicalObservationSql(
+  client: Client,
+  kind: 'preflight' | 'postcheck',
+): Promise<Record<string, unknown>> {
+  await client.query('BEGIN');
+  try {
+    for (const stmt of PAIR_PRODUCTION_OBSERVATION_SESSION_SQL) {
+      await client.query(stmt);
+    }
+    const result = await client.query(readPairProductionObservationSql(ROOT, kind));
+    await client.query('COMMIT');
+    await client.query('DISCARD ALL');
+    assert.equal(result.rows.length, 1);
+    return result.rows[0] as Record<string, unknown>;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    await client.query('DISCARD ALL');
+    throw error;
+  }
+}
+
+async function pairP5ReadSendCommitsThreadFkDelType(
+  client: Client,
+): Promise<'RESTRICT' | 'CASCADE' | 'UNKNOWN'> {
+  const result = await client.query<{ confdeltype: string | null }>(`
+    SELECT con.confdeltype::text AS confdeltype
+    FROM pg_constraint con
+    JOIN pg_class src ON src.oid = con.conrelid
+    JOIN pg_namespace sns ON sns.oid = src.relnamespace
+    JOIN pg_class tgt ON tgt.oid = con.confrelid
+    JOIN pg_namespace tns ON tns.oid = tgt.relnamespace
+    WHERE sns.nspname = 'public' AND tns.nspname = 'public'
+      AND src.relname = 'compatibility_consult_send_commits'
+      AND tgt.relname = 'compatibility_consult_threads'
+      AND con.contype = 'f'
+    LIMIT 1
+  `);
+  const code = result.rows[0]?.confdeltype ?? null;
+  if (code === 'r') return 'RESTRICT';
+  if (code === 'c') return 'CASCADE';
+  return 'UNKNOWN';
+}
+
+describe('pair p5 production observation SQL manifest', () => {
+  it('121. canonical observation SQL manifest matches on-disk bytes and SELECT-only contract', () => {
+    const manifest = buildPairProductionObservationSqlManifest(ROOT);
+    for (const artifact of [manifest.preflight, manifest.postcheck]) {
+      const sql = readFileSync(join(ROOT, artifact.rel_path), 'utf8');
+      assert.equal(createHash('sha256').update(sql, 'utf8').digest('hex'), artifact.sha256);
+      assert.equal(Buffer.byteLength(sql, 'utf8'), artifact.bytes);
+      assert.equal(parseSqlMutationKeywords(sql).length, 0);
+      assert.equal(sqlHasSingleTopLevelSelect(sql), true);
+    }
+    assert.equal(manifest.preflight.rel_path, 'scripts/sql/production/m55_production_migration_preflight.sql');
+    assert.equal(manifest.postcheck.rel_path, 'scripts/sql/production/m55_production_migration_postcheck.sql');
+  });
+});
+
+describe('pair p5 full canonical observation SQL disposable proof', () => {
+  it(
+    '122a. full canonical preflight SQL executes on loopback disposable PostgreSQL',
+    { skip: !pairP5DockerAvailable() ? 'loopback_docker_unavailable' : false, timeout: 1_800_000 },
+    async () => {
+      let pairIdentity: string | undefined;
+      await pairP5WithDisposablePgClient(async (client) => {
+        await pairP5MaterializePreIdentityBaseline(client);
+        const preflight = await pairP5RunFullCanonicalObservationSql(client, 'preflight');
+        assert.equal(typeof preflight.preflight_classification, 'string');
+        assert.equal(typeof preflight.pair_observed_preflight_identity, 'string');
+        pairIdentity = String(preflight.pair_observed_preflight_identity);
+      });
+      assert.equal(typeof pairIdentity, 'string');
+    },
+  );
+
+  it(
+    '122b. full canonical postcheck SQL executes and matches preflight Pair identity',
+    { skip: !pairP5DockerAvailable() ? 'loopback_docker_unavailable' : false, timeout: 1_800_000 },
+    async () => {
+      await pairP5WithDisposablePgClient(async (client) => {
+        await pairP5MaterializePreIdentityBaseline(client);
+        const preflight = await pairP5RunFullCanonicalObservationSql(client, 'preflight');
+        const postcheck = await pairP5RunFullCanonicalObservationSql(client, 'postcheck');
+        assert.equal(typeof postcheck.production_chain_classification, 'string');
+        assert.equal(preflight.pair_observed_preflight_identity, postcheck.pair_observed_preflight_identity);
+        assert.equal(preflight.pair_history_object_contract_green, postcheck.pair_history_object_contract_green);
+        assert.equal(postcheck.pair_runtime_catalog_binding, 'UNWIRED');
+        assert.equal(postcheck.pair_production_authorization, 'HOLD_RUNTIME_CATALOG_UNBOUND');
+      });
+    },
+  );
+});
+
+describe('pair p5 runtime catalog binding evidence', () => {
+  it('123. LOCAL synthetic evidence never derives TRUSTED_PRODUCTION_BOUND', () => {
+    const manifest = buildPairProductionObservationSqlManifest(ROOT);
+    const evalResult = evaluatePairRuntimeCatalogBinding(
+      {
+        production_supabase_project: PRODUCTION_SUPABASE_PROJECT,
+        approved_feature_head: PAIR_P5_PINNED_PRODUCTION_APP_COMMIT,
+        observed_feature_head: PAIR_P5_PINNED_PRODUCTION_APP_COMMIT,
+        pair_registry_sha256: computePairRegistrySha256(buildPairMigrationRegistryFromFiles(ROOT)),
+        approved_required_apply_versions: [...PAIR_CANONICAL_VERSIONS],
+        approved_already_applied_versions: [],
+        approved_preflight_identity: 'a'.repeat(32),
+        observed_history_versions: [],
+        observed_external_predecessor_count: 1,
+        observed_version_object_state: {},
+        observed_fulfill_catalog: null,
+        observed_sql_preflight_identity: 'a'.repeat(32),
+        commit_ack_class: 'NOT_STARTED',
+        runtime_catalog_binding_evidence: {
+          provenance: 'LOCAL_DISPOSABLE_SYNTHETIC',
+          observation_sql_preflight_sha256: manifest.preflight.sha256,
+          observation_sql_postcheck_sha256: manifest.postcheck.sha256,
+          observed_preflight_postcheck_identity_match: true,
+        },
+      },
+      ROOT,
+    );
+    assert.equal(evalResult.derived_runtime_catalog_binding, 'UNWIRED');
+    assert.match(evalResult.failed_flags.join(','), /HOLD_PAIR_RUNTIME_CATALOG_LOCAL_SYNTHETIC_ONLY/);
+  });
+
+  it('124. production-session evidence can derive TRUSTED binding while apply stays HOLD', () => {
+    const absentObjects = Object.fromEntries(PAIR_CANONICAL_VERSIONS.map((v) => [v, 'ABSENT' as const]));
+    const fulfillCatalog = {
+      prosrc_md5: PAIR_FULFILL_PROSRC_MD5.base_20260713,
+      signature_present: true,
+      security_definer: true,
+      search_path_exact: true,
+      service_role_execute: true,
+      anon_execute: false,
+      authenticated_execute: false,
+    };
+    const ready = computePairApplySetFromObservation({
+      history_versions: [],
+      external_predecessor_count: 1,
+      version_object_state: absentObjects,
+      fulfill_catalog: fulfillCatalog,
+      consult_threads_present: false,
+      consult_messages_present: false,
+      consult_send_commits_present: false,
+      consult_reserve_security_exact: false,
+      cascade_fk_exact_count: 0,
+      consult_thread_fk_total_count: 0,
+      pair1_owner_unique_exact: false,
+      pair1_identity_trigger_exact: false,
+      pair1_identity_owner_fk_exact: false,
+      pair2_checkout_fns_exact: false,
+      pair2_classify_fn_exact: false,
+      pair4_rls_force_all_exact: false,
+      pair4_commit_fns_exact: false,
+      pair4_ensure_fn_exact: false,
+      pair4_backfill_fn_exact: false,
+      pair4_messages_thread_fk_exact: false,
+      pair4_threads_report_owner_fk_exact: false,
+    });
+    const manifest = buildPairProductionObservationSqlManifest(ROOT);
+    const sha = computePairRegistrySha256(buildPairMigrationRegistryFromFiles(ROOT));
+    const catalogRow = buildPairSqlCatalogObservationFromPlan(ready, {
+      preview_ledger_count: 0,
+      external_predecessor_count: 1,
+    });
+    const binding = {
+      production_supabase_project: PRODUCTION_SUPABASE_PROJECT,
+      approved_feature_head: PAIR_P5_PINNED_PRODUCTION_APP_COMMIT,
+      observed_feature_head: PAIR_P5_PINNED_PRODUCTION_APP_COMMIT,
+      pair_registry_sha256: sha,
+      approved_required_apply_versions: [...ready.required_apply_versions],
+      approved_already_applied_versions: [],
+      approved_preflight_identity: ready.preflight_identity,
+      observed_history_versions: [] as string[],
+      observed_external_predecessor_count: 1,
+      observed_version_object_state: absentObjects,
+      observed_fulfill_catalog: fulfillCatalog,
+      observed_consult_threads_present: false,
+      observed_consult_messages_present: false,
+      observed_consult_send_commits_present: false,
+      observed_consult_reserve_security_exact: false,
+      observed_cascade_fk_exact_count: 0,
+      observed_consult_thread_fk_total_count: 0,
+      observed_pair1_owner_unique_exact: false,
+      observed_pair1_identity_trigger_exact: false,
+      observed_pair1_identity_owner_fk_exact: false,
+      observed_pair2_checkout_fns_exact: false,
+      observed_pair2_classify_fn_exact: false,
+      observed_pair4_rls_force_all_exact: false,
+      observed_pair4_commit_fns_exact: false,
+      observed_pair4_ensure_fn_exact: false,
+      observed_pair4_backfill_fn_exact: false,
+      observed_pair4_messages_thread_fk_exact: false,
+      observed_pair4_threads_report_owner_fk_exact: false,
+      observed_sql_preflight_identity: ready.preflight_identity,
+      observed_sql_postcheck_preflight_identity: ready.preflight_identity,
+      observed_sql_catalog_row: catalogRow,
+      observed_human_supabase_org: PRODUCTION_SUPABASE_ORG,
+      observed_human_supabase_project: PRODUCTION_SUPABASE_PROJECT,
+      observed_human_supabase_environment: PRODUCTION_SUPABASE_ENVIRONMENT,
+      observed_ui_identity_exact: true,
+      commit_ack_class: 'NOT_STARTED' as const,
+      runtime_catalog_binding_evidence: {
+        provenance: 'PRODUCTION_HUMAN_READ_ONLY_SESSION' as const,
+        observation_sql_preflight_sha256: manifest.preflight.sha256,
+        observation_sql_postcheck_sha256: manifest.postcheck.sha256,
+        observed_preflight_postcheck_identity_match: true,
+        approved_connection_mechanism: APPROVED_CONNECTION_MECHANISMS[0],
+        ca_pin_identity_marker: PAIR_CA_PIN_IDENTITY_MARKER,
+      },
+    };
+    const validation = validatePairProductionApproval(binding, ROOT);
+    assert.equal(validation.ok, false);
+    assert.equal(validation.runtime_catalog_binding, 'TRUSTED_PRODUCTION_BOUND');
+    assert.equal(validation.production_authorization, 'HOLD_RUNTIME_CATALOG_UNBOUND');
+    assert.match(validation.failed_flags.join(','), /HOLD_PAIR_PRODUCTION_APPLY_NOT_HUMAN_AUTHORIZED/);
+    assert.equal(validation.failed_flags.includes('HOLD_PAIR_RUNTIME_CATALOG_UNBOUND'), false);
+  });
+});
+
+describe('pair p5 local migration compatibility matrix', () => {
+  it(
+    '125. migration stage compatibility on synthetic disposable PostgreSQL',
+    { skip: !pairP5DockerAvailable() ? 'loopback_docker_unavailable' : false, timeout: 1_800_000 },
+    async () => {
+      await pairP5WithDisposablePgClient(async (client) => {
+        const fulfillMd5 = async (): Promise<string | null> => {
+          const row = await client.query<{ md5: string | null }>(`
+            SELECT md5(p.prosrc) AS md5
+            FROM pg_proc p
+            WHERE p.oid = to_regprocedure('public.m55_fulfill_compatibility_report_v1(uuid, text, text)')
+          `);
+          return row.rows[0]?.md5 ?? null;
+        };
+
+        await pairP5MaterializePreIdentityBaseline(client);
+        let stage = assessPairMigrationStageCompatibility({
+          pair_canonical_applied_count: 0,
+          external_predecessor_count: 1,
+          preview_ledger_history_count: 0,
+          fulfill_prosrc_md5: await fulfillMd5(),
+          messages_thread_fk_on_delete: 'UNKNOWN',
+        });
+        assert.equal(stage.static_old_app_new_schema, PAIR_P5_STATIC_OLD_APP_NEW_SCHEMA);
+        assert.equal(stage.concurrent_checkout_fulfillment_risk, false);
+
+        for (let i = 0; i < 3; i += 1) {
+          await applyPairP5RecordedMigration(client, ROOT, PAIR_CANONICAL_VERSIONS[i]);
+        }
+        stage = assessPairMigrationStageCompatibility({
+          pair_canonical_applied_count: 3,
+          external_predecessor_count: 1,
+          preview_ledger_history_count: 0,
+          fulfill_prosrc_md5: await fulfillMd5(),
+          messages_thread_fk_on_delete: 'UNKNOWN',
+        });
+        assert.equal(stage.p3_fulfill_body_active, true);
+        assert.match(stage.hold_reasons.join(','), /HOLD_PAIR_P3_FULFILL_CONCURRENCY_WINDOW/);
+        assert.match(stage.hold_reasons.join(','), /HOLD_PAIR_MIGRATION_IN_PROGRESS/);
+
+        await applyPairP5RecordedMigration(client, ROOT, PAIR_CANONICAL_VERSIONS[3]);
+        const fkP4 = await pairP5ReadSendCommitsThreadFkDelType(client);
+        assert.equal(fkP4, 'RESTRICT');
+        stage = assessPairMigrationStageCompatibility({
+          pair_canonical_applied_count: 4,
+          external_predecessor_count: 1,
+          preview_ledger_history_count: 0,
+          fulfill_prosrc_md5: await fulfillMd5(),
+          messages_thread_fk_on_delete: fkP4,
+        });
+        assert.match(stage.hold_reasons.join(','), /HOLD_PAIR_P4_P5_DELETION_FK_RESTRICT/);
+
+        await applyPairP5RecordedMigration(client, ROOT, PAIR_CANONICAL_VERSIONS[4]);
+        const fkP5 = await pairP5ReadSendCommitsThreadFkDelType(client);
+        assert.equal(fkP5, 'CASCADE');
+        stage = assessPairMigrationStageCompatibility({
+          pair_canonical_applied_count: 5,
+          external_predecessor_count: 1,
+          preview_ledger_history_count: 0,
+          fulfill_prosrc_md5: await fulfillMd5(),
+          messages_thread_fk_on_delete: fkP5,
+        });
+        assert.equal(stage.static_new_app_old_schema_incompatible, false);
+        assert.equal(stage.account_deletion_fk_safe, true);
+        assert.equal(stage.concurrent_checkout_fulfillment_risk, false);
+      });
+    },
+  );
+
+  it('126. P3 fulfill body pin differs from predecessor baseline in synthetic SQL catalog', async () => {
+    assert.notEqual(PAIR_FULFILL_PROSRC_MD5.pair3, PAIR_FULFILL_PROSRC_MD5.base_20260713);
+  });
 });

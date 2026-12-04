@@ -93,13 +93,34 @@ Authority surface: `scripts/production/m55_production_deployment_migration_autho
 
 ### Pair P5 STOP (in addition to matrix below)
 
-- `HOLD_PAIR_RUNTIME_CATALOG_UNBOUND` or `HOLD_PAIR_RUNTIME_CATALOG_BINDING_UNPROVEN`
+- `HOLD_PAIR_RUNTIME_CATALOG_UNBOUND` or `HOLD_PAIR_RUNTIME_CATALOG_BINDING_UNPROVEN` or `HOLD_PAIR_RUNTIME_CATALOG_LOCAL_SYNTHETIC_ONLY`
+- `HOLD_PAIR_PRODUCTION_APPLY_NOT_HUMAN_AUTHORIZED` (trusted binding ≠ migration apply GO)
 - `HOLD_PAIR_STALE_PREFLIGHT` / `HOLD_PAIR_SQL_IDENTITY_MISMATCH`
 - `HOLD_PAIR_PREVIEW_LEDGER_INCLUDED`
 - Any fabricated approval object without matching SQL preflight identity
 - Claiming `TRUSTED_PRODUCTION_BOUND` without a separately authorized binding gate
 
 Pair P5 SQL outputs are **SELECT-only**; they document readiness labels only. **This appendix does not authorize Production apply.**
+
+### Pair P5 Production observation SQL (byte-bound @ feature HEAD)
+
+| Role | Path | SHA256 (bind at Human approval) | Bytes |
+|---|---|---|---|
+| Read-only preflight | `scripts/sql/production/m55_production_migration_preflight.sql` | `b3700aaabf434347eb10457938311c38ba3c524e3d15ed9ed895c81b1f17a5bb` | 73998 |
+| Read-only postcheck | `scripts/sql/production/m55_production_migration_postcheck.sql` | `a6ca1aa77c1de50e54e1b2f2c9300ba1c9781ad1158fbf8a2ac4734df0525fa4` | 65635 |
+
+Machine manifest: `buildPairProductionObservationSqlManifest()` in `m55_production_deployment_migration_authority.ts`. Session prefix: `PAIR_PRODUCTION_OBSERVATION_SESSION_SQL` (Human GUC labels + disposable PG planner guards). **Pinned Production app commit** for binding evidence: `PAIR_P5_PINNED_PRODUCTION_APP_COMMIT` (`96077400756aa13dd1d910cad761aaa6bf4e93cb` at readiness gate).
+
+### Runtime catalog binding evidence (evaluator-owned)
+
+Caller **`claimed_runtime_catalog_binding`** is ignored; use `runtime_catalog_binding_evidence` only.
+
+| Provenance | `derived_runtime_catalog_binding` | Production apply |
+|---|---|---|
+| `LOCAL_DISPOSABLE_SYNTHETIC` | `UNWIRED` (`HOLD_PAIR_RUNTIME_CATALOG_LOCAL_SYNTHETIC_ONLY`) | **Forbidden** |
+| `PRODUCTION_HUMAN_READ_ONLY_SESSION` + full evidence checks | `TRUSTED_PRODUCTION_BOUND` when evaluator flags empty | Still **`HOLD_PAIR_PRODUCTION_APPLY_NOT_HUMAN_AUTHORIZED`** until explicit `human_production_migration_apply_authorized` |
+
+Required for `PRODUCTION_HUMAN_READ_ONLY_SESSION`: exact UI identity (`observed_ui_identity_exact=true`), org/project/environment labels, `PAIR_P5_PINNED_PRODUCTION_APP_COMMIT` on feature heads, approved connection mechanism, `PAIR_CA_PIN_IDENTITY_MARKER`, observation SQL SHA256 match, preflight/postcheck identity match, registry SHA, SQL/TS reconciliation (validator), definitive/non-ambiguous commit ACK class for apply phases.
 
 ## Conditional rollout order (compatibility-bound)
 
