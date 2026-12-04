@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import {
   APPROVED_PREVIEW_PROJECT_REF,
   expectedConnectionUserForProjectRef,
@@ -100,6 +100,9 @@ import {
   acquirePairObservationBundleFromExecutedSessionRows,
   acquireSecureStdinConnectionConfig,
   assessPairProductionAppRouteCompatibility,
+  assessPairOperationalCompatibilityFromEvidence,
+  derivePairProtectedCutoverControls,
+  type PairOperationalCompatibilityEvidence,
   buildPairProductionExecutionPgClientConfig,
   decidePairProductionMigrationStep,
   evaluatePairProductionOneVersionPostcondition,
@@ -3899,12 +3902,29 @@ describe('pair p5 production read-only connect plan', () => {
     assert.equal(routes.deletion_rpc_identity_unchanged_by_pair_migrations, true);
     assert.equal(routes.production_app_calls_pair2_checkout_slot, false);
     assert.equal(routes.operational_safety, PAIR_P5_STATIC_OLD_APP_NEW_SCHEMA);
+    assert.equal(routes.operational_assessment, null);
     assert.equal(routes.protected_cutover.draft_pr_app_hold_effective_on_live_production, false);
     assert.equal(routes.protected_cutover.webhook_disable_alone_insufficient, true);
     assert.equal(routes.protected_cutover.separate_human_go_required, true);
     assert.equal(routes.protected_cutover.traffic_controls_confirmed_usable, false);
     assert.equal(routes.protected_cutover.traffic_control_confirmation_method, 'UNCONFIRMED');
-    assert.ok(routes.protected_cutover.effective_live_production_controls.length >= 6);
+    assert.ok(routes.protected_cutover.effective_live_production_controls.length >= 2);
+    assert.ok(
+      routes.protected_cutover.effective_live_production_controls.includes(
+        'DRAIN_STRIPE_FULFILL_DURING_P3_P4_BODY_REPLACE_ONLY',
+      ),
+    );
+    assert.ok(
+      routes.protected_cutover.effective_live_production_controls.includes(
+        'HOLD_CLERK_USER_DELETED_DURING_P4_P5_WINDOW_ONLY',
+      ),
+    );
+    assert.equal(
+      routes.protected_cutover.effective_live_production_controls.includes(
+        'STRIPE_DASHBOARD_PRODUCTION_WEBHOOK_ENDPOINT_DISABLE',
+      ),
+      false,
+    );
     assert.ok(
       routes.protected_cutover.unresolved_conditions.includes('HOLD_PAIR_TRAFFIC_CONTROLS_UNCONFIRMED'),
     );
@@ -4117,12 +4137,7 @@ describe('pair p5 production read-only connect plan', () => {
     assert.equal(routes.protected_cutover.traffic_controls_confirmed_usable, false);
     assert.ok(
       routes.protected_cutover.effective_live_production_controls.includes(
-        'STRIPE_DASHBOARD_PAUSE_NEW_COMPATIBILITY_CHECKOUT',
-      ),
-    );
-    assert.ok(
-      routes.protected_cutover.effective_live_production_controls.includes(
-        'HOLD_UNPROCESSED_STRIPE_EVENTS_NO_REPLAY_UNTIL_POSTCHECK',
+        'DRAIN_STRIPE_FULFILL_DURING_P3_P4_BODY_REPLACE_ONLY',
       ),
     );
     assert.ok(
@@ -4130,10 +4145,18 @@ describe('pair p5 production read-only connect plan', () => {
         'HOLD_FAILED_FULFILLMENT_RECOVERY_UNTIL_POSTCHECK',
       ),
     );
-    assert.deepEqual(
-      [...routes.protected_cutover.effective_live_production_controls],
-      [...PAIR_PRODUCTION_PROVIDER_CUTOVER_CONTROLS],
+    assert.ok(
+      routes.protected_cutover.effective_live_production_controls.includes(
+        'HOLD_CLERK_USER_DELETED_DURING_P4_P5_WINDOW_ONLY',
+      ),
     );
+    assert.equal(
+      routes.protected_cutover.effective_live_production_controls.includes(
+        'STRIPE_DASHBOARD_PAUSE_NEW_COMPATIBILITY_CHECKOUT',
+      ),
+      false,
+    );
+    assert.ok(PAIR_PRODUCTION_PROVIDER_CUTOVER_CONTROLS.includes('HOLD_CLERK_USER_DELETED_DURING_P4_P5_WINDOW_ONLY'));
   });
 
   it('132. real-transport safety: SQL SHA bind, caller decision forbid, ACK/post-commit split, cutover HOLD', async () => {
@@ -4545,4 +4568,394 @@ describe('pair p5 production read-only connect plan', () => {
     );
     assert.ok(failClient.calls.includes('rollback'));
   });
+});
+
+const PAIR_OPERATIONAL_MINIMAL_SNAPSHOT = {
+  schema: 'm55_pair_p5_prod_operational_fixture_v1',
+  axes: [],
+} as const;
+
+async function pairP5ProductionShapedCreateAndAttach(
+  client: Client,
+  input: { ownerUserId: string; checkoutSessionId: string; contextId?: string },
+): Promise<{ contextId: string; attached: boolean }> {
+  const contextId = input.contextId ?? randomUUID();
+  await client.query(
+    `INSERT INTO public.compatibility_purchase_contexts (
+      id, owner_user_id, product_key, snapshot_version, pending_snapshot, status
+    ) VALUES ($1::uuid, $2, 'compatibility_report_full_v1', 'paid_compatibility_report_v1', $3::jsonb, 'pending')`,
+    [contextId, input.ownerUserId, JSON.stringify(PAIR_OPERATIONAL_MINIMAL_SNAPSHOT)],
+  );
+  const attached = await client.query<{ id: string }>(
+    `UPDATE public.compatibility_purchase_contexts
+     SET stripe_checkout_session_id = $1,
+         stripe_session_expires_at = $2::timestamptz,
+         updated_at = now()
+     WHERE id = $3::uuid
+       AND owner_user_id = $4
+       AND status = 'pending'
+       AND stripe_checkout_session_id IS NULL
+     RETURNING id`,
+    [input.checkoutSessionId, new Date(Date.now() + 3600_000).toISOString(), contextId, input.ownerUserId],
+  );
+  return { contextId, attached: Boolean(attached.rows[0]?.id) };
+}
+
+async function pairP5CallFulfill(
+  client: Client,
+  input: { contextId: string; checkoutSessionId: string; paymentIntentId?: string },
+): Promise<{ ok?: boolean; duplicate?: boolean; reason?: string }> {
+  const result = await client.query<{ result: { ok?: boolean; duplicate?: boolean; reason?: string } }>(
+    `SELECT public.m55_fulfill_compatibility_report_v1($1::uuid, $2::text, $3::text) AS result`,
+    [input.contextId, input.checkoutSessionId, input.paymentIntentId ?? `pi_${randomUUID().slice(0, 8)}`],
+  );
+  return result.rows[0]?.result ?? {};
+}
+
+async function pairP5SeedPairConsultWithSendCommit(
+  client: Client,
+  ownerUserId: string,
+): Promise<{ threadId: string; reportId: string }> {
+  const cs = `cs_test_consult_${randomUUID().slice(0, 8)}`;
+  const created = await pairP5ProductionShapedCreateAndAttach(client, {
+    ownerUserId,
+    checkoutSessionId: cs,
+  });
+  const fulfilled = await pairP5CallFulfill(client, {
+    contextId: created.contextId,
+    checkoutSessionId: cs,
+  });
+  assert.equal(fulfilled.ok, true);
+  const report = await client.query<{ id: string }>(
+    `SELECT id FROM public.compatibility_owned_reports WHERE purchase_context_id = $1::uuid`,
+    [created.contextId],
+  );
+  const reportId = report.rows[0]?.id;
+  assert.ok(reportId);
+  // Pair4 fulfill ensures an included-reply thread; reuse it for send_commit FK proof.
+  const thread = await client.query<{ id: string }>(
+    `SELECT id FROM public.compatibility_consult_threads
+     WHERE owner_user_id = $1 AND owned_report_id = $2::uuid`,
+    [ownerUserId, reportId],
+  );
+  const threadId = thread.rows[0]?.id;
+  assert.ok(threadId);
+  await client.query(
+    `INSERT INTO public.compatibility_consult_send_commits (
+      user_id, owned_report_id, idempotency_key, payload_fingerprint, thread_id, status
+    ) VALUES ($1, $2::uuid, $3, $4, $5::uuid, 'pending')`,
+    [
+      ownerUserId,
+      reportId,
+      `idem_${randomUUID().slice(0, 8)}`,
+      `fp_${randomUUID().slice(0, 12)}`,
+      threadId,
+    ],
+  );
+  return { threadId, reportId };
+}
+
+describe('pair p5 operational compatibility cutover derivation', () => {
+  it('134a. proven checkout/fulfill narrows away blanket webhook disable; windows stay path-scoped', () => {
+    const evidence: PairOperationalCompatibilityEvidence = {
+      production_app_commit: PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT,
+      evidence_class: 'LOCAL_DISPOSABLE_SYNTHETIC',
+      checkout_create_attach_after_pair2: 'PROVEN_SAFE',
+      checkout_create_attach_final: 'PROVEN_SAFE',
+      incomplete_session_attach_final: 'PROVEN_SAFE',
+      fulfill_after_pair3: 'PROVEN_SAFE',
+      fulfill_after_pair4: 'PROVEN_SAFE',
+      fulfill_idempotent_final: 'PROVEN_SAFE',
+      deletion_without_pair_consult_final: 'PROVEN_SAFE',
+      deletion_with_pair_send_commits_p4_window: 'WINDOW_UNSAFE',
+      deletion_with_pair_send_commits_after_p5: 'PROVEN_SAFE',
+      deletion_thread_delete_p4_window: 'WINDOW_UNSAFE',
+      deletion_thread_delete_after_p5: 'PROVEN_SAFE',
+      candidate_slot_acquire_final: 'PROVEN_SAFE',
+    };
+    const assessment = assessPairOperationalCompatibilityFromEvidence(evidence);
+    assert.equal(assessment.operational_old_app_new_schema, 'PROVEN');
+    assert.equal(assessment.checkout_safety, 'PROVEN_SAFE');
+    assert.equal(assessment.fulfillment_safety, 'PROVEN_SAFE');
+    assert.equal(assessment.runtime_operational_green, true);
+    assert.equal(assessment.migrate_then_deploy_operationally_supported, true);
+    assert.equal(
+      assessment.required_controls.includes('STRIPE_DASHBOARD_PRODUCTION_WEBHOOK_ENDPOINT_DISABLE'),
+      false,
+    );
+    assert.equal(
+      assessment.required_controls.includes('STRIPE_DASHBOARD_PAUSE_NEW_COMPATIBILITY_CHECKOUT'),
+      false,
+    );
+    assert.equal(
+      assessment.required_controls.includes('CLERK_DASHBOARD_PRODUCTION_USER_DELETED_WEBHOOK_DISABLE'),
+      false,
+    );
+    assert.ok(assessment.required_controls.includes('DRAIN_STRIPE_FULFILL_DURING_P3_P4_BODY_REPLACE_ONLY'));
+    assert.ok(assessment.required_controls.includes('HOLD_CLERK_USER_DELETED_DURING_P4_P5_WINDOW_ONLY'));
+    const controls = derivePairProtectedCutoverControls({
+      checkout_safety: 'PROVEN_SAFE',
+      fulfillment_safety: 'UNPROVEN',
+      account_deletion_safety: 'PROVEN_SAFE',
+      partial_migration_window_safety: 'WINDOW_UNSAFE',
+    });
+    assert.ok(controls.includes('STRIPE_DASHBOARD_PRODUCTION_WEBHOOK_ENDPOINT_DISABLE'));
+    assert.equal(controls.includes('CLERK_DASHBOARD_PRODUCTION_USER_DELETED_WEBHOOK_DISABLE'), false);
+  });
+});
+
+describe('pair p5 operational OLD_APP_NEW_SCHEMA disposable proof', () => {
+  it(
+    '134b. Production@96077400 checkout/fulfill/deletion paths against Pair prefixes on disposable PostgreSQL',
+    { skip: !pairP5DockerAvailable() ? 'loopback_docker_unavailable' : false, timeout: 1_800_000 },
+    async () => {
+      await pairP5WithDisposablePgClient(async (client) => {
+        await pairP5MaterializePreIdentityBaseline(client);
+
+        const verdict = async (run: () => Promise<void>): Promise<'PROVEN_SAFE' | 'INCOMPATIBLE'> => {
+          try {
+            await run();
+            return 'PROVEN_SAFE';
+          } catch {
+            return 'INCOMPATIBLE';
+          }
+        };
+
+        for (const version of PAIR_CANONICAL_VERSIONS.slice(0, 2)) {
+          await applyPairP5RecordedMigration(client, ROOT, version);
+        }
+        const checkout_create_attach_after_pair2 = await verdict(async () => {
+          const created = await pairP5ProductionShapedCreateAndAttach(client, {
+            ownerUserId: `owner_p2_${randomUUID().slice(0, 8)}`,
+            checkoutSessionId: `cs_test_p2_${randomUUID().slice(0, 8)}`,
+          });
+          assert.equal(created.attached, true);
+        });
+
+        await applyPairP5RecordedMigration(client, ROOT, PAIR_CANONICAL_VERSIONS[2]);
+        const fulfill_after_pair3 = await verdict(async () => {
+          const owner = `owner_p3_${randomUUID().slice(0, 8)}`;
+          const cs = `cs_test_p3_${randomUUID().slice(0, 8)}`;
+          const created = await pairP5ProductionShapedCreateAndAttach(client, {
+            ownerUserId: owner,
+            checkoutSessionId: cs,
+          });
+          const first = await pairP5CallFulfill(client, {
+            contextId: created.contextId,
+            checkoutSessionId: cs,
+          });
+          assert.equal(first.ok, true);
+          assert.equal(first.duplicate, false);
+        });
+
+        await applyPairP5RecordedMigration(client, ROOT, PAIR_CANONICAL_VERSIONS[3]);
+        const fulfill_after_pair4 = await verdict(async () => {
+          const owner = `owner_p4_${randomUUID().slice(0, 8)}`;
+          const cs = `cs_test_p4_${randomUUID().slice(0, 8)}`;
+          const created = await pairP5ProductionShapedCreateAndAttach(client, {
+            ownerUserId: owner,
+            checkoutSessionId: cs,
+          });
+          const first = await pairP5CallFulfill(client, {
+            contextId: created.contextId,
+            checkoutSessionId: cs,
+          });
+          assert.equal(first.ok, true);
+        });
+
+        const seededP4 = await pairP5SeedPairConsultWithSendCommit(
+          client,
+          `owner_del_p4_${randomUUID().slice(0, 8)}`,
+        );
+        let deletion_thread_delete_p4_window: 'WINDOW_UNSAFE' | 'INCOMPATIBLE' | 'PROVEN_SAFE' =
+          'UNPROVEN' as never;
+        try {
+          await client.query(`DELETE FROM public.compatibility_consult_threads WHERE id = $1::uuid`, [
+            seededP4.threadId,
+          ]);
+          deletion_thread_delete_p4_window = 'INCOMPATIBLE';
+        } catch {
+          deletion_thread_delete_p4_window = 'WINDOW_UNSAFE';
+        }
+
+        const deletionOwnerP4 = `owner_rpc_p4_${randomUUID().slice(0, 8)}`;
+        await pairP5SeedPairConsultWithSendCommit(client, deletionOwnerP4);
+        let deletion_with_pair_send_commits_p4_window: 'PROVEN_SAFE' | 'INCOMPATIBLE' | 'WINDOW_UNSAFE' =
+          'UNPROVEN' as never;
+        try {
+          const rpc = await client.query<{ result: Record<string, unknown> }>(
+            `SELECT public.m55_account_deletion_process_v1($1, 'user.deleted', $2, $3) AS result`,
+            [`svix_${randomUUID().slice(0, 8)}`, deletionOwnerP4, 'a'.repeat(16)],
+          );
+          // Compatibility wrapper deletes owned_reports → threads; P4 RESTRICT on send_commits must block.
+          deletion_with_pair_send_commits_p4_window =
+            rpc.rows[0]?.result?.ok === true ? 'INCOMPATIBLE' : 'WINDOW_UNSAFE';
+        } catch {
+          deletion_with_pair_send_commits_p4_window = 'WINDOW_UNSAFE';
+        }
+        assert.equal(deletion_with_pair_send_commits_p4_window, 'WINDOW_UNSAFE');
+
+        await applyPairP5RecordedMigration(client, ROOT, PAIR_CANONICAL_VERSIONS[4]);
+        const seededP5 = await pairP5SeedPairConsultWithSendCommit(
+          client,
+          `owner_del_p5_${randomUUID().slice(0, 8)}`,
+        );
+        const deletion_thread_delete_after_p5 = await verdict(async () => {
+          await client.query(`DELETE FROM public.compatibility_consult_threads WHERE id = $1::uuid`, [
+            seededP5.threadId,
+          ]);
+        });
+        const deletionOwnerP5 = `owner_rpc_p5_${randomUUID().slice(0, 8)}`;
+        await pairP5SeedPairConsultWithSendCommit(client, deletionOwnerP5);
+        const deletion_with_pair_send_commits_after_p5 = await verdict(async () => {
+          const rpc = await client.query<{ result: { ok?: boolean } }>(
+            `SELECT public.m55_account_deletion_process_v1($1, 'user.deleted', $2, $3) AS result`,
+            [`svix_${randomUUID().slice(0, 8)}`, deletionOwnerP5, 'c'.repeat(16)],
+          );
+          assert.equal(rpc.rows[0]?.result?.ok, true);
+        });
+
+        const checkout_create_attach_final = await verdict(async () => {
+          const created = await pairP5ProductionShapedCreateAndAttach(client, {
+            ownerUserId: `owner_final_${randomUUID().slice(0, 8)}`,
+            checkoutSessionId: `cs_test_final_${randomUUID().slice(0, 8)}`,
+          });
+          assert.equal(created.attached, true);
+        });
+
+        const incomplete_session_attach_final = await verdict(async () => {
+          const owner = `owner_resume_${randomUUID().slice(0, 8)}`;
+          const contextId = randomUUID();
+          await client.query(
+            `INSERT INTO public.compatibility_purchase_contexts (
+              id, owner_user_id, product_key, snapshot_version, pending_snapshot, status
+            ) VALUES ($1::uuid, $2, 'compatibility_report_full_v1', 'paid_compatibility_report_v1', $3::jsonb, 'pending')`,
+            [contextId, owner, JSON.stringify(PAIR_OPERATIONAL_MINIMAL_SNAPSHOT)],
+          );
+          const attached = await client.query<{ id: string }>(
+            `UPDATE public.compatibility_purchase_contexts
+             SET stripe_checkout_session_id = $1,
+                 stripe_session_expires_at = $2::timestamptz,
+                 updated_at = now()
+             WHERE id = $3::uuid
+               AND owner_user_id = $4
+               AND status = 'pending'
+               AND stripe_checkout_session_id IS NULL
+             RETURNING id`,
+            [
+              `cs_test_resume_${randomUUID().slice(0, 8)}`,
+              new Date(Date.now() + 3600_000).toISOString(),
+              contextId,
+              owner,
+            ],
+          );
+          assert.ok(attached.rows[0]?.id);
+        });
+
+        const fulfillOwner = `owner_idem_${randomUUID().slice(0, 8)}`;
+        const fulfillCs = `cs_test_idem_${randomUUID().slice(0, 8)}`;
+        const fulfillCtx = await pairP5ProductionShapedCreateAndAttach(client, {
+          ownerUserId: fulfillOwner,
+          checkoutSessionId: fulfillCs,
+        });
+        const fulfill_idempotent_final = await verdict(async () => {
+          const first = await pairP5CallFulfill(client, {
+            contextId: fulfillCtx.contextId,
+            checkoutSessionId: fulfillCs,
+          });
+          assert.equal(first.ok, true);
+          const second = await pairP5CallFulfill(client, {
+            contextId: fulfillCtx.contextId,
+            checkoutSessionId: fulfillCs,
+          });
+          assert.equal(second.ok, true);
+          assert.equal(second.duplicate, true);
+        });
+
+        const deletion_without_pair_consult_final = await verdict(async () => {
+          const owner = `owner_del_final_${randomUUID().slice(0, 8)}`;
+          const rpc = await client.query<{ result: { ok?: boolean } }>(
+            `SELECT public.m55_account_deletion_process_v1($1, 'user.deleted', $2, $3) AS result`,
+            [`svix_${randomUUID().slice(0, 8)}`, owner, 'b'.repeat(16)],
+          );
+          assert.equal(rpc.rows[0]?.result?.ok, true);
+        });
+
+        const candidate_slot_acquire_final = await verdict(async () => {
+          const owner = `owner_slot_${randomUUID().slice(0, 8)}`;
+          const contextId = randomUUID();
+          const pairId = randomUUID();
+          const paidId = randomUUID();
+          await client.query(
+            `INSERT INTO public.compatibility_purchase_contexts (
+              id, owner_user_id, product_key, snapshot_version, pending_snapshot, status,
+              pair_identity_id, paid_context_id
+            ) VALUES (
+              $1::uuid, $2, 'compatibility_report_full_v1', 'paid_compatibility_report_v1', $3::jsonb, 'pending',
+              $4::uuid, $5::uuid
+            )`,
+            [contextId, owner, JSON.stringify(PAIR_OPERATIONAL_MINIMAL_SNAPSHOT), pairId, paidId],
+          );
+          const slot = await client.query<{ result: { ok?: boolean } }>(
+            `SELECT public.m55_acquire_compatibility_checkout_create_slot_v1($1::uuid, $2, $3::uuid) AS result`,
+            [contextId, owner, randomUUID()],
+          );
+          assert.equal(slot.rows[0]?.result?.ok, true);
+        });
+
+        // Old deletion RPC does not clean Pair consult rows; thread FK window remains WINDOW_UNSAFE for P4→P5.
+        const evidence: PairOperationalCompatibilityEvidence = {
+          production_app_commit: PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT,
+          evidence_class: 'LOCAL_DISPOSABLE_SYNTHETIC',
+          checkout_create_attach_after_pair2,
+          checkout_create_attach_final,
+          incomplete_session_attach_final,
+          fulfill_after_pair3,
+          fulfill_after_pair4,
+          fulfill_idempotent_final,
+          deletion_without_pair_consult_final,
+          deletion_with_pair_send_commits_p4_window,
+          deletion_with_pair_send_commits_after_p5,
+          deletion_thread_delete_p4_window,
+          deletion_thread_delete_after_p5,
+          candidate_slot_acquire_final,
+        };
+
+        const assessment = assessPairOperationalCompatibilityFromEvidence(evidence);
+        const routes = assessPairProductionAppRouteCompatibility(ROOT, evidence);
+
+        assert.equal(checkout_create_attach_after_pair2, 'PROVEN_SAFE');
+        assert.equal(checkout_create_attach_final, 'PROVEN_SAFE');
+        assert.equal(incomplete_session_attach_final, 'PROVEN_SAFE');
+        assert.equal(fulfill_after_pair3, 'PROVEN_SAFE');
+        assert.equal(fulfill_after_pair4, 'PROVEN_SAFE');
+        assert.equal(fulfill_idempotent_final, 'PROVEN_SAFE');
+        assert.equal(deletion_without_pair_consult_final, 'PROVEN_SAFE');
+        assert.equal(deletion_with_pair_send_commits_p4_window, 'WINDOW_UNSAFE');
+        assert.equal(deletion_with_pair_send_commits_after_p5, 'PROVEN_SAFE');
+        assert.equal(deletion_thread_delete_p4_window, 'WINDOW_UNSAFE');
+        assert.equal(deletion_thread_delete_after_p5, 'PROVEN_SAFE');
+        assert.equal(candidate_slot_acquire_final, 'PROVEN_SAFE');
+        assert.equal(assessment.operational_old_app_new_schema, 'PROVEN');
+        assert.equal(assessment.checkout_safety, 'PROVEN_SAFE');
+        assert.equal(assessment.fulfillment_safety, 'PROVEN_SAFE');
+        assert.equal(assessment.final_schema_compatibility, 'PROVEN_SAFE');
+        assert.equal(assessment.runtime_operational_green, true);
+        assert.equal(assessment.migrate_then_deploy_operationally_supported, true);
+        assert.equal(assessment.partial_migration_window_safety, 'WINDOW_UNSAFE');
+        assert.equal(
+          assessment.required_controls.includes('STRIPE_DASHBOARD_PRODUCTION_WEBHOOK_ENDPOINT_DISABLE'),
+          false,
+        );
+        assert.equal(
+          assessment.required_controls.includes('STRIPE_DASHBOARD_PAUSE_NEW_COMPATIBILITY_CHECKOUT'),
+          false,
+        );
+        assert.ok(assessment.required_controls.includes('DRAIN_STRIPE_FULFILL_DURING_P3_P4_BODY_REPLACE_ONLY'));
+        assert.ok(assessment.required_controls.includes('HOLD_CLERK_USER_DELETED_DURING_P4_P5_WINDOW_ONLY'));
+        assert.equal(routes.operational_safety, 'PROVEN');
+        assert.equal(PAIR_PRODUCTION_LIVE_CONNECT_PERMITTED, false);
+      });
+    },
+  );
 });

@@ -4668,6 +4668,10 @@ export async function executePairProductionOneVersionViaTransport(input: {
   });
 }
 
+/**
+ * Known provider/control catalog. Not a default "disable everything" prescription.
+ * `derivePairProtectedCutoverControls` selects only unproven/unsafe paths.
+ */
 export const PAIR_PRODUCTION_PROVIDER_CUTOVER_CONTROLS = [
   'STRIPE_DASHBOARD_PRODUCTION_WEBHOOK_ENDPOINT_DISABLE',
   'CLERK_DASHBOARD_PRODUCTION_USER_DELETED_WEBHOOK_DISABLE',
@@ -4675,15 +4679,244 @@ export const PAIR_PRODUCTION_PROVIDER_CUTOVER_CONTROLS = [
   'DRAIN_IN_FLIGHT_STRIPE_WEBHOOK_DELIVERIES',
   'HOLD_UNPROCESSED_STRIPE_EVENTS_NO_REPLAY_UNTIL_POSTCHECK',
   'HOLD_FAILED_FULFILLMENT_RECOVERY_UNTIL_POSTCHECK',
+  'HOLD_CLERK_USER_DELETED_DURING_P4_P5_WINDOW_ONLY',
+  'DRAIN_STRIPE_FULFILL_DURING_P3_P4_BODY_REPLACE_ONLY',
 ] as const;
+
+export type PairProductionProviderCutoverControl =
+  (typeof PAIR_PRODUCTION_PROVIDER_CUTOVER_CONTROLS)[number];
+
+export const PAIR_OPERATIONAL_PATH_VERDICTS = [
+  'PROVEN_SAFE',
+  'UNPROVEN',
+  'INCOMPATIBLE',
+  'WINDOW_UNSAFE',
+] as const;
+export type PairOperationalPathVerdict = (typeof PAIR_OPERATIONAL_PATH_VERDICTS)[number];
+
+export const PAIR_OPERATIONAL_OLD_APP_NEW_SCHEMA_STATES = [
+  'PROVEN',
+  'CANDIDATE_UNPROVEN',
+  'INCOMPATIBLE',
+] as const;
+export type PairOperationalOldAppNewSchemaState =
+  (typeof PAIR_OPERATIONAL_OLD_APP_NEW_SCHEMA_STATES)[number];
+
+/**
+ * LOCAL disposable / synthetic operational evidence for Production app @ review baseline.
+ * Catalog observation alone must not populate PROVEN_SAFE.
+ */
+export type PairOperationalCompatibilityEvidence = {
+  readonly production_app_commit: typeof PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT;
+  readonly evidence_class: 'LOCAL_DISPOSABLE_SYNTHETIC';
+  readonly checkout_create_attach_after_pair2: PairOperationalPathVerdict;
+  readonly checkout_create_attach_final: PairOperationalPathVerdict;
+  readonly incomplete_session_attach_final: PairOperationalPathVerdict;
+  readonly fulfill_after_pair3: PairOperationalPathVerdict;
+  readonly fulfill_after_pair4: PairOperationalPathVerdict;
+  readonly fulfill_idempotent_final: PairOperationalPathVerdict;
+  readonly deletion_without_pair_consult_final: PairOperationalPathVerdict;
+  readonly deletion_with_pair_send_commits_p4_window: PairOperationalPathVerdict;
+  readonly deletion_with_pair_send_commits_after_p5: PairOperationalPathVerdict;
+  readonly deletion_thread_delete_p4_window: PairOperationalPathVerdict;
+  readonly deletion_thread_delete_after_p5: PairOperationalPathVerdict;
+  readonly candidate_slot_acquire_final: PairOperationalPathVerdict;
+};
+
+export type PairOperationalCompatibilityAssessment = {
+  readonly production_app_commit: typeof PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT;
+  readonly operational_old_app_new_schema: PairOperationalOldAppNewSchemaState;
+  readonly checkout_safety: PairOperationalPathVerdict;
+  readonly fulfillment_safety: PairOperationalPathVerdict;
+  readonly account_deletion_safety: PairOperationalPathVerdict;
+  readonly partial_migration_window_safety: 'WINDOW_UNSAFE';
+  readonly final_schema_compatibility: PairOperationalPathVerdict;
+  readonly candidate_app_final_schema: PairOperationalPathVerdict;
+  readonly protected_cutover_required: boolean;
+  readonly required_controls: readonly PairProductionProviderCutoverControl[];
+  readonly hold_reasons: readonly string[];
+  readonly migrate_then_deploy_operationally_supported: boolean;
+  readonly runtime_operational_green: boolean;
+};
+
+function worstOperationalVerdict(
+  values: readonly PairOperationalPathVerdict[],
+): PairOperationalPathVerdict {
+  if (values.includes('INCOMPATIBLE')) return 'INCOMPATIBLE';
+  if (values.includes('WINDOW_UNSAFE')) return 'WINDOW_UNSAFE';
+  if (values.includes('UNPROVEN')) return 'UNPROVEN';
+  return 'PROVEN_SAFE';
+}
+
+/** Path-scoped cutover: proven-safe routes do not inherit blanket webhook disable. */
+export function derivePairProtectedCutoverControls(assessment: {
+  readonly checkout_safety: PairOperationalPathVerdict;
+  readonly fulfillment_safety: PairOperationalPathVerdict;
+  readonly account_deletion_safety: PairOperationalPathVerdict;
+  readonly partial_migration_window_safety: 'WINDOW_UNSAFE' | PairOperationalPathVerdict;
+  readonly deletion_with_pair_send_commits_p4_window?: PairOperationalPathVerdict;
+  readonly fulfill_body_replace_window?: PairOperationalPathVerdict;
+}): readonly PairProductionProviderCutoverControl[] {
+  const required: PairProductionProviderCutoverControl[] = [];
+  const push = (control: PairProductionProviderCutoverControl) => {
+    if (!required.includes(control)) required.push(control);
+  };
+
+  if (assessment.checkout_safety !== 'PROVEN_SAFE') {
+    push('STRIPE_DASHBOARD_PAUSE_NEW_COMPATIBILITY_CHECKOUT');
+  }
+  if (assessment.fulfillment_safety === 'INCOMPATIBLE' || assessment.fulfillment_safety === 'UNPROVEN') {
+    push('STRIPE_DASHBOARD_PRODUCTION_WEBHOOK_ENDPOINT_DISABLE');
+    push('DRAIN_IN_FLIGHT_STRIPE_WEBHOOK_DELIVERIES');
+    push('HOLD_UNPROCESSED_STRIPE_EVENTS_NO_REPLAY_UNTIL_POSTCHECK');
+    push('HOLD_FAILED_FULFILLMENT_RECOVERY_UNTIL_POSTCHECK');
+  } else if (
+    assessment.fulfill_body_replace_window === 'WINDOW_UNSAFE' ||
+    assessment.partial_migration_window_safety === 'WINDOW_UNSAFE'
+  ) {
+    push('DRAIN_STRIPE_FULFILL_DURING_P3_P4_BODY_REPLACE_ONLY');
+    push('HOLD_FAILED_FULFILLMENT_RECOVERY_UNTIL_POSTCHECK');
+  }
+
+  if (assessment.account_deletion_safety === 'INCOMPATIBLE' || assessment.account_deletion_safety === 'UNPROVEN') {
+    push('CLERK_DASHBOARD_PRODUCTION_USER_DELETED_WEBHOOK_DISABLE');
+  } else if (
+    assessment.deletion_with_pair_send_commits_p4_window === 'WINDOW_UNSAFE' ||
+    assessment.account_deletion_safety === 'WINDOW_UNSAFE'
+  ) {
+    push('HOLD_CLERK_USER_DELETED_DURING_P4_P5_WINDOW_ONLY');
+  }
+
+  return required;
+}
+
+export function assessPairOperationalCompatibilityFromEvidence(
+  evidence: PairOperationalCompatibilityEvidence,
+): PairOperationalCompatibilityAssessment {
+  if (evidence.production_app_commit !== PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT) {
+    return {
+      production_app_commit: PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT,
+      operational_old_app_new_schema: 'CANDIDATE_UNPROVEN',
+      checkout_safety: 'UNPROVEN',
+      fulfillment_safety: 'UNPROVEN',
+      account_deletion_safety: 'UNPROVEN',
+      partial_migration_window_safety: 'WINDOW_UNSAFE',
+      final_schema_compatibility: 'UNPROVEN',
+      candidate_app_final_schema: 'UNPROVEN',
+      protected_cutover_required: true,
+      required_controls: [
+        'STRIPE_DASHBOARD_PAUSE_NEW_COMPATIBILITY_CHECKOUT',
+        'STRIPE_DASHBOARD_PRODUCTION_WEBHOOK_ENDPOINT_DISABLE',
+        'CLERK_DASHBOARD_PRODUCTION_USER_DELETED_WEBHOOK_DISABLE',
+        'DRAIN_IN_FLIGHT_STRIPE_WEBHOOK_DELIVERIES',
+        'HOLD_UNPROCESSED_STRIPE_EVENTS_NO_REPLAY_UNTIL_POSTCHECK',
+        'HOLD_FAILED_FULFILLMENT_RECOVERY_UNTIL_POSTCHECK',
+      ],
+      hold_reasons: ['HOLD_PAIR_OPERATIONAL_PRODUCTION_APP_COMMIT_MISMATCH'],
+      migrate_then_deploy_operationally_supported: false,
+      runtime_operational_green: false,
+    };
+  }
+
+  const checkout_safety = worstOperationalVerdict([
+    evidence.checkout_create_attach_after_pair2,
+    evidence.checkout_create_attach_final,
+    evidence.incomplete_session_attach_final,
+  ]);
+  const fulfillment_safety = worstOperationalVerdict([
+    evidence.fulfill_after_pair3,
+    evidence.fulfill_after_pair4,
+    evidence.fulfill_idempotent_final,
+  ]);
+  const account_deletion_safety = worstOperationalVerdict([
+    evidence.deletion_without_pair_consult_final,
+    evidence.deletion_with_pair_send_commits_p4_window,
+    evidence.deletion_with_pair_send_commits_after_p5,
+    evidence.deletion_thread_delete_after_p5,
+  ]);
+  const final_schema_compatibility = worstOperationalVerdict([
+    evidence.checkout_create_attach_final,
+    evidence.incomplete_session_attach_final,
+    evidence.fulfill_idempotent_final,
+    evidence.deletion_without_pair_consult_final,
+    evidence.deletion_with_pair_send_commits_after_p5,
+    evidence.deletion_thread_delete_after_p5,
+  ]);
+  const candidate_app_final_schema = evidence.candidate_slot_acquire_final;
+
+  const hold_reasons: string[] = [];
+  if (checkout_safety !== 'PROVEN_SAFE') hold_reasons.push('HOLD_PAIR_CHECKOUT_OPERATIONAL_UNPROVEN');
+  if (fulfillment_safety !== 'PROVEN_SAFE') hold_reasons.push('HOLD_PAIR_FULFILLMENT_OPERATIONAL_UNPROVEN');
+  if (account_deletion_safety === 'INCOMPATIBLE') {
+    hold_reasons.push('HOLD_PAIR_DELETION_OPERATIONAL_INCOMPATIBLE');
+  } else if (account_deletion_safety !== 'PROVEN_SAFE') {
+    hold_reasons.push('HOLD_PAIR_DELETION_OPERATIONAL_UNPROVEN');
+  }
+  if (evidence.deletion_thread_delete_p4_window === 'WINDOW_UNSAFE') {
+    hold_reasons.push('HOLD_PAIR_P4_P5_DELETION_FK_RESTRICT');
+  }
+  if (evidence.fulfill_after_pair3 === 'PROVEN_SAFE' || evidence.fulfill_after_pair4 === 'PROVEN_SAFE') {
+    hold_reasons.push('HOLD_PAIR_P3_FULFILL_CONCURRENCY_WINDOW');
+  }
+  hold_reasons.push('HOLD_PAIR_MIGRATION_IN_PROGRESS');
+  if (final_schema_compatibility === 'INCOMPATIBLE') {
+    hold_reasons.push('HOLD_PAIR_OPERATIONAL_INCOMPATIBLE');
+  }
+  if (candidate_app_final_schema !== 'PROVEN_SAFE') {
+    hold_reasons.push('HOLD_PAIR_CANDIDATE_APP_FINAL_SCHEMA_UNPROVEN');
+  }
+
+  const operational_old_app_new_schema: PairOperationalOldAppNewSchemaState =
+    final_schema_compatibility === 'INCOMPATIBLE'
+      ? 'INCOMPATIBLE'
+      : final_schema_compatibility === 'PROVEN_SAFE' &&
+          checkout_safety === 'PROVEN_SAFE' &&
+          fulfillment_safety === 'PROVEN_SAFE' &&
+          (account_deletion_safety === 'PROVEN_SAFE' ||
+            account_deletion_safety === 'WINDOW_UNSAFE')
+        ? 'PROVEN'
+        : 'CANDIDATE_UNPROVEN';
+
+  const base = {
+    checkout_safety,
+    fulfillment_safety,
+    account_deletion_safety,
+    partial_migration_window_safety: 'WINDOW_UNSAFE' as const,
+    deletion_with_pair_send_commits_p4_window: evidence.deletion_with_pair_send_commits_p4_window,
+    fulfill_body_replace_window: 'WINDOW_UNSAFE' as const,
+    hold_reasons,
+  };
+  const required_controls = derivePairProtectedCutoverControls(base);
+  const protected_cutover_required = required_controls.length > 0;
+  const migrate_then_deploy_operationally_supported =
+    operational_old_app_new_schema === 'PROVEN' && candidate_app_final_schema === 'PROVEN_SAFE';
+  const runtime_operational_green =
+    operational_old_app_new_schema === 'PROVEN' && final_schema_compatibility === 'PROVEN_SAFE';
+
+  return {
+    production_app_commit: evidence.production_app_commit,
+    operational_old_app_new_schema,
+    checkout_safety,
+    fulfillment_safety,
+    account_deletion_safety,
+    partial_migration_window_safety: 'WINDOW_UNSAFE',
+    final_schema_compatibility,
+    candidate_app_final_schema,
+    protected_cutover_required,
+    required_controls,
+    hold_reasons: [...new Set(hold_reasons)],
+    migrate_then_deploy_operationally_supported,
+    runtime_operational_green,
+  };
+}
 
 export type PairProductionProtectedCutoverAssessment = {
   draft_pr_app_hold_effective_on_live_production: false;
   webhook_disable_alone_insufficient: true;
   app_route_files_not_edited: true;
   signature_compatible_with_pair_migrations: boolean;
-  operational_safety: typeof PAIR_P5_STATIC_OLD_APP_NEW_SCHEMA;
-  effective_live_production_controls: typeof PAIR_PRODUCTION_PROVIDER_CUTOVER_CONTROLS;
+  operational_safety: PairOperationalOldAppNewSchemaState | typeof PAIR_P5_STATIC_OLD_APP_NEW_SCHEMA;
+  effective_live_production_controls: readonly PairProductionProviderCutoverControl[];
   traffic_controls_confirmed_usable: false;
   traffic_control_confirmation_method: 'UNCONFIRMED';
   separate_human_go_required: true;
@@ -4701,9 +4934,10 @@ export type PairProductionAppRouteCompatibility = {
   webhook_fulfillment_signature_matches_pair_migration: boolean;
   deletion_rpc_identity_unchanged_by_pair_migrations: boolean;
   production_app_calls_pair2_checkout_slot: boolean;
-  operational_safety: typeof PAIR_P5_STATIC_OLD_APP_NEW_SCHEMA;
+  operational_safety: PairOperationalOldAppNewSchemaState | typeof PAIR_P5_STATIC_OLD_APP_NEW_SCHEMA;
   executable_traffic_gate_present: boolean;
   protected_cutover: PairProductionProtectedCutoverAssessment;
+  operational_assessment: PairOperationalCompatibilityAssessment | null;
   minimum_unapproved_gate_paths: typeof PAIR_PRODUCTION_TRAFFIC_GATE_PATHS;
   unresolved_conditions: readonly string[];
 };
@@ -4714,9 +4948,13 @@ function gitShowAtCommit(root: string, commit: string, path: string): string | n
   return result.stdout;
 }
 
-/** Static call-site check against the pinned Production app commit. Not an operational GREEN. */
+/**
+ * Static call-site check against the pinned Production app commit.
+ * Optional LOCAL disposable evidence may narrow required controls; catalog alone never GREEN.
+ */
 export function assessPairProductionAppRouteCompatibility(
   root = process.cwd(),
+  operationalEvidence: PairOperationalCompatibilityEvidence | null = null,
 ): PairProductionAppRouteCompatibility {
   const commit = PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT;
   const stripe = gitShowAtCommit(root, commit, 'app/api/stripe/webhook/route.ts');
@@ -4745,34 +4983,53 @@ export function assessPairProductionAppRouteCompatibility(
     !pairSql.includes('CREATE FUNCTION public.m55_account_deletion_process_v1');
   const callsSlot = commerce?.includes('m55_acquire_compatibility_checkout_create_slot_v1') === true;
   const signatureCompatible = fulfillSignature && appFulfillCall && deletionUnchanged;
-  const unresolved = [
-    'HOLD_PAIR_OPERATIONAL_COMPATIBILITY_UNPROVEN',
-    'HOLD_PAIR_P3_FULFILL_CONCURRENCY_WINDOW',
-    'HOLD_PAIR_P4_P5_DELETION_FK_RESTRICT',
-    'HOLD_PAIR_PROVIDER_CUTOVER_GO_REQUIRED',
-    'HOLD_PAIR_TRAFFIC_CONTROLS_UNCONFIRMED',
-  ] as const;
+
+  const operational_assessment = operationalEvidence
+    ? assessPairOperationalCompatibilityFromEvidence(operationalEvidence)
+    : null;
+
+  const unresolved: string[] = [];
+  if (!operational_assessment || operational_assessment.operational_old_app_new_schema !== 'PROVEN') {
+    unresolved.push('HOLD_PAIR_OPERATIONAL_COMPATIBILITY_UNPROVEN');
+  }
+  unresolved.push('HOLD_PAIR_P3_FULFILL_CONCURRENCY_WINDOW');
+  unresolved.push('HOLD_PAIR_P4_P5_DELETION_FK_RESTRICT');
+  unresolved.push('HOLD_PAIR_PROVIDER_CUTOVER_GO_REQUIRED');
+  unresolved.push('HOLD_PAIR_TRAFFIC_CONTROLS_UNCONFIRMED');
+  if (operational_assessment) {
+    unresolved.push(...operational_assessment.hold_reasons);
+  }
+
+  const effective_live_production_controls = operational_assessment
+    ? operational_assessment.required_controls
+    : ([
+        'DRAIN_STRIPE_FULFILL_DURING_P3_P4_BODY_REPLACE_ONLY',
+        'HOLD_CLERK_USER_DELETED_DURING_P4_P5_WINDOW_ONLY',
+        'HOLD_FAILED_FULFILLMENT_RECOVERY_UNTIL_POSTCHECK',
+      ] as const);
+
   return {
     production_app_commit: commit,
     webhook_fulfillment_signature_matches_pair_migration: fulfillSignature && appFulfillCall,
     deletion_rpc_identity_unchanged_by_pair_migrations: deletionUnchanged,
     production_app_calls_pair2_checkout_slot: callsSlot,
-    operational_safety: PAIR_P5_STATIC_OLD_APP_NEW_SCHEMA,
+    operational_safety: operational_assessment?.operational_old_app_new_schema ?? PAIR_P5_STATIC_OLD_APP_NEW_SCHEMA,
     executable_traffic_gate_present: false,
     protected_cutover: {
       draft_pr_app_hold_effective_on_live_production: false,
       webhook_disable_alone_insufficient: true,
       app_route_files_not_edited: true,
       signature_compatible_with_pair_migrations: signatureCompatible,
-      operational_safety: PAIR_P5_STATIC_OLD_APP_NEW_SCHEMA,
-      effective_live_production_controls: PAIR_PRODUCTION_PROVIDER_CUTOVER_CONTROLS,
+      operational_safety: operational_assessment?.operational_old_app_new_schema ?? PAIR_P5_STATIC_OLD_APP_NEW_SCHEMA,
+      effective_live_production_controls,
       traffic_controls_confirmed_usable: false,
       traffic_control_confirmation_method: 'UNCONFIRMED',
       separate_human_go_required: true,
-      unresolved_conditions: unresolved,
+      unresolved_conditions: [...new Set(unresolved)],
     },
+    operational_assessment,
     minimum_unapproved_gate_paths: PAIR_PRODUCTION_TRAFFIC_GATE_PATHS,
-    unresolved_conditions: unresolved,
+    unresolved_conditions: [...new Set(unresolved)],
   };
 }
 

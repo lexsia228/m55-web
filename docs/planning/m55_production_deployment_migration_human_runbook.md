@@ -73,22 +73,24 @@ Authority surface: `scripts/production/m55_production_deployment_migration_autho
 5. **Separate Human GO** for post-merge Production deploy verification and bounded runtime smoke.
 6. Purchase, webhook replay, live checkout, and deletion smoke remain blocked until explicitly authorized elsewhere.
 
-### Provisional Pair P5 compatibility (static, not operational GREEN)
+### Provisional Pair P5 compatibility (static vs operational)
 
 | Field | Value | Meaning |
 |---|---|---|
 | `provisional_rollout_order` | `MIGRATE_THEN_DEPLOY` | Human-approved **direction** only |
-| `static_old_app_new_schema` | `CANDIDATE_UNPROVEN` | Legacy app on new schema after migrations **not** proven GREEN |
+| `static_old_app_new_schema` | `CANDIDATE_UNPROVEN` | Catalog/signature alone never elevates operational GREEN |
+| `operational_old_app_new_schema` | from LOCAL disposable evidence via `assessPairOperationalCompatibilityFromEvidence` (`PROVEN` / `CANDIDATE_UNPROVEN` / `INCOMPATIBLE`) | Production app @ `96077400` path proof only; not Production apply auth |
 | `static_new_app_old_schema_incompatible` | negation of `pair_history_object_contract_green` (five `APPLIED_EXACT` **and** `ledger_count = 0` **and** `pred_count = 1`) | Static fail-closed signal; not operational GREEN |
-| `compatibility_classification` | `HOLD_COMPATIBILITY_UNPROVEN` | No `MIGRATE_THEN_DEPLOY_REQUIRED` executable promotion from static hints |
+| `compatibility_classification` | `HOLD_COMPATIBILITY_UNPROVEN` until trusted Production binding + apply GO | No executable Production promotion from LOCAL synthetic alone |
 | `production_authorization` | `HOLD_RUNTIME_CATALOG_UNBOUND` | SQL preflight cannot authorize apply without trusted runtime binding |
 | `runtime_catalog_binding` | `UNWIRED` | Observation-to-approval wiring not complete in this lane |
 
 ### Safety conditions called out in Pair authority
 
-- **P3** replaces `m55_fulfill_compatibility_report_v1`; treat webhook/fulfillment overlap as a **concurrency window** until postcheck GREEN after P3.
-- **P4→P5**: between P4 apply and P5 `20261115175500`, consult `thread_id` FK may remain `ON DELETE RESTRICT`; account deletion can fail if send commits exist—P5 is required before deletion safety is restored.
-- **Concurrent checkout + webhook** during migration apply: assume **unsafe** until independent read-only verification at rest.
+- **P3 / P4** replace `m55_fulfill_compatibility_report_v1`; path-scoped control is `DRAIN_STRIPE_FULFILL_DURING_P3_P4_BODY_REPLACE_ONLY` (not blanket Stripe webhook disable when fulfill OLD_APP path is PROVEN_SAFE).
+- **P4→P5**: consult `thread_id` FK remains `ON DELETE RESTRICT` until P5; path-scoped control is `HOLD_CLERK_USER_DELETED_DURING_P4_P5_WINDOW_ONLY` (not default full Clerk disable when final deletion path is compatible).
+- **Proven-safe checkout / fulfill routes** do not require pause-new-checkout or full Stripe webhook disable.
+- **Draft PR app holds** cannot protect live Production @ `PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT`.
 - **Main merge** may trigger Vercel Production deployment depending on live project settings—**confirm fresh before merge**; **DB apply GO does not authorize merge** and **merge GO does not authorize DB apply**.
 
 ### Pair P5 STOP (in addition to matrix below)
@@ -120,7 +122,7 @@ Caller **`claimed_runtime_catalog_binding`** is ignored; use `runtime_catalog_bi
 | `LOCAL_DISPOSABLE_SYNTHETIC` | `UNWIRED` (`HOLD_PAIR_RUNTIME_CATALOG_LOCAL_SYNTHETIC_ONLY`) | **Forbidden** |
 | `PRODUCTION_HUMAN_READ_ONLY_SESSION` + full evidence checks | `TRUSTED_PRODUCTION_BOUND` when evaluator flags empty | Still **`HOLD_PAIR_PRODUCTION_APPLY_NOT_HUMAN_AUTHORIZED`** until explicit `human_production_migration_apply_authorized` |
 
-Required for `PRODUCTION_HUMAN_READ_ONLY_SESSION`: exact UI identity (`observed_ui_identity_exact=true`), org/project/environment labels, shaped `observed_production_app_commit` **and** matching Pair `approved_feature_head`/`observed_feature_head` (need not equal each other), a session-executed `observation_acquisition_bundle` (`LOCAL_DISPOSABLE_SESSION_SQL` is not Production trust; `CALLER_SUPPLIED` / CSV cannot elevate; `PRODUCTION_READ_ONLY_SESSION_SQL` is not minted by this module — `HOLD_PAIR_PRODUCTION_SESSION_SEAL_NOT_ISSUED_BY_EXECUTOR`), approved connection mechanism, `PAIR_CA_PIN_IDENTITY_MARKER`, registry SHA, SQL/TS reconciliation (validator), definitive/non-ambiguous commit ACK class for apply phases. Checkout / fulfillment / deletion route holds apply only **after** `pair_history_object_contract_green` (`POST_COMPLETE`). They are not pre-migration start conditions. LOCAL synthetic apply uses `human_local_synthetic_migration_apply_authorized` and `decidePairLocalSyntheticMigrationStep`; that flag never sets Production `ok`. Production Session pooler pin: project ref `hsdxixvoijuujhpyxgdo` (`m55-soul-core`), host `PAIR_PRODUCTION_SESSION_POOLER_HOST`, user `postgres.hsdxixvoijuujhpyxgdo`, host fingerprint + CA `PAIR_CA_PIN_IDENTITY_MARKER`. Preview `sbogwyzldjxxouhqtpnq` and loopback are rejected. Live path (implemented, not opened in this lane): `planPairProductionReadOnlyConnect` → `sealPairProductionObservationViaLiveTransport` (`createDefaultExecutionPgClient` + observation SQL rows only) → `decidePairProductionMigrationStep` → `executePairProductionOneVersionViaLiveTransport` (registry migration statements + `schema_migrations` history insert in one transaction, then postcheck). Mock seals and caller callbacks cannot elevate Production trust. `PAIR_PRODUCTION_LIVE_CONNECT_PERMITTED` remains false until a separate Human GO — that is the only wait; LIVE code is not a stub. Protected cutover: Draft PR holds cannot protect live Production @ `PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT`. Webhook disable alone is insufficient. Separate Human GO / provider controls: pause new compatibility checkout, drain in-flight Stripe deliveries, hold unprocessed Stripe events and failed-fulfillment recovery until postcheck, plus Stripe/Clerk webhook disable for the P3 and P4–P5 windows.
+Required for `PRODUCTION_HUMAN_READ_ONLY_SESSION`: exact UI identity (`observed_ui_identity_exact=true`), org/project/environment labels, shaped `observed_production_app_commit` **and** matching Pair `approved_feature_head`/`observed_feature_head` (need not equal each other), a session-executed `observation_acquisition_bundle` (`LOCAL_DISPOSABLE_SESSION_SQL` is not Production trust; `CALLER_SUPPLIED` / CSV cannot elevate; `PRODUCTION_READ_ONLY_SESSION_SQL` is not minted by this module — `HOLD_PAIR_PRODUCTION_SESSION_SEAL_NOT_ISSUED_BY_EXECUTOR`), approved connection mechanism, `PAIR_CA_PIN_IDENTITY_MARKER`, registry SHA, SQL/TS reconciliation (validator), definitive/non-ambiguous commit ACK class for apply phases. Checkout / fulfillment / deletion route holds apply only **after** `pair_history_object_contract_green` (`POST_COMPLETE`). They are not pre-migration start conditions. LOCAL synthetic apply uses `human_local_synthetic_migration_apply_authorized` and `decidePairLocalSyntheticMigrationStep`; that flag never sets Production `ok`. Production Session pooler pin: project ref `hsdxixvoijuujhpyxgdo` (`m55-soul-core`), host `PAIR_PRODUCTION_SESSION_POOLER_HOST`, user `postgres.hsdxixvoijuujhpyxgdo`, host fingerprint + CA `PAIR_CA_PIN_IDENTITY_MARKER`. Preview `sbogwyzldjxxouhqtpnq` and loopback are rejected. Live path (implemented, not opened in this lane): `planPairProductionReadOnlyConnect` → `sealPairProductionObservationViaLiveTransport` (`createDefaultExecutionPgClient` + observation SQL rows only) → `decidePairProductionMigrationStep` → `executePairProductionOneVersionViaLiveTransport` (registry migration statements + `schema_migrations` history insert in one transaction, then postcheck). Mock seals and caller callbacks cannot elevate Production trust. `PAIR_PRODUCTION_LIVE_CONNECT_PERMITTED` remains false until a separate Human GO — that is the only wait; LIVE code is not a stub. Protected cutover: Draft PR holds cannot protect live Production @ `PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT`. Webhook disable alone is insufficient. Path-scoped controls from `derivePairProtectedCutoverControls`: when OLD_APP paths are PROVEN_SAFE, require only `DRAIN_STRIPE_FULFILL_DURING_P3_P4_BODY_REPLACE_ONLY`, `HOLD_CLERK_USER_DELETED_DURING_P4_P5_WINDOW_ONLY`, and failed-fulfillment recovery hold—not blanket Stripe/Clerk disable or checkout pause.
 
 ## Conditional rollout order (compatibility-bound)
 
@@ -215,7 +217,7 @@ Between deployment READY and `PRODUCTION_CHAIN_GREEN`:
 
 Policy class: **B — no real traffic path invokes new schema before migration GREEN**
 
-Protected cutover proposal (Stripe/Clerk webhook disable, checkout pause, drain/hold) remains documented, but stays **HOLD** until usable live traffic controls and their confirmation method are independently confirmed (`traffic_controls_confirmed_usable=false`).
+Protected cutover is **path-scoped** via `derivePairProtectedCutoverControls` (window-only drain / P4–P5 deletion hold when routes are PROVEN_SAFE). Blanket Stripe/Clerk webhook disable is not the default. Controls remain **HOLD** until usable confirmation (`traffic_controls_confirmed_usable=false`).
 
 ## Required Production env key names (values forbidden in evidence)
 
