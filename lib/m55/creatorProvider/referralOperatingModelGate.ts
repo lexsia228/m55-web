@@ -6,7 +6,7 @@ import { getSupabaseAdmin } from '../../supabaseAdmin';
 
 /**
  * Strict R8 operating-model referral gate.
- * Call only when `isR8CreatorCommercialContractRuntimeV1()` is true.
+ * Call only under `ISOLATED_R8_STRUCTURAL` authority (never FAIL_CLOSED_INCONSISTENT).
  * Any DB / tax failure is fail-closed (met=false) — never schema-error permission.
  */
 export async function isOperatingModelReferralGateMetV1(

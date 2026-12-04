@@ -7,7 +7,7 @@ import type { DurableSettlementRepositoryV1 } from './r8SettlementInMemoryReposi
 import type { R8CDurableLockInputV1 } from './r8SettlementExecutionContract';
 import { SettlementPersistedReadError } from './settlementReadErrors';
 import { R8_B_PAYOUT_FEE_POLICY_VERSION } from './r8SettlementContract';
-import { isR8CreatorCommercialContractRuntimeV1 } from '../creatorDashboard/r8CreatorCommercialContractRuntime';
+import { resolveR8CreatorCommercialContractAuthorityV1 } from '../creatorDashboard/r8CreatorCommercialContractRuntime';
 
 const COVERAGE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const VERIFIED_PROOF_KINDS = new Set(['BANK_BALANCE_SNAPSHOT', 'STRIPE_BALANCE_SNAPSHOT']);
@@ -271,9 +271,16 @@ export async function listPersistedSettlementBundlesForCreatorV1(
   creatorEconomicIdentityId: string,
   options?: { env?: NodeJS.ProcessEnv },
 ): Promise<R8CLockedSettlementBundleV1[]> {
-  // Pre-activation hosted runtimes: settlement execution schema is not authorized — empty, no DB probe.
-  if (!isR8CreatorCommercialContractRuntimeV1(options?.env ?? process.env)) {
+  const authority = resolveR8CreatorCommercialContractAuthorityV1(
+    options?.env ?? process.env,
+  );
+  // Pre-activation: settlement execution schema is not authorized — empty, no DB probe.
+  if (authority === 'PRE_ACTIVATION_R7') {
     return [];
+  }
+  // Inconsistent isolation markers: reject before any settlement DB operation.
+  if (authority === 'FAIL_CLOSED_INCONSISTENT') {
+    throw new SettlementPersistedReadError();
   }
 
   const db = getSupabaseAdmin() as any;

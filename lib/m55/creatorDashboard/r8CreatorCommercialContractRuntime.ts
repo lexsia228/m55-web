@@ -17,6 +17,8 @@ import { isM55ProductionRuntime } from '../creatorProvider/runtimeEnvironment';
  * Never infers activation from DB / PostgREST errors.
  * Structural ISOLATED_R8 does not grant live mutation permit (live permit remains separate).
  * Production formal activation remains a separate source/DB/provider gate.
+ *
+ * FAIL_CLOSED_INCONSISTENT is not strict R8 DB execution — callers must reject before DB ops.
  */
 export type R8CreatorCommercialContractAuthorityV1 =
   | 'PRE_ACTIVATION_R7'
@@ -59,69 +61,94 @@ export function resolveR8CreatorCommercialContractAuthorityV1(
   return 'FAIL_CLOSED_INCONSISTENT';
 }
 
-/**
- * True when commercial paths must use strict R8 contracts (authorized isolated OR inconsistent fail-closed).
- * False only for confirmed pre-activation R7.
- */
+/** True only for legitimate isolated structural authority — never for FAIL_CLOSED_INCONSISTENT. */
 export function isR8CreatorCommercialContractRuntimeV1(
   env: NodeJS.ProcessEnv = process.env,
 ): boolean {
-  return resolveR8CreatorCommercialContractAuthorityV1(env) !== 'PRE_ACTIVATION_R7';
+  return resolveR8CreatorCommercialContractAuthorityV1(env) === 'ISOLATED_R8_STRUCTURAL';
 }
 
-export type CreatorReferralClearanceModeV1 = 'R7_TABLE' | 'R8_RPC';
-export type ReferralOperatingModelModeV1 = 'PRESERVE_R7' | 'STRICT_R8';
-export type ComplianceReadModeV1 = 'R7_TABLE' | 'R8_RPC';
-export type SettlementBundleReadModeV1 = 'EMPTY_PRE_ACTIVATION' | 'STRICT_R8_DB';
+export type CreatorReferralClearanceModeV1 =
+  | 'R7_TABLE'
+  | 'R8_RPC'
+  | 'REJECT_INCONSISTENT';
+export type ReferralOperatingModelModeV1 =
+  | 'PRESERVE_R7'
+  | 'STRICT_R8'
+  | 'REJECT_INCONSISTENT';
+export type ComplianceReadModeV1 = 'R7_TABLE' | 'R8_RPC' | 'REJECT_INCONSISTENT';
+export type SettlementBundleReadModeV1 =
+  | 'EMPTY_PRE_ACTIVATION'
+  | 'STRICT_R8_DB'
+  | 'REJECT_INCONSISTENT';
 
 export type SettlementPersistedListGateV1 =
   | { action: 'RETURN_EMPTY_NO_DB' }
+  | { action: 'REJECT_BEFORE_DB' }
   | { action: 'QUERY_DB_FAIL_CLOSED' };
 
 export function resolveCreatorReferralClearanceModeV1(
   env: NodeJS.ProcessEnv = process.env,
 ): CreatorReferralClearanceModeV1 {
-  return isR8CreatorCommercialContractRuntimeV1(env) ? 'R8_RPC' : 'R7_TABLE';
+  switch (resolveR8CreatorCommercialContractAuthorityV1(env)) {
+    case 'ISOLATED_R8_STRUCTURAL':
+      return 'R8_RPC';
+    case 'FAIL_CLOSED_INCONSISTENT':
+      return 'REJECT_INCONSISTENT';
+    case 'PRE_ACTIVATION_R7':
+      return 'R7_TABLE';
+  }
 }
 
 export function resolveReferralOperatingModelModeV1(
   env: NodeJS.ProcessEnv = process.env,
 ): ReferralOperatingModelModeV1 {
-  return isR8CreatorCommercialContractRuntimeV1(env) ? 'STRICT_R8' : 'PRESERVE_R7';
+  switch (resolveR8CreatorCommercialContractAuthorityV1(env)) {
+    case 'ISOLATED_R8_STRUCTURAL':
+      return 'STRICT_R8';
+    case 'FAIL_CLOSED_INCONSISTENT':
+      return 'REJECT_INCONSISTENT';
+    case 'PRE_ACTIVATION_R7':
+      return 'PRESERVE_R7';
+  }
 }
 
 export function resolveComplianceReadModeV1(
   env: NodeJS.ProcessEnv = process.env,
 ): ComplianceReadModeV1 {
-  return isR8CreatorCommercialContractRuntimeV1(env) ? 'R8_RPC' : 'R7_TABLE';
+  switch (resolveR8CreatorCommercialContractAuthorityV1(env)) {
+    case 'ISOLATED_R8_STRUCTURAL':
+      return 'R8_RPC';
+    case 'FAIL_CLOSED_INCONSISTENT':
+      return 'REJECT_INCONSISTENT';
+    case 'PRE_ACTIVATION_R7':
+      return 'R7_TABLE';
+  }
 }
 
 export function resolveSettlementBundleReadModeV1(
   env: NodeJS.ProcessEnv = process.env,
 ): SettlementBundleReadModeV1 {
-  return isR8CreatorCommercialContractRuntimeV1(env) ? 'STRICT_R8_DB' : 'EMPTY_PRE_ACTIVATION';
+  switch (resolveR8CreatorCommercialContractAuthorityV1(env)) {
+    case 'ISOLATED_R8_STRUCTURAL':
+      return 'STRICT_R8_DB';
+    case 'FAIL_CLOSED_INCONSISTENT':
+      return 'REJECT_INCONSISTENT';
+    case 'PRE_ACTIVATION_R7':
+      return 'EMPTY_PRE_ACTIVATION';
+  }
 }
 
-/** Settlement list gate: pre-activation empty without DB; otherwise query and fail-closed on errors. */
+/** Settlement list gate derived from the three-state authority (no boolean collapse). */
 export function resolveSettlementPersistedListGateV1(
   env: NodeJS.ProcessEnv = process.env,
 ): SettlementPersistedListGateV1 {
-  return isR8CreatorCommercialContractRuntimeV1(env)
-    ? { action: 'QUERY_DB_FAIL_CLOSED' }
-    : { action: 'RETURN_EMPTY_NO_DB' };
-}
-
-/**
- * Behavioral contract for a settlement list DB/PostgREST failure under the resolved gate.
- * Does not inspect error text for activation — authority is resolved first.
- */
-export function settlementListOutcomeOnDbFailureV1(
-  env: NodeJS.ProcessEnv,
-  failure: Error,
-): [] | never {
-  const gate = resolveSettlementPersistedListGateV1(env);
-  if (gate.action === 'RETURN_EMPTY_NO_DB') {
-    return [];
+  switch (resolveR8CreatorCommercialContractAuthorityV1(env)) {
+    case 'PRE_ACTIVATION_R7':
+      return { action: 'RETURN_EMPTY_NO_DB' };
+    case 'FAIL_CLOSED_INCONSISTENT':
+      return { action: 'REJECT_BEFORE_DB' };
+    case 'ISOLATED_R8_STRUCTURAL':
+      return { action: 'QUERY_DB_FAIL_CLOSED' };
   }
-  throw failure;
 }

@@ -2,7 +2,7 @@ import 'server-only';
 import { auth } from '@clerk/nextjs/server';
 import { getSupabaseAdmin } from '../../supabaseAdmin';
 import { isOperatingModelReferralGateMetV1 } from '../creatorProvider/referralOperatingModelGate';
-import { isR8CreatorCommercialContractRuntimeV1 } from './r8CreatorCommercialContractRuntime';
+import { resolveR8CreatorCommercialContractAuthorityV1 } from './r8CreatorCommercialContractRuntime';
 
 export type CreatorProfileStatus =
   | 'APPROVED_PENDING_ACTIVATION'
@@ -87,10 +87,15 @@ export async function isCreatorReferralCapabilityPermittedV1(
     return false;
   }
 
-  if (isR8CreatorCommercialContractRuntimeV1(options?.env ?? process.env)) {
+  const authority = resolveR8CreatorCommercialContractAuthorityV1(
+    options?.env ?? process.env,
+  );
+  if (authority === 'FAIL_CLOSED_INCONSISTENT') {
+    throw new Error('PORTAL_UNAVAILABLE');
+  }
+  if (authority === 'ISOLATED_R8_STRUCTURAL') {
     return isCreatorReferralClearanceViaRpcV1(creatorEconomicIdentityId);
   }
-
   return isCreatorReferralClearanceViaComplianceTableV1(creatorEconomicIdentityId);
 }
 
@@ -122,6 +127,11 @@ export async function resolveCreatorContextFromSession(options?: {
   let r7ReferralIssueEligible = false;
   let referralIssuePermitted = false;
   try {
+    const authority = resolveR8CreatorCommercialContractAuthorityV1(env);
+    if (authority === 'FAIL_CLOSED_INCONSISTENT') {
+      return { ok: false, error: 'PORTAL_UNAVAILABLE' };
+    }
+
     r7ReferralIssueEligible = await isCreatorReferralCapabilityPermittedV1(
       data.economic_identity_id as string,
       profileStatus,
@@ -129,7 +139,7 @@ export async function resolveCreatorContextFromSession(options?: {
     );
     if (!r7ReferralIssueEligible) {
       referralIssuePermitted = false;
-    } else if (isR8CreatorCommercialContractRuntimeV1(env)) {
+    } else if (authority === 'ISOLATED_R8_STRUCTURAL') {
       referralIssuePermitted = await isOperatingModelReferralGateMetV1(
         data.economic_identity_id as string,
       );

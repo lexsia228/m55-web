@@ -6,34 +6,64 @@ import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 
-describe('creatorContext / compliance / settlement activation wiring', () => {
-  it('creatorContext branches on runtime authority, not missing-schema error classifiers', () => {
+describe('creatorContext / compliance / settlement fail-closed wiring', () => {
+  it('creatorContext switches on three-state authority; rejects inconsistent before clearance/OM DB', () => {
     const src = readFileSync(join(root, 'lib/m55/creatorDashboard/creatorContext.ts'), 'utf8');
-    assert.match(src, /isR8CreatorCommercialContractRuntimeV1/);
+    assert.match(src, /resolveR8CreatorCommercialContractAuthorityV1/);
+    assert.match(src, /FAIL_CLOSED_INCONSISTENT/);
+    assert.match(src, /ISOLATED_R8_STRUCTURAL/);
     assert.match(src, /isCreatorReferralClearanceViaRpcV1/);
     assert.match(src, /isCreatorReferralClearanceViaComplianceTableV1/);
     assert.match(src, /isOperatingModelReferralGateMetV1/);
     assert.doesNotMatch(src, /isMissingSchemaObjectErrorV1/);
     assert.doesNotMatch(src, /SCHEMA_ABSENT/);
+
+    const capabilityFn = src.slice(src.indexOf('export async function isCreatorReferralCapabilityPermittedV1'));
+    const capabilityRejectIdx = capabilityFn.indexOf("authority === 'FAIL_CLOSED_INCONSISTENT'");
+    const capabilityRpcCallIdx = capabilityFn.indexOf('return isCreatorReferralClearanceViaRpcV1');
+    assert.ok(capabilityRejectIdx >= 0);
+    assert.ok(capabilityRejectIdx < capabilityRpcCallIdx);
+
+    const sessionFn = src.slice(src.indexOf('export async function resolveCreatorContextFromSession'));
+    const sessionRejectIdx = sessionFn.indexOf("authority === 'FAIL_CLOSED_INCONSISTENT'");
+    const sessionOmIdx = sessionFn.indexOf('isOperatingModelReferralGateMetV1');
+    assert.ok(sessionRejectIdx >= 0);
+    assert.ok(sessionRejectIdx < sessionOmIdx);
   });
 
-  it('compliance read selects R7 table or R8 RPC by runtime authority', () => {
+  it('compliance rejects inconsistent before getSupabaseAdmin / RPC / table', () => {
     const src = readFileSync(join(root, 'lib/m55/creatorDashboard/dashboardReadModel.ts'), 'utf8');
-    assert.match(src, /isR8CreatorCommercialContractRuntimeV1/);
+    assert.match(src, /resolveR8CreatorCommercialContractAuthorityV1/);
+    assert.match(src, /FAIL_CLOSED_INCONSISTENT/);
+    assert.match(src, /ISOLATED_R8_STRUCTURAL/);
     assert.match(src, /m55_r7_list_owned_compliance_cases_v1/);
     assert.match(src, /\.from\('m55_r5_compliance_cases'\)/);
     assert.doesNotMatch(src, /isMissingSchemaObjectErrorV1/);
+
+    const loadFn = src.slice(src.indexOf('export async function loadOwnedComplianceCasesPageV1'));
+    const rejectIdx = loadFn.indexOf("authority === 'FAIL_CLOSED_INCONSISTENT'");
+    const dbIdx = loadFn.indexOf('getSupabaseAdmin');
+    assert.ok(rejectIdx >= 0);
+    assert.ok(dbIdx > rejectIdx);
   });
 
-  it('settlement returns empty only on pre-activation mode; activated path throws on DB error', () => {
+  it('settlement returns empty on pre-activation; rejects inconsistent before getSupabaseAdmin', () => {
     const src = readFileSync(
       join(root, 'lib/m55/creatorSettlement/r8SettlementPostgresRepository.ts'),
       'utf8',
     );
-    assert.match(src, /isR8CreatorCommercialContractRuntimeV1/);
+    assert.match(src, /resolveR8CreatorCommercialContractAuthorityV1/);
+    assert.match(src, /PRE_ACTIVATION_R7/);
+    assert.match(src, /FAIL_CLOSED_INCONSISTENT/);
     assert.match(src, /return \[\]/);
     assert.match(src, /if \(error\) throw new SettlementPersistedReadError/);
     assert.doesNotMatch(src, /isMissingSchemaObjectErrorV1/);
+
+    const listFn = src.slice(src.indexOf('export async function listPersistedSettlementBundlesForCreatorV1'));
+    const rejectIdx = listFn.indexOf("authority === 'FAIL_CLOSED_INCONSISTENT'");
+    const dbIdx = listFn.indexOf('getSupabaseAdmin');
+    assert.ok(rejectIdx >= 0);
+    assert.ok(dbIdx > rejectIdx);
   });
 
   it('operating-model gate has no SCHEMA_ABSENT permit path', () => {
@@ -44,5 +74,6 @@ describe('creatorContext / compliance / settlement activation wiring', () => {
     assert.doesNotMatch(src, /SCHEMA_ABSENT/);
     assert.doesNotMatch(src, /isMissingSchemaObjectErrorV1/);
     assert.match(src, /if \(error \|\| !data\)/);
+    assert.match(src, /ISOLATED_R8_STRUCTURAL/);
   });
 });

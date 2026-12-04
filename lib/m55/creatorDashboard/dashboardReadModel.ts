@@ -2,7 +2,7 @@ import 'server-only';
 import { getSupabaseAdmin } from '../../supabaseAdmin';
 import { parseOwnedComplianceCasesRpcPageV1 } from './ownedComplianceCasesRpcPage';
 import { mapPublicReasonLabelV1 } from './publicReasonMap';
-import { isR8CreatorCommercialContractRuntimeV1 } from './r8CreatorCommercialContractRuntime';
+import { resolveR8CreatorCommercialContractAuthorityV1 } from './r8CreatorCommercialContractRuntime';
 import {
   M55_R7_EXPORT_KEYSET_PAGE_SIZE,
   pickLatestEntitlementsByOriginV1,
@@ -436,10 +436,14 @@ export async function loadOwnedComplianceCasesPageV1(input: {
   const pageSize = Math.min(input.limit, M55_R7_COMPLIANCE_CASE_PAGE_SIZE);
   const fromIso = new Date(input.fromMs).toISOString();
   const toIso = new Date(input.toMs).toISOString();
-  const db = getSupabaseAdmin() as any;
-  const r8Contract = isR8CreatorCommercialContractRuntimeV1(input.env ?? process.env);
+  const authority = resolveR8CreatorCommercialContractAuthorityV1(input.env ?? process.env);
+  if (authority === 'FAIL_CLOSED_INCONSISTENT') {
+    throw new Error('COMPLIANCE_READ_FAILED');
+  }
 
-  if (r8Contract) {
+  const db = getSupabaseAdmin() as any;
+
+  if (authority === 'ISOLATED_R8_STRUCTURAL') {
     const { data, error } = await db.rpc('m55_r7_list_owned_compliance_cases_v1', {
       p_creator_economic_identity_id: input.creatorEconomicIdentityId,
       p_opened_from: fromIso,

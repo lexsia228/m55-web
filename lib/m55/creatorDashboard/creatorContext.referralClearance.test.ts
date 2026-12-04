@@ -50,8 +50,10 @@ describe('m55_r5_creator_referral_clearance_v1', () => {
 });
 
 describe('creatorContext referral clearance wiring', () => {
-  it('uses clearance RPC only under R8 contract runtime; otherwise R7 table', () => {
-    assert.match(CTX_SRC, /isR8CreatorCommercialContractRuntimeV1/);
+  it('uses clearance RPC only under ISOLATED_R8_STRUCTURAL; otherwise R7 table; rejects inconsistent', () => {
+    assert.match(CTX_SRC, /resolveR8CreatorCommercialContractAuthorityV1/);
+    assert.match(CTX_SRC, /ISOLATED_R8_STRUCTURAL/);
+    assert.match(CTX_SRC, /FAIL_CLOSED_INCONSISTENT/);
     assert.match(CTX_SRC, /\.rpc\('m55_r5_creator_referral_clearance_v1'/);
     assert.match(CTX_SRC, /\.from\('m55_r5_compliance_cases'\)/);
     assert.doesNotMatch(CTX_SRC, /isMissingSchemaObjectErrorV1/);
