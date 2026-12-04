@@ -405,6 +405,8 @@ ACK classes:
 
 `COMMIT_ACK` and post-commit verification are independent. A definitive COMMIT followed by postcheck failure is **not** reclassified as uncommitted/ambiguous. Ambiguous ACK forbids retry.
 
+One-version apply holds `pg_advisory_xact_lock` from fresh preflight through COMMIT. Pre-COMMIT requires history row **and** schema/object contract `APPLIED_EXACT`. Post-COMMIT requires `APPLIED_EXACT`, `stop=false`, exact history prefix, and exact remaining apply set (removal from required alone is not PASS). Issued decision bindings freeze seal identity, registry, and exact version.
+
 ## M13 — Close connection
 
 Retire mutation connection before read-only verification.

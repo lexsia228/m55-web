@@ -3,7 +3,10 @@ import {
   APPROVED_PREVIEW_PROJECT_REF,
   expectedConnectionUserForProjectRef,
   SESSION_POOLER_HOST,
+  TLS_TRUST_PROFILE,
 } from '../../lib/m55/previewRemoteApply/remoteConnectionAuthority.ts';
+import { FakeExecutionPgClient } from '../../lib/m55/previewRemoteApply/remoteExecutionPgTransport.ts';
+import { HISTORY_INSERT_SQL_METADATA } from '../../lib/m55/previewRemoteApply/types.ts';
 import { spawnSync } from 'node:child_process';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
@@ -99,14 +102,20 @@ import {
   assessPairProductionAppRouteCompatibility,
   buildPairProductionExecutionPgClientConfig,
   decidePairProductionMigrationStep,
+  evaluatePairProductionOneVersionPostcondition,
   executePairProductionOneVersionViaLiveTransport,
   executePairProductionOneVersionViaTransport,
   planPairProductionReadOnlyConnect,
   preparePairProductionOneVersionApplyPlan,
+  runPairProductionLockedOneVersionApply,
   sealPairProductionObservationViaLiveTransport,
   sealPairProductionObservationViaTransport,
+  computePairProductionDecisionMaterialSha256,
   PAIR_PRODUCTION_CONNECTION_USER,
   PAIR_PRODUCTION_LIVE_CONNECT_PERMITTED,
+  PAIR_PRODUCTION_MIGRATION_ADVISORY_LOCK_SQL,
+  PAIR_P5_PRODUCTION_PROGRAM_ID,
+  PAIR_P5_PRODUCTION_PROJECT,
   PAIR_PRODUCTION_PROJECT_REF,
   PAIR_PRODUCTION_PROVIDER_CUTOVER_CONTROLS,
   PAIR_PRODUCTION_SESSION_POOLER_HOST,
@@ -3986,6 +3995,7 @@ describe('pair p5 production read-only connect plan', () => {
         next_version_eligible: true,
         preconditions_consistent: true,
         failed_flags: [],
+        binding: null,
       },
       sealed_session: {
         connect_plan: plan,
@@ -4045,6 +4055,7 @@ describe('pair p5 production read-only connect plan', () => {
         next_version_eligible: true,
         preconditions_consistent: true,
         failed_flags: [],
+        binding: null,
       },
       sealed_session: {
         connect_plan: plan,
@@ -4163,6 +4174,7 @@ describe('pair p5 production read-only connect plan', () => {
         next_version_eligible: true,
         preconditions_consistent: true,
         failed_flags: [],
+        binding: null,
       },
       sealed_session: {
         connect_plan: plan,
@@ -4239,5 +4251,298 @@ describe('pair p5 production read-only connect plan', () => {
     assert.equal(routes.protected_cutover.traffic_control_confirmation_method, 'UNCONFIRMED');
     assert.ok(routes.unresolved_conditions.includes('HOLD_PAIR_TRAFFIC_CONTROLS_UNCONFIRMED'));
     assert.equal(routes.executable_traffic_gate_present, false);
+  });
+
+  it('133. locked apply path proves postcondition PASS and rejects required-only disappearance', async () => {
+    assert.equal(PAIR_PRODUCTION_LIVE_CONNECT_PERMITTED, false);
+    assert.match(PAIR_PRODUCTION_MIGRATION_ADVISORY_LOCK_SQL, /pg_advisory_xact_lock/);
+
+    const identity = 'c'.repeat(32);
+    const preRow = {
+      pair_program_id: PAIR_P5_PRODUCTION_PROGRAM_ID,
+      pair_versions: [...PAIR_CANONICAL_VERSIONS],
+      pair_per_version_statuses: [
+        'REQUIRED_APPLY',
+        'REQUIRED_APPLY',
+        'REQUIRED_APPLY',
+        'REQUIRED_APPLY',
+        'REQUIRED_APPLY',
+      ],
+      pair_observed_preflight_identity: identity,
+      pair_required_apply_versions: [...PAIR_CANONICAL_VERSIONS],
+      pair_history_object_contract_green: false,
+      pair_observation_preview_ledger_count: 0,
+      pair_observation_external_predecessor_count: 1,
+      pair_runtime_catalog_binding: 'UNWIRED',
+      pair_production_authorization: 'HOLD_RUNTIME_CATALOG_UNBOUND',
+      pair_catalog_observation_trust_class: 'SELECT_ONLY_UNVERIFIED',
+      pair_expected_production_project: PAIR_P5_PRODUCTION_PROJECT,
+    };
+    const postRow = {
+      ...preRow,
+      pair_per_version_statuses: [
+        'APPLIED_EXACT',
+        'REQUIRED_APPLY',
+        'REQUIRED_APPLY',
+        'REQUIRED_APPLY',
+        'REQUIRED_APPLY',
+      ],
+      pair_required_apply_versions: [...PAIR_CANONICAL_VERSIONS.slice(1)],
+    };
+    assert.equal(preRow.pair_required_apply_versions[0], PAIR_CANONICAL_VERSIONS[0]);
+
+    const passEval = evaluatePairProductionOneVersionPostcondition({
+      applied_version: PAIR_CANONICAL_VERSIONS[0],
+      observation: postRow,
+    });
+    assert.equal(passEval.ok, true, passEval.ok ? '' : passEval.failed_flags.join(','));
+
+    const removedOnly = {
+      ...postRow,
+      pair_per_version_statuses: [
+        'HISTORY_SCHEMA_CONFLICT',
+        'BLOCKED_BY_PREDECESSOR',
+        'BLOCKED_BY_PREDECESSOR',
+        'BLOCKED_BY_PREDECESSOR',
+        'BLOCKED_BY_PREDECESSOR',
+      ],
+      pair_required_apply_versions: [] as string[],
+    };
+    const failEval = evaluatePairProductionOneVersionPostcondition({
+      applied_version: PAIR_CANONICAL_VERSIONS[0],
+      observation: removedOnly,
+    });
+    assert.equal(failEval.ok, false);
+    if (!failEval.ok) {
+      assert.match(
+        failEval.failed_flags.join(','),
+        /HOLD_PAIR_POSTCONDITION_NOT_APPLIED_EXACT/,
+      );
+      assert.match(
+        failEval.failed_flags.join(','),
+        /HOLD_PAIR_POSTCONDITION_STOP_REQUIRED|HOLD_PAIR_POSTCONDITION_REMAINING_APPLY_SET/,
+      );
+    }
+
+    const requiredGoneButNotExact = {
+      ...postRow,
+      pair_per_version_statuses: [
+        'OBJECT_STATE_PARTIAL',
+        'REQUIRED_APPLY',
+        'REQUIRED_APPLY',
+        'REQUIRED_APPLY',
+        'REQUIRED_APPLY',
+      ],
+      // Structure-invalid for SQL validator when dirty; used only for pure evaluate proof.
+      pair_required_apply_versions: [...PAIR_CANONICAL_VERSIONS.slice(1)],
+    };
+    const failGone = evaluatePairProductionOneVersionPostcondition({
+      applied_version: PAIR_CANONICAL_VERSIONS[0],
+      observation: requiredGoneButNotExact,
+    });
+    assert.equal(failGone.ok, false);
+    if (!failGone.ok) {
+      assert.match(failGone.failed_flags.join(','), /HOLD_PAIR_POSTCONDITION_NOT_APPLIED_EXACT/);
+    }
+
+    const manifest = buildPairProductionObservationSqlManifest(ROOT);
+    const registrySha = computePairRegistrySha256(buildPairMigrationRegistryFromFiles(ROOT));
+    const bindingBase = {
+      approved_preflight_identity: preRow.pair_observed_preflight_identity,
+      approved_required_apply_versions: [...preRow.pair_required_apply_versions],
+      registry_sha256: registrySha,
+      exact_version: PAIR_CANONICAL_VERSIONS[0],
+      seal_bundle_material_sha256: 'b'.repeat(64),
+      manifest_preflight_sha256: manifest.preflight.sha256,
+      manifest_postcheck_sha256: manifest.postcheck.sha256,
+    };
+    const binding = Object.freeze({
+      ...bindingBase,
+      decision_material_sha256: computePairProductionDecisionMaterialSha256(bindingBase),
+    });
+
+    const applyPlan = preparePairProductionOneVersionApplyPlan(PAIR_CANONICAL_VERSIONS[0], ROOT);
+    assert.equal(applyPlan.ok, true);
+    if (!applyPlan.ok) return;
+
+    let observationPhase: 'fresh' | 'precommit' | 'postcommit' = 'fresh';
+    const catalogForPhase = () => {
+      if (observationPhase === 'fresh') return preRow;
+      return postRow;
+    };
+    const client = new FakeExecutionPgClient(
+      {
+        host: PAIR_PRODUCTION_SESSION_POOLER_HOST,
+        port: 5432,
+        database: 'postgres',
+        user: PAIR_PRODUCTION_CONNECTION_USER,
+        password: 'synthetic-not-a-live-secret',
+        sslmode: 'require',
+        tlsCaPem: pinnedCaPem(),
+        tlsTrustProfile: TLS_TRUST_PROFILE,
+        tlsServerName: PAIR_PRODUCTION_SESSION_POOLER_HOST,
+        connectionTimeoutMillis: 1000,
+      },
+      {
+        queryHandler: (sql) => {
+          if (sql.includes('pg_advisory_xact_lock')) {
+            return { rows: [{ pg_advisory_xact_lock: true }], rowCount: 1 };
+          }
+          if (/^BEGIN\b/i.test(sql) || /^COMMIT\b/i.test(sql) || /^ROLLBACK\b/i.test(sql)) {
+            return { rows: [], rowCount: 0 };
+          }
+          if (/^SET TRANSACTION\b/i.test(sql) || sql.includes('set_config(') || /^SET LOCAL\b/i.test(sql)) {
+            return { rows: [], rowCount: 0 };
+          }
+          if (sql.includes('m55_production_migration_preflight.sql') || sql.includes('READ-ONLY — M55 Production migration preflight')) {
+            return { rows: [{ ...catalogForPhase() }], rowCount: 1 };
+          }
+          if (
+            sql.includes('m55_production_migration_postcheck.sql') ||
+            sql.includes('migration integrated postcheck')
+          ) {
+            const row = catalogForPhase();
+            return {
+              rows: [
+                {
+                  ...row,
+                  pair_observed_preflight_identity: row.pair_observed_preflight_identity,
+                  pair_history_object_contract_green: row.pair_history_object_contract_green,
+                },
+              ],
+              rowCount: 1,
+            };
+          }
+          if (sql === HISTORY_INSERT_SQL_METADATA || sql.includes('INSERT INTO supabase_migrations.schema_migrations')) {
+            observationPhase = 'precommit';
+            return { rows: [], rowCount: 1 };
+          }
+          if (
+            sql.includes('FROM supabase_migrations.schema_migrations') &&
+            sql.includes('WHERE version = $1')
+          ) {
+            return {
+              rows: [{ version: PAIR_CANONICAL_VERSIONS[0], name: applyPlan.migration_name }],
+              rowCount: 1,
+            };
+          }
+          return { rows: [], rowCount: 0 };
+        },
+      },
+    );
+    await client.connect();
+
+    const happy = await runPairProductionLockedOneVersionApply({
+      client,
+      binding,
+      apply_plan: {
+        version: applyPlan.version,
+        migration_name: applyPlan.migration_name,
+        statements: applyPlan.statements,
+        history_insert_sql: applyPlan.history_insert_sql,
+      },
+      root: ROOT,
+    });
+    assert.equal(happy.ok, true, happy.ok ? '' : happy.failed_flags.join(','));
+    if (happy.ok) {
+      assert.equal(happy.post_commit_verification, 'PASS');
+      assert.equal(happy.commit_ack_class, 'DEFINITIVE_COMMIT_ACK');
+      assert.equal(happy.version, PAIR_CANONICAL_VERSIONS[0]);
+    }
+    assert.ok(client.calls.includes('begin'));
+    assert.ok(client.calls.includes('commit'));
+    assert.ok(client.queries.some((q) => q.sql.includes('pg_advisory_xact_lock')));
+    const lockIdx = client.queries.findIndex((q) => q.sql.includes('pg_advisory_xact_lock'));
+    const firstPreflightIdx = client.queries.findIndex(
+      (q) =>
+        q.sql.includes('m55_production_migration_preflight.sql') ||
+        q.sql.includes('READ-ONLY — M55 Production migration preflight'),
+    );
+    assert.ok(lockIdx >= 0 && firstPreflightIdx > lockIdx);
+
+    observationPhase = 'fresh';
+    const failClient = new FakeExecutionPgClient(
+      {
+        host: PAIR_PRODUCTION_SESSION_POOLER_HOST,
+        port: 5432,
+        database: 'postgres',
+        user: PAIR_PRODUCTION_CONNECTION_USER,
+        password: 'synthetic-not-a-live-secret',
+        sslmode: 'require',
+        tlsCaPem: pinnedCaPem(),
+        tlsTrustProfile: TLS_TRUST_PROFILE,
+        tlsServerName: PAIR_PRODUCTION_SESSION_POOLER_HOST,
+        connectionTimeoutMillis: 1000,
+      },
+      {
+        queryHandler: (sql) => {
+          if (sql.includes('pg_advisory_xact_lock')) {
+            return { rows: [{ pg_advisory_xact_lock: true }], rowCount: 1 };
+          }
+          if (/^BEGIN\b/i.test(sql) || /^COMMIT\b/i.test(sql) || /^ROLLBACK\b/i.test(sql)) {
+            return { rows: [], rowCount: 0 };
+          }
+          if (/^SET TRANSACTION\b/i.test(sql) || sql.includes('set_config(') || /^SET LOCAL\b/i.test(sql)) {
+            return { rows: [], rowCount: 0 };
+          }
+          if (sql.includes('m55_production_migration_preflight.sql') || sql.includes('READ-ONLY — M55 Production migration preflight')) {
+            if (observationPhase === 'fresh') {
+              return { rows: [{ ...preRow }], rowCount: 1 };
+            }
+            return { rows: [{ ...removedOnly }], rowCount: 1 };
+          }
+          if (
+            sql.includes('m55_production_migration_postcheck.sql') ||
+            sql.includes('migration integrated postcheck')
+          ) {
+            const row = observationPhase === 'fresh' ? preRow : removedOnly;
+            return {
+              rows: [
+                {
+                  ...row,
+                  pair_observed_preflight_identity: preRow.pair_observed_preflight_identity,
+                  pair_history_object_contract_green: false,
+                },
+              ],
+              rowCount: 1,
+            };
+          }
+          if (sql === HISTORY_INSERT_SQL_METADATA || sql.includes('INSERT INTO supabase_migrations.schema_migrations')) {
+            observationPhase = 'precommit';
+            return { rows: [], rowCount: 1 };
+          }
+          if (
+            sql.includes('FROM supabase_migrations.schema_migrations') &&
+            sql.includes('WHERE version = $1')
+          ) {
+            return {
+              rows: [{ version: PAIR_CANONICAL_VERSIONS[0], name: applyPlan.migration_name }],
+              rowCount: 1,
+            };
+          }
+          return { rows: [], rowCount: 0 };
+        },
+      },
+    );
+    await failClient.connect();
+    const abnormal = await runPairProductionLockedOneVersionApply({
+      client: failClient,
+      binding,
+      apply_plan: {
+        version: applyPlan.version,
+        migration_name: applyPlan.migration_name,
+        statements: applyPlan.statements,
+        history_insert_sql: applyPlan.history_insert_sql,
+      },
+      root: ROOT,
+    });
+    assert.equal(abnormal.ok, false);
+    assert.equal(abnormal.commit_ack_class, 'NOT_STARTED');
+    assert.equal(abnormal.post_commit_verification, 'NOT_RUN');
+    assert.match(
+      abnormal.failed_flags.join(','),
+      /HOLD_PAIR_PRE_COMMIT_OBJECT_CONTRACT_FAILED|HOLD_PAIR_POSTCONDITION_NOT_APPLIED_EXACT|HOLD_PAIR_POSTCONDITION_STOP_REQUIRED/,
+    );
+    assert.ok(failClient.calls.includes('rollback'));
   });
 });
