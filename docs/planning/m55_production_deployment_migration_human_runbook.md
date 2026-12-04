@@ -109,7 +109,7 @@ Pair P5 SQL outputs are **SELECT-only**; they document readiness labels only. **
 | Read-only preflight | `scripts/sql/production/m55_production_migration_preflight.sql` | `b3700aaabf434347eb10457938311c38ba3c524e3d15ed9ed895c81b1f17a5bb` | 73998 |
 | Read-only postcheck | `scripts/sql/production/m55_production_migration_postcheck.sql` | `a6ca1aa77c1de50e54e1b2f2c9300ba1c9781ad1158fbf8a2ac4734df0525fa4` | 65635 |
 
-Machine manifest: `buildPairProductionObservationSqlManifest()` in `m55_production_deployment_migration_authority.ts`. Session prefix: `PAIR_PRODUCTION_OBSERVATION_SESSION_SQL` (Human GUC labels + disposable PG planner guards). **Pinned Production app commit** for binding evidence: `PAIR_P5_PINNED_PRODUCTION_APP_COMMIT` (`96077400756aa13dd1d910cad761aaa6bf4e93cb` at readiness gate).
+Machine manifest: `buildPairProductionObservationSqlManifest()` in `m55_production_deployment_migration_authority.ts`. Session prefix: `PAIR_PRODUCTION_OBSERVATION_SESSION_SQL` (Human GUC labels + disposable PG planner guards). **Independent identities:** `observed_production_app_commit` (current Vercel Production runtime @ review baseline `PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT` = `96077400756aa13dd1d910cad761aaa6bf4e93cb`) and `approved_feature_head` / `observed_feature_head` (Pair migration feature SHA — e.g. PR #251 HEAD). CSV offline path: `serializePairProductionObservationCsvV1` / `reconcilePairObservationCsvOffline`.
 
 ### Runtime catalog binding evidence (evaluator-owned)
 
@@ -120,7 +120,7 @@ Caller **`claimed_runtime_catalog_binding`** is ignored; use `runtime_catalog_bi
 | `LOCAL_DISPOSABLE_SYNTHETIC` | `UNWIRED` (`HOLD_PAIR_RUNTIME_CATALOG_LOCAL_SYNTHETIC_ONLY`) | **Forbidden** |
 | `PRODUCTION_HUMAN_READ_ONLY_SESSION` + full evidence checks | `TRUSTED_PRODUCTION_BOUND` when evaluator flags empty | Still **`HOLD_PAIR_PRODUCTION_APPLY_NOT_HUMAN_AUTHORIZED`** until explicit `human_production_migration_apply_authorized` |
 
-Required for `PRODUCTION_HUMAN_READ_ONLY_SESSION`: exact UI identity (`observed_ui_identity_exact=true`), org/project/environment labels, `PAIR_P5_PINNED_PRODUCTION_APP_COMMIT` on feature heads, approved connection mechanism, `PAIR_CA_PIN_IDENTITY_MARKER`, observation SQL SHA256 match, preflight/postcheck identity match, registry SHA, SQL/TS reconciliation (validator), definitive/non-ambiguous commit ACK class for apply phases.
+Required for `PRODUCTION_HUMAN_READ_ONLY_SESSION`: exact UI identity (`observed_ui_identity_exact=true`), org/project/environment labels, shaped `observed_production_app_commit` **and** matching Pair `approved_feature_head`/`observed_feature_head` (need not equal each other), verified `observation_acquisition_bundle` (not caller SHA/boolean alone), approved connection mechanism, `PAIR_CA_PIN_IDENTITY_MARKER`, registry SHA, SQL/TS reconciliation (validator), definitive/non-ambiguous commit ACK class for apply phases. Operational route compatibility (checkout / fulfillment / deletion) enforced when apply authorized or contract green. Protected cutover holds: `PAIR_P5_PROTECTED_CUTOVER_HOLD_CONDITIONS`.
 
 ## Conditional rollout order (compatibility-bound)
 

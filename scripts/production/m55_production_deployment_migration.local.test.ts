@@ -88,7 +88,10 @@ import {
   PAIR_DISPOSABLE_PG_PROOF_SESSION_SQL,
   PAIR_PRODUCTION_OBSERVATION_SESSION_SQL,
   PAIR_CA_PIN_IDENTITY_MARKER,
-  PAIR_P5_PINNED_PRODUCTION_APP_COMMIT,
+  PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT,
+  buildPairObservationAcquisitionBundle,
+  serializePairProductionObservationCsvV1,
+  reconcilePairObservationCsvOffline,
   assessPairMigrationStageCompatibility,
   buildPairProductionObservationSqlManifest,
   evaluatePairRuntimeCatalogBinding,
@@ -3308,27 +3311,59 @@ describe('pair p5 full canonical observation SQL disposable proof', () => {
 
 describe('pair p5 runtime catalog binding evidence', () => {
   it('123. LOCAL synthetic evidence never derives TRUSTED_PRODUCTION_BOUND', () => {
-    const manifest = buildPairProductionObservationSqlManifest(ROOT);
+    const identity = 'b'.repeat(32);
+    const catalogRow = buildPairSqlCatalogObservationFromPlan(
+      computePairApplySetFromObservation({
+        history_versions: [],
+        external_predecessor_count: 1,
+        version_object_state: Object.fromEntries(PAIR_CANONICAL_VERSIONS.map((v) => [v, 'ABSENT' as const])),
+        fulfill_catalog: null,
+        consult_threads_present: false,
+        consult_messages_present: false,
+        consult_send_commits_present: false,
+        consult_reserve_security_exact: false,
+        cascade_fk_exact_count: 0,
+        consult_thread_fk_total_count: 0,
+        pair1_owner_unique_exact: false,
+        pair1_identity_trigger_exact: false,
+        pair1_identity_owner_fk_exact: false,
+        pair2_checkout_fns_exact: false,
+        pair2_classify_fn_exact: false,
+        pair4_rls_force_all_exact: false,
+        pair4_commit_fns_exact: false,
+        pair4_ensure_fn_exact: false,
+        pair4_backfill_fn_exact: false,
+        pair4_messages_thread_fk_exact: false,
+        pair4_threads_report_owner_fk_exact: false,
+      }),
+      { preview_ledger_count: 0, external_predecessor_count: 1 },
+    );
+    const bundle = buildPairObservationAcquisitionBundle({
+      preflight_sql_row: { ...catalogRow, pair_observed_preflight_identity: identity },
+      postcheck_pair_observed_preflight_identity: identity,
+      postcheck_pair_history_object_contract_green: false,
+      root: ROOT,
+    });
+    const pairFeatureHead = 'dd689af3c90baecd38014086e1ae1d1dae9963ac';
     const evalResult = evaluatePairRuntimeCatalogBinding(
       {
         production_supabase_project: PRODUCTION_SUPABASE_PROJECT,
-        approved_feature_head: PAIR_P5_PINNED_PRODUCTION_APP_COMMIT,
-        observed_feature_head: PAIR_P5_PINNED_PRODUCTION_APP_COMMIT,
+        approved_feature_head: pairFeatureHead,
+        observed_feature_head: pairFeatureHead,
+        observed_production_app_commit: PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT,
         pair_registry_sha256: computePairRegistrySha256(buildPairMigrationRegistryFromFiles(ROOT)),
         approved_required_apply_versions: [...PAIR_CANONICAL_VERSIONS],
         approved_already_applied_versions: [],
-        approved_preflight_identity: 'a'.repeat(32),
+        approved_preflight_identity: identity,
         observed_history_versions: [],
         observed_external_predecessor_count: 1,
         observed_version_object_state: {},
         observed_fulfill_catalog: null,
-        observed_sql_preflight_identity: 'a'.repeat(32),
+        observed_sql_preflight_identity: identity,
         commit_ack_class: 'NOT_STARTED',
+        observation_acquisition_bundle: bundle,
         runtime_catalog_binding_evidence: {
           provenance: 'LOCAL_DISPOSABLE_SYNTHETIC',
-          observation_sql_preflight_sha256: manifest.preflight.sha256,
-          observation_sql_postcheck_sha256: manifest.postcheck.sha256,
-          observed_preflight_postcheck_identity_match: true,
         },
       },
       ROOT,
@@ -3377,10 +3412,18 @@ describe('pair p5 runtime catalog binding evidence', () => {
       preview_ledger_count: 0,
       external_predecessor_count: 1,
     });
+    const pairFeatureHead = 'dd689af3c90baecd38014086e1ae1d1dae9963ac';
+    const acquisitionBundle = buildPairObservationAcquisitionBundle({
+      preflight_sql_row: catalogRow,
+      postcheck_pair_observed_preflight_identity: ready.preflight_identity,
+      postcheck_pair_history_object_contract_green: false,
+      root: ROOT,
+    });
     const binding = {
       production_supabase_project: PRODUCTION_SUPABASE_PROJECT,
-      approved_feature_head: PAIR_P5_PINNED_PRODUCTION_APP_COMMIT,
-      observed_feature_head: PAIR_P5_PINNED_PRODUCTION_APP_COMMIT,
+      approved_feature_head: pairFeatureHead,
+      observed_feature_head: pairFeatureHead,
+      observed_production_app_commit: PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT,
       pair_registry_sha256: sha,
       approved_required_apply_versions: [...ready.required_apply_versions],
       approved_already_applied_versions: [],
@@ -3414,15 +3457,14 @@ describe('pair p5 runtime catalog binding evidence', () => {
       observed_human_supabase_environment: PRODUCTION_SUPABASE_ENVIRONMENT,
       observed_ui_identity_exact: true,
       commit_ack_class: 'NOT_STARTED' as const,
+      observation_acquisition_bundle: acquisitionBundle,
       runtime_catalog_binding_evidence: {
         provenance: 'PRODUCTION_HUMAN_READ_ONLY_SESSION' as const,
-        observation_sql_preflight_sha256: manifest.preflight.sha256,
-        observation_sql_postcheck_sha256: manifest.postcheck.sha256,
-        observed_preflight_postcheck_identity_match: true,
         approved_connection_mechanism: APPROVED_CONNECTION_MECHANISMS[0],
         ca_pin_identity_marker: PAIR_CA_PIN_IDENTITY_MARKER,
       },
     };
+    assert.notEqual(pairFeatureHead, PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT);
     const validation = validatePairProductionApproval(binding, ROOT);
     assert.equal(validation.ok, false);
     assert.equal(validation.runtime_catalog_binding, 'TRUSTED_PRODUCTION_BOUND');
@@ -3503,5 +3545,47 @@ describe('pair p5 local migration compatibility matrix', () => {
 
   it('126. P3 fulfill body pin differs from predecessor baseline in synthetic SQL catalog', async () => {
     assert.notEqual(PAIR_FULFILL_PROSRC_MD5.pair3, PAIR_FULFILL_PROSRC_MD5.base_20260713);
+  });
+
+  it('127. observation CSV v1 round-trips and offline reconciliation verifies bundle', () => {
+    const ready = computePairApplySetFromObservation({
+      history_versions: [],
+      external_predecessor_count: 1,
+      version_object_state: Object.fromEntries(PAIR_CANONICAL_VERSIONS.map((v) => [v, 'ABSENT' as const])),
+      fulfill_catalog: null,
+      consult_threads_present: false,
+      consult_messages_present: false,
+      consult_send_commits_present: false,
+      consult_reserve_security_exact: false,
+      cascade_fk_exact_count: 0,
+      consult_thread_fk_total_count: 0,
+      pair1_owner_unique_exact: false,
+      pair1_identity_trigger_exact: false,
+      pair1_identity_owner_fk_exact: false,
+      pair2_checkout_fns_exact: false,
+      pair2_classify_fn_exact: false,
+      pair4_rls_force_all_exact: false,
+      pair4_commit_fns_exact: false,
+      pair4_ensure_fn_exact: false,
+      pair4_backfill_fn_exact: false,
+      pair4_messages_thread_fk_exact: false,
+      pair4_threads_report_owner_fk_exact: false,
+    });
+    const catalogRow = buildPairSqlCatalogObservationFromPlan(ready, {
+      preview_ledger_count: 0,
+      external_predecessor_count: 1,
+    });
+    const bundle = buildPairObservationAcquisitionBundle({
+      preflight_sql_row: catalogRow,
+      postcheck_pair_observed_preflight_identity: ready.preflight_identity,
+      postcheck_pair_history_object_contract_green: false,
+      root: ROOT,
+    });
+    const csv = serializePairProductionObservationCsvV1(bundle);
+    assertSecretSafeOutput(csv);
+    const reconciled = reconcilePairObservationCsvOffline(csv, catalogRow, ROOT);
+    assert.equal(reconciled.ok, true);
+    assert.equal(reconciled.failed_flags.length, 0);
+    assert.equal(reconciled.bundle?.bundle_material_sha256, bundle.bundle_material_sha256);
   });
 });
