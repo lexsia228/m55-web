@@ -3893,7 +3893,12 @@ describe('pair p5 production read-only connect plan', () => {
     assert.equal(routes.protected_cutover.draft_pr_app_hold_effective_on_live_production, false);
     assert.equal(routes.protected_cutover.webhook_disable_alone_insufficient, true);
     assert.equal(routes.protected_cutover.separate_human_go_required, true);
+    assert.equal(routes.protected_cutover.traffic_controls_confirmed_usable, false);
+    assert.equal(routes.protected_cutover.traffic_control_confirmation_method, 'UNCONFIRMED');
     assert.ok(routes.protected_cutover.effective_live_production_controls.length >= 6);
+    assert.ok(
+      routes.protected_cutover.unresolved_conditions.includes('HOLD_PAIR_TRAFFIC_CONTROLS_UNCONFIRMED'),
+    );
     assert.equal(validatePairProductionApproval({
       human_production_migration_apply_authorized: true,
       observation_acquisition_bundle: { acquisition_channel: 'PRODUCTION_READ_ONLY_SESSION_SQL' },
@@ -3967,6 +3972,10 @@ describe('pair p5 production read-only connect plan', () => {
     assert.ok(applyPlan.statements.length > 1);
     assert.equal(/^\s*SELECT\s+1\s*;?\s*$/i.test(applyPlan.statements[0] ?? ''), false);
     assert.match(applyPlan.history_insert_sql, /schema_migrations/);
+    assert.equal(
+      applyPlan.source_sha256,
+      PAIR_MIGRATION_REGISTRY_PATHS.find((e) => e.version === PAIR_CANONICAL_VERSIONS[0])?.sha256_pin,
+    );
 
     const callbackDenied = await executePairProductionOneVersionViaTransport({
       decision: {
@@ -4021,6 +4030,7 @@ describe('pair p5 production read-only connect plan', () => {
       apply_version: async () => undefined,
     });
     assert.equal(callbackDenied.ok, false);
+    assert.equal(callbackDenied.post_commit_verification, 'NOT_RUN');
     assert.match(
       (callbackDenied.failed_flags ?? []).join(','),
       /HOLD_PAIR_PRODUCTION_CALLER_CALLBACK_FORBIDDEN/,
@@ -4084,13 +4094,16 @@ describe('pair p5 production read-only connect plan', () => {
     });
     assert.equal(applyDenied.ok, false);
     assert.equal(applyDenied.live_socket_opened, false);
+    assert.equal(applyDenied.commit_ack_class, 'NOT_STARTED');
+    assert.equal(applyDenied.post_commit_verification, 'NOT_RUN');
     assert.match(
       (applyDenied.failed_flags ?? []).join(','),
-      /HOLD_PAIR_PRODUCTION_LIVE_CONNECT_FORBIDDEN|HOLD_PAIR_PRODUCTION_LIVE_SESSION_SEAL_ABSENT/,
+      /HOLD_PAIR_PRODUCTION_CALLER_DECISION_FORBIDDEN|HOLD_PAIR_PRODUCTION_LIVE_CONNECT_FORBIDDEN|HOLD_PAIR_PRODUCTION_LIVE_SESSION_SEAL_ABSENT/,
     );
 
     const routes = assessPairProductionAppRouteCompatibility(ROOT);
     assert.equal(routes.protected_cutover.webhook_disable_alone_insufficient, true);
+    assert.equal(routes.protected_cutover.traffic_controls_confirmed_usable, false);
     assert.ok(
       routes.protected_cutover.effective_live_production_controls.includes(
         'STRIPE_DASHBOARD_PAUSE_NEW_COMPATIBILITY_CHECKOUT',
@@ -4110,5 +4123,121 @@ describe('pair p5 production read-only connect plan', () => {
       [...routes.protected_cutover.effective_live_production_controls],
       [...PAIR_PRODUCTION_PROVIDER_CUTOVER_CONTROLS],
     );
+  });
+
+  it('132. real-transport safety: SQL SHA bind, caller decision forbid, ACK/post-commit split, cutover HOLD', async () => {
+    assert.equal(PAIR_PRODUCTION_LIVE_CONNECT_PERMITTED, false);
+    const manifest = buildPairProductionObservationSqlManifest(ROOT);
+    assert.equal(
+      createHash('sha256').update(readPairProductionObservationSql(ROOT, 'preflight'), 'utf8').digest('hex'),
+      manifest.preflight.sha256,
+    );
+    assert.equal(
+      createHash('sha256').update(readPairProductionObservationSql(ROOT, 'postcheck'), 'utf8').digest('hex'),
+      manifest.postcheck.sha256,
+    );
+    assert.ok(PAIR_PRODUCTION_OBSERVATION_SESSION_SQL.some((s) => s.includes('m55.production.human_supabase_org_confirmed')));
+    assert.ok(PAIR_PRODUCTION_OBSERVATION_SESSION_SQL.some((s) => s.includes('SET LOCAL jit')));
+
+    for (const entry of PAIR_MIGRATION_REGISTRY_PATHS) {
+      const plan = preparePairProductionOneVersionApplyPlan(entry.version, ROOT);
+      assert.equal(plan.ok, true);
+      if (!plan.ok) return;
+      assert.equal(plan.source_sha256, entry.sha256_pin);
+    }
+
+    const production = await acquireSecureStdinConnectionConfig({
+      readBytes: () => stdinConfig(PAIR_PRODUCTION_SESSION_POOLER_HOST, PAIR_PRODUCTION_CONNECTION_USER),
+    });
+    assert.equal(production.ok, true);
+    if (!production.ok) return;
+    const plan = planPairProductionReadOnlyConnect(production, true);
+    assert.equal(plan.endpoint_pinned, true);
+
+    const callerDecisionDenied = await executePairProductionOneVersionViaLiveTransport({
+      decision: {
+        action: 'APPLY_ONE',
+        version: PAIR_CANONICAL_VERSIONS[0],
+        production_apply_established: true,
+        production_authorization: 'AUTHORIZED_ONE_VERSION',
+        next_version_eligible: true,
+        preconditions_consistent: true,
+        failed_flags: [],
+      },
+      sealed_session: {
+        connect_plan: plan,
+        acquisition_bundle: buildPairObservationAcquisitionBundle({
+          preflight_sql_row: buildPairSqlCatalogObservationFromPlan(
+            computePairApplySetFromObservation({
+              history_versions: [],
+              external_predecessor_count: 1,
+              version_object_state: Object.fromEntries(
+                PAIR_CANONICAL_VERSIONS.map((v) => [v, 'ABSENT' as const]),
+              ),
+              fulfill_catalog: null,
+              consult_threads_present: false,
+              consult_messages_present: false,
+              consult_send_commits_present: false,
+              consult_reserve_security_exact: false,
+              cascade_fk_exact_count: 0,
+              consult_thread_fk_total_count: 0,
+              pair1_owner_unique_exact: false,
+              pair1_identity_trigger_exact: false,
+              pair1_identity_owner_fk_exact: false,
+              pair2_checkout_fns_exact: false,
+              pair2_classify_fn_exact: false,
+              pair4_rls_force_all_exact: false,
+              pair4_commit_fns_exact: false,
+              pair4_ensure_fn_exact: false,
+              pair4_backfill_fn_exact: false,
+              pair4_messages_thread_fk_exact: false,
+              pair4_threads_report_owner_fk_exact: false,
+            }),
+            { preview_ledger_count: 0, external_predecessor_count: 1 },
+          ),
+          postcheck_pair_observed_preflight_identity: 'a'.repeat(32),
+          postcheck_pair_history_object_contract_green: false,
+          root: ROOT,
+        }),
+        transport_class: 'LIVE',
+        transport_evidence_profile: PAIR_PRODUCTION_TRANSPORT_EVIDENCE_PROFILE,
+        live_socket_opened: false,
+        registry_sha256: '0'.repeat(64),
+      },
+      acquisition: await acquireSecureStdinConnectionConfig({
+        readBytes: () => stdinConfig(PAIR_PRODUCTION_SESSION_POOLER_HOST, PAIR_PRODUCTION_CONNECTION_USER),
+      }),
+      human_production_migration_apply_authorized: true,
+      root: ROOT,
+    });
+    assert.equal(callerDecisionDenied.ok, false);
+    assert.equal(callerDecisionDenied.commit_ack_class, 'NOT_STARTED');
+    assert.equal(callerDecisionDenied.post_commit_verification, 'NOT_RUN');
+    assert.match(
+      callerDecisionDenied.failed_flags.join(','),
+      /HOLD_PAIR_PRODUCTION_CALLER_DECISION_FORBIDDEN/,
+    );
+
+    const ambiguous = decidePairProductionMigrationStep({
+      connect_plan: plan,
+      human_production_migration_apply_authorized: true,
+      acquisition_channel: 'PRODUCTION_READ_ONLY_SESSION_SQL',
+      approved_preflight_identity: 'a'.repeat(32),
+      observed_preflight_identity: 'a'.repeat(32),
+      postcheck_identity: 'a'.repeat(32),
+      approved_required_apply_versions: [PAIR_CANONICAL_VERSIONS[0]],
+      observed_required_apply_versions: [PAIR_CANONICAL_VERSIONS[0]],
+      commit_ack_class: 'COMMIT_ACK_AMBIGUOUS',
+      observation_stop_required: false,
+      history_gap: false,
+    });
+    assert.equal(ambiguous.action, 'STOP');
+    assert.match(ambiguous.failed_flags.join(','), /HOLD_PAIR_AMBIGUOUS_COMMIT_NO_RETRY/);
+
+    const routes = assessPairProductionAppRouteCompatibility(ROOT);
+    assert.equal(routes.protected_cutover.traffic_controls_confirmed_usable, false);
+    assert.equal(routes.protected_cutover.traffic_control_confirmation_method, 'UNCONFIRMED');
+    assert.ok(routes.unresolved_conditions.includes('HOLD_PAIR_TRAFFIC_CONTROLS_UNCONFIRMED'));
+    assert.equal(routes.executable_traffic_gate_present, false);
   });
 });

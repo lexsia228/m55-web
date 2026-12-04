@@ -215,6 +215,8 @@ Between deployment READY and `PRODUCTION_CHAIN_GREEN`:
 
 Policy class: **B — no real traffic path invokes new schema before migration GREEN**
 
+Protected cutover proposal (Stripe/Clerk webhook disable, checkout pause, drain/hold) remains documented, but stays **HOLD** until usable live traffic controls and their confirmation method are independently confirmed (`traffic_controls_confirmed_usable=false`).
+
 ## Required Production env key names (values forbidden in evidence)
 
 - `NEXT_PUBLIC_SUPABASE_URL`
@@ -401,6 +403,8 @@ ACK classes:
 - `COMMIT_ACK_AMBIGUOUS`
 - `UNKNOWN`
 
+`COMMIT_ACK` and post-commit verification are independent. A definitive COMMIT followed by postcheck failure is **not** reclassified as uncommitted/ambiguous. Ambiguous ACK forbids retry.
+
 ## M13 — Close connection
 
 Retire mutation connection before read-only verification.
@@ -411,7 +415,7 @@ New read-only connection for post-version verification.
 
 ## M15 — Read-only version postcheck
 
-Fresh read-only checks for applied version only.
+Fresh read-only checks for applied version only. Classify as `post_commit_verification` (`PASS`/`FAIL`/`NOT_RUN`) separately from COMMIT ACK.
 
 ## M16 — STOP for Human review
 
