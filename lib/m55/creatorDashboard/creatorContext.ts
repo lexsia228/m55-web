@@ -1,7 +1,8 @@
 import 'server-only';
 import { auth } from '@clerk/nextjs/server';
 import { getSupabaseAdmin } from '../../supabaseAdmin';
-import { isOperatingModelReferralGateMetV1 } from '../creatorProvider/referralOperatingModelGate';
+import { evaluateOperatingModelReferralGateV1 } from '../creatorProvider/referralOperatingModelGate';
+import { isMissingSchemaObjectErrorV1 } from './r7ProductionSchemaCompat';
 
 export type CreatorProfileStatus =
   | 'APPROVED_PENDING_ACTIVATION'
@@ -39,6 +40,28 @@ export function isCreatorProfileActiveForR5ReferralTouchV1(
   return profileStatus === 'ACTIVE';
 }
 
+/** R7 Production path: direct compliance_cases probe (pre-clearance-RPC). */
+async function isCreatorReferralClearanceViaComplianceTableV1(
+  creatorEconomicIdentityId: string,
+): Promise<boolean> {
+  const db = getSupabaseAdmin() as any;
+  const { data, error } = await db
+    .from('m55_r5_compliance_cases')
+    .select('case_id')
+    .eq('creator_economic_identity_id', creatorEconomicIdentityId)
+    .in('status', ['OPEN', 'HOLD'])
+    .or(
+      'decision.is.null,decision.eq.KEEP_HOLD,decision.eq.REQUEST_CORRECTION,decision.eq.PAUSE_CREATOR,decision.eq.TERMINATE_PARTNERSHIP',
+    )
+    .limit(1);
+
+  if (error) {
+    throw new Error('PORTAL_UNAVAILABLE');
+  }
+
+  return (data ?? []).length === 0;
+}
+
 export async function isCreatorReferralCapabilityPermittedV1(
   creatorEconomicIdentityId: string,
   profileStatus: CreatorProfileStatus,
@@ -52,11 +75,15 @@ export async function isCreatorReferralCapabilityPermittedV1(
     p_creator_economic_identity_id: creatorEconomicIdentityId,
   });
 
-  if (error) {
-    throw new Error('PORTAL_UNAVAILABLE');
+  if (!error) {
+    return data === true;
   }
 
-  return data === true;
+  if (isMissingSchemaObjectErrorV1(error)) {
+    return isCreatorReferralClearanceViaComplianceTableV1(creatorEconomicIdentityId);
+  }
+
+  throw new Error('PORTAL_UNAVAILABLE');
 }
 
 export async function resolveCreatorContextFromSession(): Promise<ResolvedCreatorContext> {
@@ -88,10 +115,17 @@ export async function resolveCreatorContextFromSession(): Promise<ResolvedCreato
       data.economic_identity_id as string,
       profileStatus,
     );
-    const operatingModelGateMet = r7ReferralIssueEligible
-      ? await isOperatingModelReferralGateMetV1(data.economic_identity_id as string)
-      : false;
-    referralIssuePermitted = r7ReferralIssueEligible && operatingModelGateMet;
+    if (!r7ReferralIssueEligible) {
+      referralIssuePermitted = false;
+    } else {
+      const operatingModel = await evaluateOperatingModelReferralGateV1(
+        data.economic_identity_id as string,
+      );
+      // SCHEMA_ABSENT: R8 not applied → preserve R7 referral commercial path.
+      // EVALUATED: R8 schema present → strict operating-model gate.
+      referralIssuePermitted =
+        operatingModel.kind === 'SCHEMA_ABSENT' ? true : operatingModel.met;
+    }
   } catch {
     return { ok: false, error: 'PORTAL_UNAVAILABLE' };
   }

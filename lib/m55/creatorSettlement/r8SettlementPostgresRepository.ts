@@ -7,6 +7,7 @@ import type { DurableSettlementRepositoryV1 } from './r8SettlementInMemoryReposi
 import type { R8CDurableLockInputV1 } from './r8SettlementExecutionContract';
 import { SettlementPersistedReadError } from './settlementReadErrors';
 import { R8_B_PAYOUT_FEE_POLICY_VERSION } from './r8SettlementContract';
+import { isMissingSchemaObjectErrorV1 } from '../creatorDashboard/r7ProductionSchemaCompat';
 
 const COVERAGE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const VERIFIED_PROOF_KINDS = new Set(['BANK_BALANCE_SNAPSHOT', 'STRIPE_BALANCE_SNAPSHOT']);
@@ -278,7 +279,11 @@ export async function listPersistedSettlementBundlesForCreatorV1(
       )
       .eq('creator_economic_identity_id', creatorEconomicIdentityId)
       .order('locked_at', { ascending: false });
-    if (error) throw new SettlementPersistedReadError();
+    // Settlement execution schema is planning-only until R8 activation; missing table ≠ hard fail.
+    if (error) {
+      if (isMissingSchemaObjectErrorV1(error)) return [];
+      throw new SettlementPersistedReadError();
+    }
 
     const instructionIds = (data ?? []).map((inst: { instruction_id: string }) => inst.instruction_id as string);
     if (instructionIds.length === 0) return [];

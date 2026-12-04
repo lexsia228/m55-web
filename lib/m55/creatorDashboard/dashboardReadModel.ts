@@ -2,6 +2,7 @@ import 'server-only';
 import { getSupabaseAdmin } from '../../supabaseAdmin';
 import { parseOwnedComplianceCasesRpcPageV1 } from './ownedComplianceCasesRpcPage';
 import { mapPublicReasonLabelV1 } from './publicReasonMap';
+import { isMissingSchemaObjectErrorV1 } from './r7ProductionSchemaCompat';
 import {
   M55_R7_EXPORT_KEYSET_PAGE_SIZE,
   pickLatestEntitlementsByOriginV1,
@@ -443,19 +444,66 @@ export async function loadOwnedComplianceCasesPageV1(input: {
     p_cursor_case_id: input.cursor?.caseId ?? null,
     p_limit: pageSize,
   });
-  if (error) throw new Error('COMPLIANCE_READ_FAILED');
 
-  const { rows: raw, hasMore } = parseOwnedComplianceCasesRpcPageV1(data, pageSize);
-  const rows = raw.map((row) => ({
-    displayReference: input.displayReferenceFor(row.case_id),
-    caseKind: row.case_kind,
-    status: row.status,
-    openedAt: row.opened_at,
-    resolvedAt: row.resolved_at,
-    publicDecisionLabel: mapPublicReasonLabelV1(row.decision_reason ?? row.decision),
+  if (!error) {
+    const { rows: raw, hasMore } = parseOwnedComplianceCasesRpcPageV1(data, pageSize);
+    const rows = raw.map((row) => ({
+      displayReference: input.displayReferenceFor(row.case_id),
+      caseKind: row.case_kind,
+      status: row.status,
+      openedAt: row.opened_at,
+      resolvedAt: row.resolved_at,
+      publicDecisionLabel: mapPublicReasonLabelV1(row.decision_reason ?? row.decision),
+    }));
+
+    const last = raw[raw.length - 1];
+    return {
+      rows,
+      nextCursor:
+        hasMore && last
+          ? encodeComplianceCaseKeysetCursorV1({ openedAt: last.opened_at, caseId: last.case_id })
+          : null,
+    };
+  }
+
+  if (!isMissingSchemaObjectErrorV1(error)) {
+    throw new Error('COMPLIANCE_READ_FAILED');
+  }
+
+  // R7 Production path until owned-read RPC migration is applied.
+  let query = db
+    .from('m55_r5_compliance_cases')
+    .select('case_id, case_kind, status, opened_at, resolved_at, decision, decision_reason')
+    .eq('creator_economic_identity_id', input.creatorEconomicIdentityId)
+    .gte('opened_at', fromIso)
+    .lte('opened_at', toIso)
+    .order('opened_at', { ascending: false })
+    .order('case_id', { ascending: false })
+    .limit(pageSize + 1);
+
+  if (input.cursor) {
+    const orFilter = `opened_at.lt.${input.cursor.openedAt},and(opened_at.eq.${input.cursor.openedAt},case_id.lt.${input.cursor.caseId})`;
+    query = query.or(orFilter);
+  }
+
+  const tableResult = await query;
+  if (tableResult.error) throw new Error('COMPLIANCE_READ_FAILED');
+
+  const raw = tableResult.data ?? [];
+  const hasMore = raw.length > pageSize;
+  const slice = hasMore ? raw.slice(0, pageSize) : raw;
+  const rows = slice.map((row: Record<string, unknown>) => ({
+    displayReference: input.displayReferenceFor(row.case_id as string),
+    caseKind: row.case_kind as string,
+    status: row.status as string,
+    openedAt: row.opened_at as string,
+    resolvedAt: (row.resolved_at as string | null) ?? null,
+    publicDecisionLabel: mapPublicReasonLabelV1(
+      (row.decision_reason as string | null) ?? (row.decision as string | null),
+    ),
   }));
 
-  const last = raw[raw.length - 1];
+  const last = slice[slice.length - 1] as { opened_at: string; case_id: string } | undefined;
   return {
     rows,
     nextCursor:
