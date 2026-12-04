@@ -50,10 +50,10 @@ describe('m55_r5_creator_referral_clearance_v1', () => {
 });
 
 describe('creatorContext referral clearance wiring', () => {
-  it('calls clearance RPC first and keeps R7 table fallback for missing RPC', () => {
+  it('uses clearance RPC only under R8 contract runtime; otherwise R7 table', () => {
+    assert.match(CTX_SRC, /isR8CreatorCommercialContractRuntimeV1/);
     assert.match(CTX_SRC, /\.rpc\('m55_r5_creator_referral_clearance_v1'/);
-    assert.match(CTX_SRC, /p_creator_economic_identity_id/);
-    assert.match(CTX_SRC, /isMissingSchemaObjectErrorV1/);
     assert.match(CTX_SRC, /\.from\('m55_r5_compliance_cases'\)/);
+    assert.doesNotMatch(CTX_SRC, /isMissingSchemaObjectErrorV1/);
   });
 });

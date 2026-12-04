@@ -7,7 +7,7 @@ import type { DurableSettlementRepositoryV1 } from './r8SettlementInMemoryReposi
 import type { R8CDurableLockInputV1 } from './r8SettlementExecutionContract';
 import { SettlementPersistedReadError } from './settlementReadErrors';
 import { R8_B_PAYOUT_FEE_POLICY_VERSION } from './r8SettlementContract';
-import { isMissingSchemaObjectErrorV1 } from '../creatorDashboard/r7ProductionSchemaCompat';
+import { isR8CreatorCommercialContractRuntimeV1 } from '../creatorDashboard/r8CreatorCommercialContractRuntime';
 
 const COVERAGE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const VERIFIED_PROOF_KINDS = new Set(['BANK_BALANCE_SNAPSHOT', 'STRIPE_BALANCE_SNAPSHOT']);
@@ -269,7 +269,13 @@ function mapBundleRow(row: Record<string, unknown>): R8CLockedSettlementBundleV1
 
 export async function listPersistedSettlementBundlesForCreatorV1(
   creatorEconomicIdentityId: string,
+  options?: { env?: NodeJS.ProcessEnv },
 ): Promise<R8CLockedSettlementBundleV1[]> {
+  // Pre-activation hosted runtimes: settlement execution schema is not authorized — empty, no DB probe.
+  if (!isR8CreatorCommercialContractRuntimeV1(options?.env ?? process.env)) {
+    return [];
+  }
+
   const db = getSupabaseAdmin() as any;
   try {
     const { data, error } = await db
@@ -279,11 +285,8 @@ export async function listPersistedSettlementBundlesForCreatorV1(
       )
       .eq('creator_economic_identity_id', creatorEconomicIdentityId)
       .order('locked_at', { ascending: false });
-    // Settlement execution schema is planning-only until R8 activation; missing table ≠ hard fail.
-    if (error) {
-      if (isMissingSchemaObjectErrorV1(error)) return [];
-      throw new SettlementPersistedReadError();
-    }
+    // Isolated/activated contract: any read failure is fail-closed (never hide as empty).
+    if (error) throw new SettlementPersistedReadError();
 
     const instructionIds = (data ?? []).map((inst: { instruction_id: string }) => inst.instruction_id as string);
     if (instructionIds.length === 0) return [];

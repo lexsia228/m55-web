@@ -2,7 +2,7 @@ import 'server-only';
 import { getSupabaseAdmin } from '../../supabaseAdmin';
 import { parseOwnedComplianceCasesRpcPageV1 } from './ownedComplianceCasesRpcPage';
 import { mapPublicReasonLabelV1 } from './publicReasonMap';
-import { isMissingSchemaObjectErrorV1 } from './r7ProductionSchemaCompat';
+import { isR8CreatorCommercialContractRuntimeV1 } from './r8CreatorCommercialContractRuntime';
 import {
   M55_R7_EXPORT_KEYSET_PAGE_SIZE,
   pickLatestEntitlementsByOriginV1,
@@ -421,6 +421,7 @@ export async function loadOwnedComplianceCasesPageV1(input: {
   cursor: ComplianceCaseKeysetCursorV1 | null;
   limit: number;
   displayReferenceFor: (id: string) => string;
+  env?: NodeJS.ProcessEnv;
 }): Promise<{
   rows: Array<{
     displayReference: string;
@@ -436,16 +437,19 @@ export async function loadOwnedComplianceCasesPageV1(input: {
   const fromIso = new Date(input.fromMs).toISOString();
   const toIso = new Date(input.toMs).toISOString();
   const db = getSupabaseAdmin() as any;
-  const { data, error } = await db.rpc('m55_r7_list_owned_compliance_cases_v1', {
-    p_creator_economic_identity_id: input.creatorEconomicIdentityId,
-    p_opened_from: fromIso,
-    p_opened_to: toIso,
-    p_cursor_opened_at: input.cursor?.openedAt ?? null,
-    p_cursor_case_id: input.cursor?.caseId ?? null,
-    p_limit: pageSize,
-  });
+  const r8Contract = isR8CreatorCommercialContractRuntimeV1(input.env ?? process.env);
 
-  if (!error) {
+  if (r8Contract) {
+    const { data, error } = await db.rpc('m55_r7_list_owned_compliance_cases_v1', {
+      p_creator_economic_identity_id: input.creatorEconomicIdentityId,
+      p_opened_from: fromIso,
+      p_opened_to: toIso,
+      p_cursor_opened_at: input.cursor?.openedAt ?? null,
+      p_cursor_case_id: input.cursor?.caseId ?? null,
+      p_limit: pageSize,
+    });
+    if (error) throw new Error('COMPLIANCE_READ_FAILED');
+
     const { rows: raw, hasMore } = parseOwnedComplianceCasesRpcPageV1(data, pageSize);
     const rows = raw.map((row) => ({
       displayReference: input.displayReferenceFor(row.case_id),
@@ -466,11 +470,7 @@ export async function loadOwnedComplianceCasesPageV1(input: {
     };
   }
 
-  if (!isMissingSchemaObjectErrorV1(error)) {
-    throw new Error('COMPLIANCE_READ_FAILED');
-  }
-
-  // R7 Production path until owned-read RPC migration is applied.
+  // Pre-activation Production/Preview: R7 table read (no R8 RPC dependency).
   let query = db
     .from('m55_r5_compliance_cases')
     .select('case_id, case_kind, status, opened_at, resolved_at, decision, decision_reason')

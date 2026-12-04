@@ -49,12 +49,12 @@ describe('creator dashboard surface contracts', () => {
     assert.match(issueRoute, /resolveCreatorReferralShareOriginV1/);
   });
 
-  it('routes referral capability compliance gate through R5 clearance RPC with R7 fallback', () => {
+  it('routes referral capability by R8 contract runtime (RPC vs R7 table)', () => {
     const ctxSrc = readFileSync(join(root, 'lib/m55/creatorDashboard/creatorContext.ts'), 'utf8');
     assert.match(ctxSrc, /m55_r5_creator_referral_clearance_v1/);
-    assert.match(ctxSrc, /isMissingSchemaObjectErrorV1/);
+    assert.match(ctxSrc, /isR8CreatorCommercialContractRuntimeV1/);
     assert.match(ctxSrc, /\.from\('m55_r5_compliance_cases'\)/);
-    assert.match(ctxSrc, /SCHEMA_ABSENT/);
+    assert.doesNotMatch(ctxSrc, /SCHEMA_ABSENT/);
   });
 
   it('paginates commission activity and compliance history with cursor propagation', () => {
@@ -135,11 +135,11 @@ describe('creator dashboard surface contracts', () => {
     assert.match(exportRoute, /EXPORT_HEADERS_JA/);
   });
 
-  it('loads owned compliance history via security-definer RPC with R7 table fallback', () => {
+  it('loads owned compliance history via RPC under R8 contract, else R7 table', () => {
     const readModel = readFileSync(join(root, 'lib/m55/creatorDashboard/dashboardReadModel.ts'), 'utf8');
     assert.match(readModel, /m55_r7_list_owned_compliance_cases_v1/);
     assert.match(readModel, /parseOwnedComplianceCasesRpcPageV1/);
-    assert.match(readModel, /isMissingSchemaObjectErrorV1/);
+    assert.match(readModel, /isR8CreatorCommercialContractRuntimeV1/);
     assert.match(readModel, /\.from\('m55_r5_compliance_cases'\)/);
     const sql = readFileSync(
       join(root,

@@ -3,20 +3,15 @@ import { evaluateProviderDisbursementGateV1 } from './providerFreshness';
 import { isProviderCapabilityDowngradeActiveFromDbV1 } from './providerDowngradePersistence';
 import { loadTaxProfileV1 } from './taxProfileRepository';
 import { getSupabaseAdmin } from '../../supabaseAdmin';
-import { isMissingSchemaObjectErrorV1 } from '../creatorDashboard/r7ProductionSchemaCompat';
-
-export type OperatingModelReferralGateResultV1 =
-  | { kind: 'SCHEMA_ABSENT' }
-  | { kind: 'EVALUATED'; met: boolean };
 
 /**
- * R8 operating-model referral gate.
- * - SCHEMA_ABSENT: R8 provider tables not applied yet → callers keep R7 referral permission.
- * - EVALUATED: schema present → strict provider readiness (missing row / not ready = false).
+ * Strict R8 operating-model referral gate.
+ * Call only when `isR8CreatorCommercialContractRuntimeV1()` is true.
+ * Any DB / tax failure is fail-closed (met=false) — never schema-error permission.
  */
-export async function evaluateOperatingModelReferralGateV1(
+export async function isOperatingModelReferralGateMetV1(
   creatorEconomicIdentityId: string,
-): Promise<OperatingModelReferralGateResultV1> {
+): Promise<boolean> {
   const db = getSupabaseAdmin() as any;
   const { data, error } = await db
     .from('m55_r8_stripe_connected_accounts_v1')
@@ -26,19 +21,15 @@ export async function evaluateOperatingModelReferralGateV1(
     .eq('creator_economic_identity_id', creatorEconomicIdentityId)
     .maybeSingle();
 
-  if (error) {
-    if (isMissingSchemaObjectErrorV1(error)) return { kind: 'SCHEMA_ABSENT' };
-    return { kind: 'EVALUATED', met: false };
-  }
-  if (!data) {
-    return { kind: 'EVALUATED', met: false };
+  if (error || !data) {
+    return false;
   }
 
   let taxProfile = null;
   try {
     taxProfile = await loadTaxProfileV1(creatorEconomicIdentityId);
   } catch {
-    return { kind: 'EVALUATED', met: false };
+    return false;
   }
 
   const snapshot = data.last_provider_snapshot as Parameters<
@@ -61,14 +52,5 @@ export async function evaluateOperatingModelReferralGateV1(
     providerDowngradeActive,
   });
 
-  return { kind: 'EVALUATED', met: gate.referralTransferReadinessPermitted };
-}
-
-/** @deprecated Prefer evaluateOperatingModelReferralGateV1 for Production-safe callers. */
-export async function isOperatingModelReferralGateMetV1(
-  creatorEconomicIdentityId: string,
-): Promise<boolean> {
-  const result = await evaluateOperatingModelReferralGateV1(creatorEconomicIdentityId);
-  if (result.kind === 'SCHEMA_ABSENT') return false;
-  return result.met;
+  return gate.referralTransferReadinessPermitted;
 }
