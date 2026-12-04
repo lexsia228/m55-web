@@ -31,6 +31,9 @@ describe('/core initial HTML recovery — source contract', () => {
     assert.match(intake, /href:\s*'\/self-understanding'/);
     assert.match(intake, /href:\s*'\/synastry'/);
     assert.match(intake, /interactionEnabled/);
+    assert.match(intake, /m55-core-intake-form-region/);
+    assert.match(intake, /inert:\s*true/);
+    assert.doesNotMatch(intake, /m55-core-public-initial-form-slot/);
     assert.doesNotMatch(intake, /GUEST_PROFILE_INTAKE_COPY_V1\.titleJa/);
   });
 

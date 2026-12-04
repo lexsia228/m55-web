@@ -60,6 +60,7 @@ function CorePublicRelatedNav() {
 /**
  * Inline /core profile gate — nickname + segmented DOB (no native date picker).
  * Public H1 / lead / related links are shared with the pre-hydration first paint.
+ * Pre-hydration keeps the same form geometry (inert) so hydration does not shift layout.
  */
 export default function CoreFreeProfileIntakeSection({
   ownerId,
@@ -123,46 +124,55 @@ export default function CoreFreeProfileIntakeSection({
         <p className={styles.sectionLead}>{leadJa}</p>
         <p className={styles.sectionLead}>{C.lockedSupport1Ja}</p>
 
-        {interactionEnabled ? (
-          <>
-            <label htmlFor={nickId} className={styles.freeProfileNickLabel}>
-              ニックネーム
-            </label>
-            <input
-              id={nickId}
-              type="text"
-              name="nickname"
-              autoComplete="nickname"
-              value={nickname}
-              onChange={(e) => {
-                setNickname(e.target.value);
-                setNickError(null);
-              }}
-              className={styles.freeProfileNickInput}
-              placeholder="表示名"
-              data-testid="m55-free-profile-nickname"
-            />
-            {nickError ? (
-              <p className={styles.freeSegmentedDobError} role="alert">
-                {nickError}
-              </p>
-            ) : null}
+        {/*
+          Same nickname + DOB geometry for loading and locked.
+          Pre-hydration is inert: no focusable writes, no profile I/O, no submit side effects.
+        */}
+        <div
+          className={styles.freeProfileIntakeFormRegion}
+          data-testid="m55-core-intake-form-region"
+          data-m55-intake-inert={interactionEnabled ? undefined : 'true'}
+          {...(interactionEnabled ? {} : { inert: true })}
+        >
+          <label htmlFor={nickId} className={styles.freeProfileNickLabel}>
+            ニックネーム
+          </label>
+          <input
+            id={nickId}
+            type="text"
+            name="nickname"
+            autoComplete={interactionEnabled ? 'nickname' : 'off'}
+            value={nickname}
+            disabled={!interactionEnabled}
+            readOnly={!interactionEnabled}
+            tabIndex={interactionEnabled ? undefined : -1}
+            onChange={(e) => {
+              if (!interactionEnabled) return;
+              setNickname(e.target.value);
+              setNickError(null);
+            }}
+            className={styles.freeProfileNickInput}
+            placeholder="表示名"
+            data-testid="m55-free-profile-nickname"
+          />
+          {nickError ? (
+            <p className={styles.freeSegmentedDobError} role="alert">
+              {nickError}
+            </p>
+          ) : null}
 
-            <p className={styles.freeProfileDobLabel}>生年月日</p>
-            <CoreFreeSegmentedDobFields
-              initialIsoDate=""
-              onValidSubmit={handleDobConfirmed}
-              submitLabelJa={GUEST_PROFILE_INTAKE_COPY_V1.primaryActionJa}
-              submitTestId="m55-core-start-intake"
-            />
-          </>
-        ) : (
-          <p className={styles.muted} data-testid="m55-core-public-initial-form-slot">
-            {GUEST_PROFILE_INTAKE_COPY_V1.leadJa}
-          </p>
-        )}
+          <p className={styles.freeProfileDobLabel}>生年月日</p>
+          <CoreFreeSegmentedDobFields
+            initialIsoDate=""
+            onValidSubmit={handleDobConfirmed}
+            submitLabelJa={GUEST_PROFILE_INTAKE_COPY_V1.primaryActionJa}
+            submitTestId="m55-core-start-intake"
+          />
+        </div>
 
-        <p className={styles.freeGuidedTrustRow}>約1分・正解なし</p>
+        <p className={styles.freeGuidedTrustRow} data-testid="m55-core-intake-trust">
+          約1分・正解なし
+        </p>
         <p className={styles.freeGuidedPrivacy}>{GUEST_PROFILE_INTAKE_COPY_V1.loginHintJa}</p>
         <CorePublicRelatedNav />
       </div>
