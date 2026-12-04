@@ -16,7 +16,12 @@ export async function GET(request: Request) {
       returnSessionId,
     });
     if (!result.ok) {
-      const status = result.error === 'UNAUTHORIZED' ? 401 : 403;
+      const status =
+        result.error === 'UNAUTHORIZED'
+          ? 401
+          : result.error === 'COMMERCIAL_AUTHORITY_INCONSISTENT'
+            ? 503
+            : 403;
       return NextResponse.json({ error: result.error }, { status, headers: PRIVATE_JSON_RESPONSE_HEADERS });
     }
     return NextResponse.json(result.bundle, { headers: PRIVATE_JSON_RESPONSE_HEADERS });

@@ -4,6 +4,12 @@ import { useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import type { ApplicationStatus, ProfileStatus } from '../../../lib/m55/creatorDistribution/contract';
+import {
+  parseCreatorCommercialContractAuthorityV1,
+  type CreatorCommercialContractAuthorityV1,
+  isR8ProviderSurfaceAuthorityV1,
+} from '../../../lib/m55/creatorDashboard/creatorCommercialContractSurface';
+import { describePortalActiveReferralGuidanceJa } from '../../../lib/m55/creatorDashboard/creatorReferralUi';
 import { CreatorPayoutReadinessPanel } from './CreatorPayoutReadinessPanel';
 import styles from '../creator.module.css';
 
@@ -33,6 +39,7 @@ function publicStatusLabel(status: string, labels: Record<string, string>): stri
 type PrimaryMediaVerification = null | 'ACTION_REQUIRED' | 'VERIFIED' | 'FAILED';
 
 type Portal = {
+  commercialContractAuthority?: CreatorCommercialContractAuthorityV1;
   application: null | {
     id: string;
     status: ApplicationStatus;
@@ -74,7 +81,12 @@ export function CreatorPortalPanel() {
   async function load() {
     const response = await fetch('/api/creator/portal', { cache: 'no-store' });
     if (!response.ok) throw new Error('申請状況を取得できませんでした。');
-    setPortal(await response.json());
+    const body = (await response.json()) as Portal;
+    const authority = parseCreatorCommercialContractAuthorityV1(body.commercialContractAuthority);
+    setPortal({
+      ...body,
+      commercialContractAuthority: authority ?? 'PRE_ACTIVATION_R7',
+    });
   }
   useEffect(() => { load().catch(() => setError('申請状況を取得できませんでした。')); }, []);
   async function reaccept() {
@@ -93,6 +105,8 @@ export function CreatorPortalPanel() {
   if (!portal) return <p role="status" className={styles.loading}>読み込み中…</p>;
   const app = portal.application;
   const profile = portal.profile;
+  const commercialContractAuthority = portal.commercialContractAuthority ?? 'PRE_ACTIVATION_R7';
+  const mountR8PayoutPanel = isR8ProviderSurfaceAuthorityV1(commercialContractAuthority);
   const profileActive = profile?.status === 'ACTIVE';
   const applicationPhaseLabel =
     profile && profileActive
@@ -170,12 +184,12 @@ export function CreatorPortalPanel() {
           )}
         </div>
       )}
-      {profile && (
+      {profile && mountR8PayoutPanel ? (
         <CreatorPayoutReadinessPanel
           profileStatus={profile.status}
           providerReturnSessionId={providerReturnSessionId}
         />
-      )}
+      ) : null}
       {profile &&
         (profile.status === 'ACTIVE' ||
           profile.status === 'SUSPENDED' ||
@@ -185,11 +199,7 @@ export function CreatorPortalPanel() {
           <Link href="/creator/dashboard" className={styles.tertiaryLink}>Creatorダッシュボード</Link>
           で確認できます。
           {profile.status === 'ACTIVE' ? (
-            <>
-              {' '}
-              紹介URLの<strong>新規発行</strong>は税務プロフィールとStripe受取準備（直近の同期が有効な状態）が揃うまでできません。
-              既存URLの閲覧はダッシュボードから可能な場合があります。銀行振込は未開始です。
-            </>
+            <> {describePortalActiveReferralGuidanceJa(commercialContractAuthority)}</>
           ) : (
             ' 紹介URLの新規発行は有効なプロフィールのみ可能です。'
           )}

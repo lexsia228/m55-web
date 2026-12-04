@@ -37,6 +37,7 @@ import {
   resolveStripeConnectAdapter,
   type StripeConnectAdapter,
 } from './stripeConnectAdapter';
+import { evaluateR8ProviderCommercialOpsGateV1 } from '../creatorDashboard/r8CreatorCommercialContractRuntime';
 import { parseClientIdempotencyKey, type R8PublicReadinessSnapshotV1, type R8TaxProfileInputV1 } from './contract';
 import {
   isTaxProfileEligibleForProviderPayoutReadinessV1,
@@ -76,7 +77,19 @@ export type ProviderSnapshotSyncErrorV1 =
   | 'ISOLATED_RUNTIME_NOT_VERIFIED'
   | 'PROVIDER_SYNC_FAILED'
   | 'PROVIDER_ACCOUNT_BINDING_CONFLICT'
-  | 'PORTAL_UNAVAILABLE';
+  | 'PORTAL_UNAVAILABLE'
+  | 'PROVIDER_SURFACE_INACTIVE'
+  | 'COMMERCIAL_AUTHORITY_INCONSISTENT';
+
+export type CreatorProviderCommercialSurfaceErrorV1 =
+  | 'PROVIDER_SURFACE_INACTIVE'
+  | 'COMMERCIAL_AUTHORITY_INCONSISTENT';
+
+function rejectCreatorProviderCommercialSurfaceV1():
+  | { ok: true }
+  | { ok: false; error: CreatorProviderCommercialSurfaceErrorV1 } {
+  return evaluateR8ProviderCommercialOpsGateV1();
+}
 
 export type ProviderSnapshotSyncResultV1 =
   | {
@@ -265,6 +278,11 @@ export async function syncCreatorProviderSnapshotForSessionV1(input: {
     return { ok: false, error: 'ORIGIN_FORBIDDEN', retryable: false };
   }
 
+  const surfaceGate = rejectCreatorProviderCommercialSurfaceV1();
+  if (!surfaceGate.ok) {
+    return { ok: false, error: surfaceGate.error, retryable: false };
+  }
+
   const clientKey = parseClientIdempotencyKey(input.idempotencyKey);
   if (!clientKey) return { ok: false, error: 'INVALID_INPUT' };
 
@@ -395,11 +413,23 @@ export async function buildProviderStatusBundleV1(options?: {
   returnSessionId?: string | null;
   adapter?: StripeConnectAdapter;
 }): Promise<
-  | { ok: false; error: 'UNAUTHORIZED' | 'CREATOR_PROFILE_REQUIRED' | 'PORTAL_UNAVAILABLE' }
+  | {
+      ok: false;
+      error:
+        | 'UNAUTHORIZED'
+        | 'CREATOR_PROFILE_REQUIRED'
+        | 'PORTAL_UNAVAILABLE'
+        | CreatorProviderCommercialSurfaceErrorV1;
+    }
   | { ok: true; bundle: ProviderStatusBundleV1 }
 > {
   const ctx = await resolveCreatorContextFromSession();
   if (!ctx.ok) return ctx;
+
+  const surfaceGate = rejectCreatorProviderCommercialSurfaceV1();
+  if (!surfaceGate.ok) {
+    return { ok: false, error: surfaceGate.error };
+  }
 
   const adapter = options?.adapter ?? resolveStripeConnectAdapter();
   const taxProfile = await loadTaxProfileV1(ctx.creatorEconomicIdentityId);
@@ -485,7 +515,8 @@ export async function saveCreatorTaxProfileForSessionV1(
         | 'FORBIDDEN'
         | 'TAX_PROFILE_INVALID'
         | 'TAX_PROFILE_UNAVAILABLE'
-        | 'ISOLATED_RUNTIME_NOT_VERIFIED';
+        | 'ISOLATED_RUNTIME_NOT_VERIFIED'
+        | CreatorProviderCommercialSurfaceErrorV1;
     }
   | { ok: true; taxProfile: Awaited<ReturnType<typeof upsertTaxProfileV1>> }
 > {
@@ -495,6 +526,11 @@ export async function saveCreatorTaxProfileForSessionV1(
   }
   if (!isR8AProviderPlaneEditableV1(ctx.profileStatus)) {
     return { ok: false, error: 'FORBIDDEN' };
+  }
+
+  const surfaceGate = rejectCreatorProviderCommercialSurfaceV1();
+  if (!surfaceGate.ok) {
+    return { ok: false, error: surfaceGate.error };
   }
   const mutationPermit = await requireIsolatedProviderMutationPermitV1();
   if (!mutationPermit.ok) {
@@ -523,6 +559,11 @@ export async function startCreatorProviderOnboardingV1(body: {
   const ctx = await resolveCreatorContextFromSession();
   if (!ctx.ok) return { ok: false, error: ctx.error };
   if (!isR8AProviderPlaneEditableV1(ctx.profileStatus)) return { ok: false, error: 'FORBIDDEN' };
+
+  const surfaceGate = rejectCreatorProviderCommercialSurfaceV1();
+  if (!surfaceGate.ok) {
+    return { ok: false, error: surfaceGate.error };
+  }
 
   const clientKey = parseClientIdempotencyKey(body.idempotencyKey);
   if (!clientKey) return { ok: false, error: 'INVALID_INPUT' };

@@ -7,7 +7,14 @@ import {
   formatInstantJstFromMs,
   formatLifecycleEntitlementLabelJa,
 } from '../../../lib/m55/creatorDashboard/creatorDisplayFormat';
-import { describeReferralIssueGateJa } from '../../../lib/m55/creatorDashboard/creatorReferralUi';
+import {
+  parseCreatorCommercialContractAuthorityV1,
+  type CreatorCommercialContractAuthorityV1,
+} from '../../../lib/m55/creatorDashboard/creatorCommercialContractSurface';
+import {
+  describeReferralIssueGateJa,
+  describeReferralNotIssuedJa,
+} from '../../../lib/m55/creatorDashboard/creatorReferralUi';
 import { CreatorStatementPanel } from '../_components/CreatorStatementPanel';
 import styles from './dashboard.module.css';
 
@@ -17,6 +24,7 @@ type DashboardPayload = {
   profileStatus: string;
   referralIssuePermitted?: boolean;
   r7ReferralIssueEligible?: boolean;
+  commercialContractAuthority?: CreatorCommercialContractAuthorityV1;
   range: { fromMs: number; toMs: number };
   summary: {
     qualifiedTouches: Metric;
@@ -436,11 +444,15 @@ export function CreatorDashboardClient() {
   const referralActionsDisabled = busy || profileBlocksReferralActions(dashboard.profileStatus);
   const canIssueNewReferral = dashboard.referralIssuePermitted === true;
   const canMutateReferral = canIssueNewReferral && !referralActionsDisabled;
+  const commercialContractAuthority =
+    parseCreatorCommercialContractAuthorityV1(dashboard.commercialContractAuthority) ??
+    'PRE_ACTIVATION_R7';
   const referralGateMessage = describeReferralIssueGateJa({
     profileStatus: dashboard.profileStatus,
     referralIssuePermitted: canIssueNewReferral,
     r7ReferralIssueEligible: dashboard.r7ReferralIssueEligible === true,
     hasExistingLink: Boolean(referral?.activeLinkId),
+    commercialContractAuthority,
   });
   const balanceJpy = sumEntitlementJpy(entitlements);
 
@@ -556,7 +568,10 @@ export function CreatorDashboardClient() {
             </>
           ) : (
             <p className={styles.meta} role="status">
-              紹介URLはまだ発行されていません。受取準備が揃うと新規発行できます。
+              {describeReferralNotIssuedJa({
+                canIssueNewReferral: false,
+                commercialContractAuthority,
+              })}
             </p>
           )
         ) : referralLoadStatus === 'fetch_failed' ? null : canMutateReferral ? (

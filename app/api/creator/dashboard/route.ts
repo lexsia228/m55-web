@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { resolveCreatorContextFromSession } from '../../../../lib/m55/creatorDashboard/creatorContext';
+import { resolveR8CreatorCommercialContractAuthorityV1 } from '../../../../lib/m55/creatorDashboard/r8CreatorCommercialContractRuntime';
 import {
   loadCommissionActivityPageV1,
   loadDashboardSummaryV1,
@@ -57,6 +58,7 @@ export async function GET(request: Request) {
         profileStatus: ctx.profileStatus,
         referralIssuePermitted: ctx.referralIssuePermitted,
         r7ReferralIssueEligible: ctx.r7ReferralIssueEligible,
+        commercialContractAuthority: resolveR8CreatorCommercialContractAuthorityV1(),
         range: { fromMs: parsed.fromMs, toMs: parsed.toMs },
         summary,
         commissionActivity: activity,

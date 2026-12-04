@@ -152,3 +152,23 @@ export function resolveSettlementPersistedListGateV1(
       return { action: 'QUERY_DB_FAIL_CLOSED' };
   }
 }
+
+export type R8ProviderCommercialOpsGateErrorV1 =
+  | 'PROVIDER_SURFACE_INACTIVE'
+  | 'COMMERCIAL_AUTHORITY_INCONSISTENT';
+
+/** Fail-closed gate for creator-facing R8 provider DB / mutation entry points. */
+export function evaluateR8ProviderCommercialOpsGateV1(
+  env: NodeJS.ProcessEnv = process.env,
+):
+  | { ok: true }
+  | { ok: false; error: R8ProviderCommercialOpsGateErrorV1 } {
+  const authority = resolveR8CreatorCommercialContractAuthorityV1(env);
+  if (authority === 'ISOLATED_R8_STRUCTURAL') {
+    return { ok: true };
+  }
+  if (authority === 'PRE_ACTIVATION_R7') {
+    return { ok: false, error: 'PROVIDER_SURFACE_INACTIVE' };
+  }
+  return { ok: false, error: 'COMMERCIAL_AUTHORITY_INCONSISTENT' };
+}

@@ -34,7 +34,9 @@ export async function PUT(request: Request) {
     const status =
       result.error === 'UNAUTHORIZED'
         ? 401
-        : result.error === 'FORBIDDEN' || result.error === 'CREATOR_PROFILE_REQUIRED'
+        : result.error === 'FORBIDDEN' ||
+            result.error === 'CREATOR_PROFILE_REQUIRED' ||
+            result.error === 'PROVIDER_SURFACE_INACTIVE'
           ? 403
           : result.error === 'TAX_PROFILE_INVALID'
             ? 400

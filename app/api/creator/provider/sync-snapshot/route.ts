@@ -48,11 +48,15 @@ export async function POST(request: Request) {
           ? 403
           : result.error === 'INVALID_INPUT'
             ? 400
-            : result.error === 'RATE_LIMITED' || result.error === 'ISOLATED_RUNTIME_NOT_VERIFIED'
-              ? 429
-              : result.error === 'PROVIDER_ACCOUNT_BINDING_CONFLICT'
-                ? 409
-                : 503;
+            : result.error === 'PROVIDER_SURFACE_INACTIVE'
+              ? 403
+              : result.error === 'COMMERCIAL_AUTHORITY_INCONSISTENT'
+                ? 503
+                : result.error === 'RATE_LIMITED' || result.error === 'ISOLATED_RUNTIME_NOT_VERIFIED'
+                  ? 429
+                  : result.error === 'PROVIDER_ACCOUNT_BINDING_CONFLICT'
+                    ? 409
+                    : 503;
     return NextResponse.json(
       { error: result.error, retryable: result.retryable ?? false },
       { status, headers: PRIVATE_JSON_RESPONSE_HEADERS },

@@ -31,18 +31,21 @@ export async function POST(request: Request) {
     const status =
       result.error === 'UNAUTHORIZED'
         ? 401
-        : result.error === 'FORBIDDEN' ||
-            result.error === 'CREATOR_PROFILE_REQUIRED' ||
-            result.error === 'COMPLIANCE_HOLD' ||
-            result.error === 'TAX_PROFILE_REQUIRED' ||
-            result.error === 'PROVIDER_ADAPTER_DISABLED' ||
-            result.error === 'CREATOR_CONTACT_EMAIL_REQUIRED' ||
-            result.error === 'CORPORATION_STRIPE_NOT_SUPPORTED_V1' ||
-            result.error === 'PROVIDER_ACCOUNT_BINDING_CONFLICT'
-          ? 403
+        : result.error === 'COMMERCIAL_AUTHORITY_INCONSISTENT'
+          ? 503
           : result.error === 'INVALID_INPUT' || result.error === 'ORIGIN_MISCONFIGURED'
             ? 400
-            : 503;
+            : result.error === 'FORBIDDEN' ||
+                result.error === 'CREATOR_PROFILE_REQUIRED' ||
+                result.error === 'COMPLIANCE_HOLD' ||
+                result.error === 'TAX_PROFILE_REQUIRED' ||
+                result.error === 'PROVIDER_ADAPTER_DISABLED' ||
+                result.error === 'CREATOR_CONTACT_EMAIL_REQUIRED' ||
+                result.error === 'CORPORATION_STRIPE_NOT_SUPPORTED_V1' ||
+                result.error === 'PROVIDER_ACCOUNT_BINDING_CONFLICT' ||
+                result.error === 'PROVIDER_SURFACE_INACTIVE'
+              ? 403
+              : 503;
     return NextResponse.json({ error: result.error }, { status, headers: PRIVATE_RESPONSE_HEADERS });
   }
   return NextResponse.json(

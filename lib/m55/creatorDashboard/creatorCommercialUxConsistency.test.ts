@@ -14,6 +14,16 @@ describe('creator commercial UX consistency', () => {
     const route = readFileSync(join(root, 'app/api/creator/dashboard/route.ts'), 'utf8');
     assert.match(route, /referralIssuePermitted: ctx\.referralIssuePermitted/);
     assert.match(route, /r7ReferralIssueEligible: ctx\.r7ReferralIssueEligible/);
+    assert.match(route, /commercialContractAuthority: resolveR8CreatorCommercialContractAuthorityV1/);
+  });
+
+  it('mounts payout readiness only when isolated R8 authority is server-declared', () => {
+    const portalApi = readFileSync(join(root, 'app/api/creator/portal/route.ts'), 'utf8');
+    const portalPanel = readFileSync(join(root, 'app/creator/_components/CreatorPortalPanel.tsx'), 'utf8');
+    assert.match(portalApi, /commercialContractAuthority: resolveR8CreatorCommercialContractAuthorityV1/);
+    assert.match(portalPanel, /mountR8PayoutPanel/);
+    assert.match(portalPanel, /isR8ProviderSurfaceAuthorityV1/);
+    assert.match(portalPanel, /mountR8PayoutPanel \?/);
   });
 
   it('gates dashboard issue CTA on referralIssuePermitted', () => {
@@ -94,14 +104,16 @@ describe('creator commercial UX consistency', () => {
     assert.doesNotMatch(snapshot.compatibilityNote, /R7|R8|docs\/planning/i);
   });
 
-  it('aligns referral gate copy for eligible but blocked issue', () => {
+  it('aligns referral gate copy for eligible but blocked issue (R7 default)', () => {
     const message = describeReferralIssueGateJa({
       profileStatus: 'ACTIVE',
       referralIssuePermitted: false,
       r7ReferralIssueEligible: true,
       hasExistingLink: false,
+      commercialContractAuthority: 'PRE_ACTIVATION_R7',
     });
     assert.ok(message?.includes('新規発行'));
+    assert.doesNotMatch(message ?? '', /Stripe/);
   });
 
   it('redirects approved creators away from application form', () => {

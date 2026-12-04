@@ -4,6 +4,7 @@ import {
   isR8CreatorCommercialContractRuntimeV1,
   resolveComplianceReadModeV1,
   resolveCreatorReferralClearanceModeV1,
+  evaluateR8ProviderCommercialOpsGateV1,
   resolveR8CreatorCommercialContractAuthorityV1,
   resolveReferralOperatingModelModeV1,
   resolveSettlementBundleReadModeV1,
@@ -277,6 +278,19 @@ describe('caller behavior — zero DB on FAIL_CLOSED_INCONSISTENT', () => {
     assert.equal(dbCalls, 0);
     assert.deepEqual(await settlementCallerV1(legitimateLocalStackEnv(), db), [{ id: 1 }]);
     assert.equal(dbCalls, 1);
+  });
+
+  it('provider commercial ops gate: pre-activation inactive; isolated ok; inconsistent rejected', () => {
+    const production = env({ VERCEL_ENV: 'production', NODE_ENV: 'production' });
+    assert.deepEqual(evaluateR8ProviderCommercialOpsGateV1(production), {
+      ok: false,
+      error: 'PROVIDER_SURFACE_INACTIVE',
+    });
+    assert.deepEqual(evaluateR8ProviderCommercialOpsGateV1(legitimateLocalStackEnv()), { ok: true });
+    assert.deepEqual(evaluateR8ProviderCommercialOpsGateV1(inconsistentEnv()), {
+      ok: false,
+      error: 'COMMERCIAL_AUTHORITY_INCONSISTENT',
+    });
   });
 
   it('isolated settlement DB failure remains fail-closed throw (not empty)', async () => {

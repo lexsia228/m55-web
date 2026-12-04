@@ -68,6 +68,28 @@ describe('creatorContext / compliance / settlement fail-closed wiring', () => {
     assert.ok(dbIdx > rejectIdx);
   });
 
+  it('onboardingService rejects provider commercial ops before R8 provider DB reads', () => {
+    const src = readFileSync(join(root, 'lib/m55/creatorProvider/onboardingService.ts'), 'utf8');
+    assert.match(src, /evaluateR8ProviderCommercialOpsGateV1/);
+    assert.match(src, /rejectCreatorProviderCommercialSurfaceV1/);
+    const webhookFn = src.slice(src.indexOf('export async function attemptProviderSnapshotSyncForWebhookV1'));
+    const webhookBodyEnd = webhookFn.indexOf('async function resolveCreatorContactEmail');
+    const webhookBody = webhookFn.slice(0, webhookBodyEnd > 0 ? webhookBodyEnd : 1200);
+    assert.doesNotMatch(webhookBody, /rejectCreatorProviderCommercialSurfaceV1/);
+
+    const statusFn = src.slice(src.indexOf('export async function buildProviderStatusBundleV1'));
+    const gateIdx = statusFn.indexOf('rejectCreatorProviderCommercialSurfaceV1');
+    const taxIdx = statusFn.indexOf('loadTaxProfileV1');
+    assert.ok(gateIdx >= 0);
+    assert.ok(taxIdx > gateIdx);
+
+    const syncFn = src.slice(src.indexOf('export async function syncCreatorProviderSnapshotForSessionV1'));
+    const syncGateIdx = syncFn.indexOf('rejectCreatorProviderCommercialSurfaceV1');
+    const providerLoadIdx = syncFn.indexOf('loadProviderAccountByEconomicIdentityV1');
+    assert.ok(syncGateIdx >= 0);
+    assert.ok(providerLoadIdx > syncGateIdx);
+  });
+
   it('operating-model gate has no SCHEMA_ABSENT permit path', () => {
     const src = readFileSync(
       join(root, 'lib/m55/creatorProvider/referralOperatingModelGate.ts'),
