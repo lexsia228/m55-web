@@ -1,6 +1,7 @@
 'use client';
 
 import { useUser } from '@clerk/nextjs';
+import Link from 'next/link';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ProfileRepository, promoteGuestProfileToClerkUser } from '../../lib/soul/profile';
 import {
@@ -33,7 +34,10 @@ import {
   transitionOnRevealComplete,
   type FreeRevealUxPhase,
 } from '../../lib/m55/freeResult/coreFreeRevealUxState';
-import { REANSWER_CONFIRM_COPY_V1 } from '../../lib/m55/freeResult/guestFreeJourneyCopyV1';
+import {
+  GUEST_PROFILE_INTAKE_COPY_V1,
+  REANSWER_CONFIRM_COPY_V1,
+} from '../../lib/m55/freeResult/guestFreeJourneyCopyV1';
 import {
   ensureCompleteFreeAnswerSet,
   isCompleteFreeAnswerSet,
@@ -53,6 +57,10 @@ import {
   isValidBasicInfo,
   resolveSelfFunnelStage,
 } from '../../lib/m55/selfFunnel/selfFunnelRuntimeState';
+import { FREE_FUNNEL_PAGE_CONTENT as C } from '../../lib/m55/commercialUx/experience/pageContent/freeFunnelCopy';
+import { M55_COMMERCIAL_TERMINOLOGY as T } from '../../lib/m55/commercialUx/terminology';
+import { M55_METHOD_CANONICAL_ROUTE, M55_METHOD_ROUTE_LINK_LABEL_JA } from '../../lib/m55/method/m55MethodAuthority';
+import { TOP_FREE_ENTRY_PUBLIC_COPY } from '../../lib/m55/topFreeEntryPublicCopy';
 import CoreEntryReportCTASection from './CoreEntryReportCTASection';
 import CorePairReadingCrossSell from './CorePairReadingCrossSell';
 import CoreMethodCompact from './CoreMethodCompact';
@@ -80,6 +88,55 @@ import {
 } from '../../lib/m55/privacySafeFunnelAnalytics';
 import { resolveCorePublicStemDisplay } from '../../lib/m55/publicStemDisplay';
 import CoreScrollReveal from './CoreScrollReveal';
+
+/** Public first-paint copy for /core — no personal state reads/writes. */
+const CORE_PUBLIC_INITIAL_H1_JA = '無料で自分の傾向を見る';
+const CORE_PUBLIC_INITIAL_LINKS = [
+  { href: '/home', label: C.homeLinkJa },
+  { href: M55_METHOD_CANONICAL_ROUTE, label: M55_METHOD_ROUTE_LINK_LABEL_JA },
+  { href: '/ten-views', label: `${T.tenQualities}を見る` },
+  { href: '/self-understanding', label: '自己理解について読む' },
+  { href: '/synastry', label: T.pairEntry },
+] as const;
+
+function CorePublicInitialContent() {
+  const leadJa = TOP_FREE_ENTRY_PUBLIC_COPY.freeEntry.leadJa.replace(/\n/g, '');
+
+  return (
+    <section
+      className={`${CoreExperienceStyles.section} ${CoreExperienceStyles.coreSectionSurface} ${CoreExperienceStyles.freeGuidedShell} ${CoreExperienceStyles.freeProfileIntakeShell}`}
+      aria-labelledby="core-public-initial-title"
+      data-testid="m55-core-public-initial"
+      data-m55-core-public-initial="true"
+    >
+      <div className={CoreExperienceStyles.freeGuidedFormCol}>
+        <p className={CoreExperienceStyles.freeGuidedSupportLabel}>{C.lockedOverlineJa}</p>
+        <h1
+          id="core-public-initial-title"
+          className={CoreExperienceStyles.freeContinuousQuestionTitle}
+          data-testid="m55-core-public-initial-title"
+        >
+          {CORE_PUBLIC_INITIAL_H1_JA}
+        </h1>
+        <p className={CoreExperienceStyles.sectionLead}>{leadJa}</p>
+        <p className={CoreExperienceStyles.sectionLead}>{C.lockedSupport1Ja}</p>
+        <p className={CoreExperienceStyles.freeGuidedTrustRow}>約1分・正解なし</p>
+        <p className={CoreExperienceStyles.freeGuidedPrivacy}>{GUEST_PROFILE_INTAKE_COPY_V1.loginHintJa}</p>
+        <nav aria-label="関連ページ" data-testid="m55-core-public-initial-nav">
+          <ul className={CoreExperienceStyles.sectionLead}>
+            {CORE_PUBLIC_INITIAL_LINKS.map((item) => (
+              <li key={item.href}>
+                <Link href={item.href} className={CoreExperienceStyles.coreProfileGateSecondaryLink}>
+                  {item.label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      </div>
+    </section>
+  );
+}
 
 type SealedState =
   | { kind: 'loading' }
@@ -267,10 +324,16 @@ export default function CoreEssencePanel() {
     [ownerId, sealed],
   );
 
+  // Pre-hydration first paint: public explanation only.
+  // Do not treat this as locked/ready — no profile restore, intake submit, or owner writes.
   if (sealed.kind === 'loading') {
     return (
-      <div className={CoreExperienceStyles.page}>
-        <p className={CoreExperienceStyles.muted}>読み込み中…</p>
+      <div
+        className={CoreExperienceStyles.page}
+        data-testid="m55-core-public-initial-shell"
+        aria-busy="true"
+      >
+        <CorePublicInitialContent />
       </div>
     );
   }

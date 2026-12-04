@@ -251,6 +251,17 @@ describe('G4 organic discovery — hard non-changes', () => {
     assert.equal((sections.match(/<h1\b/g) ?? []).length, 1);
     assert.doesNotMatch(sections, /<h2 id="m55-method-canonical-title"/);
   });
+
+  it('/core recovers crawler-visible public initial HTML without a page-level null gate', () => {
+    const page = read('app/core/page.tsx');
+    const panel = read('components/core/CoreEssencePanel.tsx');
+    assert.doesNotMatch(page, /if\s*\(\s*!ready\s*\)\s*return\s*null/);
+    assert.match(panel, /data-testid="m55-core-public-initial"/);
+    assert.match(panel, /CORE_PUBLIC_INITIAL_H1_JA\s*=\s*'無料で自分の傾向を見る'/);
+    assert.match(panel, /data-testid="m55-core-public-initial-title"/);
+    assert.match(panel, /href:\s*'\/home'/);
+    assert.match(panel, /href:\s*'\/self-understanding'/);
+  });
 });
 
 describe('G4 organic discovery — people-fatigue search intent', () => {
