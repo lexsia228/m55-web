@@ -101,14 +101,24 @@ export async function isCreatorReferralCapabilityPermittedV1(
 
 export async function resolveCreatorContextFromSession(options?: {
   env?: NodeJS.ProcessEnv;
+  /** Test seam only — production callers omit this and use Clerk auth. */
+  authFn?: () => Promise<{ userId: string | null | undefined }>;
+  /** Test seam only — production callers omit this and use getSupabaseAdmin. */
+  getSupabaseAdminFn?: () => unknown;
 }): Promise<ResolvedCreatorContext> {
   const env = options?.env ?? process.env;
-  const { userId } = await auth();
+  const { userId } = await (options?.authFn ?? auth)();
   if (!userId) {
     return { ok: false, error: 'UNAUTHORIZED' };
   }
 
-  const db = getSupabaseAdmin() as any;
+  // Reject inconsistent isolation markers before any DB access (auth-only so far).
+  const authority = resolveR8CreatorCommercialContractAuthorityV1(env);
+  if (authority === 'FAIL_CLOSED_INCONSISTENT') {
+    return { ok: false, error: 'PORTAL_UNAVAILABLE' };
+  }
+
+  const db = (options?.getSupabaseAdminFn ?? getSupabaseAdmin)() as any;
   const { data, error } = await db
     .from('m55_creator_profiles')
     .select('id, economic_identity_id, status')
@@ -127,11 +137,6 @@ export async function resolveCreatorContextFromSession(options?: {
   let r7ReferralIssueEligible = false;
   let referralIssuePermitted = false;
   try {
-    const authority = resolveR8CreatorCommercialContractAuthorityV1(env);
-    if (authority === 'FAIL_CLOSED_INCONSISTENT') {
-      return { ok: false, error: 'PORTAL_UNAVAILABLE' };
-    }
-
     r7ReferralIssueEligible = await isCreatorReferralCapabilityPermittedV1(
       data.economic_identity_id as string,
       profileStatus,

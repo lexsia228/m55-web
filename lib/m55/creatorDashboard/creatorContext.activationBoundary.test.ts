@@ -26,9 +26,11 @@ describe('creatorContext / compliance / settlement fail-closed wiring', () => {
 
     const sessionFn = src.slice(src.indexOf('export async function resolveCreatorContextFromSession'));
     const sessionRejectIdx = sessionFn.indexOf("authority === 'FAIL_CLOSED_INCONSISTENT'");
+    const sessionProfileDbIdx = sessionFn.indexOf("from('m55_creator_profiles')");
     const sessionOmIdx = sessionFn.indexOf('isOperatingModelReferralGateMetV1');
     assert.ok(sessionRejectIdx >= 0);
-    assert.ok(sessionRejectIdx < sessionOmIdx);
+    assert.ok(sessionProfileDbIdx > sessionRejectIdx);
+    assert.ok(sessionOmIdx > sessionRejectIdx);
   });
 
   it('compliance rejects inconsistent before getSupabaseAdmin / RPC / table', () => {
