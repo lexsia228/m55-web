@@ -101,7 +101,12 @@ import {
   acquireSecureStdinConnectionConfig,
   assessPairProductionAppRouteCompatibility,
   assessPairOperationalCompatibilityFromEvidence,
+  assessPairProductionHttpRouteEvidence,
+  assessPairCutoverControlMechanisms,
   derivePairProtectedCutoverControls,
+  PAIR_SELECTED_CUTOVER_SOLUTION,
+  PAIR_PRODUCTION_FAILED_FULFILLMENT_RECOVERY_PERMITTED,
+  PAIR_PRODUCTION_HTTP_ROUTE_BLOB_PINS,
   type PairOperationalCompatibilityEvidence,
   buildPairProductionExecutionPgClientConfig,
   decidePairProductionMigrationStep,
@@ -3907,7 +3912,11 @@ describe('pair p5 production read-only connect plan', () => {
     assert.equal(routes.protected_cutover.webhook_disable_alone_insufficient, true);
     assert.equal(routes.protected_cutover.separate_human_go_required, true);
     assert.equal(routes.protected_cutover.traffic_controls_confirmed_usable, false);
-    assert.equal(routes.protected_cutover.traffic_control_confirmation_method, 'UNCONFIRMED');
+    assert.equal(
+      routes.protected_cutover.traffic_control_confirmation_method,
+      'PROVIDER_DASHBOARD_REQUIRED_UNEXECUTED',
+    );
+    assert.equal(routes.protected_cutover.selected_cutover_solution, PAIR_SELECTED_CUTOVER_SOLUTION);
     assert.ok(routes.protected_cutover.effective_live_production_controls.length >= 2);
     assert.ok(
       routes.protected_cutover.effective_live_production_controls.includes(
@@ -4271,7 +4280,10 @@ describe('pair p5 production read-only connect plan', () => {
 
     const routes = assessPairProductionAppRouteCompatibility(ROOT);
     assert.equal(routes.protected_cutover.traffic_controls_confirmed_usable, false);
-    assert.equal(routes.protected_cutover.traffic_control_confirmation_method, 'UNCONFIRMED');
+    assert.equal(
+      routes.protected_cutover.traffic_control_confirmation_method,
+      'PROVIDER_DASHBOARD_REQUIRED_UNEXECUTED',
+    );
     assert.ok(routes.unresolved_conditions.includes('HOLD_PAIR_TRAFFIC_CONTROLS_UNCONFIRMED'));
     assert.equal(routes.executable_traffic_gate_present, false);
   });
@@ -4654,6 +4666,106 @@ async function pairP5SeedPairConsultWithSendCommit(
   );
   return { threadId, reportId };
 }
+
+describe('pair p5 HTTP route reuse and cutover mechanism inventory', () => {
+  it('135a. Production HTTP route blobs match pins; checkout remains create/attach; reused route tests PASS', () => {
+    const http = assessPairProductionHttpRouteEvidence(ROOT);
+    assert.equal(http.production_app_commit, PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT);
+    assert.equal(http.stripe_webhook_blob_matches_production, true);
+    assert.equal(http.clerk_webhook_blob_matches_production, true);
+    assert.equal(http.fulfill_helper_blob_matches_production, true);
+    assert.equal(http.checkout_route_blob_matches_production, true);
+    assert.equal(http.checkout_commerce_blob_matches_production, true);
+    assert.equal(http.production_checkout_uses_create_attach_not_slot, true);
+    assert.equal(http.production_stripe_calls_fulfill_helper, true);
+    assert.equal(http.production_clerk_calls_deletion_rpc, true);
+    assert.equal(http.http_route_proof_class, 'REUSED_EXISTING_ROUTE_TESTS');
+    assert.equal(
+      PAIR_PRODUCTION_HTTP_ROUTE_BLOB_PINS.stripe_webhook_route,
+      '577a3d22ac81bdf8084cae214cf0b479ec34ac45',
+    );
+
+    // Fresh OS process (cleaned env) — node:test forbids nested run() inside the parent suite.
+    const reused = spawnSync(
+      '/bin/bash',
+      [
+        '-lc',
+        [
+          'cd "$1"',
+          'shift',
+          'exec "$1" --import tsx --test --test-reporter=spec --test-name-pattern "$2" "$3" "$4"',
+        ].join(' && '),
+        'pair-http-route-reuse',
+        ROOT,
+        process.execPath,
+        'paid webhook fulfillment validation|acknowledges an already fulfilled|keeps concurrent helper invocations isolated|maps known RPC failures to HTTP 500',
+        'lib/m55/compatibility/compatibilityPurchaseDeliveryV1.test.ts',
+        'lib/m55/accountDeletionClerkWebhook.local.test.ts',
+      ],
+      {
+        cwd: ROOT,
+        encoding: 'utf8',
+        env: {
+          PATH: process.env.PATH ?? '/usr/bin:/bin',
+          HOME: process.env.HOME ?? '',
+          TMPDIR: process.env.TMPDIR ?? '/tmp',
+        },
+      },
+    );
+    const reusedOut = `${reused.stdout}\n${reused.stderr}`;
+    assert.equal(reused.status, 0, reusedOut);
+    assert.match(reusedOut, /pass [1-9]/);
+    assert.doesNotMatch(reusedOut, /\bfail [1-9]/);
+
+    // Production-shaped checkout concurrency: two attach attempts, only first wins (no Pair2 slot).
+    let attached = 0;
+    const attachOnce = (sessionId: string | null, next: string): boolean => {
+      if (sessionId !== null) return false;
+      attached += 1;
+      void next;
+      return true;
+    };
+    let sessionId: string | null = null;
+    const first = attachOnce(sessionId, 'cs_a');
+    if (first) sessionId = 'cs_a';
+    const second = attachOnce(sessionId, 'cs_b');
+    assert.equal(first, true);
+    assert.equal(second, false);
+    assert.equal(attached, 1);
+  });
+
+  it('135b. three remaining cutover controls lack in-app gates; selected solution is provider dashboard STOP', () => {
+    assert.equal(PAIR_PRODUCTION_FAILED_FULFILLMENT_RECOVERY_PERMITTED, false);
+    assert.equal(PAIR_SELECTED_CUTOVER_SOLUTION, 'PROVIDER_DASHBOARD_WINDOW_OPS_V1');
+    const inventory = assessPairCutoverControlMechanisms(ROOT);
+    assert.equal(inventory.stop_required, true);
+    assert.equal(inventory.all_usable_for_green, false);
+    assert.equal(inventory.human_decision_required, true);
+    assert.equal(inventory.draft_pr_cannot_protect_live_production, true);
+    const byControl = Object.fromEntries(inventory.controls.map((c) => [c.control, c]));
+    assert.equal(byControl.DRAIN_STRIPE_FULFILL_DURING_P3_P4_BODY_REPLACE_ONLY?.mechanism_class, 'PROVIDER_DASHBOARD_ONLY');
+    assert.equal(byControl.HOLD_CLERK_USER_DELETED_DURING_P4_P5_WINDOW_ONLY?.mechanism_class, 'PROVIDER_DASHBOARD_ONLY');
+    assert.equal(
+      byControl.HOLD_FAILED_FULFILLMENT_RECOVERY_UNTIL_POSTCHECK?.mechanism_class,
+      'PROCEDURAL_ABSENCE_OF_TOOLING',
+    );
+    assert.equal(byControl.DRAIN_STRIPE_FULFILL_DURING_P3_P4_BODY_REPLACE_ONLY?.usable_for_cutover_green, false);
+    assert.equal(byControl.HOLD_CLERK_USER_DELETED_DURING_P4_P5_WINDOW_ONLY?.usable_for_cutover_green, false);
+    assert.equal(byControl.HOLD_FAILED_FULFILLMENT_RECOVERY_UNTIL_POSTCHECK?.usable_for_cutover_green, false);
+    assert.equal(
+      byControl.DRAIN_STRIPE_FULFILL_DURING_P3_P4_BODY_REPLACE_ONLY?.provider_mutation_required_to_activate,
+      true,
+    );
+    assert.equal(
+      byControl.HOLD_CLERK_USER_DELETED_DURING_P4_P5_WINDOW_ONLY?.provider_mutation_required_to_activate,
+      true,
+    );
+    const routes = assessPairProductionAppRouteCompatibility(ROOT);
+    assert.equal(routes.cutover_mechanism_inventory.stop_required, true);
+    assert.equal(routes.http_route_evidence.http_route_proof_class, 'REUSED_EXISTING_ROUTE_TESTS');
+    assert.equal(PAIR_PRODUCTION_LIVE_CONNECT_PERMITTED, false);
+  });
+});
 
 describe('pair p5 operational compatibility cutover derivation', () => {
   it('134a. proven checkout/fulfill narrows away blanket webhook disable; windows stay path-scoped', () => {

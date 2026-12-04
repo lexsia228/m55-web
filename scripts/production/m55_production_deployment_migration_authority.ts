@@ -6,7 +6,7 @@
 
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 import {
@@ -4686,6 +4686,24 @@ export const PAIR_PRODUCTION_PROVIDER_CUTOVER_CONTROLS = [
 export type PairProductionProviderCutoverControl =
   (typeof PAIR_PRODUCTION_PROVIDER_CUTOVER_CONTROLS)[number];
 
+/** Production@review-baseline blob pins for HTTP route identity (not candidate HEAD). */
+export const PAIR_PRODUCTION_HTTP_ROUTE_BLOB_PINS = {
+  stripe_webhook_route: '577a3d22ac81bdf8084cae214cf0b479ec34ac45',
+  clerk_webhook_route: 'a294b9297cdfaadca5b2f1b993ea7a6d2f4f4a65',
+  compatibility_checkout_fulfillment: '91d846ffab8fb9ed8b5cb60f6d3cfe38d7c393ab',
+  compatibility_checkout_route: 'ddd87bc2bc0aade68688989c1f4a4e344ea19551',
+  compatibility_commerce_db: 'f8e2f00557a6c294838214f9d3530f5b4bcadea4',
+} as const;
+
+/**
+ * Selected concrete cutover solution when in-app gates are absent on live Production.
+ * Requires Human provider-dashboard execution; this module does not perform provider mutation.
+ */
+export const PAIR_SELECTED_CUTOVER_SOLUTION =
+  'PROVIDER_DASHBOARD_WINDOW_OPS_V1' as const;
+
+export const PAIR_PRODUCTION_FAILED_FULFILLMENT_RECOVERY_PERMITTED = false as const;
+
 export const PAIR_OPERATIONAL_PATH_VERDICTS = [
   'PROVEN_SAFE',
   'UNPROVEN',
@@ -4910,6 +4928,252 @@ export function assessPairOperationalCompatibilityFromEvidence(
   };
 }
 
+export type PairCutoverControlMechanismClass =
+  | 'IN_APP_EXECUTABLE_GATE'
+  | 'PROVIDER_DASHBOARD_ONLY'
+  | 'PROCEDURAL_ABSENCE_OF_TOOLING'
+  | 'ABSENT';
+
+export type PairCutoverControlMechanismAssessment = {
+  readonly control: PairProductionProviderCutoverControl;
+  readonly mechanism_class: PairCutoverControlMechanismClass;
+  readonly in_app_executable_on_live_production: false;
+  readonly machine_verifiable_without_provider_mutation: boolean;
+  readonly provider_mutation_required_to_activate: boolean;
+  readonly concrete_operation: string;
+  readonly usable_for_cutover_green: false;
+  readonly blocker: string;
+};
+
+export type PairCutoverMechanismInventory = {
+  readonly selected_solution: typeof PAIR_SELECTED_CUTOVER_SOLUTION;
+  readonly production_app_commit: typeof PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT;
+  readonly draft_pr_cannot_protect_live_production: true;
+  readonly controls: readonly PairCutoverControlMechanismAssessment[];
+  readonly all_usable_for_green: false;
+  readonly stop_required: true;
+  readonly human_decision_required: true;
+  readonly failed_fulfillment_recovery_permitted: typeof PAIR_PRODUCTION_FAILED_FULFILLMENT_RECOVERY_PERMITTED;
+  readonly unresolved_conditions: readonly string[];
+};
+
+/**
+ * Inventory live Production protection for the three remaining path-scoped controls.
+ * Abstract control names / Human attestation alone never set usable_for_cutover_green.
+ */
+export function assessPairCutoverControlMechanisms(
+  root = process.cwd(),
+): PairCutoverMechanismInventory {
+  const stripe = gitShowAtCommit(
+    root,
+    PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT,
+    'app/api/stripe/webhook/route.ts',
+  );
+  const clerk = gitShowAtCommit(
+    root,
+    PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT,
+    'app/api/clerk/webhook/route.ts',
+  );
+  const hasStripeKill =
+    stripe?.includes('PAIR_PRODUCTION') === true ||
+    stripe?.includes('M55_PAIR_CUTOVER') === true ||
+    stripe?.includes('DRAIN_STRIPE_FULFILL') === true;
+  const hasClerkKill =
+    clerk?.includes('PAIR_PRODUCTION') === true ||
+    clerk?.includes('M55_PAIR_CUTOVER') === true ||
+    clerk?.includes('HOLD_CLERK_USER_DELETED') === true;
+  const repairCompatScripts = PAIR_MIGRATION_REGISTRY_PATHS.length >= 0; // keep root used
+  void repairCompatScripts;
+  const compatibilityRecoveryScriptPresent = (() => {
+    try {
+      const entries = readdirSync(join(root, 'scripts/repair'));
+      return entries.some((name) => /compat|compatibility/i.test(name));
+    } catch {
+      return false;
+    }
+  })();
+
+  const controls: PairCutoverControlMechanismAssessment[] = [
+    {
+      control: 'DRAIN_STRIPE_FULFILL_DURING_P3_P4_BODY_REPLACE_ONLY',
+      mechanism_class: hasStripeKill ? 'IN_APP_EXECUTABLE_GATE' : 'PROVIDER_DASHBOARD_ONLY',
+      in_app_executable_on_live_production: false,
+      machine_verifiable_without_provider_mutation: false,
+      provider_mutation_required_to_activate: true,
+      concrete_operation:
+        'Stripe Dashboard → Production webhook endpoint Disabled for the exact P3 and P4 apply transactions; re-enable only after each version postcheck; wait until in-flight delivery attempts = 0 (no Replay)',
+      usable_for_cutover_green: false,
+      blocker: 'HOLD_PAIR_CUTOVER_DRAIN_REQUIRES_PROVIDER_DASHBOARD',
+    },
+    {
+      control: 'HOLD_CLERK_USER_DELETED_DURING_P4_P5_WINDOW_ONLY',
+      mechanism_class: hasClerkKill ? 'IN_APP_EXECUTABLE_GATE' : 'PROVIDER_DASHBOARD_ONLY',
+      in_app_executable_on_live_production: false,
+      machine_verifiable_without_provider_mutation: false,
+      provider_mutation_required_to_activate: true,
+      concrete_operation:
+        'Clerk Dashboard → Production user.deleted webhook Disabled from P4 COMMIT ACK until P5 postcheck GREEN (deletion fails when Pair send_commits exist under RESTRICT)',
+      usable_for_cutover_green: false,
+      blocker: 'HOLD_PAIR_CUTOVER_CLERK_HOLD_REQUIRES_PROVIDER_DASHBOARD',
+    },
+    {
+      control: 'HOLD_FAILED_FULFILLMENT_RECOVERY_UNTIL_POSTCHECK',
+      mechanism_class: compatibilityRecoveryScriptPresent
+        ? 'ABSENT'
+        : 'PROCEDURAL_ABSENCE_OF_TOOLING',
+      in_app_executable_on_live_production: false,
+      machine_verifiable_without_provider_mutation: !compatibilityRecoveryScriptPresent,
+      provider_mutation_required_to_activate: false,
+      concrete_operation:
+        'No compatibility failed-fulfillment recovery script under scripts/repair; PAIR_PRODUCTION_FAILED_FULFILLMENT_RECOVERY_PERMITTED=false; do not run DTR repair tooling against Pair checkout sessions until integrated postcheck GREEN',
+      usable_for_cutover_green: false,
+      blocker: compatibilityRecoveryScriptPresent
+        ? 'HOLD_PAIR_COMPAT_RECOVERY_TOOLING_UNGATED'
+        : 'HOLD_PAIR_FAILED_FULFILLMENT_HOLD_NEEDS_HUMAN_OPS_ATTESTATION_FORBIDDEN_ALONE',
+    },
+  ];
+
+  return {
+    selected_solution: PAIR_SELECTED_CUTOVER_SOLUTION,
+    production_app_commit: PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT,
+    draft_pr_cannot_protect_live_production: true,
+    controls,
+    all_usable_for_green: false,
+    stop_required: true,
+    human_decision_required: true,
+    failed_fulfillment_recovery_permitted: PAIR_PRODUCTION_FAILED_FULFILLMENT_RECOVERY_PERMITTED,
+    unresolved_conditions: [
+      'HOLD_PAIR_CUTOVER_DRAIN_REQUIRES_PROVIDER_DASHBOARD',
+      'HOLD_PAIR_CUTOVER_CLERK_HOLD_REQUIRES_PROVIDER_DASHBOARD',
+      'HOLD_PAIR_PROVIDER_CUTOVER_GO_REQUIRED',
+      'HOLD_PAIR_TRAFFIC_CONTROLS_UNCONFIRMED',
+    ],
+  };
+}
+
+export type PairProductionHttpRouteEvidence = {
+  readonly production_app_commit: typeof PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT;
+  readonly stripe_webhook_blob_matches_production: boolean;
+  readonly clerk_webhook_blob_matches_production: boolean;
+  readonly fulfill_helper_blob_matches_production: boolean;
+  readonly checkout_route_blob_matches_production: boolean;
+  readonly checkout_commerce_blob_matches_production: boolean;
+  readonly production_checkout_uses_create_attach_not_slot: boolean;
+  readonly production_stripe_calls_fulfill_helper: boolean;
+  readonly production_clerk_calls_deletion_rpc: boolean;
+  readonly http_route_proof_class: 'REUSED_EXISTING_ROUTE_TESTS' | 'UNPROVEN';
+  readonly reused_route_test_targets: readonly string[];
+  readonly hold_reasons: readonly string[];
+};
+
+function gitBlobShaAtCommit(root: string, commit: string, path: string): string | null {
+  const result = spawnSync('git', ['rev-parse', `${commit}:${path}`], {
+    cwd: root,
+    encoding: 'utf8',
+  });
+  if (result.status !== 0) return null;
+  return result.stdout.trim();
+}
+
+/** HTTP/route identity vs Production commit — distinct from disposable SQL/RPC proof. */
+export function assessPairProductionHttpRouteEvidence(
+  root = process.cwd(),
+): PairProductionHttpRouteEvidence {
+  const commit = PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT;
+  const stripeBlob = gitBlobShaAtCommit(root, commit, 'app/api/stripe/webhook/route.ts');
+  const clerkBlob = gitBlobShaAtCommit(root, commit, 'app/api/clerk/webhook/route.ts');
+  const fulfillBlob = gitBlobShaAtCommit(
+    root,
+    commit,
+    'lib/m55/compatibility/compatibilityCheckoutFulfillment.ts',
+  );
+  const checkoutBlob = gitBlobShaAtCommit(root, commit, 'app/api/compatibility/checkout/route.ts');
+  const commerceBlob = gitBlobShaAtCommit(
+    root,
+    commit,
+    'lib/m55/compatibility/compatibilityCommerceDb.ts',
+  );
+  const headStripe = gitBlobShaAtCommit(root, 'HEAD', 'app/api/stripe/webhook/route.ts');
+  const headClerk = gitBlobShaAtCommit(root, 'HEAD', 'app/api/clerk/webhook/route.ts');
+  const headFulfill = gitBlobShaAtCommit(
+    root,
+    'HEAD',
+    'lib/m55/compatibility/compatibilityCheckoutFulfillment.ts',
+  );
+
+  const stripeSrc = gitShowAtCommit(root, commit, 'app/api/stripe/webhook/route.ts');
+  const clerkSrc = gitShowAtCommit(root, commit, 'app/api/clerk/webhook/route.ts');
+  const checkoutSrc = gitShowAtCommit(root, commit, 'app/api/compatibility/checkout/route.ts');
+  const commerceSrc = gitShowAtCommit(root, commit, 'lib/m55/compatibility/compatibilityCommerceDb.ts');
+
+  const stripe_webhook_blob_matches_production =
+    stripeBlob === PAIR_PRODUCTION_HTTP_ROUTE_BLOB_PINS.stripe_webhook_route &&
+    stripeBlob === headStripe;
+  const clerk_webhook_blob_matches_production =
+    clerkBlob === PAIR_PRODUCTION_HTTP_ROUTE_BLOB_PINS.clerk_webhook_route &&
+    clerkBlob === headClerk;
+  const fulfill_helper_blob_matches_production =
+    fulfillBlob === PAIR_PRODUCTION_HTTP_ROUTE_BLOB_PINS.compatibility_checkout_fulfillment &&
+    fulfillBlob === headFulfill;
+  const checkout_route_blob_matches_production =
+    checkoutBlob === PAIR_PRODUCTION_HTTP_ROUTE_BLOB_PINS.compatibility_checkout_route;
+  const checkout_commerce_blob_matches_production =
+    commerceBlob === PAIR_PRODUCTION_HTTP_ROUTE_BLOB_PINS.compatibility_commerce_db;
+
+  const production_checkout_uses_create_attach_not_slot =
+    checkoutSrc?.includes('createCompatibilityPurchaseContext') === true &&
+    checkoutSrc?.includes('attachCompatibilityCheckoutSession') === true &&
+    commerceSrc?.includes('m55_acquire_compatibility_checkout_create_slot_v1') !== true &&
+    checkoutSrc?.includes('m55_acquire_compatibility_checkout_create_slot_v1') !== true;
+
+  const production_stripe_calls_fulfill_helper =
+    stripeSrc?.includes('fulfillCompatibilityCheckoutSession') === true;
+  const production_clerk_calls_deletion_rpc =
+    clerkSrc?.includes("'m55_account_deletion_process_v1'") === true;
+
+  const hold_reasons: string[] = [];
+  if (!stripe_webhook_blob_matches_production) {
+    hold_reasons.push('HOLD_PAIR_HTTP_STRIPE_ROUTE_NOT_PRODUCTION_IDENTICAL');
+  }
+  if (!clerk_webhook_blob_matches_production) {
+    hold_reasons.push('HOLD_PAIR_HTTP_CLERK_ROUTE_NOT_PRODUCTION_IDENTICAL');
+  }
+  if (!fulfill_helper_blob_matches_production) {
+    hold_reasons.push('HOLD_PAIR_HTTP_FULFILL_HELPER_NOT_PRODUCTION_IDENTICAL');
+  }
+  if (!production_checkout_uses_create_attach_not_slot) {
+    hold_reasons.push('HOLD_PAIR_HTTP_CHECKOUT_PRODUCTION_PATH_UNVERIFIED');
+  }
+
+  const reused_route_test_targets = [
+    'lib/m55/compatibility/compatibilityPurchaseDeliveryV1.test.ts#paid webhook fulfillment validation',
+    'lib/m55/accountDeletionClerkWebhook.local.test.ts#keeps concurrent helper invocations isolated',
+    'lib/m55/accountDeletionClerkWebhook.local.test.ts#maps known RPC failures to HTTP 500',
+  ] as const;
+
+  const http_route_proof_class =
+    hold_reasons.length === 0 &&
+    production_stripe_calls_fulfill_helper &&
+    production_clerk_calls_deletion_rpc
+      ? ('REUSED_EXISTING_ROUTE_TESTS' as const)
+      : ('UNPROVEN' as const);
+
+  return {
+    production_app_commit: commit,
+    stripe_webhook_blob_matches_production,
+    clerk_webhook_blob_matches_production,
+    fulfill_helper_blob_matches_production,
+    checkout_route_blob_matches_production,
+    checkout_commerce_blob_matches_production,
+    production_checkout_uses_create_attach_not_slot,
+    production_stripe_calls_fulfill_helper,
+    production_clerk_calls_deletion_rpc,
+    http_route_proof_class,
+    reused_route_test_targets,
+    hold_reasons,
+  };
+}
+
 export type PairProductionProtectedCutoverAssessment = {
   draft_pr_app_hold_effective_on_live_production: false;
   webhook_disable_alone_insufficient: true;
@@ -4918,7 +5182,8 @@ export type PairProductionProtectedCutoverAssessment = {
   operational_safety: PairOperationalOldAppNewSchemaState | typeof PAIR_P5_STATIC_OLD_APP_NEW_SCHEMA;
   effective_live_production_controls: readonly PairProductionProviderCutoverControl[];
   traffic_controls_confirmed_usable: false;
-  traffic_control_confirmation_method: 'UNCONFIRMED';
+  traffic_control_confirmation_method: 'PROVIDER_DASHBOARD_REQUIRED_UNEXECUTED';
+  selected_cutover_solution: typeof PAIR_SELECTED_CUTOVER_SOLUTION;
   separate_human_go_required: true;
   unresolved_conditions: readonly string[];
 };
@@ -4938,6 +5203,8 @@ export type PairProductionAppRouteCompatibility = {
   executable_traffic_gate_present: boolean;
   protected_cutover: PairProductionProtectedCutoverAssessment;
   operational_assessment: PairOperationalCompatibilityAssessment | null;
+  http_route_evidence: PairProductionHttpRouteEvidence;
+  cutover_mechanism_inventory: PairCutoverMechanismInventory;
   minimum_unapproved_gate_paths: typeof PAIR_PRODUCTION_TRAFFIC_GATE_PATHS;
   unresolved_conditions: readonly string[];
 };
@@ -4987,15 +5254,22 @@ export function assessPairProductionAppRouteCompatibility(
   const operational_assessment = operationalEvidence
     ? assessPairOperationalCompatibilityFromEvidence(operationalEvidence)
     : null;
+  const http_route_evidence = assessPairProductionHttpRouteEvidence(root);
+  const cutover_mechanism_inventory = assessPairCutoverControlMechanisms(root);
 
   const unresolved: string[] = [];
   if (!operational_assessment || operational_assessment.operational_old_app_new_schema !== 'PROVEN') {
     unresolved.push('HOLD_PAIR_OPERATIONAL_COMPATIBILITY_UNPROVEN');
   }
+  if (http_route_evidence.http_route_proof_class !== 'REUSED_EXISTING_ROUTE_TESTS') {
+    unresolved.push('HOLD_PAIR_HTTP_ROUTE_PROOF_UNPROVEN');
+  }
+  unresolved.push(...http_route_evidence.hold_reasons);
   unresolved.push('HOLD_PAIR_P3_FULFILL_CONCURRENCY_WINDOW');
   unresolved.push('HOLD_PAIR_P4_P5_DELETION_FK_RESTRICT');
   unresolved.push('HOLD_PAIR_PROVIDER_CUTOVER_GO_REQUIRED');
   unresolved.push('HOLD_PAIR_TRAFFIC_CONTROLS_UNCONFIRMED');
+  unresolved.push(...cutover_mechanism_inventory.unresolved_conditions);
   if (operational_assessment) {
     unresolved.push(...operational_assessment.hold_reasons);
   }
@@ -5023,11 +5297,14 @@ export function assessPairProductionAppRouteCompatibility(
       operational_safety: operational_assessment?.operational_old_app_new_schema ?? PAIR_P5_STATIC_OLD_APP_NEW_SCHEMA,
       effective_live_production_controls,
       traffic_controls_confirmed_usable: false,
-      traffic_control_confirmation_method: 'UNCONFIRMED',
+      traffic_control_confirmation_method: 'PROVIDER_DASHBOARD_REQUIRED_UNEXECUTED',
+      selected_cutover_solution: PAIR_SELECTED_CUTOVER_SOLUTION,
       separate_human_go_required: true,
       unresolved_conditions: [...new Set(unresolved)],
     },
     operational_assessment,
+    http_route_evidence,
+    cutover_mechanism_inventory,
     minimum_unapproved_gate_paths: PAIR_PRODUCTION_TRAFFIC_GATE_PATHS,
     unresolved_conditions: [...new Set(unresolved)],
   };

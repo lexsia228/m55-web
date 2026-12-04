@@ -217,7 +217,7 @@ Between deployment READY and `PRODUCTION_CHAIN_GREEN`:
 
 Policy class: **B — no real traffic path invokes new schema before migration GREEN**
 
-Protected cutover is **path-scoped** via `derivePairProtectedCutoverControls` (window-only drain / P4–P5 deletion hold when routes are PROVEN_SAFE). Blanket Stripe/Clerk webhook disable is not the default. Controls remain **HOLD** until usable confirmation (`traffic_controls_confirmed_usable=false`).
+Protected cutover is **path-scoped** via `derivePairProtectedCutoverControls`. Live Production has **no in-app gates** for the three remaining controls; selected solution `PROVIDER_DASHBOARD_WINDOW_OPS_V1` (Stripe webhook Disabled only across P3/P4 apply txns; Clerk `user.deleted` Disabled from P4 ACK→P5 postcheck; no compatibility recovery tooling / `PAIR_PRODUCTION_FAILED_FULFILLMENT_RECOVERY_PERMITTED=false`). `traffic_controls_confirmed_usable=false` until Human executes those provider ops (attestation alone ≠ GREEN). Draft PR cannot protect live Production.
 
 ## Required Production env key names (values forbidden in evidence)
 
