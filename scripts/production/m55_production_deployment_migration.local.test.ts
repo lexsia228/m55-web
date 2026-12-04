@@ -97,15 +97,20 @@ import {
   acquirePairObservationBundleFromExecutedSessionRows,
   acquireSecureStdinConnectionConfig,
   assessPairProductionAppRouteCompatibility,
+  buildPairProductionExecutionPgClientConfig,
   decidePairProductionMigrationStep,
+  executePairProductionOneVersionViaLiveTransport,
   executePairProductionOneVersionViaTransport,
   planPairProductionReadOnlyConnect,
+  preparePairProductionOneVersionApplyPlan,
+  sealPairProductionObservationViaLiveTransport,
   sealPairProductionObservationViaTransport,
   PAIR_PRODUCTION_CONNECTION_USER,
   PAIR_PRODUCTION_LIVE_CONNECT_PERMITTED,
   PAIR_PRODUCTION_PROJECT_REF,
   PAIR_PRODUCTION_PROVIDER_CUTOVER_CONTROLS,
   PAIR_PRODUCTION_SESSION_POOLER_HOST,
+  PAIR_PRODUCTION_TRANSPORT_EVIDENCE_PROFILE,
   buildPairObservationAcquisitionBundle,
   decidePairLocalSyntheticMigrationStep,
   serializePairProductionObservationCsvV1,
@@ -3886,172 +3891,224 @@ describe('pair p5 production read-only connect plan', () => {
     assert.equal(routes.production_app_calls_pair2_checkout_slot, false);
     assert.equal(routes.operational_safety, PAIR_P5_STATIC_OLD_APP_NEW_SCHEMA);
     assert.equal(routes.protected_cutover.draft_pr_app_hold_effective_on_live_production, false);
+    assert.equal(routes.protected_cutover.webhook_disable_alone_insufficient, true);
     assert.equal(routes.protected_cutover.separate_human_go_required, true);
-    assert.deepEqual([...routes.protected_cutover.effective_live_production_controls], [
-      ...PAIR_PRODUCTION_PROVIDER_CUTOVER_CONTROLS,
-    ]);
+    assert.ok(routes.protected_cutover.effective_live_production_controls.length >= 6);
     assert.equal(validatePairProductionApproval({
       human_production_migration_apply_authorized: true,
       observation_acquisition_bundle: { acquisition_channel: 'PRODUCTION_READ_ONLY_SESSION_SQL' },
     }, ROOT).ok, false);
   });
 
-  it('131. mock transport seals Production observation and authorizes one-version apply without a live socket', async () => {
+  it('131. real live transport is implemented; mock seal cannot elevate; Human GO is the only wait', async () => {
+    assert.equal(PAIR_PRODUCTION_LIVE_CONNECT_PERMITTED, false);
+    assert.equal(
+      PAIR_PRODUCTION_TRANSPORT_EVIDENCE_PROFILE,
+      'PG_REAL_SESSION_POOLER_TLS_PINNED_V1',
+    );
+
     const production = await acquireSecureStdinConnectionConfig({
       readBytes: () => stdinConfig(PAIR_PRODUCTION_SESSION_POOLER_HOST, PAIR_PRODUCTION_CONNECTION_USER),
     });
     assert.equal(production.ok, true);
     if (!production.ok) return;
-    const plan = planPairProductionReadOnlyConnect(production, true);
+    const secrets = production.releaseConnectionSecrets();
+    const clientConfig = buildPairProductionExecutionPgClientConfig(secrets);
+    production.cleanup();
+    assert.equal(clientConfig.ok, true);
+    if (!clientConfig.ok) return;
+    assert.equal(clientConfig.config.host, PAIR_PRODUCTION_SESSION_POOLER_HOST);
+    assert.equal(clientConfig.config.user, PAIR_PRODUCTION_CONNECTION_USER);
+    assert.equal(clientConfig.config.tlsServerName, PAIR_PRODUCTION_SESSION_POOLER_HOST);
+    assert.equal(typeof clientConfig.config.password, 'string');
+    assert.ok(clientConfig.config.password.length > 0);
+    const publicConfig = { ...clientConfig.config, password: '[redacted]' };
+    assert.equal(JSON.stringify(publicConfig).includes('synthetic-not-a-live-secret'), false);
+
+    const planAcquisition = await acquireSecureStdinConnectionConfig({
+      readBytes: () => stdinConfig(PAIR_PRODUCTION_SESSION_POOLER_HOST, PAIR_PRODUCTION_CONNECTION_USER),
+    });
+    assert.equal(planAcquisition.ok, true);
+    if (!planAcquisition.ok) return;
+    const plan = planPairProductionReadOnlyConnect(planAcquisition, true);
     assert.equal(plan.endpoint_pinned, true);
-    assert.equal(plan.tls_ca_pin_verified, true);
+    assert.equal(plan.host_fingerprint_verified, true);
     assert.equal(plan.live_connect_permitted, false);
     assert.equal(plan.live_connect_invoked, false);
-    assert.match(plan.failed_flags.join(','), /HOLD_PAIR_PRODUCTION_LIVE_CONNECT_FORBIDDEN/);
-    assert.equal(plan.failed_flags.includes('HOLD_PAIR_PRODUCTION_ENDPOINT_UNPINNED'), false);
 
-    const ready = computePairApplySetFromObservation({
-      history_versions: [],
-      external_predecessor_count: 1,
-      version_object_state: Object.fromEntries(PAIR_CANONICAL_VERSIONS.map((v) => [v, 'ABSENT' as const])),
-      fulfill_catalog: {
-        prosrc_md5: PAIR_FULFILL_PROSRC_MD5.base_20260713,
-        signature_present: true,
-        security_definer: true,
-        search_path_exact: true,
-        service_role_execute: true,
-        anon_execute: false,
-        authenticated_execute: false,
-      },
-      consult_threads_present: false,
-      consult_messages_present: false,
-      consult_send_commits_present: false,
-      consult_reserve_security_exact: false,
-      cascade_fk_exact_count: 0,
-      consult_thread_fk_total_count: 0,
-      pair1_owner_unique_exact: false,
-      pair1_identity_trigger_exact: false,
-      pair1_identity_owner_fk_exact: false,
-      pair2_checkout_fns_exact: false,
-      pair2_classify_fn_exact: false,
-      pair4_rls_force_all_exact: false,
-      pair4_commit_fns_exact: false,
-      pair4_ensure_fn_exact: false,
-      pair4_backfill_fn_exact: false,
-      pair4_messages_thread_fk_exact: false,
-      pair4_threads_report_owner_fk_exact: false,
-    });
-    assert.equal(ready.stop_required, false);
-    assert.equal(ready.required_apply_versions[0], PAIR_CANONICAL_VERSIONS[0]);
-    const oneVersion = [PAIR_CANONICAL_VERSIONS[0]];
-    const identity = ready.preflight_identity;
-    const catalogRow = buildPairSqlCatalogObservationFromPlan(ready, {
-      preview_ledger_count: 0,
-      external_predecessor_count: 1,
-    });
-
-    const liveDenied = await sealPairProductionObservationViaTransport({
+    const mockDenied = await sealPairProductionObservationViaTransport({
       connect_plan: plan,
-      transport_class: 'LIVE',
-      preflight_sql_row: catalogRow,
-      postcheck_pair_observed_preflight_identity: identity,
-      postcheck_pair_history_object_contract_green: false,
+      transport_class: 'MOCK',
+    });
+    assert.equal(mockDenied.ok, false);
+    assert.match((mockDenied.failed_flags ?? []).join(','), /HOLD_PAIR_PRODUCTION_MOCK_SEAL_FORBIDDEN/);
+    assert.equal(plan.production_query_seal_issued, false);
+
+    const liveAcquisition = await acquireSecureStdinConnectionConfig({
+      readBytes: () => stdinConfig(PAIR_PRODUCTION_SESSION_POOLER_HOST, PAIR_PRODUCTION_CONNECTION_USER),
+    });
+    assert.equal(liveAcquisition.ok, true);
+    if (!liveAcquisition.ok) return;
+    const liveDenied = await sealPairProductionObservationViaLiveTransport({
+      connect_plan: plan,
+      acquisition: liveAcquisition,
+      human_production_live_session_authorized: true,
       root: ROOT,
     });
     assert.equal(liveDenied.ok, false);
+    assert.equal(liveDenied.live_socket_opened, false);
     assert.match((liveDenied.failed_flags ?? []).join(','), /HOLD_PAIR_PRODUCTION_LIVE_CONNECT_FORBIDDEN/);
+    assert.equal(plan.live_connect_invoked, false);
+    assert.equal(plan.production_query_seal_issued, false);
 
-    const sealed = await sealPairProductionObservationViaTransport({
-      connect_plan: plan,
-      transport_class: 'MOCK',
-      preflight_sql_row: catalogRow,
-      postcheck_pair_observed_preflight_identity: identity,
-      postcheck_pair_history_object_contract_green: false,
-      root: ROOT,
-    });
-    assert.equal(sealed.ok, true, sealed.ok ? '' : sealed.failed_flags.join(','));
-    if (!sealed.ok) return;
-    assert.equal(sealed.session.live_socket_opened, false);
-    assert.equal(sealed.session.acquisition_bundle.acquisition_channel, 'PRODUCTION_READ_ONLY_SESSION_SQL');
-    assert.equal(plan.production_query_seal_issued, true);
+    const applyPlan = preparePairProductionOneVersionApplyPlan(PAIR_CANONICAL_VERSIONS[0], ROOT);
+    assert.equal(applyPlan.ok, true);
+    if (!applyPlan.ok) return;
+    assert.ok(applyPlan.statements.length > 1);
+    assert.equal(/^\s*SELECT\s+1\s*;?\s*$/i.test(applyPlan.statements[0] ?? ''), false);
+    assert.match(applyPlan.history_insert_sql, /schema_migrations/);
 
-    const abnormal = decidePairProductionMigrationStep({
-      connect_plan: plan,
-      sealed_session: sealed.session,
-      human_production_migration_apply_authorized: true,
-      human_local_synthetic_migration_apply_authorized: true,
-      acquisition_channel: 'LOCAL_DISPOSABLE_SESSION_SQL',
-      approved_preflight_identity: 'c'.repeat(32),
-      observed_preflight_identity: 'd'.repeat(32),
-      postcheck_identity: 'e'.repeat(32),
-      approved_required_apply_versions: oneVersion,
-      observed_required_apply_versions: [PAIR_CANONICAL_VERSIONS[1]],
-      commit_ack_class: 'COMMIT_ACK_AMBIGUOUS',
-      observation_stop_required: false,
-      history_gap: true,
-    });
-    assert.equal(abnormal.action, 'STOP');
-    assert.match(abnormal.failed_flags.join(','), /HOLD_PAIR_STALE_PREFLIGHT/);
-    assert.match(abnormal.failed_flags.join(','), /HOLD_PAIR_LOCAL_SYNTHETIC_CANNOT_AUTHORIZE_PRODUCTION/);
-
-    const decision = decidePairProductionMigrationStep({
-      connect_plan: plan,
-      sealed_session: sealed.session,
-      human_production_migration_apply_authorized: true,
-      acquisition_channel: 'PRODUCTION_READ_ONLY_SESSION_SQL',
-      approved_preflight_identity: identity,
-      observed_preflight_identity: identity,
-      postcheck_identity: identity,
-      approved_required_apply_versions: oneVersion,
-      observed_required_apply_versions: oneVersion,
-      commit_ack_class: 'NOT_STARTED',
-      observation_stop_required: ready.stop_required,
-      history_gap: false,
-    });
-    assert.equal(decision.action, 'APPLY_ONE', decision.failed_flags.join(','));
-    assert.equal(decision.production_authorization, 'AUTHORIZED_ONE_VERSION');
-    assert.equal(decision.version, PAIR_CANONICAL_VERSIONS[0]);
-    assert.equal(decision.production_apply_established, true);
-
-    const applied: string[] = [];
-    const executed = await executePairProductionOneVersionViaTransport({
-      decision,
-      sealed_session: sealed.session,
-      apply_version: async (version) => {
-        applied.push(version);
+    const callbackDenied = await executePairProductionOneVersionViaTransport({
+      decision: {
+        action: 'APPLY_ONE',
+        version: PAIR_CANONICAL_VERSIONS[0],
+        production_apply_established: true,
+        production_authorization: 'AUTHORIZED_ONE_VERSION',
+        next_version_eligible: true,
+        preconditions_consistent: true,
+        failed_flags: [],
       },
-    });
-    assert.equal(executed.ok, true, executed.ok ? '' : executed.failed_flags.join(','));
-    if (!executed.ok) return;
-    assert.equal(executed.commit_ack_class, 'DEFINITIVE_COMMIT_ACK');
-    assert.equal(executed.live_socket_opened, false);
-    assert.deepEqual(applied, [PAIR_CANONICAL_VERSIONS[0]]);
-
-    const forgedSeal = decidePairProductionMigrationStep({
-      connect_plan: plan,
       sealed_session: {
         connect_plan: plan,
         acquisition_bundle: buildPairObservationAcquisitionBundle({
-          preflight_sql_row: catalogRow,
-          postcheck_pair_observed_preflight_identity: identity,
+          preflight_sql_row: buildPairSqlCatalogObservationFromPlan(
+            computePairApplySetFromObservation({
+              history_versions: [],
+              external_predecessor_count: 1,
+              version_object_state: Object.fromEntries(
+                PAIR_CANONICAL_VERSIONS.map((v) => [v, 'ABSENT' as const]),
+              ),
+              fulfill_catalog: null,
+              consult_threads_present: false,
+              consult_messages_present: false,
+              consult_send_commits_present: false,
+              consult_reserve_security_exact: false,
+              cascade_fk_exact_count: 0,
+              consult_thread_fk_total_count: 0,
+              pair1_owner_unique_exact: false,
+              pair1_identity_trigger_exact: false,
+              pair1_identity_owner_fk_exact: false,
+              pair2_checkout_fns_exact: false,
+              pair2_classify_fn_exact: false,
+              pair4_rls_force_all_exact: false,
+              pair4_commit_fns_exact: false,
+              pair4_ensure_fn_exact: false,
+              pair4_backfill_fn_exact: false,
+              pair4_messages_thread_fk_exact: false,
+              pair4_threads_report_owner_fk_exact: false,
+            }),
+            { preview_ledger_count: 0, external_predecessor_count: 1 },
+          ),
+          postcheck_pair_observed_preflight_identity: 'a'.repeat(32),
           postcheck_pair_history_object_contract_green: false,
           root: ROOT,
         }),
-        transport_class: 'MOCK',
+        transport_class: 'LIVE',
+        transport_evidence_profile: PAIR_PRODUCTION_TRANSPORT_EVIDENCE_PROFILE,
         live_socket_opened: false,
+        registry_sha256: '0'.repeat(64),
       },
-      human_production_migration_apply_authorized: true,
-      acquisition_channel: 'PRODUCTION_READ_ONLY_SESSION_SQL',
-      approved_preflight_identity: identity,
-      observed_preflight_identity: identity,
-      postcheck_identity: identity,
-      approved_required_apply_versions: oneVersion,
-      observed_required_apply_versions: oneVersion,
-      commit_ack_class: 'NOT_STARTED',
-      observation_stop_required: false,
-      history_gap: false,
+      apply_version: async () => undefined,
     });
-    assert.equal(forgedSeal.action, 'STOP');
-    assert.match(forgedSeal.failed_flags.join(','), /HOLD_PAIR_PRODUCTION_LIVE_SESSION_SEAL_ABSENT/);
+    assert.equal(callbackDenied.ok, false);
+    assert.match(
+      (callbackDenied.failed_flags ?? []).join(','),
+      /HOLD_PAIR_PRODUCTION_CALLER_CALLBACK_FORBIDDEN/,
+    );
+
+    const applyDenied = await executePairProductionOneVersionViaLiveTransport({
+      decision: {
+        action: 'APPLY_ONE',
+        version: PAIR_CANONICAL_VERSIONS[0],
+        production_apply_established: true,
+        production_authorization: 'AUTHORIZED_ONE_VERSION',
+        next_version_eligible: true,
+        preconditions_consistent: true,
+        failed_flags: [],
+      },
+      sealed_session: {
+        connect_plan: plan,
+        acquisition_bundle: buildPairObservationAcquisitionBundle({
+          preflight_sql_row: buildPairSqlCatalogObservationFromPlan(
+            computePairApplySetFromObservation({
+              history_versions: [],
+              external_predecessor_count: 1,
+              version_object_state: Object.fromEntries(
+                PAIR_CANONICAL_VERSIONS.map((v) => [v, 'ABSENT' as const]),
+              ),
+              fulfill_catalog: null,
+              consult_threads_present: false,
+              consult_messages_present: false,
+              consult_send_commits_present: false,
+              consult_reserve_security_exact: false,
+              cascade_fk_exact_count: 0,
+              consult_thread_fk_total_count: 0,
+              pair1_owner_unique_exact: false,
+              pair1_identity_trigger_exact: false,
+              pair1_identity_owner_fk_exact: false,
+              pair2_checkout_fns_exact: false,
+              pair2_classify_fn_exact: false,
+              pair4_rls_force_all_exact: false,
+              pair4_commit_fns_exact: false,
+              pair4_ensure_fn_exact: false,
+              pair4_backfill_fn_exact: false,
+              pair4_messages_thread_fk_exact: false,
+              pair4_threads_report_owner_fk_exact: false,
+            }),
+            { preview_ledger_count: 0, external_predecessor_count: 1 },
+          ),
+          postcheck_pair_observed_preflight_identity: 'a'.repeat(32),
+          postcheck_pair_history_object_contract_green: false,
+          root: ROOT,
+        }),
+        transport_class: 'LIVE',
+        transport_evidence_profile: PAIR_PRODUCTION_TRANSPORT_EVIDENCE_PROFILE,
+        live_socket_opened: false,
+        registry_sha256: '0'.repeat(64),
+      },
+      acquisition: await acquireSecureStdinConnectionConfig({
+        readBytes: () => stdinConfig(PAIR_PRODUCTION_SESSION_POOLER_HOST, PAIR_PRODUCTION_CONNECTION_USER),
+      }),
+      human_production_migration_apply_authorized: true,
+      root: ROOT,
+    });
+    assert.equal(applyDenied.ok, false);
+    assert.equal(applyDenied.live_socket_opened, false);
+    assert.match(
+      (applyDenied.failed_flags ?? []).join(','),
+      /HOLD_PAIR_PRODUCTION_LIVE_CONNECT_FORBIDDEN|HOLD_PAIR_PRODUCTION_LIVE_SESSION_SEAL_ABSENT/,
+    );
+
+    const routes = assessPairProductionAppRouteCompatibility(ROOT);
+    assert.equal(routes.protected_cutover.webhook_disable_alone_insufficient, true);
+    assert.ok(
+      routes.protected_cutover.effective_live_production_controls.includes(
+        'STRIPE_DASHBOARD_PAUSE_NEW_COMPATIBILITY_CHECKOUT',
+      ),
+    );
+    assert.ok(
+      routes.protected_cutover.effective_live_production_controls.includes(
+        'HOLD_UNPROCESSED_STRIPE_EVENTS_NO_REPLAY_UNTIL_POSTCHECK',
+      ),
+    );
+    assert.ok(
+      routes.protected_cutover.effective_live_production_controls.includes(
+        'HOLD_FAILED_FULFILLMENT_RECOVERY_UNTIL_POSTCHECK',
+      ),
+    );
+    assert.deepEqual(
+      [...routes.protected_cutover.effective_live_production_controls],
+      [...PAIR_PRODUCTION_PROVIDER_CUTOVER_CONTROLS],
+    );
   });
 });
