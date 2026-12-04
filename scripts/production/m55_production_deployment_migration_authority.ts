@@ -1689,6 +1689,22 @@ function pairHistoryCount(versions: readonly string[], version: string): number 
   return versions.filter((v) => v === version).length;
 }
 
+/** Pair program history must be a contiguous prefix of PAIR_CANONICAL_VERSIONS (no gaps/out-of-order). */
+export function pairMigrationPriorHistorySatisfied(
+  history_versions: readonly string[],
+  version: string,
+): boolean {
+  const idx = PAIR_CANONICAL_VERSIONS.indexOf(version);
+  if (idx < 0) return false;
+  if (idx === 0) return true;
+  for (let i = 0; i < idx; i++) {
+    if (pairHistoryCount(history_versions, PAIR_CANONICAL_VERSIONS[i]) !== 1) {
+      return false;
+    }
+  }
+  return true;
+}
+
 /** Preview-only ledger version `20261008200000` occurrences in observed history (not total history length). */
 export function countPairPreviewLedgerInObservedHistory(history_versions: readonly string[]): number {
   return pairHistoryCount(history_versions, PAIR_P5_EXCLUDED_PREVIEW_LEDGER_VERSION);
@@ -2182,7 +2198,9 @@ export function computePairApplySetFromObservation(input: PairApplyObservation):
     verdicts.push(verdict);
     let status: PerVersionStatus;
     if (count > 1) status = 'HISTORY_SCHEMA_CONFLICT';
-    else if (count === 1 && verdict === 'EXACT') status = 'APPLIED_EXACT';
+    else if (count === 1 && !pairMigrationPriorHistorySatisfied(input.history_versions, entry.version)) {
+      status = 'HISTORY_SCHEMA_CONFLICT';
+    } else if (count === 1 && verdict === 'EXACT') status = 'APPLIED_EXACT';
     else if (count === 1 && verdict === 'UNKNOWN') status = 'UNKNOWN';
     else if (count === 1) status = 'HISTORY_SCHEMA_CONFLICT';
     else if (count === 0 && (verdict === 'EXACT' || verdict === 'PARTIAL')) status = 'OBJECT_STATE_PARTIAL';
@@ -3027,6 +3045,62 @@ export function runbookHasConditionalOrder(text: string): boolean {
     /DEPLOY_THEN_MIGRATE_ALLOWED/i.test(text) &&
     /conditional rollout order/i.test(text)
   );
+}
+
+/**
+ * Byte-faithful Pair-program slice of canonical preflight SQL (pair_program → pair_resolved plus
+ * pair_required_apply_versions / pair_stop_required selectors). Uses a direct history_rows read
+ * equivalent to supported supabase_migrations.schema_migrations access in full preflight.
+ * For LOCAL disposable PostgreSQL proof when the full integrated preflight exceeds container memory.
+ */
+export function buildPairProgramIsolatedPreflightProofSql(root = process.cwd()): string {
+  const fullPath = join(root, 'scripts/sql/production/m55_production_migration_preflight.sql');
+  const full = readFileSync(fullPath, 'utf8');
+  const programStart = full.indexOf('pair_program AS');
+  const mainSelect = full.indexOf('\nSELECT\n  apr.preflight_classification', programStart);
+  if (programStart < 0 || mainSelect < 0) {
+    throw new Error('PAIR_PROGRAM_ISOLATED_PREFLIGHT_SLICE_BOUNDARY_MISSING');
+  }
+  const pairCteBlock = full.slice(programStart, mainSelect).replace(/,\s*$/, '');
+  return `WITH
+history_rows AS (
+  SELECT version::text AS version
+  FROM supabase_migrations.schema_migrations
+  WHERE version IS NOT NULL
+),
+${pairCteBlock}
+SELECT
+  (SELECT pr.pair_program_id FROM pair_resolved pr) AS pair_program_id,
+  (SELECT pr.pair_versions FROM pair_resolved pr) AS pair_versions,
+  (SELECT pr.pair_statuses FROM pair_resolved pr) AS pair_per_version_statuses,
+  (SELECT pr.pair_history_object_contract_green FROM pair_resolved pr) AS pair_history_object_contract_green,
+  (SELECT pr.pair_observed_preflight_identity FROM pair_resolved pr) AS pair_observed_preflight_identity,
+  (
+    SELECT COALESCE(array_agg(pp.pair_versions[i] ORDER BY i), ARRAY[]::text[])
+    FROM pair_resolved pr
+    CROSS JOIN pair_program pp
+    CROSS JOIN generate_series(1, 5) AS i
+    WHERE (pr.pair_statuses)[i] = 'REQUIRED_APPLY'
+      AND NOT ('HISTORY_SCHEMA_CONFLICT' = ANY (pr.pair_statuses))
+      AND NOT ('OBJECT_STATE_PARTIAL' = ANY (pr.pair_statuses))
+      AND NOT ('BLOCKED_BY_PREDECESSOR' = ANY (pr.pair_statuses))
+      AND NOT ('UNKNOWN' = ANY (pr.pair_statuses))
+      AND (SELECT pc.ledger_count FROM pair_counts pc) = 0
+      AND (SELECT pc.pred_count FROM pair_counts pc) = 1
+  ) AS pair_required_apply_versions,
+  (
+    SELECT
+      ('HISTORY_SCHEMA_CONFLICT' = ANY (pr.pair_statuses))
+      OR ('OBJECT_STATE_PARTIAL' = ANY (pr.pair_statuses))
+      OR ('BLOCKED_BY_PREDECESSOR' = ANY (pr.pair_statuses))
+      OR ('UNKNOWN' = ANY (pr.pair_statuses))
+      OR (SELECT pc.ledger_count FROM pair_counts pc) <> 0
+      OR (SELECT pc.pred_count FROM pair_counts pc) IS DISTINCT FROM 1
+    FROM pair_resolved pr
+  ) AS pair_stop_required,
+  (SELECT pc.ledger_count FROM pair_counts pc) AS pair_observation_preview_ledger_count,
+  (SELECT pc.pred_count FROM pair_counts pc) AS pair_observation_external_predecessor_count;
+`;
 }
 
 export function runbookUnconditionalApplyWordingCount(text: string): number {

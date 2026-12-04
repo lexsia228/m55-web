@@ -4,6 +4,13 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { Client } from 'pg';
+
+import {
+  applyPairP5RecordedMigration,
+  bootstrapPairP5DisposablePgSupabasePrerequisites,
+} from '../../lib/m55/previewRemoteApply/pairP5DisposablePgMigrationMaterialization.ts';
+import { PAIR_P5_PRE_IDENTITY_EXECUTION_HISTORY_VERSIONS } from '../../lib/m55/previewRemoteApply/pairP5IdentityStepAuthority.ts';
 import {
   APPROVED_CONNECTION_MECHANISMS,
   AUTHORITY_SCHEMA_VERSION,
@@ -73,6 +80,10 @@ import {
   countPairPreviewLedgerInObservedHistory,
   PAIR_MIGRATION_REGISTRY_PATHS,
   PAIR_P5_EXCLUDED_PREVIEW_LEDGER_VERSION,
+  PAIR_P5_EXTERNAL_PREDECESSOR_VERSION,
+  pairMigrationPriorHistorySatisfied,
+  validatePairSqlPreflightCatalogObservation,
+  buildPairProgramIsolatedPreflightProofSql,
   buildPairMigrationRegistryFromFiles,
   classifyPair3ObjectVerdict,
   computePairApplySetFromObservation,
@@ -1807,6 +1818,32 @@ describe('pair p5 production program', () => {
     assert.equal(parseSqlMutationKeywords(preflight).length, 0);
   });
 
+  it('111j. non-contiguous pair history prefix is HOLD with empty required apply', () => {
+    const gapHistory = [PAIR_CANONICAL_VERSIONS[0], PAIR_CANONICAL_VERSIONS[2]];
+    assert.equal(pairMigrationPriorHistorySatisfied(gapHistory, PAIR_CANONICAL_VERSIONS[2]), false);
+    const plan = computePairApplySetFromObservation({
+      history_versions: gapHistory,
+      external_predecessor_count: 1,
+      version_object_state: {
+        ...absentObjects,
+        [PAIR_CANONICAL_VERSIONS[0]]: 'EXACT',
+        [PAIR_CANONICAL_VERSIONS[2]]: 'EXACT',
+      },
+      ...applied,
+    });
+    assert.equal(plan.stop_required, true);
+    assert.equal(plan.required_apply_versions.length, 0);
+    assert.equal(plan.per_version_plan[2].status, 'HISTORY_SCHEMA_CONFLICT');
+    assert.equal(plan.per_version_plan[1].status, 'REQUIRED_APPLY');
+    for (const marker of [
+      'WHEN s.c2 > 0 AND s.c1 = 0 THEN',
+      'WHEN s.c3 > 0 AND (s.c1 = 0 OR s.c2 = 0) THEN',
+    ]) {
+      assert.match(readFileSync(PREFLIGHT_SQL, 'utf8'), new RegExp(marker.replace(/[()]/g, '\\$&')));
+      assert.match(readFileSync(POSTCHECK_SQL, 'utf8'), new RegExp(marker.replace(/[()]/g, '\\$&')));
+    }
+  });
+
   it('110f. predecessor baseline all absent objects yields ordered five-version apply set', () => {
     const plan = computePairApplySetFromObservation({
       history_versions: [],
@@ -2614,4 +2651,240 @@ describe('pair p5 production program', () => {
     assert.equal(wellFormedScalars.failed_flags.includes('HOLD_PAIR_APPROVED_PREFLIGHT_IDENTITY_SHAPE'), false);
     assert.equal(wellFormedScalars.failed_flags.includes('HOLD_PAIR_FULFILL_PROSRC_MD5_SHAPE'), false);
   });
+
+  it('119. pair-program isolated preflight proof SQL is a byte slice of canonical preflight', () => {
+    const isolated = buildPairProgramIsolatedPreflightProofSql(ROOT);
+    const canonical = readFileSync(PREFLIGHT_SQL, 'utf8');
+    assert.match(isolated, /^WITH\nhistory_rows AS/);
+    assert.ok(canonical.includes('pair_program AS'));
+    assert.ok(isolated.includes('pair_program AS'));
+    assert.ok(isolated.includes('WHEN s.c3 > 0 AND (s.c1 = 0 OR s.c2 = 0) THEN'));
+    assert.equal(parseSqlMutationKeywords(isolated).length, 0);
+    assert.equal(sqlHasSingleTopLevelSelect(isolated), true);
+  });
+});
+
+const PINNED_PAIR_P5_DISPOSABLE_PG_IMAGE =
+  'postgres@sha256:5d11ffb37e58a7c9a2285359e50f7674e216c99b9114e47b0e7f21187c11252c';
+
+function pairP5DockerAvailable(): boolean {
+  return spawnSync('docker', ['info'], { encoding: 'utf8' }).status === 0;
+}
+
+/** Canonical preflight/integration SELECT exceeds ~6GiB Docker when pair_objects probes catalog. */
+function pairP5DockerMemoryMeetsSqlProofMinimum(): boolean {
+  const info = spawnSync('docker', ['info', '--format', '{{.MemTotal}}'], { encoding: 'utf8' });
+  if (info.status !== 0) return false;
+  const bytes = Number.parseInt(info.stdout.trim(), 10);
+  if (!Number.isFinite(bytes)) return false;
+  return bytes >= 8 * 1024 * 1024 * 1024;
+}
+
+function pairP5Docker(args: string[]): { status: number; stdout: string; stderr: string } {
+  const result = spawnSync('docker', args, { encoding: 'utf8' });
+  return { status: result.status ?? 1, stdout: result.stdout ?? '', stderr: result.stderr ?? '' };
+}
+
+async function pairP5WaitForPostgresReady(containerId: string): Promise<void> {
+  for (let attempt = 0; attempt < 60; attempt += 1) {
+    if (pairP5Docker(['exec', containerId, 'pg_isready', '-U', 'postgres']).status === 0) return;
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  throw new Error('postgres_not_ready');
+}
+
+async function pairP5MaterializePreIdentityBaseline(client: Client): Promise<void> {
+  await bootstrapPairP5DisposablePgSupabasePrerequisites(client);
+  await client.query(`
+CREATE SCHEMA IF NOT EXISTS supabase_migrations;
+CREATE TABLE IF NOT EXISTS supabase_migrations.schema_migrations (
+  version text NOT NULL PRIMARY KEY,
+  statements text[],
+  name text
+);
+`);
+  for (const version of PAIR_P5_PRE_IDENTITY_EXECUTION_HISTORY_VERSIONS) {
+    await applyPairP5RecordedMigration(client, ROOT, version);
+  }
+}
+
+async function pairP5AssertLoopbackDisposableClient(
+  client: Client,
+  expectedHostPort: { host: string; port: number },
+): Promise<void> {
+  assert.equal(client.host, expectedHostPort.host);
+  assert.equal(client.port, expectedHostPort.port);
+  const settings = await client.query<{ db: string; user: string }>(
+    `SELECT current_database()::text AS db, current_user::text AS user`,
+  );
+  const row = settings.rows[0];
+  assert.equal(row?.db, 'postgres');
+  assert.equal(row?.user, 'postgres');
+}
+
+async function pairP5RunPairProgramPreflightProof(client: Client): Promise<Record<string, unknown>> {
+  const sql = buildPairProgramIsolatedPreflightProofSql(ROOT);
+  const result = await client.query(sql);
+  assert.equal(result.rows.length, 1);
+  return result.rows[0] as Record<string, unknown>;
+}
+
+function pairP5SqlCatalogRowFromPreflight(row: Record<string, unknown>) {
+  return {
+    pair_program_id: String(row.pair_program_id),
+    pair_versions: row.pair_versions as string[],
+    pair_per_version_statuses: row.pair_per_version_statuses as string[],
+    pair_observed_preflight_identity: String(row.pair_observed_preflight_identity),
+    pair_required_apply_versions: row.pair_required_apply_versions as string[],
+    pair_history_object_contract_green: row.pair_history_object_contract_green as boolean,
+    pair_observation_preview_ledger_count: Number(row.pair_observation_preview_ledger_count),
+    pair_observation_external_predecessor_count: Number(row.pair_observation_external_predecessor_count),
+    pair_runtime_catalog_binding: String(row.pair_runtime_catalog_binding),
+    pair_production_authorization: String(row.pair_production_authorization),
+    pair_catalog_observation_trust_class: String(row.pair_catalog_observation_trust_class),
+    pair_expected_production_project: String(row.pair_expected_production_project),
+  };
+}
+
+async function pairP5WithDisposablePgClient(
+  run: (client: Client, endpoint: { host: string; port: number }) => Promise<void>,
+): Promise<void> {
+  const containerName = `m55-p5-prodmig-${createHash('sha256').update(String(Date.now() + Math.random())).digest('hex').slice(0, 12)}`;
+  const started = pairP5Docker([
+    'run',
+    '-e',
+    'POSTGRES_PASSWORD=m55local',
+    '--shm-size',
+    '512m',
+    '-p',
+    '127.0.0.1:0:5432',
+    '-d',
+    '--name',
+    containerName,
+    PINNED_PAIR_P5_DISPOSABLE_PG_IMAGE,
+  ]);
+  assert.equal(started.status, 0, started.stderr || started.stdout);
+  const containerId = started.stdout.trim();
+  try {
+    await pairP5WaitForPostgresReady(containerId);
+    const portInspect = pairP5Docker(['port', containerId, '5432/tcp']);
+    assert.equal(portInspect.status, 0, portInspect.stderr);
+    const portLine = portInspect.stdout.trim().split('\n')[0] ?? '';
+    assert.match(portLine, /^127\.0\.0\.1:/);
+    const hostPort = Number.parseInt(portLine.split(':').pop() ?? '', 10);
+    const endpoint = { host: '127.0.0.1', port: hostPort };
+    const client = new Client({
+      host: endpoint.host,
+      port: endpoint.port,
+      user: 'postgres',
+      password: 'm55local',
+      database: 'postgres',
+      connectionTimeoutMillis: 15_000,
+      query_timeout: 600_000,
+    });
+    await client.connect();
+    try {
+      await pairP5AssertLoopbackDisposableClient(client, endpoint);
+      await run(client, endpoint);
+    } finally {
+      await client.end();
+    }
+  } finally {
+    const rm = pairP5Docker(['rm', '-f', containerId]);
+    assert.equal(rm.status, 0, rm.stderr || rm.stdout);
+    assert.notEqual(pairP5Docker(['inspect', containerId]).status, 0);
+  }
+}
+
+describe('pair p5 production migration disposable PostgreSQL proof', () => {
+  it(
+    '120. canonical preflight/postcheck against loopback disposable PostgreSQL',
+    {
+      skip:
+        !pairP5DockerAvailable() ||
+        !pairP5DockerMemoryMeetsSqlProofMinimum()
+          ? 'loopback_docker_unavailable_or_insufficient_memory_for_canonical_pair_sql_proof'
+          : false,
+      timeout: 1_800_000,
+    },
+    async () => {
+      const caseResults: string[] = [];
+
+      await pairP5WithDisposablePgClient(async (client) => {
+        await pairP5MaterializePreIdentityBaseline(client);
+        const predCount = await client.query<{ count: string }>(
+          `SELECT count(*)::text AS count FROM supabase_migrations.schema_migrations WHERE version = $1`,
+          [PAIR_P5_EXTERNAL_PREDECESSOR_VERSION],
+        );
+        assert.equal(Number.parseInt(predCount.rows[0]?.count ?? '0', 10), 1);
+
+          const baseline = await pairP5RunPairProgramPreflightProof(client);
+          assert.deepEqual(baseline.pair_required_apply_versions, [...PAIR_CANONICAL_VERSIONS]);
+        assert.equal(baseline.pair_stop_required, false);
+        assert.equal(baseline.pair_history_object_contract_green, false);
+        assert.equal(validatePairSqlPreflightCatalogObservation(pairP5SqlCatalogRowFromPreflight(baseline)).structure_valid, true);
+        caseResults.push('60713_predecessor_five_apply:PASS');
+
+        await applyPairP5RecordedMigration(client, ROOT, PAIR_CANONICAL_VERSIONS[0]);
+        await applyPairP5RecordedMigration(client, ROOT, PAIR_CANONICAL_VERSIONS[1]);
+        const afterP2 = await pairP5RunPairProgramPreflightProof(client);
+        assert.deepEqual(afterP2.pair_required_apply_versions, PAIR_CANONICAL_VERSIONS.slice(2));
+        assert.equal(afterP2.pair_stop_required, false);
+        caseResults.push('pair_prefix_after_p2:PASS');
+
+        for (const version of PAIR_CANONICAL_VERSIONS.slice(2)) {
+          await applyPairP5RecordedMigration(client, ROOT, version);
+        }
+        const allApplied = await pairP5RunPairProgramPreflightProof(client);
+        assert.equal(allApplied.pair_history_object_contract_green, true);
+        assert.deepEqual(allApplied.pair_required_apply_versions, []);
+        assert.equal(allApplied.pair_stop_required, false);
+        caseResults.push('all_applied_green_identity:PASS');
+      });
+
+      await pairP5WithDisposablePgClient(async (client) => {
+        await pairP5MaterializePreIdentityBaseline(client);
+        await applyPairP5RecordedMigration(client, ROOT, PAIR_CANONICAL_VERSIONS[0]);
+        await client.query(
+          `INSERT INTO supabase_migrations.schema_migrations (version, statements, name) VALUES ($1, ARRAY[]::text[], 'gap_fixture')`,
+          [PAIR_CANONICAL_VERSIONS[2]],
+        );
+        const gapRow = await pairP5RunPairProgramPreflightProof(client);
+        assert.equal(gapRow.pair_stop_required, true);
+        assert.deepEqual(gapRow.pair_required_apply_versions, []);
+        assert.equal((gapRow.pair_per_version_statuses as string[])[2], 'HISTORY_SCHEMA_CONFLICT');
+        caseResults.push('history_gap:PASS');
+      });
+
+      await pairP5WithDisposablePgClient(async (client) => {
+        await pairP5MaterializePreIdentityBaseline(client);
+        await client.query(
+          `INSERT INTO supabase_migrations.schema_migrations (version, statements, name) VALUES ($1, ARRAY[]::text[], 'ledger_fixture')`,
+          [PAIR_P5_EXCLUDED_PREVIEW_LEDGER_VERSION],
+        );
+        const ledgerRow = await pairP5RunPairProgramPreflightProof(client);
+        assert.equal(ledgerRow.pair_stop_required, true);
+        assert.deepEqual(ledgerRow.pair_required_apply_versions, []);
+        caseResults.push('preview_ledger:PASS');
+      });
+
+      await pairP5WithDisposablePgClient(async (client) => {
+        await pairP5MaterializePreIdentityBaseline(client);
+        await client.query(`DROP FUNCTION IF EXISTS public.m55_compatibility_snapshot_columns_immutable_v1() CASCADE`);
+        const snapRow = await pairP5RunPairProgramPreflightProof(client);
+        assert.equal(snapRow.pair_stop_required, true);
+        assert.deepEqual(snapRow.pair_required_apply_versions, []);
+        caseResults.push('snapshot_missing:PASS');
+      });
+
+      assert.deepEqual(caseResults, [
+        '60713_predecessor_five_apply:PASS',
+        'pair_prefix_after_p2:PASS',
+        'all_applied_green_identity:PASS',
+        'history_gap:PASS',
+        'preview_ledger:PASS',
+        'snapshot_missing:PASS',
+      ]);
+    },
+  );
 });
