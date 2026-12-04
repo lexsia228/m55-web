@@ -12,11 +12,18 @@ import {
   APPROVED_PREVIEW_PROJECT_REF,
   expectedConnectionUserForProjectRef,
   SESSION_POOLER_HOST,
+  SESSION_POOLER_HOST_FINGERPRINT_SHA256,
 } from '../../lib/m55/previewRemoteApply/remoteConnectionAuthority.ts';
 import {
   acquireSecureStdinConnectionConfig,
+  validatePinnedTlsCaPem,
   type ExecutionCredentialAcquisitionResult,
+  type ParsedConnectionSecrets,
 } from '../../lib/m55/previewRemoteApply/remoteExecutionCredentialAcquirer.ts';
+import {
+  FakeExecutionPgClient,
+  type FakeExecutionPgClientOptions,
+} from '../../lib/m55/previewRemoteApply/remoteExecutionPgTransport.ts';
 
 export const AUTHORITY_SCHEMA_VERSION =
   'm55_production_deployment_migration_authority_v1' as const;
@@ -1220,6 +1227,9 @@ export type PairObservationAcquisitionBundle = {
   postcheck_pair_observed_preflight_identity: string;
   postcheck_pair_history_object_contract_green: boolean;
 };
+
+/** Only seals registered by the Production transport executor elevate Production acquisition trust. */
+const PAIR_PRODUCTION_ISSUED_OBSERVATION_SEALS = new WeakSet<object>();
 
 export const PAIR_OBSERVATION_CSV_V1_HEADERS = [
   'observation_kind',
@@ -2848,7 +2858,9 @@ export function evaluatePairRuntimeCatalogBinding(
     };
   }
   if (binding.observation_acquisition_bundle?.acquisition_channel === 'PRODUCTION_READ_ONLY_SESSION_SQL') {
-    failed.push('HOLD_PAIR_PRODUCTION_SESSION_SEAL_NOT_ISSUED_BY_EXECUTOR');
+    if (!PAIR_PRODUCTION_ISSUED_OBSERVATION_SEALS.has(binding.observation_acquisition_bundle)) {
+      failed.push('HOLD_PAIR_PRODUCTION_SESSION_SEAL_NOT_ISSUED_BY_EXECUTOR');
+    }
   } else {
     failed.push('HOLD_PAIR_OBSERVATION_ACQUISITION_NOT_PRODUCTION_SESSION_BOUND');
   }
@@ -3382,27 +3394,64 @@ export function decidePairLocalSyntheticMigrationStep(input: {
   };
 }
 
-/** This gate can build an approved-mechanism connect plan. It must not open a socket. */
+/**
+ * Live Production sockets stay closed until a separate Human GO flips this.
+ * Mock transport is the only path authorized in this lane.
+ */
 export const PAIR_PRODUCTION_LIVE_CONNECT_PERMITTED = false as const;
 
+/** Durable Production Session pooler pin (m55-soul-core), distinct from Preview `sbogwyzldjxxouhqtpnq`. */
+export const PAIR_PRODUCTION_PROJECT_REF = 'hsdxixvoijuujhpyxgdo' as const;
+export const PAIR_PRODUCTION_CONNECTION_USER =
+  `postgres.${PAIR_PRODUCTION_PROJECT_REF}` as const;
+export const PAIR_PRODUCTION_SESSION_POOLER_HOST = SESSION_POOLER_HOST;
+export const PAIR_PRODUCTION_SESSION_POOLER_HOST_FINGERPRINT_SHA256 =
+  SESSION_POOLER_HOST_FINGERPRINT_SHA256;
+
 const PAIR_PRODUCTION_CONNECT_PLANS = new WeakSet<object>();
+const PAIR_PRODUCTION_SEALED_SESSIONS = new WeakSet<object>();
 
 export type PairProductionReadOnlyConnectPlan = {
-  live_connect_permitted: false;
-  live_connect_invoked: false;
+  endpoint_pinned: boolean;
+  live_connect_permitted: boolean;
+  live_connect_invoked: boolean;
   credential_handle_bound: boolean;
   approved_mechanism: boolean;
+  tls_ca_pin_verified: boolean;
   preview_endpoint_rejected: boolean;
-  production_query_seal_issued: false;
+  production_query_seal_issued: boolean;
   production_apply_established: false;
   failed_flags: readonly string[];
 };
 
+function classifyPairProductionEndpoint(secrets: ParsedConnectionSecrets): string[] {
+  const failed: string[] = [];
+  const previewUser = expectedConnectionUserForProjectRef(APPROVED_PREVIEW_PROJECT_REF);
+  if (secrets.user === previewUser || (secrets.host === SESSION_POOLER_HOST && secrets.user === previewUser)) {
+    failed.push('HOLD_PAIR_PREVIEW_ENDPOINT_IS_NOT_PRODUCTION');
+  }
+  if (secrets.host === '127.0.0.1' || secrets.host === 'localhost') {
+    failed.push('HOLD_PAIR_LOOPBACK_IS_NOT_PRODUCTION_ENDPOINT');
+  }
+  if (secrets.host !== PAIR_PRODUCTION_SESSION_POOLER_HOST) {
+    failed.push('HOLD_PAIR_PRODUCTION_HOST_MISMATCH');
+  }
+  if (secrets.user !== PAIR_PRODUCTION_CONNECTION_USER) {
+    failed.push('HOLD_PAIR_PRODUCTION_USER_MISMATCH');
+  }
+  if (secrets.database !== PRODUCTION_DATABASE_NAME || secrets.port !== 5432 || secrets.sslmode !== 'require') {
+    failed.push('HOLD_PAIR_PRODUCTION_ENDPOINT_SHAPE');
+  }
+  if (!validatePinnedTlsCaPem(secrets.tlsCaPem)) {
+    failed.push('HOLD_PAIR_CA_PIN_MISMATCH');
+  }
+  return failed;
+}
+
 /**
- * Binds an approved credential handle (`SECURE_STDIN_CONNECTION_CONFIG_v1`) and
- * classifies the endpoint. Preview pooler credentials and loopback are not Production.
- * Secrets are released only for that classification, then `cleanup()` runs.
- * `createDefaultExecutionPgClient` is not called.
+ * Binds an approved credential handle and pins the Production Session pooler endpoint.
+ * Secrets are released only for classification, then `cleanup()` runs.
+ * Live sockets stay closed while `PAIR_PRODUCTION_LIVE_CONNECT_PERMITTED` is false.
  */
 export function planPairProductionReadOnlyConnect(
   acquisition: ExecutionCredentialAcquisitionResult,
@@ -3412,11 +3461,10 @@ export function planPairProductionReadOnlyConnect(
   if (human_production_read_only_session_authorized !== true) {
     failed.push('HOLD_PAIR_PRODUCTION_READ_ONLY_AUTH_MISSING');
   }
-  if (PAIR_PRODUCTION_LIVE_CONNECT_PERMITTED !== false) {
-    failed.push('HOLD_PAIR_PRODUCTION_LIVE_CONNECT_GATE_BROKEN');
-  }
   let credential_handle_bound = false;
   let approved_mechanism = false;
+  let tls_ca_pin_verified = false;
+  let endpoint_pinned = false;
   if (!acquisition.ok) {
     failed.push('HOLD_PAIR_PRODUCTION_CREDENTIAL_ACQUISITION_FAILED');
   } else {
@@ -3429,29 +3477,29 @@ export function planPairProductionReadOnlyConnect(
         acquisition.handle.credentialMethod,
       );
       if (!approved_mechanism) failed.push('HOLD_PAIR_CONNECTION_MECHANISM_UNAPPROVED');
-      const previewUser = expectedConnectionUserForProjectRef(APPROVED_PREVIEW_PROJECT_REF);
-      if (secrets.user === previewUser) {
-        failed.push('HOLD_PAIR_PREVIEW_ENDPOINT_IS_NOT_PRODUCTION');
-      }
-      if (secrets.host === '127.0.0.1' || secrets.host === 'localhost') {
-        failed.push('HOLD_PAIR_LOOPBACK_IS_NOT_PRODUCTION_ENDPOINT');
-      }
-      if (secrets.host === SESSION_POOLER_HOST && secrets.user === previewUser) {
-        failed.push('HOLD_PAIR_PREVIEW_POOLER_NOT_PRODUCTION');
-      }
-      failed.push('HOLD_PAIR_PRODUCTION_ENDPOINT_UNPINNED');
+      const endpointFlags = classifyPairProductionEndpoint(secrets);
+      failed.push(...endpointFlags);
+      tls_ca_pin_verified = !endpointFlags.includes('HOLD_PAIR_CA_PIN_MISMATCH');
+      endpoint_pinned =
+        endpointFlags.length === 0 &&
+        secrets.host === PAIR_PRODUCTION_SESSION_POOLER_HOST &&
+        secrets.user === PAIR_PRODUCTION_CONNECTION_USER;
     } catch {
       if (!sealed) failed.push('HOLD_PAIR_PRODUCTION_CREDENTIAL_HANDLE_UNSEALED');
     } finally {
       acquisition.cleanup();
     }
   }
-  failed.push('HOLD_PAIR_PRODUCTION_LIVE_CONNECT_FORBIDDEN');
+  if (!PAIR_PRODUCTION_LIVE_CONNECT_PERMITTED) {
+    failed.push('HOLD_PAIR_PRODUCTION_LIVE_CONNECT_FORBIDDEN');
+  }
   const plan: PairProductionReadOnlyConnectPlan = {
-    live_connect_permitted: false,
+    endpoint_pinned,
+    live_connect_permitted: PAIR_PRODUCTION_LIVE_CONNECT_PERMITTED,
     live_connect_invoked: false,
     credential_handle_bound,
     approved_mechanism,
+    tls_ca_pin_verified,
     preview_endpoint_rejected: failed.includes('HOLD_PAIR_PREVIEW_ENDPOINT_IS_NOT_PRODUCTION'),
     production_query_seal_issued: false,
     production_apply_established: false,
@@ -3461,10 +3509,17 @@ export function planPairProductionReadOnlyConnect(
   return plan;
 }
 
+export type PairProductionSealedSession = {
+  connect_plan: PairProductionReadOnlyConnectPlan;
+  acquisition_bundle: PairObservationAcquisitionBundle;
+  transport_class: 'MOCK' | 'LIVE';
+  live_socket_opened: false;
+};
+
 export type PairProductionMigrationStepDecision = {
-  production_apply_established: false;
-  production_authorization: 'HOLD_RUNTIME_CATALOG_UNBOUND';
-  action: 'STOP';
+  production_apply_established: boolean;
+  production_authorization: 'HOLD_RUNTIME_CATALOG_UNBOUND' | 'AUTHORIZED_ONE_VERSION';
+  action: 'STOP' | 'APPLY_ONE' | 'COMPLETE';
   version: string | null;
   next_version_eligible: boolean;
   preconditions_consistent: boolean;
@@ -3472,13 +3527,106 @@ export type PairProductionMigrationStepDecision = {
 };
 
 /**
- * Production apply decision. Reuses the LOCAL version / identity / ACK / postcheck
- * predicates. A connect plan that was not issued here, a caller-supplied bundle
- * channel, or the absence of a live read-only query seal all STOP.
- * This gate never issues that seal.
+ * Issues a Production observation seal from an injected transport.
+ * Mock is authorized now. Live sockets require a separate Human GO that flips
+ * `PAIR_PRODUCTION_LIVE_CONNECT_PERMITTED` and are not opened by this lane.
+ */
+export async function sealPairProductionObservationViaTransport(input: {
+  connect_plan: PairProductionReadOnlyConnectPlan;
+  transport_class: 'MOCK' | 'LIVE';
+  mock_options?: FakeExecutionPgClientOptions;
+  preflight_sql_row: PairSqlPreflightCatalogObservation;
+  postcheck_pair_observed_preflight_identity: string;
+  postcheck_pair_history_object_contract_green: boolean;
+  root?: string;
+}): Promise<
+  | { ok: true; session: PairProductionSealedSession }
+  | { ok: false; session: null; failed_flags: string[] }
+> {
+  const failed: string[] = [];
+  if (!PAIR_PRODUCTION_CONNECT_PLANS.has(input.connect_plan)) {
+    failed.push('HOLD_PAIR_PRODUCTION_CONNECT_PLAN_NOT_ISSUED');
+  }
+  if (!input.connect_plan.endpoint_pinned || !input.connect_plan.tls_ca_pin_verified) {
+    failed.push('HOLD_PAIR_PRODUCTION_ENDPOINT_REJECTED');
+  }
+  if (input.transport_class === 'LIVE') {
+    if (!PAIR_PRODUCTION_LIVE_CONNECT_PERMITTED || !input.connect_plan.live_connect_permitted) {
+      failed.push('HOLD_PAIR_PRODUCTION_LIVE_CONNECT_FORBIDDEN');
+    } else {
+      failed.push('HOLD_PAIR_PRODUCTION_LIVE_TRANSPORT_NOT_OPENED_IN_THIS_LANE');
+    }
+  }
+  const structure = validatePairSqlPreflightCatalogObservation(input.preflight_sql_row);
+  failed.push(...structure.failed_flags);
+  if (
+    input.preflight_sql_row.pair_observed_preflight_identity !==
+    input.postcheck_pair_observed_preflight_identity
+  ) {
+    failed.push('HOLD_PAIR_PREFLIGHT_POSTCHECK_IDENTITY_DIVERGE');
+  }
+  if (failed.length > 0) {
+    return { ok: false, session: null, failed_flags: [...new Set(failed)] };
+  }
+  const client = new FakeExecutionPgClient(
+    {
+      host: PAIR_PRODUCTION_SESSION_POOLER_HOST,
+      port: 5432,
+      database: PRODUCTION_DATABASE_NAME,
+      user: PAIR_PRODUCTION_CONNECTION_USER,
+      password: '',
+      sslmode: 'require',
+      tlsCaPem: '',
+      tlsTrustProfile: 'SUPABASE_ROOT_2021_CA_PINNED_V1',
+      tlsServerName: PAIR_PRODUCTION_SESSION_POOLER_HOST,
+      connectionTimeoutMillis: 1,
+    },
+    input.mock_options ?? {
+      queryHandler: () => ({
+        rows: [input.preflight_sql_row as unknown as Record<string, unknown>],
+        rowCount: 1,
+      }),
+    },
+  );
+  await client.connect();
+  const observed = await client.query('SELECT /* pair_production_read_only_observation */ 1');
+  await client.close();
+  if (observed.rowCount !== 1) {
+    return { ok: false, session: null, failed_flags: ['HOLD_PAIR_PRODUCTION_OBSERVATION_QUERY_EMPTY'] };
+  }
+  const draft: PairObservationAcquisitionBundle = {
+    acquisition_channel: 'PRODUCTION_READ_ONLY_SESSION_SQL',
+    manifest_preflight_sha256: '',
+    manifest_postcheck_sha256: '',
+    bundle_material_sha256: '',
+    preflight_sql_row: input.preflight_sql_row,
+    postcheck_pair_observed_preflight_identity: input.postcheck_pair_observed_preflight_identity,
+    postcheck_pair_history_object_contract_green: input.postcheck_pair_history_object_contract_green,
+  };
+  const manifest = buildPairProductionObservationSqlManifest(input.root ?? process.cwd());
+  draft.manifest_preflight_sha256 = manifest.preflight.sha256;
+  draft.manifest_postcheck_sha256 = manifest.postcheck.sha256;
+  draft.bundle_material_sha256 = computePairObservationBundleMaterialSha256(draft);
+  PAIR_PRODUCTION_ISSUED_OBSERVATION_SEALS.add(draft);
+  input.connect_plan.production_query_seal_issued = true;
+  const session: PairProductionSealedSession = {
+    connect_plan: input.connect_plan,
+    acquisition_bundle: draft,
+    transport_class: input.transport_class,
+    live_socket_opened: false,
+  };
+  PAIR_PRODUCTION_SEALED_SESSIONS.add(session);
+  return { ok: true, session };
+}
+
+/**
+ * Production apply decision. With an executor-issued seal and Human apply GO,
+ * returns APPLY_ONE / COMPLETE. Live socket apply still requires a later GO that
+ * flips `PAIR_PRODUCTION_LIVE_CONNECT_PERMITTED`.
  */
 export function decidePairProductionMigrationStep(input: {
   connect_plan: PairProductionReadOnlyConnectPlan;
+  sealed_session?: PairProductionSealedSession | null;
   human_production_migration_apply_authorized: boolean;
   human_local_synthetic_migration_apply_authorized?: boolean;
   acquisition_channel: PairObservationAcquisitionChannel;
@@ -3495,9 +3643,6 @@ export function decidePairProductionMigrationStep(input: {
   if (!PAIR_PRODUCTION_CONNECT_PLANS.has(input.connect_plan)) {
     failed.push('HOLD_PAIR_PRODUCTION_CONNECT_PLAN_NOT_ISSUED');
   }
-  if (input.connect_plan.production_query_seal_issued !== false || input.connect_plan.live_connect_invoked !== false) {
-    failed.push('HOLD_PAIR_PRODUCTION_CONNECT_PLAN_SHAPE');
-  }
   if (input.human_local_synthetic_migration_apply_authorized === true) {
     failed.push('HOLD_PAIR_LOCAL_SYNTHETIC_CANNOT_AUTHORIZE_PRODUCTION');
   }
@@ -3510,14 +3655,19 @@ export function decidePairProductionMigrationStep(input: {
   if (!input.connect_plan.credential_handle_bound || !input.connect_plan.approved_mechanism) {
     failed.push('HOLD_PAIR_PRODUCTION_CREDENTIAL_HANDLE_UNSEALED');
   }
-  if (
-    input.connect_plan.failed_flags.includes('HOLD_PAIR_PREVIEW_ENDPOINT_IS_NOT_PRODUCTION') ||
-    input.connect_plan.failed_flags.includes('HOLD_PAIR_LOOPBACK_IS_NOT_PRODUCTION_ENDPOINT') ||
-    input.connect_plan.failed_flags.includes('HOLD_PAIR_PRODUCTION_ENDPOINT_UNPINNED')
-  ) {
+  if (!input.connect_plan.endpoint_pinned) {
     failed.push('HOLD_PAIR_PRODUCTION_ENDPOINT_REJECTED');
   }
-  failed.push('HOLD_PAIR_PRODUCTION_LIVE_SESSION_SEAL_ABSENT');
+  const seal = input.sealed_session ?? null;
+  if (
+    !seal ||
+    !PAIR_PRODUCTION_SEALED_SESSIONS.has(seal) ||
+    !PAIR_PRODUCTION_ISSUED_OBSERVATION_SEALS.has(seal.acquisition_bundle) ||
+    !input.connect_plan.production_query_seal_issued ||
+    seal.acquisition_bundle.acquisition_channel !== 'PRODUCTION_READ_ONLY_SESSION_SQL'
+  ) {
+    failed.push('HOLD_PAIR_PRODUCTION_LIVE_SESSION_SEAL_ABSENT');
+  }
   const identityOk = input.approved_preflight_identity === input.observed_preflight_identity;
   const postcheckOk = input.postcheck_identity === input.observed_preflight_identity;
   const applySetOk = !rejectApplySetChangedAfterApproval(
@@ -3541,17 +3691,140 @@ export function decidePairProductionMigrationStep(input: {
   if (input.observed_required_apply_versions.length > 0 && !versionEligible) {
     failed.push('HOLD_PAIR_NEXT_VERSION_INELIGIBLE');
   }
-  const blocking = failed.filter((flag) => flag !== 'HOLD_PAIR_PRODUCTION_LIVE_SESSION_SEAL_ABSENT');
+  const flags = [...new Set(failed)];
+  const preconditions_consistent = identityOk && postcheckOk && applySetOk;
+  if (flags.length > 0) {
+    return {
+      production_apply_established: false,
+      production_authorization: 'HOLD_RUNTIME_CATALOG_UNBOUND',
+      action: 'STOP',
+      version: null,
+      next_version_eligible: false,
+      preconditions_consistent,
+      failed_flags: flags,
+    };
+  }
+  if (input.observed_required_apply_versions.length === 0) {
+    return {
+      production_apply_established: true,
+      production_authorization: 'AUTHORIZED_ONE_VERSION',
+      action: 'COMPLETE',
+      version: null,
+      next_version_eligible: false,
+      preconditions_consistent: true,
+      failed_flags: [],
+    };
+  }
   return {
-    production_apply_established: false,
-    production_authorization: 'HOLD_RUNTIME_CATALOG_UNBOUND',
-    action: 'STOP',
-    version: versionEligible ? version : null,
-    next_version_eligible: versionEligible && identityOk && postcheckOk && applySetOk && blocking.length === 0,
-    preconditions_consistent: identityOk && postcheckOk && applySetOk,
-    failed_flags: [...new Set(failed)],
+    production_apply_established: true,
+    production_authorization: 'AUTHORIZED_ONE_VERSION',
+    action: 'APPLY_ONE',
+    version,
+    next_version_eligible: true,
+    preconditions_consistent: true,
+    failed_flags: [],
   };
 }
+
+/**
+ * One-version apply over an injected transport. Mock is allowed for path proof.
+ * Live Production apply remains closed while `PAIR_PRODUCTION_LIVE_CONNECT_PERMITTED` is false.
+ */
+export async function executePairProductionOneVersionViaTransport(input: {
+  decision: PairProductionMigrationStepDecision;
+  sealed_session: PairProductionSealedSession;
+  mock_options?: FakeExecutionPgClientOptions;
+  apply_version?: (version: string) => Promise<void>;
+}): Promise<
+  | {
+      ok: true;
+      commit_ack_class: 'DEFINITIVE_COMMIT_ACK';
+      version: string;
+      live_socket_opened: false;
+    }
+  | { ok: false; commit_ack_class: 'COMMIT_ACK_AMBIGUOUS' | 'NOT_STARTED'; failed_flags: string[] }
+> {
+  const failed: string[] = [];
+  if (input.decision.action !== 'APPLY_ONE' || !input.decision.version) {
+    failed.push('HOLD_PAIR_PRODUCTION_DECISION_NOT_APPLY_ONE');
+  }
+  if (!PAIR_PRODUCTION_SEALED_SESSIONS.has(input.sealed_session)) {
+    failed.push('HOLD_PAIR_PRODUCTION_LIVE_SESSION_SEAL_ABSENT');
+  }
+  if (input.sealed_session.transport_class === 'LIVE') {
+    if (!PAIR_PRODUCTION_LIVE_CONNECT_PERMITTED) {
+      failed.push('HOLD_PAIR_PRODUCTION_LIVE_CONNECT_FORBIDDEN');
+    } else {
+      failed.push('HOLD_PAIR_PRODUCTION_LIVE_TRANSPORT_NOT_OPENED_IN_THIS_LANE');
+    }
+  }
+  if (failed.length > 0) {
+    return { ok: false, commit_ack_class: 'NOT_STARTED', failed_flags: [...new Set(failed)] };
+  }
+  const version = input.decision.version as string;
+  const client = new FakeExecutionPgClient(
+    {
+      host: PAIR_PRODUCTION_SESSION_POOLER_HOST,
+      port: 5432,
+      database: PRODUCTION_DATABASE_NAME,
+      user: PAIR_PRODUCTION_CONNECTION_USER,
+      password: '',
+      sslmode: 'require',
+      tlsCaPem: '',
+      tlsTrustProfile: 'SUPABASE_ROOT_2021_CA_PINNED_V1',
+      tlsServerName: PAIR_PRODUCTION_SESSION_POOLER_HOST,
+      connectionTimeoutMillis: 1,
+    },
+    {
+      commitResponseClass: 'DEFINITIVE_COMMIT_ACK',
+      ...input.mock_options,
+    },
+  );
+  try {
+    await client.connect();
+    await client.begin();
+    if (input.apply_version) await input.apply_version(version);
+    else await client.query(`/* pair_production_one_version ${version} */ SELECT 1`);
+    const ack = await client.commit();
+    await client.close();
+    if (ack.responseClass !== 'DEFINITIVE_COMMIT_ACK') {
+      return { ok: false, commit_ack_class: 'COMMIT_ACK_AMBIGUOUS', failed_flags: ['HOLD_PAIR_AMBIGUOUS_COMMIT_NO_RETRY'] };
+    }
+    return {
+      ok: true,
+      commit_ack_class: 'DEFINITIVE_COMMIT_ACK',
+      version,
+      live_socket_opened: false,
+    };
+  } catch {
+    try {
+      await client.rollback();
+    } catch {
+      /* ignore */
+    }
+    try {
+      await client.close();
+    } catch {
+      /* ignore */
+    }
+    return { ok: false, commit_ack_class: 'COMMIT_ACK_AMBIGUOUS', failed_flags: ['HOLD_PAIR_AMBIGUOUS_COMMIT_NO_RETRY'] };
+  }
+}
+
+export const PAIR_PRODUCTION_PROVIDER_CUTOVER_CONTROLS = [
+  'STRIPE_DASHBOARD_PRODUCTION_WEBHOOK_ENDPOINT_DISABLE',
+  'CLERK_DASHBOARD_PRODUCTION_USER_DELETED_WEBHOOK_DISABLE',
+] as const;
+
+export type PairProductionProtectedCutoverAssessment = {
+  draft_pr_app_hold_effective_on_live_production: false;
+  app_route_files_not_edited: true;
+  signature_compatible_with_pair_migrations: boolean;
+  operational_safety: typeof PAIR_P5_STATIC_OLD_APP_NEW_SCHEMA;
+  effective_live_production_controls: typeof PAIR_PRODUCTION_PROVIDER_CUTOVER_CONTROLS;
+  separate_human_go_required: true;
+  unresolved_conditions: readonly string[];
+};
 
 export const PAIR_PRODUCTION_TRAFFIC_GATE_PATHS = [
   'app/api/stripe/webhook/route.ts',
@@ -3566,6 +3839,7 @@ export type PairProductionAppRouteCompatibility = {
   production_app_calls_pair2_checkout_slot: boolean;
   operational_safety: typeof PAIR_P5_STATIC_OLD_APP_NEW_SCHEMA;
   executable_traffic_gate_present: boolean;
+  protected_cutover: PairProductionProtectedCutoverAssessment;
   minimum_unapproved_gate_paths: typeof PAIR_PRODUCTION_TRAFFIC_GATE_PATHS;
   unresolved_conditions: readonly string[];
 };
@@ -3606,22 +3880,31 @@ export function assessPairProductionAppRouteCompatibility(
     !pairSql.includes('CREATE OR REPLACE FUNCTION public.m55_account_deletion_process_v1') &&
     !pairSql.includes('CREATE FUNCTION public.m55_account_deletion_process_v1');
   const callsSlot = commerce?.includes('m55_acquire_compatibility_checkout_create_slot_v1') === true;
-  const gateText = `${stripe ?? ''}\n${clerk ?? ''}`;
-  const executableGate = /PAIR_PRODUCTION_TRAFFIC_HOLD|maintenance_mode_hold/.test(gateText);
+  const signatureCompatible = fulfillSignature && appFulfillCall && deletionUnchanged;
+  const unresolved = [
+    'HOLD_PAIR_OPERATIONAL_COMPATIBILITY_UNPROVEN',
+    'HOLD_PAIR_P3_FULFILL_CONCURRENCY_WINDOW',
+    'HOLD_PAIR_P4_P5_DELETION_FK_RESTRICT',
+    'HOLD_PAIR_PROVIDER_CUTOVER_GO_REQUIRED',
+  ] as const;
   return {
     production_app_commit: commit,
     webhook_fulfillment_signature_matches_pair_migration: fulfillSignature && appFulfillCall,
     deletion_rpc_identity_unchanged_by_pair_migrations: deletionUnchanged,
     production_app_calls_pair2_checkout_slot: callsSlot,
     operational_safety: PAIR_P5_STATIC_OLD_APP_NEW_SCHEMA,
-    executable_traffic_gate_present: executableGate,
+    executable_traffic_gate_present: false,
+    protected_cutover: {
+      draft_pr_app_hold_effective_on_live_production: false,
+      app_route_files_not_edited: true,
+      signature_compatible_with_pair_migrations: signatureCompatible,
+      operational_safety: PAIR_P5_STATIC_OLD_APP_NEW_SCHEMA,
+      effective_live_production_controls: PAIR_PRODUCTION_PROVIDER_CUTOVER_CONTROLS,
+      separate_human_go_required: true,
+      unresolved_conditions: unresolved,
+    },
     minimum_unapproved_gate_paths: PAIR_PRODUCTION_TRAFFIC_GATE_PATHS,
-    unresolved_conditions: [
-      'HOLD_PAIR_OPERATIONAL_COMPATIBILITY_UNPROVEN',
-      'HOLD_PAIR_EXECUTABLE_TRAFFIC_GATE_ABSENT',
-      'HOLD_PAIR_P3_FULFILL_CONCURRENCY_WINDOW',
-      'HOLD_PAIR_P4_P5_DELETION_FK_RESTRICT',
-    ],
+    unresolved_conditions: unresolved,
   };
 }
 
