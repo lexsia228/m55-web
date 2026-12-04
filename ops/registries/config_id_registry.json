@@ -25,6 +25,22 @@
       "provider_export"
     ]
   },
+  "price_config_storage_declaration": {
+    "scope": "REGISTRY_LEVEL_NOT_PER_ITEM_PROOF",
+    "applies_to_existing_items": "ALL_FIVE_EXISTING_PRICE_CONFIGS",
+    "per_item_override": "NONE",
+    "item_field_set": "UNCHANGED_MATCHES_git_allowed_fields",
+    "individual_storage_location": "UNKNOWN",
+    "verification_status": "UNVERIFIED",
+    "recovery_status": "UNVERIFIED",
+    "stripe_price_id_presence_in_apple_passwords": "NOT_INFERRED",
+    "price_id_values": "NOT_RETRIEVED_NOT_CHANGED",
+    "pricing_product_checkout_contracts": "UNCHANGED",
+    "existing_vault_ref_class": "PLACEHOLDER_NOT_A_STORAGE_LOCATION",
+    "existing_verification_level": "L0_NOT_PROMOTED",
+    "logical_names_amounts_environments": "PRESERVED",
+    "new_price_config_items_this_phase": false
+  },
   "items": [
     {
       "logical_name": "STRIPE_PRICE_DTR_CORE_STATIC_V1",
