@@ -120,7 +120,18 @@ import {
   sealPairProductionObservationViaTransport,
   computePairProductionDecisionMaterialSha256,
   PAIR_PRODUCTION_CONNECTION_USER,
+  PAIR_PRODUCTION_HUMAN_EXECUTOR_MODULE_ID,
   PAIR_PRODUCTION_LIVE_CONNECT_PERMITTED,
+  PAIR_P5_ACCEPTED_OBSERVATION_PREFLIGHT_IDENTITY_PIN,
+  PAIR_P5_REVIEW_BASELINE_FEATURE_HEAD_PIN,
+  PAIR_PRODUCTION_STRIPE_WEBHOOK_URL,
+  PAIR_VERCEL_CUTOVER_STRIPE_RULE_NAME,
+  issuePairProductionHumanExecutorLiveConnectGrant,
+  pairProductionRuntimeLiveConnectPermitted,
+  pairProductionTrafficProtectionRequiredForVersion,
+  pairProductionVercelDenyProbeIndicatesEdgeBlock,
+  parsePairProductionTrafficProtectionEvidence,
+  validatePairProductionTrafficProtectionEvidence,
   PAIR_PRODUCTION_MIGRATION_ADVISORY_LOCK_SQL,
   PAIR_P5_PRODUCTION_PROGRAM_ID,
   PAIR_P5_PRODUCTION_PROJECT,
@@ -3914,7 +3925,7 @@ describe('pair p5 production read-only connect plan', () => {
     assert.equal(routes.protected_cutover.traffic_controls_confirmed_usable, false);
     assert.equal(
       routes.protected_cutover.traffic_control_confirmation_method,
-      'PROVIDER_DASHBOARD_REQUIRED_UNEXECUTED',
+      'VERCEL_CUSTOM_RULES_REQUIRED_UNEXECUTED',
     );
     assert.equal(routes.protected_cutover.selected_cutover_solution, PAIR_SELECTED_CUTOVER_SOLUTION);
     assert.ok(routes.protected_cutover.effective_live_production_controls.length >= 2);
@@ -4282,7 +4293,7 @@ describe('pair p5 production read-only connect plan', () => {
     assert.equal(routes.protected_cutover.traffic_controls_confirmed_usable, false);
     assert.equal(
       routes.protected_cutover.traffic_control_confirmation_method,
-      'PROVIDER_DASHBOARD_REQUIRED_UNEXECUTED',
+      'VERCEL_CUSTOM_RULES_REQUIRED_UNEXECUTED',
     );
     assert.ok(routes.unresolved_conditions.includes('HOLD_PAIR_TRAFFIC_CONTROLS_UNCONFIRMED'));
     assert.equal(routes.executable_traffic_gate_present, false);
@@ -4734,9 +4745,9 @@ describe('pair p5 HTTP route reuse and cutover mechanism inventory', () => {
     assert.equal(attached, 1);
   });
 
-  it('135b. three remaining cutover controls lack in-app gates; selected solution is provider dashboard STOP', () => {
+  it('135b. three remaining cutover controls lack in-app gates; selected solution is Vercel custom rules STOP', () => {
     assert.equal(PAIR_PRODUCTION_FAILED_FULFILLMENT_RECOVERY_PERMITTED, false);
-    assert.equal(PAIR_SELECTED_CUTOVER_SOLUTION, 'PROVIDER_DASHBOARD_WINDOW_OPS_V1');
+    assert.equal(PAIR_SELECTED_CUTOVER_SOLUTION, 'VERCEL_PRODUCTION_CUSTOM_RULES_V1');
     const inventory = assessPairCutoverControlMechanisms(ROOT);
     assert.equal(inventory.stop_required, true);
     assert.equal(inventory.all_usable_for_green, false);
@@ -4764,6 +4775,129 @@ describe('pair p5 HTTP route reuse and cutover mechanism inventory', () => {
     assert.equal(routes.cutover_mechanism_inventory.stop_required, true);
     assert.equal(routes.http_route_evidence.http_route_proof_class, 'REUSED_EXISTING_ROUTE_TESTS');
     assert.equal(PAIR_PRODUCTION_LIVE_CONNECT_PERMITTED, false);
+  });
+
+  it('136. Human executor live-connect grants, traffic evidence, and CLI entry rejections (no Production socket)', async () => {
+    assert.equal(PAIR_PRODUCTION_LIVE_CONNECT_PERMITTED, false);
+    const grantRead = issuePairProductionHumanExecutorLiveConnectGrant(
+      PAIR_PRODUCTION_HUMAN_EXECUTOR_MODULE_ID,
+      {
+        kind: 'READ_ONLY_OBSERVATION',
+        approved_feature_head: PAIR_P5_REVIEW_BASELINE_FEATURE_HEAD_PIN,
+        approved_production_app_commit: PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT,
+        executor_session_id: 'sess-read-only-01',
+      },
+    );
+    assert.equal('kind' in grantRead, true);
+    if (!('kind' in grantRead)) return;
+    assert.equal(pairProductionRuntimeLiveConnectPermitted(grantRead, 'READ_ONLY'), true);
+    assert.equal(pairProductionRuntimeLiveConnectPermitted(grantRead, 'APPLY'), false);
+
+    const grantApply = issuePairProductionHumanExecutorLiveConnectGrant(
+      PAIR_PRODUCTION_HUMAN_EXECUTOR_MODULE_ID,
+      {
+        kind: 'ONE_VERSION_APPLY',
+        approved_feature_head: PAIR_P5_REVIEW_BASELINE_FEATURE_HEAD_PIN,
+        approved_production_app_commit: PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT,
+        executor_session_id: 'sess-apply-01',
+      },
+    );
+    assert.equal('kind' in grantApply, true);
+    if (!('kind' in grantApply)) return;
+    assert.equal(pairProductionRuntimeLiveConnectPermitted(grantApply, 'APPLY'), true);
+
+    const badIssuer = issuePairProductionHumanExecutorLiveConnectGrant('forged_module', {
+      kind: 'READ_ONLY_OBSERVATION',
+      approved_feature_head: PAIR_P5_REVIEW_BASELINE_FEATURE_HEAD_PIN,
+      approved_production_app_commit: PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT,
+      executor_session_id: 'sess-forged',
+    });
+    assert.equal('kind' in badIssuer, false);
+
+    const edgeProbe = {
+      request_url: PAIR_PRODUCTION_STRIPE_WEBHOOK_URL,
+      http_status: 403,
+      response_headers: { server: 'Vercel', 'x-vercel-id': 'probe_test' },
+      response_body_prefix: 'Forbidden',
+    };
+    assert.equal(pairProductionVercelDenyProbeIndicatesEdgeBlock(edgeProbe), true);
+    assert.equal(
+      pairProductionVercelDenyProbeIndicatesEdgeBlock({
+        ...edgeProbe,
+        response_body_prefix: '{"error":true}',
+      }),
+      false,
+    );
+
+    const p3 = PAIR_CANONICAL_VERSIONS[2];
+    const window = pairProductionTrafficProtectionRequiredForVersion(p3);
+    assert.equal(window.stripe_hold_required, true);
+    assert.equal(window.clerk_hold_required, false);
+
+    const trafficOk = parsePairProductionTrafficProtectionEvidence({
+      mechanism: PAIR_SELECTED_CUTOVER_SOLUTION,
+      stripe_rule_name: PAIR_VERCEL_CUTOVER_STRIPE_RULE_NAME,
+      clerk_rule_name: 'M55-Pair-P5-Clerk-Hold',
+      stripe_webhook_url: PAIR_PRODUCTION_STRIPE_WEBHOOK_URL,
+      clerk_webhook_url: 'https://m-55.jp/api/clerk/webhook',
+      stripe_hold_required: true,
+      clerk_hold_required: false,
+      stripe_hold_active_attested: true,
+      clerk_hold_active_attested: false,
+      stripe_deny_probe: edgeProbe,
+      clerk_deny_probe: null,
+      stripe_recent_delivery_count_zero_attested: true,
+      clerk_recent_delivery_count_zero_attested: true,
+      in_flight_checkout_sessions_zero_attested: true,
+      no_provider_endpoint_disable_attested: true,
+    });
+    assert.equal(trafficOk.ok, true);
+    if (!trafficOk.ok) return;
+    assert.deepEqual(
+      validatePairProductionTrafficProtectionEvidence({
+        exact_version: p3,
+        evidence: trafficOk.evidence,
+      }),
+      [],
+    );
+
+    assert.equal(pairProductionRuntimeLiveConnectPermitted(grantApply, 'READ_ONLY'), false);
+
+    const { runPairProductionHumanExecutorCli } = await import('./m55_pair_production_human_executor.ts');
+    const deniedObserve = await runPairProductionHumanExecutorCli(['observe'], {
+      gitHead: () => PAIR_P5_REVIEW_BASELINE_FEATURE_HEAD_PIN,
+    });
+    assert.equal(deniedObserve, 1);
+
+    const validateMissing = await runPairProductionHumanExecutorCli(['validate-authority'], {});
+    assert.equal(validateMissing, 1);
+
+    const { writeFileSync, unlinkSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const tmpAuthority = join(tmpdir(), `m55-authority-${randomUUID()}.json`);
+    const authorityObj = futureAuthority();
+    writeFileSync(tmpAuthority, JSON.stringify(authorityObj), 'utf8');
+    try {
+      const expectedReady = validateProductionDeploymentMigrationAuthority(
+        authorityObj,
+        fullValidationCtx(),
+      ).ready;
+      const validateOk = await runPairProductionHumanExecutorCli(
+        ['validate-authority', tmpAuthority],
+        {
+          gitHead: () => FEATURE_HEAD,
+        },
+      );
+      assert.equal(validateOk, expectedReady ? 0 : 1);
+      const applyDenied = await runPairProductionHumanExecutorCli(['apply-one'], {
+        gitHead: () => PAIR_P5_REVIEW_BASELINE_FEATURE_HEAD_PIN,
+      });
+      assert.equal(applyDenied, 1);
+    } finally {
+      unlinkSync(tmpAuthority);
+    }
+
+    assert.equal(PAIR_P5_ACCEPTED_OBSERVATION_PREFLIGHT_IDENTITY_PIN.length, 32);
   });
 });
 

@@ -217,7 +217,7 @@ Between deployment READY and `PRODUCTION_CHAIN_GREEN`:
 
 Policy class: **B — no real traffic path invokes new schema before migration GREEN**
 
-Protected cutover is **path-scoped** via `derivePairProtectedCutoverControls`. Live Production has **no in-app gates** for the three remaining controls; selected solution `PROVIDER_DASHBOARD_WINDOW_OPS_V1` (Stripe webhook Disabled only across P3/P4 apply txns; Clerk `user.deleted` Disabled from P4 ACK→P5 postcheck; no compatibility recovery tooling / `PAIR_PRODUCTION_FAILED_FULFILLMENT_RECOVERY_PERMITTED=false`). `traffic_controls_confirmed_usable=false` until Human executes those provider ops (attestation alone ≠ GREEN). Draft PR cannot protect live Production.
+Protected cutover is **path-scoped** via `derivePairProtectedCutoverControls`. Live Production has **no in-app gates** for the three remaining controls; selected solution `VERCEL_PRODUCTION_CUSTOM_RULES_V1` (`M55-Pair-P5-Stripe-Hold` Deny POST `https://m55-webv2.vercel.app/api/stripe/webhook`; `M55-Pair-P5-Clerk-Hold` Deny POST `https://m-55.jp/api/clerk/webhook`; Stripe/Clerk endpoints remain enabled at providers). Clerk hold before P4 apply through P5 postcheck; Stripe hold during P3/P4 apply windows. Executor requires traffic-evidence JSON with edge deny proof (headers + body shape; status alone insufficient). `traffic_controls_confirmed_usable=false` until rules are active and machine-verified (Human attestation alone ≠ GREEN). Draft PR cannot protect live Production.
 
 ## Required Production env key names (values forbidden in evidence)
 
@@ -323,7 +323,26 @@ Separate Human approval phrase required. Record approval hash only.
 ## M1 — Authority validator GREEN
 
 ```bash
-node --experimental-strip-types scripts/production/m55_production_deployment_migration_authority.ts --validate-authority /path/to/authority.json
+node --experimental-strip-types scripts/production/m55_pair_production_human_executor.ts validate-authority /path/to/authority.json
+```
+
+Pair P5 Production observation / one-version apply (explicit Human flags; same Node process issues seal → decision → apply):
+
+```bash
+# Read-only observation (password via macOS Clipboard after copying M55 Production Database Password only)
+node --experimental-strip-types scripts/production/m55_pair_production_human_executor.ts observe \
+  --human-production-read-only-session-authorized \
+  --password-source macos-clipboard \
+  --approved-feature-head "$(git rev-parse HEAD)"
+
+# One version apply (after Vercel deny rules active + traffic-evidence JSON machine proof)
+node --experimental-strip-types scripts/production/m55_pair_production_human_executor.ts apply-one \
+  --human-production-migration-apply-authorized \
+  --password-source macos-clipboard \
+  --approved-feature-head "$(git rev-parse HEAD)" \
+  --approved-preflight-identity "<32-hex-from-observe>" \
+  --approved-required-apply-versions "20261009000000,20261010000000,20261013110000,20261030180000,20261115175500" \
+  --traffic-evidence-json /path/to/traffic_evidence.json
 ```
 
 STOP if `ready=false`.

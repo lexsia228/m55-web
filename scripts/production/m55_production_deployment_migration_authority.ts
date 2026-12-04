@@ -1,7 +1,7 @@
 /**
  * M55 Production deployment + migration authority.
- * Live Production sockets open only when PAIR_PRODUCTION_LIVE_CONNECT_PERMITTED
- * and Human session/apply authorizations are set. This lane keeps the permit false.
+ * Live Production sockets open only with explicit Human-executor grants or
+ * PAIR_PRODUCTION_LIVE_CONNECT_PERMITTED (global default remains false).
  */
 
 import { spawnSync } from 'node:child_process';
@@ -3407,10 +3407,276 @@ export function decidePairLocalSyntheticMigrationStep(input: {
 }
 
 /**
- * Live Production sockets stay closed in this lane.
- * When a separate Human GO flips this to true, seal/apply use createDefaultExecutionPgClient.
+ * Global fail-closed default. Library callers without a Human-executor grant cannot open sockets.
+ * The Human CLI issues a per-process grant after explicit subcommand authorization (not unconditional).
  */
 export const PAIR_PRODUCTION_LIVE_CONNECT_PERMITTED = false as const;
+
+export const PAIR_PRODUCTION_HUMAN_EXECUTOR_MODULE_ID = 'm55_pair_production_human_executor_v1' as const;
+
+/** Accepted read-only observation pin (CLOSED GREEN). Each apply requires fresh observed === approved. */
+export const PAIR_P5_ACCEPTED_OBSERVATION_PREFLIGHT_IDENTITY_PIN =
+  'e6dbbde0659532802420637ccbb1ca33' as const;
+
+export const PAIR_P5_REVIEW_BASELINE_FEATURE_HEAD_PIN =
+  '61f93a36477e228eb5cfa7175aa025464bc8cd2f' as const;
+
+export const PAIR_SELECTED_CUTOVER_SOLUTION = 'VERCEL_PRODUCTION_CUSTOM_RULES_V1' as const;
+
+export const PAIR_VERCEL_CUTOVER_STRIPE_RULE_NAME = 'M55-Pair-P5-Stripe-Hold' as const;
+export const PAIR_VERCEL_CUTOVER_CLERK_RULE_NAME = 'M55-Pair-P5-Clerk-Hold' as const;
+export const PAIR_PRODUCTION_STRIPE_WEBHOOK_URL =
+  'https://m55-webv2.vercel.app/api/stripe/webhook' as const;
+export const PAIR_PRODUCTION_CLERK_WEBHOOK_URL =
+  'https://m-55.jp/api/clerk/webhook' as const;
+
+export type PairProductionLiveConnectGrantKind = 'READ_ONLY_OBSERVATION' | 'ONE_VERSION_APPLY';
+
+export type PairProductionHumanExecutorLiveConnectGrant = {
+  readonly kind: PairProductionLiveConnectGrantKind;
+  readonly approved_feature_head: string;
+  readonly approved_production_app_commit: typeof PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT;
+  readonly executor_session_id: string;
+};
+
+const PAIR_PRODUCTION_HUMAN_EXECUTOR_LIVE_CONNECT_GRANTS =
+  new WeakSet<PairProductionHumanExecutorLiveConnectGrant>();
+
+export type PairProductionVercelDenyProbeEvidence = {
+  readonly request_url: string;
+  readonly http_status: number;
+  readonly response_headers: Readonly<Record<string, string>>;
+  readonly response_body_prefix: string;
+};
+
+export type PairProductionTrafficProtectionEvidence = {
+  readonly mechanism: typeof PAIR_SELECTED_CUTOVER_SOLUTION;
+  readonly stripe_rule_name: typeof PAIR_VERCEL_CUTOVER_STRIPE_RULE_NAME;
+  readonly clerk_rule_name: typeof PAIR_VERCEL_CUTOVER_CLERK_RULE_NAME;
+  readonly stripe_webhook_url: typeof PAIR_PRODUCTION_STRIPE_WEBHOOK_URL;
+  readonly clerk_webhook_url: typeof PAIR_PRODUCTION_CLERK_WEBHOOK_URL;
+  readonly stripe_hold_required: boolean;
+  readonly clerk_hold_required: boolean;
+  readonly stripe_hold_active_attested: boolean;
+  readonly clerk_hold_active_attested: boolean;
+  readonly stripe_deny_probe: PairProductionVercelDenyProbeEvidence | null;
+  readonly clerk_deny_probe: PairProductionVercelDenyProbeEvidence | null;
+  readonly stripe_recent_delivery_count_zero_attested: boolean;
+  readonly clerk_recent_delivery_count_zero_attested: boolean;
+  readonly in_flight_checkout_sessions_zero_attested: boolean;
+  readonly no_provider_endpoint_disable_attested: boolean;
+};
+
+const PAIR_VERSIONS_REQUIRING_STRIPE_VERCEL_HOLD = new Set([
+  PAIR_CANONICAL_VERSIONS[2],
+  PAIR_CANONICAL_VERSIONS[3],
+]);
+const PAIR_VERSIONS_REQUIRING_CLERK_VERCEL_HOLD = new Set([
+  PAIR_CANONICAL_VERSIONS[3],
+  PAIR_CANONICAL_VERSIONS[4],
+]);
+
+export function pairProductionTrafficProtectionRequiredForVersion(version: string): {
+  stripe_hold_required: boolean;
+  clerk_hold_required: boolean;
+} {
+  return {
+    stripe_hold_required: PAIR_VERSIONS_REQUIRING_STRIPE_VERCEL_HOLD.has(version),
+    clerk_hold_required: PAIR_VERSIONS_REQUIRING_CLERK_VERCEL_HOLD.has(version),
+  };
+}
+
+function headerLookup(headers: Readonly<Record<string, string>>, name: string): string | null {
+  const target = name.toLowerCase();
+  for (const [key, value] of Object.entries(headers)) {
+    if (key.toLowerCase() === target) return value;
+  }
+  return null;
+}
+
+/** HTTP status alone is insufficient — require edge markers and absence of app-shaped webhook JSON. */
+export function pairProductionVercelDenyProbeIndicatesEdgeBlock(
+  probe: PairProductionVercelDenyProbeEvidence,
+): boolean {
+  if (probe.http_status < 400) return false;
+  const server = headerLookup(probe.response_headers, 'server');
+  const vercelId = headerLookup(probe.response_headers, 'x-vercel-id');
+  const vercelCache = headerLookup(probe.response_headers, 'x-vercel-cache');
+  const edgeSignal =
+    (typeof vercelId === 'string' && vercelId.length > 0) ||
+    (typeof vercelCache === 'string' && vercelCache.length > 0) ||
+    (typeof server === 'string' && server.toLowerCase().includes('vercel'));
+  if (!edgeSignal) return false;
+  const body = probe.response_body_prefix.trim();
+  if (body.startsWith('{') && body.includes('"')) return false;
+  return true;
+}
+
+export function parsePairProductionTrafficProtectionEvidence(
+  value: unknown,
+): { ok: true; evidence: PairProductionTrafficProtectionEvidence } | { ok: false; failed_flags: string[] } {
+  const failed: string[] = [];
+  if (!value || typeof value !== 'object') {
+    return { ok: false, failed_flags: ['HOLD_PAIR_TRAFFIC_EVIDENCE_SHAPE'] };
+  }
+  const o = value as Record<string, unknown>;
+  if (o.mechanism !== PAIR_SELECTED_CUTOVER_SOLUTION) failed.push('HOLD_PAIR_TRAFFIC_MECHANISM_MISMATCH');
+  if (o.stripe_rule_name !== PAIR_VERCEL_CUTOVER_STRIPE_RULE_NAME) {
+    failed.push('HOLD_PAIR_TRAFFIC_STRIPE_RULE_NAME');
+  }
+  if (o.clerk_rule_name !== PAIR_VERCEL_CUTOVER_CLERK_RULE_NAME) {
+    failed.push('HOLD_PAIR_TRAFFIC_CLERK_RULE_NAME');
+  }
+  if (o.stripe_webhook_url !== PAIR_PRODUCTION_STRIPE_WEBHOOK_URL) {
+    failed.push('HOLD_PAIR_TRAFFIC_STRIPE_URL_MISMATCH');
+  }
+  if (o.clerk_webhook_url !== PAIR_PRODUCTION_CLERK_WEBHOOK_URL) {
+    failed.push('HOLD_PAIR_TRAFFIC_CLERK_URL_MISMATCH');
+  }
+  const parseProbe = (raw: unknown, label: string): PairProductionVercelDenyProbeEvidence | null => {
+    if (raw === null) return null;
+    if (!raw || typeof raw !== 'object') {
+      failed.push(`HOLD_PAIR_TRAFFIC_${label}_PROBE_SHAPE`);
+      return null;
+    }
+    const p = raw as Record<string, unknown>;
+    const probeFailed: string[] = [];
+    if (typeof p.request_url !== 'string') probeFailed.push(`HOLD_PAIR_TRAFFIC_${label}_PROBE_URL`);
+    if (typeof p.http_status !== 'number') probeFailed.push(`HOLD_PAIR_TRAFFIC_${label}_PROBE_STATUS`);
+    if (!p.response_headers || typeof p.response_headers !== 'object') {
+      probeFailed.push(`HOLD_PAIR_TRAFFIC_${label}_PROBE_HEADERS`);
+    }
+    if (typeof p.response_body_prefix !== 'string') {
+      probeFailed.push(`HOLD_PAIR_TRAFFIC_${label}_PROBE_BODY_PREFIX`);
+    }
+    if (probeFailed.length > 0) {
+      failed.push(...probeFailed);
+      return null;
+    }
+    return {
+      request_url: p.request_url as string,
+      http_status: p.http_status as number,
+      response_headers: p.response_headers as Readonly<Record<string, string>>,
+      response_body_prefix: p.response_body_prefix as string,
+    };
+  };
+  if (failed.length > 0) return { ok: false, failed_flags: [...new Set(failed)] };
+  const evidence: PairProductionTrafficProtectionEvidence = {
+    mechanism: PAIR_SELECTED_CUTOVER_SOLUTION,
+    stripe_rule_name: PAIR_VERCEL_CUTOVER_STRIPE_RULE_NAME,
+    clerk_rule_name: PAIR_VERCEL_CUTOVER_CLERK_RULE_NAME,
+    stripe_webhook_url: PAIR_PRODUCTION_STRIPE_WEBHOOK_URL,
+    clerk_webhook_url: PAIR_PRODUCTION_CLERK_WEBHOOK_URL,
+    stripe_hold_required: o.stripe_hold_required === true,
+    clerk_hold_required: o.clerk_hold_required === true,
+    stripe_hold_active_attested: o.stripe_hold_active_attested === true,
+    clerk_hold_active_attested: o.clerk_hold_active_attested === true,
+    stripe_deny_probe: parseProbe(o.stripe_deny_probe, 'STRIPE'),
+    clerk_deny_probe: parseProbe(o.clerk_deny_probe, 'CLERK'),
+    stripe_recent_delivery_count_zero_attested: o.stripe_recent_delivery_count_zero_attested === true,
+    clerk_recent_delivery_count_zero_attested: o.clerk_recent_delivery_count_zero_attested === true,
+    in_flight_checkout_sessions_zero_attested: o.in_flight_checkout_sessions_zero_attested === true,
+    no_provider_endpoint_disable_attested: o.no_provider_endpoint_disable_attested === true,
+  };
+  if (failed.length > 0) return { ok: false, failed_flags: [...new Set(failed)] };
+  return { ok: true, evidence };
+}
+
+export function validatePairProductionTrafficProtectionEvidence(input: {
+  exact_version: string;
+  evidence: PairProductionTrafficProtectionEvidence | null;
+}): string[] {
+  const failed: string[] = [];
+  const required = pairProductionTrafficProtectionRequiredForVersion(input.exact_version);
+  if (!input.evidence) {
+    failed.push('HOLD_PAIR_TRAFFIC_EVIDENCE_MISSING');
+    return failed;
+  }
+  const evidence = input.evidence;
+  if (evidence.no_provider_endpoint_disable_attested !== true) {
+    failed.push('HOLD_PAIR_TRAFFIC_PROVIDER_DISABLE_FORBIDDEN');
+  }
+  if (required.stripe_hold_required) {
+    if (evidence.stripe_hold_required !== true) failed.push('HOLD_PAIR_TRAFFIC_STRIPE_HOLD_FLAG');
+    if (evidence.stripe_hold_active_attested !== true) {
+      failed.push('HOLD_PAIR_TRAFFIC_STRIPE_HOLD_INACTIVE');
+    }
+    if (evidence.stripe_recent_delivery_count_zero_attested !== true) {
+      failed.push('HOLD_PAIR_TRAFFIC_STRIPE_DELIVERIES_NOT_DRAINED');
+    }
+    if (evidence.in_flight_checkout_sessions_zero_attested !== true) {
+      failed.push('HOLD_PAIR_TRAFFIC_CHECKOUT_SESSIONS_NOT_ZERO');
+    }
+    if (
+      !evidence.stripe_deny_probe ||
+      !pairProductionVercelDenyProbeIndicatesEdgeBlock(evidence.stripe_deny_probe)
+    ) {
+      failed.push('HOLD_PAIR_TRAFFIC_STRIPE_EDGE_DENY_UNPROVEN');
+    }
+  }
+  if (required.clerk_hold_required) {
+    if (evidence.clerk_hold_required !== true) failed.push('HOLD_PAIR_TRAFFIC_CLERK_HOLD_FLAG');
+    if (evidence.clerk_hold_active_attested !== true) {
+      failed.push('HOLD_PAIR_TRAFFIC_CLERK_HOLD_INACTIVE');
+    }
+    if (evidence.clerk_recent_delivery_count_zero_attested !== true) {
+      failed.push('HOLD_PAIR_TRAFFIC_CLERK_DELIVERIES_NOT_DRAINED');
+    }
+    if (
+      !evidence.clerk_deny_probe ||
+      !pairProductionVercelDenyProbeIndicatesEdgeBlock(evidence.clerk_deny_probe)
+    ) {
+      failed.push('HOLD_PAIR_TRAFFIC_CLERK_EDGE_DENY_UNPROVEN');
+    }
+  }
+  return [...new Set(failed)];
+}
+
+export function pairProductionRuntimeLiveConnectPermitted(
+  grant: PairProductionHumanExecutorLiveConnectGrant | null | undefined,
+  operation: 'READ_ONLY' | 'APPLY',
+): boolean {
+  if (PAIR_PRODUCTION_LIVE_CONNECT_PERMITTED) return true;
+  if (!grant || !PAIR_PRODUCTION_HUMAN_EXECUTOR_LIVE_CONNECT_GRANTS.has(grant)) return false;
+  if (operation === 'READ_ONLY' && grant.kind === 'READ_ONLY_OBSERVATION') return true;
+  if (operation === 'APPLY' && grant.kind === 'ONE_VERSION_APPLY') return true;
+  return false;
+}
+
+export function issuePairProductionHumanExecutorLiveConnectGrant(
+  issuer_module_id: string,
+  input: {
+    kind: PairProductionLiveConnectGrantKind;
+    approved_feature_head: string;
+    approved_production_app_commit: string;
+    executor_session_id: string;
+  },
+): PairProductionHumanExecutorLiveConnectGrant | { ok: false; failed_flags: string[] } {
+  const failed: string[] = [];
+  if (issuer_module_id !== PAIR_PRODUCTION_HUMAN_EXECUTOR_MODULE_ID) {
+    failed.push('HOLD_PAIR_EXECUTOR_MODULE_UNAUTHORIZED');
+  }
+  if (!/^[0-9a-f]{40}$/.test(input.approved_feature_head)) {
+    failed.push('HOLD_PAIR_FEATURE_HEAD_MISSING');
+  }
+  if (
+    input.approved_production_app_commit !== PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT
+  ) {
+    failed.push('HOLD_PAIR_PRODUCTION_APP_COMMIT_MISMATCH');
+  }
+  if (!input.executor_session_id || input.executor_session_id.length < 8) {
+    failed.push('HOLD_PAIR_EXECUTOR_SESSION_ID');
+  }
+  if (failed.length > 0) return { ok: false, failed_flags: [...new Set(failed)] };
+  const grant: PairProductionHumanExecutorLiveConnectGrant = Object.freeze({
+    kind: input.kind,
+    approved_feature_head: input.approved_feature_head,
+    approved_production_app_commit: PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT,
+    executor_session_id: input.executor_session_id,
+  });
+  PAIR_PRODUCTION_HUMAN_EXECUTOR_LIVE_CONNECT_GRANTS.add(grant);
+  return grant;
+}
 
 /** Durable Production Session pooler pin (m55-soul-core), distinct from Preview `sbogwyzldjxxouhqtpnq`. */
 export const PAIR_PRODUCTION_PROJECT_REF = 'hsdxixvoijuujhpyxgdo' as const;
@@ -3547,6 +3813,7 @@ export function preparePairProductionOneVersionApplyPlan(
 export function planPairProductionReadOnlyConnect(
   acquisition: ExecutionCredentialAcquisitionResult,
   human_production_read_only_session_authorized: boolean,
+  live_connect_grant: PairProductionHumanExecutorLiveConnectGrant | null = null,
 ): PairProductionReadOnlyConnectPlan {
   const failed: string[] = [];
   if (human_production_read_only_session_authorized !== true) {
@@ -3583,12 +3850,16 @@ export function planPairProductionReadOnlyConnect(
       acquisition.cleanup();
     }
   }
-  if (!PAIR_PRODUCTION_LIVE_CONNECT_PERMITTED) {
+  const live_connect_permitted = pairProductionRuntimeLiveConnectPermitted(
+    live_connect_grant,
+    'READ_ONLY',
+  );
+  if (!live_connect_permitted) {
     failed.push('HOLD_PAIR_PRODUCTION_LIVE_CONNECT_FORBIDDEN');
   }
   const plan: PairProductionReadOnlyConnectPlan = {
     endpoint_pinned,
-    live_connect_permitted: PAIR_PRODUCTION_LIVE_CONNECT_PERMITTED,
+    live_connect_permitted,
     live_connect_invoked: false,
     credential_handle_bound,
     approved_mechanism,
@@ -3847,6 +4118,8 @@ export async function sealPairProductionObservationViaLiveTransport(input: {
   connect_plan: PairProductionReadOnlyConnectPlan;
   acquisition: ExecutionCredentialAcquisitionResult;
   human_production_live_session_authorized: boolean;
+  live_connect_grant?: PairProductionHumanExecutorLiveConnectGrant | null;
+  createClient?: typeof createDefaultExecutionPgClient;
   root?: string;
 }): Promise<
   | { ok: true; session: PairProductionSealedSession }
@@ -3863,7 +4136,11 @@ export async function sealPairProductionObservationViaLiveTransport(input: {
   if (input.human_production_live_session_authorized !== true) {
     failed.push('HOLD_PAIR_PRODUCTION_LIVE_SESSION_AUTH_MISSING');
   }
-  if (!PAIR_PRODUCTION_LIVE_CONNECT_PERMITTED || !input.connect_plan.live_connect_permitted) {
+  const grant = input.live_connect_grant ?? null;
+  if (
+    !pairProductionRuntimeLiveConnectPermitted(grant, 'READ_ONLY') ||
+    !input.connect_plan.live_connect_permitted
+  ) {
     failed.push('HOLD_PAIR_PRODUCTION_LIVE_CONNECT_FORBIDDEN');
   }
   if (!input.acquisition.ok) {
@@ -3872,6 +4149,7 @@ export async function sealPairProductionObservationViaLiveTransport(input: {
   }
   let client: ExecutionPgClient | null = null;
   let live_socket_opened = false;
+  const createClient = input.createClient ?? createDefaultExecutionPgClient;
   try {
     const secrets = input.acquisition.releaseConnectionSecrets();
     const endpointFlags = classifyPairProductionEndpoint(secrets);
@@ -3888,7 +4166,7 @@ export async function sealPairProductionObservationViaLiveTransport(input: {
         live_socket_opened: false,
       };
     }
-    client = createDefaultExecutionPgClient(built.config);
+    client = createClient(built.config);
     await client.connect();
     live_socket_opened = true;
     input.connect_plan.live_connect_invoked = true;
@@ -4009,6 +4287,7 @@ export function decidePairProductionMigrationStep(input: {
   commit_ack_class: PairApprovalBinding['commit_ack_class'];
   observation_stop_required: boolean;
   history_gap: boolean;
+  traffic_protection_evidence?: PairProductionTrafficProtectionEvidence | null;
 }): PairProductionMigrationStepDecision {
   const failed: string[] = [];
   if (!PAIR_PRODUCTION_CONNECT_PLANS.has(input.connect_plan)) {
@@ -4078,6 +4357,14 @@ export function decidePairProductionMigrationStep(input: {
     validatePairVersionApprovedForExecution(version, [version]);
   if (input.observed_required_apply_versions.length > 0 && !versionEligible) {
     failed.push('HOLD_PAIR_NEXT_VERSION_INELIGIBLE');
+  }
+  if (version !== null && input.human_production_migration_apply_authorized === true) {
+    failed.push(
+      ...validatePairProductionTrafficProtectionEvidence({
+        exact_version: version,
+        evidence: input.traffic_protection_evidence ?? null,
+      }),
+    );
   }
   const flags = [...new Set(failed)];
   const preconditions_consistent = identityOk && postcheckOk && applySetOk;
@@ -4505,6 +4792,8 @@ export async function executePairProductionOneVersionViaLiveTransport(input: {
   sealed_session: PairProductionSealedSession;
   acquisition: ExecutionCredentialAcquisitionResult;
   human_production_migration_apply_authorized: boolean;
+  live_connect_grant?: PairProductionHumanExecutorLiveConnectGrant | null;
+  createClient?: typeof createDefaultExecutionPgClient;
   root?: string;
 }): Promise<PairProductionOneVersionApplyResult> {
   const failed: string[] = [];
@@ -4537,7 +4826,8 @@ export async function executePairProductionOneVersionViaLiveTransport(input: {
   if (input.decision.binding) {
     failed.push(...verifyPairProductionDecisionBindingIntact(input.decision, seal));
   }
-  if (!PAIR_PRODUCTION_LIVE_CONNECT_PERMITTED) {
+  const grant = input.live_connect_grant ?? null;
+  if (!pairProductionRuntimeLiveConnectPermitted(grant, 'APPLY')) {
     failed.push('HOLD_PAIR_PRODUCTION_LIVE_CONNECT_FORBIDDEN');
   }
   if (!input.acquisition.ok) {
@@ -4568,6 +4858,7 @@ export async function executePairProductionOneVersionViaLiveTransport(input: {
   const binding = input.decision.binding;
   let client: ExecutionPgClient | null = null;
   let live_socket_opened = false;
+  const createClient = input.createClient ?? createDefaultExecutionPgClient;
   try {
     const secrets = input.acquisition.releaseConnectionSecrets();
     const built = buildPairProductionExecutionPgClientConfig(secrets);
@@ -4580,7 +4871,7 @@ export async function executePairProductionOneVersionViaLiveTransport(input: {
         live_socket_opened: false,
       };
     }
-    client = createDefaultExecutionPgClient(built.config);
+    client = createClient(built.config);
     await client.connect();
     live_socket_opened = true;
     const cycle = await runPairProductionLockedOneVersionApply({
@@ -4694,13 +4985,6 @@ export const PAIR_PRODUCTION_HTTP_ROUTE_BLOB_PINS = {
   compatibility_checkout_route: 'ddd87bc2bc0aade68688989c1f4a4e344ea19551',
   compatibility_commerce_db: 'f8e2f00557a6c294838214f9d3530f5b4bcadea4',
 } as const;
-
-/**
- * Selected concrete cutover solution when in-app gates are absent on live Production.
- * Requires Human provider-dashboard execution; this module does not perform provider mutation.
- */
-export const PAIR_SELECTED_CUTOVER_SOLUTION =
-  'PROVIDER_DASHBOARD_WINDOW_OPS_V1' as const;
 
 export const PAIR_PRODUCTION_FAILED_FULFILLMENT_RECOVERY_PERMITTED = false as const;
 
@@ -5001,9 +5285,9 @@ export function assessPairCutoverControlMechanisms(
       machine_verifiable_without_provider_mutation: false,
       provider_mutation_required_to_activate: true,
       concrete_operation:
-        'Stripe Dashboard → Production webhook endpoint Disabled for the exact P3 and P4 apply transactions; re-enable only after each version postcheck; wait until in-flight delivery attempts = 0 (no Replay)',
+        `Vercel Production Custom Rule ${PAIR_VERCEL_CUTOVER_STRIPE_RULE_NAME}: Deny POST ${PAIR_PRODUCTION_STRIPE_WEBHOOK_URL}; activate before P3/P4 apply; machine-verify edge deny (headers + non-JSON body, not status alone); Stripe deliveries 0; open checkout sessions 0; disable rule after version postcheck (no Replay)`,
       usable_for_cutover_green: false,
-      blocker: 'HOLD_PAIR_CUTOVER_DRAIN_REQUIRES_PROVIDER_DASHBOARD',
+      blocker: 'HOLD_PAIR_CUTOVER_DRAIN_REQUIRES_VERCEL_RULE_ACTIVE',
     },
     {
       control: 'HOLD_CLERK_USER_DELETED_DURING_P4_P5_WINDOW_ONLY',
@@ -5012,9 +5296,9 @@ export function assessPairCutoverControlMechanisms(
       machine_verifiable_without_provider_mutation: false,
       provider_mutation_required_to_activate: true,
       concrete_operation:
-        'Clerk Dashboard → Production user.deleted webhook Disabled from P4 COMMIT ACK until P5 postcheck GREEN (deletion fails when Pair send_commits exist under RESTRICT)',
+        `Vercel Production Custom Rule ${PAIR_VERCEL_CUTOVER_CLERK_RULE_NAME}: Deny POST ${PAIR_PRODUCTION_CLERK_WEBHOOK_URL}; activate before P4 apply through P5 postcheck; Clerk deliveries 0; endpoints remain enabled at providers`,
       usable_for_cutover_green: false,
-      blocker: 'HOLD_PAIR_CUTOVER_CLERK_HOLD_REQUIRES_PROVIDER_DASHBOARD',
+      blocker: 'HOLD_PAIR_CUTOVER_CLERK_HOLD_REQUIRES_VERCEL_RULE_ACTIVE',
     },
     {
       control: 'HOLD_FAILED_FULFILLMENT_RECOVERY_UNTIL_POSTCHECK',
@@ -5043,8 +5327,8 @@ export function assessPairCutoverControlMechanisms(
     human_decision_required: true,
     failed_fulfillment_recovery_permitted: PAIR_PRODUCTION_FAILED_FULFILLMENT_RECOVERY_PERMITTED,
     unresolved_conditions: [
-      'HOLD_PAIR_CUTOVER_DRAIN_REQUIRES_PROVIDER_DASHBOARD',
-      'HOLD_PAIR_CUTOVER_CLERK_HOLD_REQUIRES_PROVIDER_DASHBOARD',
+      'HOLD_PAIR_CUTOVER_DRAIN_REQUIRES_VERCEL_RULE_ACTIVE',
+      'HOLD_PAIR_CUTOVER_CLERK_HOLD_REQUIRES_VERCEL_RULE_ACTIVE',
       'HOLD_PAIR_PROVIDER_CUTOVER_GO_REQUIRED',
       'HOLD_PAIR_TRAFFIC_CONTROLS_UNCONFIRMED',
     ],
@@ -5182,7 +5466,7 @@ export type PairProductionProtectedCutoverAssessment = {
   operational_safety: PairOperationalOldAppNewSchemaState | typeof PAIR_P5_STATIC_OLD_APP_NEW_SCHEMA;
   effective_live_production_controls: readonly PairProductionProviderCutoverControl[];
   traffic_controls_confirmed_usable: false;
-  traffic_control_confirmation_method: 'PROVIDER_DASHBOARD_REQUIRED_UNEXECUTED';
+  traffic_control_confirmation_method: 'VERCEL_CUSTOM_RULES_REQUIRED_UNEXECUTED';
   selected_cutover_solution: typeof PAIR_SELECTED_CUTOVER_SOLUTION;
   separate_human_go_required: true;
   unresolved_conditions: readonly string[];
@@ -5297,7 +5581,7 @@ export function assessPairProductionAppRouteCompatibility(
       operational_safety: operational_assessment?.operational_old_app_new_schema ?? PAIR_P5_STATIC_OLD_APP_NEW_SCHEMA,
       effective_live_production_controls,
       traffic_controls_confirmed_usable: false,
-      traffic_control_confirmation_method: 'PROVIDER_DASHBOARD_REQUIRED_UNEXECUTED',
+      traffic_control_confirmation_method: 'VERCEL_CUSTOM_RULES_REQUIRED_UNEXECUTED',
       selected_cutover_solution: PAIR_SELECTED_CUTOVER_SOLUTION,
       separate_human_go_required: true,
       unresolved_conditions: [...new Set(unresolved)],
