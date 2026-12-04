@@ -255,12 +255,13 @@ describe('G4 organic discovery — hard non-changes', () => {
   it('/core recovers crawler-visible public initial HTML without a page-level null gate', () => {
     const page = read('app/core/page.tsx');
     const panel = read('components/core/CoreEssencePanel.tsx');
+    const intake = read('components/core/CoreFreeProfileIntakeSection.tsx');
     assert.doesNotMatch(page, /if\s*\(\s*!ready\s*\)\s*return\s*null/);
-    assert.match(panel, /data-testid="m55-core-public-initial"/);
-    assert.match(panel, /CORE_PUBLIC_INITIAL_H1_JA\s*=\s*'無料で自分の傾向を見る'/);
-    assert.match(panel, /data-testid="m55-core-public-initial-title"/);
-    assert.match(panel, /href:\s*'\/home'/);
-    assert.match(panel, /href:\s*'\/self-understanding'/);
+    assert.match(panel, /interactionEnabled=\{false\}/);
+    assert.match(intake, /CORE_PUBLIC_ENTRY_H1_JA\s*=\s*'無料で自分の傾向を見る'/);
+    assert.match(intake, /m55-core-public-initial/);
+    assert.match(intake, /href:\s*'\/home'/);
+    assert.match(intake, /href:\s*'\/self-understanding'/);
   });
 });
 
