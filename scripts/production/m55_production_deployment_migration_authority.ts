@@ -1186,8 +1186,23 @@ export type PairRuntimeCatalogBindingEvidence = {
   ca_pin_identity_marker?: string;
 };
 
+/**
+ * How observation bytes were obtained.
+ * `PRODUCTION_READ_ONLY_SESSION_SQL` is recognized and always rejected here:
+ * this module does not mint a Production session seal.
+ */
+export const PAIR_OBSERVATION_ACQUISITION_CHANNELS = [
+  'CALLER_SUPPLIED',
+  'CSV_OFFLINE_RECONCILE',
+  'LOCAL_DISPOSABLE_SESSION_SQL',
+  'PRODUCTION_READ_ONLY_SESSION_SQL',
+] as const;
+
+export type PairObservationAcquisitionChannel = (typeof PAIR_OBSERVATION_ACQUISITION_CHANNELS)[number];
+
 /** Material captured from read-only SQL execution (or CSV offline import), not caller prose. */
 export type PairObservationAcquisitionBundle = {
+  acquisition_channel: PairObservationAcquisitionChannel;
   manifest_preflight_sha256: string;
   manifest_postcheck_sha256: string;
   bundle_material_sha256: string;
@@ -1226,6 +1241,7 @@ export function serializePairProductionObservationCsvV1(bundle: PairObservationA
       ].join(','),
     );
   };
+  emit('bundle', 'acquisition_channel', bundle.acquisition_channel);
   emit('manifest', 'preflight_sha256', bundle.manifest_preflight_sha256);
   emit('manifest', 'postcheck_sha256', bundle.manifest_postcheck_sha256);
   emit('bundle', 'material_sha256', bundle.bundle_material_sha256);
@@ -1319,7 +1335,16 @@ export function pairObservationBundleFromCsvV1(
     return { ok: false, failed_flags: ['HOLD_PAIR_OBSERVATION_CSV_REQUIRED_FIELD_MISSING'] };
   }
   const postGreenRaw = pairObservationCsvField(parsed.rows, 'postcheck', 'pair_history_object_contract_green');
+  const channelRaw = pairObservationCsvField(parsed.rows, 'bundle', 'acquisition_channel');
+  const acquisition_channel: PairObservationAcquisitionChannel =
+    channelRaw === 'LOCAL_DISPOSABLE_SESSION_SQL' ||
+    channelRaw === 'CALLER_SUPPLIED' ||
+    channelRaw === 'PRODUCTION_READ_ONLY_SESSION_SQL' ||
+    channelRaw === 'CSV_OFFLINE_RECONCILE'
+      ? channelRaw
+      : 'CSV_OFFLINE_RECONCILE';
   const bundle: PairObservationAcquisitionBundle = {
+    acquisition_channel,
     manifest_preflight_sha256: manifest_preflight,
     manifest_postcheck_sha256: manifest_postcheck,
     bundle_material_sha256: material,
@@ -1340,6 +1365,7 @@ export function computePairObservationBundleMaterialSha256(
   return createHash('sha256')
     .update(
       JSON.stringify({
+        acquisition_channel: bundle.acquisition_channel,
         manifest_preflight_sha256: bundle.manifest_preflight_sha256,
         manifest_postcheck_sha256: bundle.manifest_postcheck_sha256,
         preflight_identity: bundle.preflight_sql_row.pair_observed_preflight_identity,
@@ -1363,6 +1389,7 @@ export function buildPairObservationAcquisitionBundle(input: {
 }): PairObservationAcquisitionBundle {
   const manifest = buildPairProductionObservationSqlManifest(input.root ?? process.cwd());
   const draft: PairObservationAcquisitionBundle = {
+    acquisition_channel: 'CALLER_SUPPLIED',
     manifest_preflight_sha256: manifest.preflight.sha256,
     manifest_postcheck_sha256: manifest.postcheck.sha256,
     bundle_material_sha256: '',
@@ -1372,6 +1399,38 @@ export function buildPairObservationAcquisitionBundle(input: {
   };
   draft.bundle_material_sha256 = computePairObservationBundleMaterialSha256(draft);
   return draft;
+}
+
+/**
+ * Seal a bundle only from rows already returned by executed preflight/postcheck SQL.
+ * Caller-built catalogs must use `buildPairObservationAcquisitionBundle` (`CALLER_SUPPLIED`),
+ * which cannot elevate Production trust.
+ */
+export function acquirePairObservationBundleFromExecutedSessionRows(input: {
+  preflight_sql_row: PairSqlPreflightCatalogObservation;
+  postcheck_pair_observed_preflight_identity: string;
+  postcheck_pair_history_object_contract_green: boolean;
+  root?: string;
+}): { ok: true; bundle: PairObservationAcquisitionBundle } | { ok: false; bundle: null; failed_flags: string[] } {
+  const failed = [...validatePairSqlPreflightCatalogObservation(input.preflight_sql_row).failed_flags];
+  if (input.preflight_sql_row.pair_observed_preflight_identity !== input.postcheck_pair_observed_preflight_identity) {
+    failed.push('HOLD_PAIR_PREFLIGHT_POSTCHECK_IDENTITY_DIVERGE');
+  }
+  if (failed.length > 0) {
+    return { ok: false, bundle: null, failed_flags: [...new Set(failed)] };
+  }
+  const manifest = buildPairProductionObservationSqlManifest(input.root ?? process.cwd());
+  const draft: PairObservationAcquisitionBundle = {
+    acquisition_channel: 'LOCAL_DISPOSABLE_SESSION_SQL',
+    manifest_preflight_sha256: manifest.preflight.sha256,
+    manifest_postcheck_sha256: manifest.postcheck.sha256,
+    bundle_material_sha256: '',
+    preflight_sql_row: input.preflight_sql_row,
+    postcheck_pair_observed_preflight_identity: input.postcheck_pair_observed_preflight_identity,
+    postcheck_pair_history_object_contract_green: input.postcheck_pair_history_object_contract_green,
+  };
+  draft.bundle_material_sha256 = computePairObservationBundleMaterialSha256(draft);
+  return { ok: true, bundle: draft };
 }
 
 export function verifyPairObservationAcquisitionBundle(
@@ -1415,10 +1474,15 @@ export type PairOperationalRouteCompatibility = {
   hold_reasons: readonly string[];
 };
 
-/** Route-shaped checks from catalog observation — not operational GREEN from SQL alone. */
+/**
+ * Route-shaped checks from catalog observation — not operational GREEN from SQL alone.
+ * `PRE_APPLY` must not demand Pair2/P5 objects that the migration itself creates.
+ * `POST_COMPLETE` is the only phase that requires those objects.
+ */
 export function assessPairOperationalRouteCompatibility(
   observation: PairApplyObservation,
   stage: PairMigrationStageCompatibilityAssessment,
+  phase: 'PRE_APPLY' | 'POST_COMPLETE' = 'POST_COMPLETE',
 ): PairOperationalRouteCompatibility {
   const hold_reasons: string[] = [...stage.hold_reasons];
   const checkout_reservation_path_verified =
@@ -1428,14 +1492,16 @@ export function assessPairOperationalRouteCompatibility(
     validatePairFulfillCatalogEvidenceShape(observation.fulfill_catalog).length === 0 &&
     classifyPair3ObjectVerdict(observation.fulfill_catalog) === 'EXACT';
   const account_deletion_path_verified = stage.account_deletion_fk_safe;
-  if (!checkout_reservation_path_verified) {
-    hold_reasons.push('HOLD_PAIR_CHECKOUT_ROUTE_UNVERIFIED');
-  }
-  if (!fulfillment_rpc_path_verified) {
-    hold_reasons.push('HOLD_PAIR_FULFILLMENT_ROUTE_UNVERIFIED');
-  }
-  if (!account_deletion_path_verified) {
-    hold_reasons.push('HOLD_PAIR_DELETION_ROUTE_UNVERIFIED');
+  if (phase === 'POST_COMPLETE') {
+    if (!checkout_reservation_path_verified) {
+      hold_reasons.push('HOLD_PAIR_CHECKOUT_ROUTE_UNVERIFIED');
+    }
+    if (!fulfillment_rpc_path_verified) {
+      hold_reasons.push('HOLD_PAIR_FULFILLMENT_ROUTE_UNVERIFIED');
+    }
+    if (!account_deletion_path_verified) {
+      hold_reasons.push('HOLD_PAIR_DELETION_ROUTE_UNVERIFIED');
+    }
   }
   if (stage.concurrent_checkout_fulfillment_risk) {
     hold_reasons.push('HOLD_PAIR_PROTECTED_CUTOVER_TRAFFIC_UNSAFE');
@@ -2771,6 +2837,11 @@ export function evaluatePairRuntimeCatalogBinding(
       evidence_provenance: evidence.provenance,
     };
   }
+  if (binding.observation_acquisition_bundle?.acquisition_channel === 'PRODUCTION_READ_ONLY_SESSION_SQL') {
+    failed.push('HOLD_PAIR_PRODUCTION_SESSION_SEAL_NOT_ISSUED_BY_EXECUTOR');
+  } else {
+    failed.push('HOLD_PAIR_OBSERVATION_ACQUISITION_NOT_PRODUCTION_SESSION_BOUND');
+  }
   if (binding.observed_ui_identity_exact !== true) {
     failed.push('HOLD_PAIR_UI_IDENTITY_NOT_EXACT');
   }
@@ -3120,11 +3191,9 @@ export function validatePairProductionApproval(binding: unknown, root = process.
         pair4_threads_report_owner_fk_exact: bindingObj.observed_pair4_threads_report_owner_fk_exact,
       },
       stageCompat,
+      observedPlan.pair_history_object_contract_green ? 'POST_COMPLETE' : 'PRE_APPLY',
     );
-    if (
-      bindingObj.human_production_migration_apply_authorized === true ||
-      observedPlan.pair_history_object_contract_green
-    ) {
+    if (observedPlan.pair_history_object_contract_green) {
       failed.push(...routeCompat.hold_reasons);
     }
   }
@@ -3206,6 +3275,101 @@ export function validatePairVersionApprovedForExecution(
   approvedRequired: readonly string[],
 ): boolean {
   return PAIR_CANONICAL_VERSIONS.includes(version) && approvedRequired.length === 1 && approvedRequired[0] === version;
+}
+
+export type PairLocalSyntheticStepDecision = {
+  local_execution_permitted: boolean;
+  production_apply_established: false;
+  production_authorization: 'HOLD_RUNTIME_CATALOG_UNBOUND';
+  action: 'APPLY_ONE' | 'COMPLETE' | 'STOP';
+  version: string | null;
+  next_version_eligible: boolean;
+  preconditions_consistent: boolean;
+  failed_flags: string[];
+};
+
+/**
+ * LOCAL disposable execution gate. Never establishes Production authorization.
+ * Requires a session-sealed acquisition (`LOCAL_DISPOSABLE_SESSION_SQL`) and an
+ * explicit synthetic flag that is not `human_production_migration_apply_authorized`.
+ */
+export function decidePairLocalSyntheticMigrationStep(input: {
+  human_local_synthetic_migration_apply_authorized: boolean;
+  human_production_migration_apply_authorized?: boolean;
+  acquisition_channel: PairObservationAcquisitionChannel;
+  approved_preflight_identity: string;
+  observed_preflight_identity: string;
+  approved_required_apply_versions: readonly string[];
+  observed_required_apply_versions: readonly string[];
+  commit_ack_class: PairApprovalBinding['commit_ack_class'];
+  observation_stop_required: boolean;
+  history_gap: boolean;
+}): PairLocalSyntheticStepDecision {
+  const failed: string[] = [];
+  if (input.human_production_migration_apply_authorized === true) {
+    failed.push('HOLD_PAIR_LOCAL_PATH_CANNOT_ESTABLISH_PRODUCTION_AUTHORIZATION');
+  }
+  if (input.human_local_synthetic_migration_apply_authorized !== true) {
+    failed.push('HOLD_PAIR_LOCAL_SYNTHETIC_AUTH_MISSING');
+  }
+  if (input.acquisition_channel !== 'LOCAL_DISPOSABLE_SESSION_SQL') {
+    failed.push('HOLD_PAIR_LOCAL_ACQUISITION_NOT_SESSION_BOUND');
+  }
+  const identityOk = input.approved_preflight_identity === input.observed_preflight_identity;
+  const applySetOk = !rejectApplySetChangedAfterApproval(
+    input.approved_required_apply_versions,
+    input.observed_required_apply_versions,
+  );
+  if (!identityOk) failed.push('HOLD_PAIR_STALE_PREFLIGHT');
+  if (!applySetOk) failed.push('HOLD_PAIR_APPLY_SET_CHANGED');
+  if (input.commit_ack_class === 'COMMIT_ACK_AMBIGUOUS' || input.commit_ack_class === 'UNKNOWN') {
+    failed.push('HOLD_PAIR_AMBIGUOUS_COMMIT_NO_RETRY');
+  }
+  if (input.history_gap || input.observation_stop_required) {
+    failed.push('HOLD_PAIR_OBSERVATION_HOLD');
+  }
+  const preconditions_consistent = identityOk && applySetOk;
+  const stopped = {
+    local_execution_permitted: false as const,
+    production_apply_established: false as const,
+    production_authorization: 'HOLD_RUNTIME_CATALOG_UNBOUND' as const,
+    action: 'STOP' as const,
+    version: null,
+    next_version_eligible: false,
+    preconditions_consistent,
+    failed_flags: [...new Set(failed)],
+  };
+  if (failed.length > 0) return stopped;
+  if (input.observed_required_apply_versions.length === 0) {
+    return {
+      local_execution_permitted: true,
+      production_apply_established: false,
+      production_authorization: 'HOLD_RUNTIME_CATALOG_UNBOUND',
+      action: 'COMPLETE',
+      version: null,
+      next_version_eligible: false,
+      preconditions_consistent: true,
+      failed_flags: [],
+    };
+  }
+  const version = input.observed_required_apply_versions[0];
+  if (!validatePairVersionApprovedForExecution(version, [version])) {
+    return {
+      ...stopped,
+      failed_flags: ['HOLD_PAIR_NEXT_VERSION_INELIGIBLE'],
+      preconditions_consistent: true,
+    };
+  }
+  return {
+    local_execution_permitted: true,
+    production_apply_established: false,
+    production_authorization: 'HOLD_RUNTIME_CATALOG_UNBOUND',
+    action: 'APPLY_ONE',
+    version,
+    next_version_eligible: true,
+    preconditions_consistent: true,
+    failed_flags: [],
+  };
 }
 
 export function validateVersionApprovedForExecution(

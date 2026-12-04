@@ -89,7 +89,9 @@ import {
   PAIR_PRODUCTION_OBSERVATION_SESSION_SQL,
   PAIR_CA_PIN_IDENTITY_MARKER,
   PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT,
+  acquirePairObservationBundleFromExecutedSessionRows,
   buildPairObservationAcquisitionBundle,
+  decidePairLocalSyntheticMigrationStep,
   serializePairProductionObservationCsvV1,
   reconcilePairObservationCsvOffline,
   assessPairMigrationStageCompatibility,
@@ -3372,7 +3374,7 @@ describe('pair p5 runtime catalog binding evidence', () => {
     assert.match(evalResult.failed_flags.join(','), /HOLD_PAIR_RUNTIME_CATALOG_LOCAL_SYNTHETIC_ONLY/);
   });
 
-  it('124. production-session evidence can derive TRUSTED binding while apply stays HOLD', () => {
+  it('124. caller-supplied production-session evidence stays UNWIRED and apply stays HOLD', () => {
     const absentObjects = Object.fromEntries(PAIR_CANONICAL_VERSIONS.map((v) => [v, 'ABSENT' as const]));
     const fulfillCatalog = {
       prosrc_md5: PAIR_FULFILL_PROSRC_MD5.base_20260713,
@@ -3467,10 +3469,12 @@ describe('pair p5 runtime catalog binding evidence', () => {
     assert.notEqual(pairFeatureHead, PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT);
     const validation = validatePairProductionApproval(binding, ROOT);
     assert.equal(validation.ok, false);
-    assert.equal(validation.runtime_catalog_binding, 'TRUSTED_PRODUCTION_BOUND');
+    assert.equal(validation.runtime_catalog_binding, 'UNWIRED');
     assert.equal(validation.production_authorization, 'HOLD_RUNTIME_CATALOG_UNBOUND');
+    assert.equal(acquisitionBundle.acquisition_channel, 'CALLER_SUPPLIED');
+    assert.match(validation.failed_flags.join(','), /HOLD_PAIR_OBSERVATION_ACQUISITION_NOT_PRODUCTION_SESSION_BOUND/);
     assert.match(validation.failed_flags.join(','), /HOLD_PAIR_PRODUCTION_APPLY_NOT_HUMAN_AUTHORIZED/);
-    assert.equal(validation.failed_flags.includes('HOLD_PAIR_RUNTIME_CATALOG_UNBOUND'), false);
+    assert.equal(validation.failed_flags.includes('HOLD_PAIR_RUNTIME_CATALOG_UNBOUND'), true);
   });
 });
 
@@ -3587,5 +3591,185 @@ describe('pair p5 local migration compatibility matrix', () => {
     assert.equal(reconciled.ok, true);
     assert.equal(reconciled.failed_flags.length, 0);
     assert.equal(reconciled.bundle?.bundle_material_sha256, bundle.bundle_material_sha256);
+    assert.equal(reconciled.bundle?.acquisition_channel, 'CALLER_SUPPLIED');
   });
+});
+
+describe('pair p5 local synthetic end-to-end execution path', () => {
+  const localStep = {
+    human_local_synthetic_migration_apply_authorized: true,
+    acquisition_channel: 'LOCAL_DISPOSABLE_SESSION_SQL' as const,
+    approved_preflight_identity: 'a'.repeat(32),
+    observed_preflight_identity: 'a'.repeat(32),
+    approved_required_apply_versions: [PAIR_CANONICAL_VERSIONS[0]],
+    observed_required_apply_versions: [PAIR_CANONICAL_VERSIONS[0]],
+    commit_ack_class: 'NOT_STARTED' as const,
+    observation_stop_required: false,
+    history_gap: false,
+  };
+
+  it('128. abnormal identity, evidence, ACK, history, and production flag stop without Production authorization', () => {
+    const stale = decidePairLocalSyntheticMigrationStep({
+      ...localStep,
+      observed_preflight_identity: 'b'.repeat(32),
+    });
+    assert.equal(stale.action, 'STOP');
+    assert.equal(stale.production_apply_established, false);
+    assert.match(stale.failed_flags.join(','), /HOLD_PAIR_STALE_PREFLIGHT/);
+
+    const callerEvidence = decidePairLocalSyntheticMigrationStep({
+      ...localStep,
+      acquisition_channel: 'CALLER_SUPPLIED',
+    });
+    assert.equal(callerEvidence.action, 'STOP');
+    assert.match(callerEvidence.failed_flags.join(','), /HOLD_PAIR_LOCAL_ACQUISITION_NOT_SESSION_BOUND/);
+
+    const ambiguous = decidePairLocalSyntheticMigrationStep({
+      ...localStep,
+      commit_ack_class: 'COMMIT_ACK_AMBIGUOUS',
+    });
+    assert.equal(ambiguous.action, 'STOP');
+    assert.match(ambiguous.failed_flags.join(','), /HOLD_PAIR_AMBIGUOUS_COMMIT_NO_RETRY/);
+
+    const history = decidePairLocalSyntheticMigrationStep({
+      ...localStep,
+      history_gap: true,
+      observation_stop_required: true,
+    });
+    assert.equal(history.action, 'STOP');
+    assert.match(history.failed_flags.join(','), /HOLD_PAIR_OBSERVATION_HOLD/);
+
+    const productionFlag = decidePairLocalSyntheticMigrationStep({
+      ...localStep,
+      human_production_migration_apply_authorized: true,
+    });
+    assert.equal(productionFlag.action, 'STOP');
+    assert.equal(productionFlag.production_apply_established, false);
+    assert.equal(productionFlag.production_authorization, 'HOLD_RUNTIME_CATALOG_UNBOUND');
+    assert.match(
+      productionFlag.failed_flags.join(','),
+      /HOLD_PAIR_LOCAL_PATH_CANNOT_ESTABLISH_PRODUCTION_AUTHORIZATION/,
+    );
+
+    const productionApproval = validatePairProductionApproval(
+      {
+        human_production_migration_apply_authorized: true,
+        human_local_synthetic_migration_apply_authorized: true,
+      },
+      ROOT,
+    );
+    assert.equal(productionApproval.ok, false);
+    assert.equal(productionApproval.production_authorization, 'HOLD_RUNTIME_CATALOG_UNBOUND');
+  });
+
+  it(
+    '129. disposable PostgreSQL walks observation, session acquisition, one-version apply, ACK, and postcheck to completion',
+    { skip: !pairP5DockerAvailable() ? 'loopback_docker_unavailable' : false, timeout: 1_800_000 },
+    async () => {
+      await pairP5WithDisposablePgClient(async (client) => {
+        await pairP5MaterializePreIdentityBaseline(client);
+        let approvedIdentity: string | null = null;
+        let approvedRequired: string[] | null = null;
+        let ack: 'NOT_STARTED' | 'DEFINITIVE_COMMIT_ACK' = 'NOT_STARTED';
+        const applied: string[] = [];
+        let completed = false;
+
+        for (let step = 0; step < PAIR_CANONICAL_VERSIONS.length + 1; step += 1) {
+          const { preflight, postcheck } = await pairP5RunPreflightAndPostcheckProof(client);
+          assert.equal(preflight.pair_observed_preflight_identity, postcheck.pair_observed_preflight_identity);
+          const catalog = pairP5SqlCatalogRowFromProofRow(preflight);
+          const acquired = acquirePairObservationBundleFromExecutedSessionRows({
+            preflight_sql_row: catalog,
+            postcheck_pair_observed_preflight_identity: String(postcheck.pair_observed_preflight_identity),
+            postcheck_pair_history_object_contract_green: postcheck.pair_history_object_contract_green === true,
+            root: ROOT,
+          });
+          assert.equal(acquired.ok, true, acquired.ok ? '' : acquired.failed_flags.join(','));
+          if (!acquired.ok) return;
+          assert.equal(acquired.bundle.acquisition_channel, 'LOCAL_DISPOSABLE_SESSION_SQL');
+
+          const observation = await pairP5ReadApplyObservationFromDisposablePg(client);
+          const verdicts = pairObjectVerdictsFromSqlProofRow(
+            preflight as {
+              pair_object_verdict_o1: unknown;
+              pair_object_verdict_o2: unknown;
+              pair_object_verdict_o3: unknown;
+              pair_object_verdict_o4: unknown;
+              pair_object_verdict_o5: unknown;
+            },
+          );
+          const plan = computePairApplySetFromObservation({
+            ...observation,
+            version_object_state: Object.fromEntries(
+              PAIR_CANONICAL_VERSIONS.map((version, index) => [version, verdicts[index] ?? 'UNKNOWN']),
+            ),
+          });
+          assert.deepEqual([...plan.required_apply_versions], [...catalog.pair_required_apply_versions]);
+          assert.equal(plan.preflight_identity, catalog.pair_observed_preflight_identity);
+
+          if (approvedIdentity === null || approvedRequired === null) {
+            approvedIdentity = plan.preflight_identity;
+            approvedRequired = [...plan.required_apply_versions];
+          }
+
+          const decision = decidePairLocalSyntheticMigrationStep({
+            human_local_synthetic_migration_apply_authorized: true,
+            acquisition_channel: acquired.bundle.acquisition_channel,
+            approved_preflight_identity: approvedIdentity,
+            observed_preflight_identity: plan.preflight_identity,
+            approved_required_apply_versions: approvedRequired,
+            observed_required_apply_versions: plan.required_apply_versions,
+            commit_ack_class: ack,
+            observation_stop_required: plan.stop_required,
+            history_gap: false,
+          });
+          assert.equal(decision.production_apply_established, false);
+          assert.equal(decision.production_authorization, 'HOLD_RUNTIME_CATALOG_UNBOUND');
+          assert.equal(decision.preconditions_consistent, true, decision.failed_flags.join(','));
+
+          const production = validatePairProductionApproval(
+            {
+              human_production_migration_apply_authorized: true,
+              observation_acquisition_bundle: acquired.bundle,
+              runtime_catalog_binding_evidence: { provenance: 'LOCAL_DISPOSABLE_SYNTHETIC' },
+            },
+            ROOT,
+          );
+          assert.equal(production.ok, false);
+          assert.equal(production.production_authorization, 'HOLD_RUNTIME_CATALOG_UNBOUND');
+
+          if (decision.action === 'COMPLETE') {
+            assert.equal(plan.required_apply_versions.length, 0);
+            assert.equal(plan.pair_history_object_contract_green, true);
+            assert.equal(plan.stop_required, false);
+            assert.equal(plan.static_old_app_new_schema, PAIR_P5_STATIC_OLD_APP_NEW_SCHEMA);
+            assert.equal(applied.length, PAIR_CANONICAL_VERSIONS.length);
+            completed = true;
+            break;
+          }
+
+          assert.equal(decision.action, 'APPLY_ONE', decision.failed_flags.join(','));
+          assert.equal(decision.next_version_eligible, true);
+          assert.equal(decision.version, plan.required_apply_versions[0]);
+          assert.equal(
+            validatePairVersionApprovedForExecution(decision.version ?? '', [decision.version ?? '']),
+            true,
+          );
+          const before = decision.version;
+          assert.equal(typeof before, 'string');
+          await applyPairP5RecordedMigration(client, ROOT, before as string);
+          ack = 'DEFINITIVE_COMMIT_ACK';
+          const post = await pairP5RunCatalogProofInSession(client, 'postcheck');
+          assert.equal(post.pair_production_authorization, 'HOLD_RUNTIME_CATALOG_UNBOUND');
+          approvedIdentity = String(post.pair_observed_preflight_identity);
+          approvedRequired = [...(post.pair_required_apply_versions as string[])];
+          assert.equal(approvedRequired.includes(before as string), false);
+          applied.push(before as string);
+        }
+
+        assert.equal(completed, true);
+        assert.deepEqual(applied, [...PAIR_CANONICAL_VERSIONS]);
+      });
+    },
+  );
 });
