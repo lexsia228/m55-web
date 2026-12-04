@@ -84,7 +84,15 @@ import {
   pairMigrationPriorHistorySatisfied,
   validatePairSqlPreflightCatalogObservation,
   buildPairProgramIsolatedPreflightProofSql,
+  buildPairProgramIsolatedPostcheckProofSql,
+  PAIR_DISPOSABLE_PG_PROOF_SESSION_SQL,
+  assertPairSqlObservedIdentityMatchesTsMaterial,
+  pairObjectVerdictsFromSqlProofRow,
+  reconcilePairSqlCatalogObservationWithPlan,
   buildPairMigrationRegistryFromFiles,
+  type PairApplyObservation,
+  type PairFulfillCatalogEvidence,
+  type PairObjectVerdict,
   classifyPair3ObjectVerdict,
   computePairApplySetFromObservation,
   computePairRegistrySha256,
@@ -2652,15 +2660,22 @@ describe('pair p5 production program', () => {
     assert.equal(wellFormedScalars.failed_flags.includes('HOLD_PAIR_FULFILL_PROSRC_MD5_SHAPE'), false);
   });
 
-  it('119. pair-program isolated preflight proof SQL is a byte slice of canonical preflight', () => {
-    const isolated = buildPairProgramIsolatedPreflightProofSql(ROOT);
-    const canonical = readFileSync(PREFLIGHT_SQL, 'utf8');
-    assert.match(isolated, /^WITH\nhistory_rows AS/);
-    assert.ok(canonical.includes('pair_program AS'));
-    assert.ok(isolated.includes('pair_program AS'));
-    assert.ok(isolated.includes('WHEN s.c3 > 0 AND (s.c1 = 0 OR s.c2 = 0) THEN'));
-    assert.equal(parseSqlMutationKeywords(isolated).length, 0);
-    assert.equal(sqlHasSingleTopLevelSelect(isolated), true);
+  it('119. pair-program isolated catalog proof SQL slices canonical preflight and postcheck', () => {
+    const preflight = buildPairProgramIsolatedPreflightProofSql(ROOT);
+    const postcheck = buildPairProgramIsolatedPostcheckProofSql(ROOT);
+    const canonicalPreflight = readFileSync(PREFLIGHT_SQL, 'utf8');
+    const canonicalPostcheck = readFileSync(POSTCHECK_SQL, 'utf8');
+    assert.match(preflight, /^WITH\nhistory_rows AS MATERIALIZED/);
+    assert.match(postcheck, /^WITH\nhistory_rows AS MATERIALIZED/);
+    assert.ok(preflight.includes('pair_objects AS MATERIALIZED'));
+    assert.ok(postcheck.includes('pair_post AS'));
+    assert.ok(canonicalPreflight.includes('pair_objects AS MATERIALIZED'));
+    assert.ok(canonicalPostcheck.includes('pair_objects AS MATERIALIZED'));
+    assert.ok(preflight.includes('WHEN s.c3 > 0 AND (s.c1 = 0 OR s.c2 = 0) THEN'));
+    assert.equal(parseSqlMutationKeywords(preflight).length, 0);
+    assert.equal(parseSqlMutationKeywords(postcheck).length, 0);
+    assert.equal(sqlHasSingleTopLevelSelect(preflight), true);
+    assert.equal(sqlHasSingleTopLevelSelect(postcheck), true);
   });
 });
 
@@ -2669,15 +2684,6 @@ const PINNED_PAIR_P5_DISPOSABLE_PG_IMAGE =
 
 function pairP5DockerAvailable(): boolean {
   return spawnSync('docker', ['info'], { encoding: 'utf8' }).status === 0;
-}
-
-/** Canonical preflight/integration SELECT exceeds ~6GiB Docker when pair_objects probes catalog. */
-function pairP5DockerMemoryMeetsSqlProofMinimum(): boolean {
-  const info = spawnSync('docker', ['info', '--format', '{{.MemTotal}}'], { encoding: 'utf8' });
-  if (info.status !== 0) return false;
-  const bytes = Number.parseInt(info.stdout.trim(), 10);
-  if (!Number.isFinite(bytes)) return false;
-  return bytes >= 8 * 1024 * 1024 * 1024;
 }
 
 function pairP5Docker(args: string[]): { status: number; stdout: string; stderr: string } {
@@ -2706,6 +2712,10 @@ CREATE TABLE IF NOT EXISTS supabase_migrations.schema_migrations (
   for (const version of PAIR_P5_PRE_IDENTITY_EXECUTION_HISTORY_VERSIONS) {
     await applyPairP5RecordedMigration(client, ROOT, version);
   }
+  // Object baseline includes ledger DDL; catalog preflight treats ledger *history* as stop (ledger_count <> 0).
+  await client.query(`DELETE FROM supabase_migrations.schema_migrations WHERE version = $1`, [
+    PAIR_P5_EXCLUDED_PREVIEW_LEDGER_VERSION,
+  ]);
 }
 
 async function pairP5AssertLoopbackDisposableClient(
@@ -2722,14 +2732,238 @@ async function pairP5AssertLoopbackDisposableClient(
   assert.equal(row?.user, 'postgres');
 }
 
-async function pairP5RunPairProgramPreflightProof(client: Client): Promise<Record<string, unknown>> {
-  const sql = buildPairProgramIsolatedPreflightProofSql(ROOT);
-  const result = await client.query(sql);
-  assert.equal(result.rows.length, 1);
-  return result.rows[0] as Record<string, unknown>;
+async function pairP5RunCatalogProofInSession(
+  client: Client,
+  kind: 'preflight' | 'postcheck',
+): Promise<Record<string, unknown>> {
+  await client.query('BEGIN');
+  try {
+    for (const stmt of PAIR_DISPOSABLE_PG_PROOF_SESSION_SQL) {
+      await client.query(stmt);
+    }
+    const sql =
+      kind === 'preflight'
+        ? buildPairProgramIsolatedPreflightProofSql(ROOT)
+        : buildPairProgramIsolatedPostcheckProofSql(ROOT);
+    const result = await client.query(sql);
+    await client.query('COMMIT');
+    await client.query('DISCARD ALL');
+    assert.equal(result.rows.length, 1);
+    return result.rows[0] as Record<string, unknown>;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    await client.query('DISCARD ALL');
+    throw error;
+  }
 }
 
-function pairP5SqlCatalogRowFromPreflight(row: Record<string, unknown>) {
+async function pairP5RunPreflightAndPostcheckProof(client: Client): Promise<{
+  preflight: Record<string, unknown>;
+  postcheck: Record<string, unknown>;
+}> {
+  const preflight = await pairP5RunCatalogProofInSession(client, 'preflight');
+  const postcheck = await pairP5RunCatalogProofInSession(client, 'postcheck');
+  return { preflight, postcheck };
+}
+
+const PAIR_DISPOSABLE_CATALOG_OBSERVATION_SQL = `
+SELECT
+  COALESCE((SELECT array_agg(version::text ORDER BY version::text) FROM supabase_migrations.schema_migrations), ARRAY[]::text[]) AS history_versions,
+  (SELECT count(*)::int FROM supabase_migrations.schema_migrations WHERE version = $1) AS external_predecessor_count,
+  (SELECT md5(p.prosrc) FROM pg_proc p WHERE p.oid = to_regprocedure('public.m55_fulfill_compatibility_report_v1(uuid, text, text)')) AS fulfill_prosrc_md5,
+  to_regprocedure('public.m55_fulfill_compatibility_report_v1(uuid, text, text)') IS NOT NULL AS fulfill_signature_present,
+  COALESCE((SELECT p.prosecdef FROM pg_proc p WHERE p.oid = to_regprocedure('public.m55_fulfill_compatibility_report_v1(uuid, text, text)')), false) AS fulfill_security_definer,
+  EXISTS (
+    SELECT 1 FROM pg_proc p
+    WHERE p.oid = to_regprocedure('public.m55_fulfill_compatibility_report_v1(uuid, text, text)')
+      AND EXISTS (SELECT 1 FROM unnest(COALESCE(p.proconfig, ARRAY[]::text[])) cfg WHERE cfg = 'search_path=public, pg_temp')
+  ) AS fulfill_search_path_exact,
+  EXISTS (
+    SELECT 1 FROM pg_proc p
+    WHERE p.oid = to_regprocedure('public.m55_fulfill_compatibility_report_v1(uuid, text, text)')
+      AND has_function_privilege('service_role', p.oid, 'EXECUTE')
+  ) AS fulfill_service_role_execute,
+  EXISTS (
+    SELECT 1 FROM pg_proc p
+    WHERE p.oid = to_regprocedure('public.m55_fulfill_compatibility_report_v1(uuid, text, text)')
+      AND has_function_privilege('anon', p.oid, 'EXECUTE')
+  ) AS fulfill_anon_execute,
+  EXISTS (
+    SELECT 1 FROM pg_proc p
+    WHERE p.oid = to_regprocedure('public.m55_fulfill_compatibility_report_v1(uuid, text, text)')
+      AND has_function_privilege('authenticated', p.oid, 'EXECUTE')
+  ) AS fulfill_authenticated_execute,
+  to_regclass('public.compatibility_consult_threads') IS NOT NULL AS consult_threads_present,
+  to_regclass('public.compatibility_consult_messages') IS NOT NULL AS consult_messages_present,
+  to_regclass('public.compatibility_consult_send_commits') IS NOT NULL AS consult_send_commits_present,
+  EXISTS (
+    SELECT 1 FROM pg_proc p
+    WHERE p.oid = to_regprocedure('public.m55_compatibility_consult_send_reserve_v1(text, uuid, uuid, text, text)')
+      AND p.prosecdef
+      AND EXISTS (SELECT 1 FROM unnest(COALESCE(p.proconfig, ARRAY[]::text[])) cfg WHERE cfg = 'search_path=public, pg_temp')
+      AND has_function_privilege('service_role', p.oid, 'EXECUTE')
+      AND NOT has_function_privilege('anon', p.oid, 'EXECUTE')
+      AND NOT has_function_privilege('authenticated', p.oid, 'EXECUTE')
+  ) AS consult_reserve_security_exact,
+  (
+    SELECT count(*)::int
+    FROM pg_constraint con
+    JOIN pg_class src ON src.oid = con.conrelid
+    JOIN pg_namespace sns ON sns.oid = src.relnamespace
+    WHERE sns.nspname = 'public'
+      AND src.relname = 'compatibility_consult_send_commits'
+      AND src.relkind = 'r'
+      AND con.contype = 'f'
+      AND con.confrelid = (
+        SELECT c.oid FROM pg_class c
+        JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = 'public' AND c.relname = 'compatibility_consult_threads' AND c.relkind = 'r'
+      )
+      AND con.confdeltype = 'c'
+      AND con.confupdtype = 'a'
+      AND con.confmatchtype = 's'
+      AND con.convalidated
+      AND NOT con.condeferrable
+      AND NOT con.condeferred
+  ) AS cascade_fk_exact_count,
+  (
+    SELECT count(*)::int
+    FROM pg_constraint con
+    JOIN pg_class src ON src.oid = con.conrelid
+    JOIN pg_namespace sns ON sns.oid = src.relnamespace
+    WHERE sns.nspname = 'public'
+      AND src.relname = 'compatibility_consult_send_commits'
+      AND src.relkind = 'r'
+      AND con.contype = 'f'
+      AND con.confrelid = (
+        SELECT c.oid FROM pg_class c
+        JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = 'public' AND c.relname = 'compatibility_consult_threads' AND c.relkind = 'r'
+      )
+  ) AS consult_thread_fk_total_count,
+  EXISTS (
+    SELECT 1 FROM pg_constraint con
+    JOIN pg_class rel ON rel.oid = con.conrelid
+    JOIN pg_namespace ns ON ns.oid = rel.relnamespace
+    WHERE ns.nspname = 'public'
+      AND rel.relname = 'compatibility_owned_reports'
+      AND con.contype = 'u'
+      AND con.conname = 'compatibility_owned_reports_id_owner_unique'
+      AND con.convalidated
+  ) AS pair1_owner_unique_exact,
+  EXISTS (
+    SELECT 1 FROM pg_trigger tg
+    JOIN pg_class c ON c.oid = tg.tgrelid
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'public'
+      AND c.relname = 'compatibility_owned_report_identity_links'
+      AND tg.tgname = 'compatibility_owned_report_identity_immutable'
+      AND NOT tg.tgisinternal
+      AND (tg.tgtype & 16) = 16
+  ) AS pair1_identity_trigger_exact,
+  EXISTS (
+    SELECT 1 FROM pg_constraint con
+    JOIN pg_class src ON src.oid = con.conrelid
+    JOIN pg_namespace sns ON sns.oid = src.relnamespace
+    WHERE sns.nspname = 'public'
+      AND src.relname = 'compatibility_owned_report_identity_links'
+      AND con.conname = 'compatibility_owned_report_identity_links_report_owner_fk'
+      AND con.confdeltype = 'c'
+  ) AS pair1_identity_owner_fk_exact,
+  (
+    to_regprocedure('public.m55_acquire_compatibility_checkout_create_slot_v1(uuid, text, uuid)') IS NOT NULL
+    AND to_regprocedure('public.m55_cas_attach_compatibility_checkout_session_v1(uuid, text, text, timestamptz, uuid)') IS NOT NULL
+    AND to_regprocedure('public.m55_cas_release_compatibility_checkout_expired_v1(uuid, text, text, text, text)') IS NOT NULL
+  ) AS pair2_checkout_fns_exact,
+  EXISTS (
+    SELECT 1 FROM pg_proc p
+    WHERE p.oid = to_regprocedure('public.m55_classify_pending_checkout_context_v1(public.compatibility_purchase_contexts)')
+      AND p.prosecdef = false
+  ) AS pair2_classify_fn_exact,
+  (
+    SELECT count(*)::int
+    FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'public'
+      AND c.relname IN (
+        'compatibility_consult_threads',
+        'compatibility_consult_messages',
+        'compatibility_consult_send_commits'
+      )
+      AND c.relkind = 'r'
+      AND c.relrowsecurity
+      AND c.relforcerowsecurity
+  ) = 3 AS pair4_rls_force_all_exact,
+  (
+    to_regprocedure('public.m55_compatibility_consult_send_release_v1(text, uuid, text, uuid)') IS NOT NULL
+    AND to_regprocedure('public.m55_compatibility_consult_reply_commit(text, uuid, uuid, text, text, text, uuid, timestamptz)') IS NOT NULL
+  ) AS pair4_commit_fns_exact,
+  to_regprocedure('public.m55_ensure_compatibility_included_reply_thread_v1(uuid, text)') IS NOT NULL AS pair4_ensure_fn_exact,
+  to_regprocedure('public.m55_backfill_compatibility_included_reply_threads_v1()') IS NOT NULL AS pair4_backfill_fn_exact,
+  EXISTS (
+    SELECT 1 FROM pg_constraint con
+    JOIN pg_class src ON src.oid = con.conrelid
+    JOIN pg_namespace sns ON sns.oid = src.relnamespace
+    JOIN pg_class tgt ON tgt.oid = con.confrelid
+    JOIN pg_namespace tns ON tns.oid = tgt.relnamespace
+    WHERE sns.nspname = 'public' AND tns.nspname = 'public'
+      AND src.relname = 'compatibility_consult_messages'
+      AND tgt.relname = 'compatibility_consult_threads'
+      AND con.contype = 'f'
+      AND con.confdeltype = 'c'
+  ) AS pair4_messages_thread_fk_exact,
+  EXISTS (
+    SELECT 1 FROM pg_constraint con
+    JOIN pg_class src ON src.oid = con.conrelid
+    JOIN pg_namespace sns ON sns.oid = src.relnamespace
+    WHERE sns.nspname = 'public'
+      AND src.relname = 'compatibility_consult_threads'
+      AND con.conname = 'compatibility_consult_threads_report_owner_fk'
+      AND con.confdeltype = 'c'
+  ) AS pair4_threads_report_owner_fk_exact
+`;
+
+async function pairP5ReadApplyObservationFromDisposablePg(client: Client): Promise<PairApplyObservation> {
+  const probe = await client.query(PAIR_DISPOSABLE_CATALOG_OBSERVATION_SQL, [PAIR_P5_EXTERNAL_PREDECESSOR_VERSION]);
+  const row = probe.rows[0] as Record<string, unknown>;
+  const fulfill_catalog: PairFulfillCatalogEvidence = {
+    prosrc_md5: typeof row.fulfill_prosrc_md5 === 'string' ? row.fulfill_prosrc_md5 : null,
+    signature_present: row.fulfill_signature_present === true,
+    security_definer: row.fulfill_security_definer === true,
+    search_path_exact: row.fulfill_search_path_exact === true,
+    service_role_execute: row.fulfill_service_role_execute === true,
+    anon_execute: row.fulfill_anon_execute === true,
+    authenticated_execute: row.fulfill_authenticated_execute === true,
+  };
+  const version_object_state = Object.fromEntries(
+    PAIR_CANONICAL_VERSIONS.map((version) => [version, 'UNKNOWN' as PairObjectVerdict]),
+  );
+  return {
+    history_versions: Array.isArray(row.history_versions) ? row.history_versions.map(String) : [],
+    external_predecessor_count: Number(row.external_predecessor_count ?? 0),
+    version_object_state,
+    fulfill_catalog,
+    consult_threads_present: row.consult_threads_present === true,
+    consult_messages_present: row.consult_messages_present === true,
+    consult_send_commits_present: row.consult_send_commits_present === true,
+    consult_reserve_security_exact: row.consult_reserve_security_exact === true,
+    cascade_fk_exact_count: Number(row.cascade_fk_exact_count ?? 0),
+    consult_thread_fk_total_count: Number(row.consult_thread_fk_total_count ?? 0),
+    pair1_owner_unique_exact: row.pair1_owner_unique_exact === true,
+    pair1_identity_trigger_exact: row.pair1_identity_trigger_exact === true,
+    pair1_identity_owner_fk_exact: row.pair1_identity_owner_fk_exact === true,
+    pair2_checkout_fns_exact: row.pair2_checkout_fns_exact === true,
+    pair2_classify_fn_exact: row.pair2_classify_fn_exact === true,
+    pair4_rls_force_all_exact: row.pair4_rls_force_all_exact === true,
+    pair4_commit_fns_exact: row.pair4_commit_fns_exact === true,
+    pair4_ensure_fn_exact: row.pair4_ensure_fn_exact === true,
+    pair4_backfill_fn_exact: row.pair4_backfill_fn_exact === true,
+    pair4_messages_thread_fk_exact: row.pair4_messages_thread_fk_exact === true,
+    pair4_threads_report_owner_fk_exact: row.pair4_threads_report_owner_fk_exact === true,
+  };
+}
+
+function pairP5SqlCatalogRowFromProofRow(row: Record<string, unknown>) {
   return {
     pair_program_id: String(row.pair_program_id),
     pair_versions: row.pair_versions as string[],
@@ -2746,6 +2980,36 @@ function pairP5SqlCatalogRowFromPreflight(row: Record<string, unknown>) {
   };
 }
 
+async function pairP5AssertSqlTsParity(client: Client, preflight: Record<string, unknown>): Promise<void> {
+  const observation = await pairP5ReadApplyObservationFromDisposablePg(client);
+  const sqlVerdicts = pairObjectVerdictsFromSqlProofRow(
+    preflight as {
+      pair_object_verdict_o1: unknown;
+      pair_object_verdict_o2: unknown;
+      pair_object_verdict_o3: unknown;
+      pair_object_verdict_o4: unknown;
+      pair_object_verdict_o5: unknown;
+    },
+  );
+  const ledgerCount = Number(preflight.pair_observation_preview_ledger_count);
+  assert.doesNotThrow(() => {
+    assertPairSqlObservedIdentityMatchesTsMaterial({
+      sql_observed_preflight_identity: String(preflight.pair_observed_preflight_identity),
+      observation,
+      sql_object_verdicts: sqlVerdicts,
+      preview_ledger_count: ledgerCount,
+    });
+  });
+  const observationForPlan: PairApplyObservation = {
+    ...observation,
+    version_object_state: Object.fromEntries(
+      PAIR_CANONICAL_VERSIONS.map((version, index) => [version, sqlVerdicts[index] ?? 'UNKNOWN']),
+    ),
+  };
+  const plan = computePairApplySetFromObservation(observationForPlan);
+  assert.deepEqual(reconcilePairSqlCatalogObservationWithPlan(pairP5SqlCatalogRowFromProofRow(preflight), plan), []);
+}
+
 async function pairP5WithDisposablePgClient(
   run: (client: Client, endpoint: { host: string; port: number }) => Promise<void>,
 ): Promise<void> {
@@ -2755,13 +3019,19 @@ async function pairP5WithDisposablePgClient(
     '-e',
     'POSTGRES_PASSWORD=m55local',
     '--shm-size',
-    '512m',
+    '1g',
     '-p',
     '127.0.0.1:0:5432',
     '-d',
     '--name',
     containerName,
     PINNED_PAIR_P5_DISPOSABLE_PG_IMAGE,
+    '-c',
+    'shared_buffers=128MB',
+    '-c',
+    'max_connections=30',
+    '-c',
+    'maintenance_work_mem=64MB',
   ]);
   assert.equal(started.status, 0, started.stderr || started.stdout);
   const containerId = started.stdout.trim();
@@ -2798,92 +3068,136 @@ async function pairP5WithDisposablePgClient(
 
 describe('pair p5 production migration disposable PostgreSQL proof', () => {
   it(
-    '120. canonical preflight/postcheck against loopback disposable PostgreSQL',
-    {
-      skip:
-        !pairP5DockerAvailable() ||
-        !pairP5DockerMemoryMeetsSqlProofMinimum()
-          ? 'loopback_docker_unavailable_or_insufficient_memory_for_canonical_pair_sql_proof'
-          : false,
-      timeout: 1_800_000,
-    },
+    '120. canonical pair-program preflight/postcheck slices on loopback disposable PostgreSQL',
+    { skip: !pairP5DockerAvailable() ? 'loopback_docker_unavailable' : false, timeout: 1_800_000 },
     async () => {
       const caseResults: string[] = [];
 
       await pairP5WithDisposablePgClient(async (client) => {
-        await pairP5MaterializePreIdentityBaseline(client);
+        const assertProofBundle = async (
+          label: string,
+          options: { parity?: boolean; expectStructureValid?: boolean } = {},
+        ): Promise<Record<string, unknown>> => {
+          const { parity = false, expectStructureValid = true } = options;
+          const { preflight, postcheck } = await pairP5RunPreflightAndPostcheckProof(client);
+          assert.equal(
+            preflight.pair_observed_preflight_identity,
+            postcheck.pair_observed_preflight_identity,
+            `${label}:preflight_postcheck_identity`,
+          );
+          assert.deepEqual(
+            preflight.pair_required_apply_versions,
+            postcheck.pair_required_apply_versions,
+            `${label}:required_apply`,
+          );
+          assert.equal(preflight.pair_stop_required, postcheck.pair_stop_required, `${label}:stop`);
+          const shape = validatePairSqlPreflightCatalogObservation(pairP5SqlCatalogRowFromProofRow(preflight));
+          assert.equal(
+            shape.structure_valid,
+            expectStructureValid,
+            `${label}:shape:${shape.failed_flags.join(',')}`,
+          );
+          if (!expectStructureValid) {
+            assert.match(shape.failed_flags.join(','), /HOLD_PAIR_PREVIEW_LEDGER_INCLUDED/);
+          }
+          if (parity) {
+            await pairP5AssertSqlTsParity(client, preflight);
+          }
+          caseResults.push(`${label}:PASS`);
+          return preflight;
+        };
+
+        const resetDisposableCatalog = async () => {
+          await client.query(`DROP SCHEMA IF EXISTS public CASCADE`);
+          await client.query(`DROP SCHEMA IF EXISTS supabase_migrations CASCADE`);
+          await client.query(`CREATE SCHEMA public`);
+          await client.query(`GRANT ALL ON SCHEMA public TO postgres`);
+          await client.query(`GRANT ALL ON SCHEMA public TO public`);
+          await pairP5MaterializePreIdentityBaseline(client);
+        };
+
+        await resetDisposableCatalog();
         const predCount = await client.query<{ count: string }>(
           `SELECT count(*)::text AS count FROM supabase_migrations.schema_migrations WHERE version = $1`,
           [PAIR_P5_EXTERNAL_PREDECESSOR_VERSION],
         );
         assert.equal(Number.parseInt(predCount.rows[0]?.count ?? '0', 10), 1);
 
-          const baseline = await pairP5RunPairProgramPreflightProof(client);
-          assert.deepEqual(baseline.pair_required_apply_versions, [...PAIR_CANONICAL_VERSIONS]);
+        const baseline = await assertProofBundle('60713_predecessor_five_apply', { parity: true });
+        assert.deepEqual(baseline.pair_required_apply_versions, [...PAIR_CANONICAL_VERSIONS]);
         assert.equal(baseline.pair_stop_required, false);
         assert.equal(baseline.pair_history_object_contract_green, false);
-        assert.equal(validatePairSqlPreflightCatalogObservation(pairP5SqlCatalogRowFromPreflight(baseline)).structure_valid, true);
-        caseResults.push('60713_predecessor_five_apply:PASS');
 
         await applyPairP5RecordedMigration(client, ROOT, PAIR_CANONICAL_VERSIONS[0]);
-        await applyPairP5RecordedMigration(client, ROOT, PAIR_CANONICAL_VERSIONS[1]);
-        const afterP2 = await pairP5RunPairProgramPreflightProof(client);
-        assert.deepEqual(afterP2.pair_required_apply_versions, PAIR_CANONICAL_VERSIONS.slice(2));
-        assert.equal(afterP2.pair_stop_required, false);
-        caseResults.push('pair_prefix_after_p2:PASS');
+        const afterP1 = await assertProofBundle('pair_prefix_after_p1');
+        assert.deepEqual(afterP1.pair_required_apply_versions, PAIR_CANONICAL_VERSIONS.slice(1));
 
-        for (const version of PAIR_CANONICAL_VERSIONS.slice(2)) {
-          await applyPairP5RecordedMigration(client, ROOT, version);
-        }
-        const allApplied = await pairP5RunPairProgramPreflightProof(client);
+        await applyPairP5RecordedMigration(client, ROOT, PAIR_CANONICAL_VERSIONS[1]);
+        await applyPairP5RecordedMigration(client, ROOT, PAIR_CANONICAL_VERSIONS[2]);
+        const afterP3 = await assertProofBundle('pair_prefix_after_p3', { parity: true });
+        assert.deepEqual(afterP3.pair_required_apply_versions, PAIR_CANONICAL_VERSIONS.slice(3));
+
+        await applyPairP5RecordedMigration(client, ROOT, PAIR_CANONICAL_VERSIONS[3]);
+        const afterP4 = await assertProofBundle('pair_prefix_after_p4');
+        assert.deepEqual(afterP4.pair_required_apply_versions, [PAIR_CANONICAL_VERSIONS[4]]);
+
+        await applyPairP5RecordedMigration(client, ROOT, PAIR_CANONICAL_VERSIONS[4]);
+        const allApplied = await assertProofBundle('all_applied_green', { parity: true });
         assert.equal(allApplied.pair_history_object_contract_green, true);
         assert.deepEqual(allApplied.pair_required_apply_versions, []);
         assert.equal(allApplied.pair_stop_required, false);
-        caseResults.push('all_applied_green_identity:PASS');
-      });
 
-      await pairP5WithDisposablePgClient(async (client) => {
-        await pairP5MaterializePreIdentityBaseline(client);
+        await resetDisposableCatalog();
         await applyPairP5RecordedMigration(client, ROOT, PAIR_CANONICAL_VERSIONS[0]);
         await client.query(
           `INSERT INTO supabase_migrations.schema_migrations (version, statements, name) VALUES ($1, ARRAY[]::text[], 'gap_fixture')`,
           [PAIR_CANONICAL_VERSIONS[2]],
         );
-        const gapRow = await pairP5RunPairProgramPreflightProof(client);
-        assert.equal(gapRow.pair_stop_required, true);
-        assert.deepEqual(gapRow.pair_required_apply_versions, []);
-        assert.equal((gapRow.pair_per_version_statuses as string[])[2], 'HISTORY_SCHEMA_CONFLICT');
-        caseResults.push('history_gap:PASS');
-      });
+        const gap = await assertProofBundle('history_gap', { parity: true });
+        assert.equal(gap.pair_stop_required, true);
+        assert.deepEqual(gap.pair_required_apply_versions, []);
+        assert.equal((gap.pair_per_version_statuses as string[])[2], 'HISTORY_SCHEMA_CONFLICT');
 
-      await pairP5WithDisposablePgClient(async (client) => {
-        await pairP5MaterializePreIdentityBaseline(client);
+        await resetDisposableCatalog();
         await client.query(
           `INSERT INTO supabase_migrations.schema_migrations (version, statements, name) VALUES ($1, ARRAY[]::text[], 'ledger_fixture')`,
           [PAIR_P5_EXCLUDED_PREVIEW_LEDGER_VERSION],
         );
-        const ledgerRow = await pairP5RunPairProgramPreflightProof(client);
-        assert.equal(ledgerRow.pair_stop_required, true);
-        assert.deepEqual(ledgerRow.pair_required_apply_versions, []);
-        caseResults.push('preview_ledger:PASS');
-      });
+        const ledger = await assertProofBundle('preview_ledger', { expectStructureValid: false });
+        assert.equal(ledger.pair_stop_required, true);
+        assert.deepEqual(ledger.pair_required_apply_versions, []);
 
-      await pairP5WithDisposablePgClient(async (client) => {
-        await pairP5MaterializePreIdentityBaseline(client);
+        await resetDisposableCatalog();
         await client.query(`DROP FUNCTION IF EXISTS public.m55_compatibility_snapshot_columns_immutable_v1() CASCADE`);
-        const snapRow = await pairP5RunPairProgramPreflightProof(client);
-        assert.equal(snapRow.pair_stop_required, true);
-        assert.deepEqual(snapRow.pair_required_apply_versions, []);
-        caseResults.push('snapshot_missing:PASS');
+        const snap = await assertProofBundle('snapshot_missing');
+        assert.equal(snap.pair_stop_required, true);
+        assert.deepEqual(snap.pair_required_apply_versions, []);
+
+        await resetDisposableCatalog();
+        for (const version of PAIR_CANONICAL_VERSIONS.slice(0, 3)) {
+          await applyPairP5RecordedMigration(client, ROOT, version);
+        }
+        await client.query(
+          `DROP FUNCTION IF EXISTS public.m55_fulfill_compatibility_report_v1(uuid, text, text)`,
+        );
+        await client.query(
+          `CREATE FUNCTION public.m55_fulfill_compatibility_report_v1(uuid, text, text) RETURNS void LANGUAGE sql AS $$ SELECT 1 $$`,
+        );
+        const fulfillDrift = await assertProofBundle('fulfill_body_drift_with_p3_history');
+        assert.equal(fulfillDrift.pair_stop_required, true);
+        assert.deepEqual(fulfillDrift.pair_required_apply_versions, []);
       });
 
       assert.deepEqual(caseResults, [
         '60713_predecessor_five_apply:PASS',
-        'pair_prefix_after_p2:PASS',
-        'all_applied_green_identity:PASS',
+        'pair_prefix_after_p1:PASS',
+        'pair_prefix_after_p3:PASS',
+        'pair_prefix_after_p4:PASS',
+        'all_applied_green:PASS',
         'history_gap:PASS',
         'preview_ledger:PASS',
         'snapshot_missing:PASS',
+        'fulfill_body_drift_with_p3_history:PASS',
       ]);
     },
   );

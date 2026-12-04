@@ -594,7 +594,7 @@ pair_program AS (
     '20261008200000'::text AS excluded_preview_ledger,
     '20260713000000'::text AS external_predecessor
 ),
-pair_counts AS (
+pair_counts AS MATERIALIZED (
   SELECT
     (SELECT count(*)::int FROM history_rows hr WHERE hr.version = pp.external_predecessor) AS pred_count,
     (SELECT count(*)::int FROM history_rows hr WHERE hr.version = pp.pair_versions[1]) AS c1,
@@ -605,7 +605,7 @@ pair_counts AS (
     (SELECT count(*)::int FROM history_rows hr WHERE hr.version = pp.excluded_preview_ledger) AS ledger_count
   FROM pair_program pp
 ),
-pair_objects AS (
+pair_objects AS MATERIALIZED (
   SELECT
     CASE
       WHEN to_regclass('public.compatibility_owned_report_identity_links') IS NOT NULL

@@ -3047,60 +3047,177 @@ export function runbookHasConditionalOrder(text: string): boolean {
   );
 }
 
-/**
- * Byte-faithful Pair-program slice of canonical preflight SQL (pair_program → pair_resolved plus
- * pair_required_apply_versions / pair_stop_required selectors). Uses a direct history_rows read
- * equivalent to supported supabase_migrations.schema_migrations access in full preflight.
- * For LOCAL disposable PostgreSQL proof when the full integrated preflight exceeds container memory.
- */
-export function buildPairProgramIsolatedPreflightProofSql(root = process.cwd()): string {
-  const fullPath = join(root, 'scripts/sql/production/m55_production_migration_preflight.sql');
-  const full = readFileSync(fullPath, 'utf8');
+function annotatePairProgramCteBlockMaterialized(pairCteBlock: string): string {
+  // Materialize only compact CTEs; pair_resolved/pair_post stay inline to cap disposable PG peak memory.
+  return pairCteBlock
+    .replace(/\bpair_program AS \(/g, 'pair_program AS MATERIALIZED (')
+    .replace(/\bpair_counts AS \(/g, 'pair_counts AS MATERIALIZED (')
+    .replace(/\bpair_objects AS \(/g, 'pair_objects AS MATERIALIZED (');
+}
+
+function buildPairProgramCatalogProofSelectSql(identitySource: 'pair_resolved' | 'pair_post'): string {
+  const identityRef =
+    identitySource === 'pair_post'
+      ? 'pp.pair_observed_preflight_identity'
+      : 'pr.pair_observed_preflight_identity';
+  const bindingRef =
+    identitySource === 'pair_post' ? 'pp.pair_production_authorization' : 'pr.pair_production_authorization';
+  const runtimeRef =
+    identitySource === 'pair_post' ? 'pp.pair_runtime_catalog_binding' : 'pr.pair_runtime_catalog_binding';
+  const fromClause =
+    identitySource === 'pair_post'
+      ? `FROM pair_post pp
+  CROSS JOIN pair_resolved pr
+  CROSS JOIN pair_program pprog
+  CROSS JOIN pair_counts pc
+  CROSS JOIN pair_objects po`
+      : `FROM pair_resolved pr
+  CROSS JOIN pair_program pprog
+  CROSS JOIN pair_counts pc
+  CROSS JOIN pair_objects po`;
+  return `SELECT
+  pr.pair_program_id,
+  pprog.pair_versions,
+  pr.pair_statuses AS pair_per_version_statuses,
+  pr.pair_history_object_contract_green,
+  ${identityRef} AS pair_observed_preflight_identity,
+  ${runtimeRef} AS pair_runtime_catalog_binding,
+  ${bindingRef} AS pair_production_authorization,
+  po.o1 AS pair_object_verdict_o1,
+  po.o2 AS pair_object_verdict_o2,
+  po.o3 AS pair_object_verdict_o3,
+  po.o4 AS pair_object_verdict_o4,
+  po.o5 AS pair_object_verdict_o5,
+  CASE
+    WHEN (
+      ('HISTORY_SCHEMA_CONFLICT' = ANY (pr.pair_statuses))
+      OR ('OBJECT_STATE_PARTIAL' = ANY (pr.pair_statuses))
+      OR ('BLOCKED_BY_PREDECESSOR' = ANY (pr.pair_statuses))
+      OR ('UNKNOWN' = ANY (pr.pair_statuses))
+      OR pc.ledger_count <> 0
+      OR pc.pred_count IS DISTINCT FROM 1
+    ) THEN ARRAY[]::text[]
+    ELSE COALESCE(
+      (
+        SELECT array_agg(pprog.pair_versions[i] ORDER BY i)
+        FROM generate_series(1, 5) AS i
+        WHERE pr.pair_statuses[i] = 'REQUIRED_APPLY'
+      ),
+      ARRAY[]::text[]
+    )
+  END AS pair_required_apply_versions,
+  (
+    ('HISTORY_SCHEMA_CONFLICT' = ANY (pr.pair_statuses))
+    OR ('OBJECT_STATE_PARTIAL' = ANY (pr.pair_statuses))
+    OR ('BLOCKED_BY_PREDECESSOR' = ANY (pr.pair_statuses))
+    OR ('UNKNOWN' = ANY (pr.pair_statuses))
+    OR pc.ledger_count <> 0
+    OR pc.pred_count IS DISTINCT FROM 1
+  ) AS pair_stop_required,
+  pc.ledger_count AS pair_observation_preview_ledger_count,
+  pc.pred_count AS pair_observation_external_predecessor_count,
+  'SELECT_ONLY_UNVERIFIED'::text AS pair_catalog_observation_trust_class,
+  'm55-soul-core'::text AS pair_expected_production_project
+  ${fromClause};`;
+}
+
+function buildPairProgramIsolatedCatalogProofSql(
+  root: string,
+  kind: 'preflight' | 'postcheck',
+): string {
+  const relPath =
+    kind === 'preflight'
+      ? 'scripts/sql/production/m55_production_migration_preflight.sql'
+      : 'scripts/sql/production/m55_production_migration_postcheck.sql';
+  const mainSelectMarker =
+    kind === 'preflight'
+      ? '\nSELECT\n  apr.preflight_classification'
+      : '\nSELECT\n  c.production_chain_classification';
+  const full = readFileSync(join(root, relPath), 'utf8');
   const programStart = full.indexOf('pair_program AS');
-  const mainSelect = full.indexOf('\nSELECT\n  apr.preflight_classification', programStart);
+  const mainSelect = full.indexOf(mainSelectMarker, programStart);
   if (programStart < 0 || mainSelect < 0) {
-    throw new Error('PAIR_PROGRAM_ISOLATED_PREFLIGHT_SLICE_BOUNDARY_MISSING');
+    throw new Error(`PAIR_PROGRAM_ISOLATED_${kind.toUpperCase()}_SLICE_BOUNDARY_MISSING`);
   }
-  const pairCteBlock = full.slice(programStart, mainSelect).replace(/,\s*$/, '');
+  const pairCteBlock = annotatePairProgramCteBlockMaterialized(
+    full.slice(programStart, mainSelect).replace(/,\s*$/, ''),
+  );
+  const identitySource = kind === 'postcheck' ? 'pair_post' : 'pair_resolved';
   return `WITH
-history_rows AS (
+history_rows AS MATERIALIZED (
   SELECT version::text AS version
   FROM supabase_migrations.schema_migrations
   WHERE version IS NOT NULL
 ),
 ${pairCteBlock}
-SELECT
-  (SELECT pr.pair_program_id FROM pair_resolved pr) AS pair_program_id,
-  (SELECT pr.pair_versions FROM pair_resolved pr) AS pair_versions,
-  (SELECT pr.pair_statuses FROM pair_resolved pr) AS pair_per_version_statuses,
-  (SELECT pr.pair_history_object_contract_green FROM pair_resolved pr) AS pair_history_object_contract_green,
-  (SELECT pr.pair_observed_preflight_identity FROM pair_resolved pr) AS pair_observed_preflight_identity,
-  (
-    SELECT COALESCE(array_agg(pp.pair_versions[i] ORDER BY i), ARRAY[]::text[])
-    FROM pair_resolved pr
-    CROSS JOIN pair_program pp
-    CROSS JOIN generate_series(1, 5) AS i
-    WHERE (pr.pair_statuses)[i] = 'REQUIRED_APPLY'
-      AND NOT ('HISTORY_SCHEMA_CONFLICT' = ANY (pr.pair_statuses))
-      AND NOT ('OBJECT_STATE_PARTIAL' = ANY (pr.pair_statuses))
-      AND NOT ('BLOCKED_BY_PREDECESSOR' = ANY (pr.pair_statuses))
-      AND NOT ('UNKNOWN' = ANY (pr.pair_statuses))
-      AND (SELECT pc.ledger_count FROM pair_counts pc) = 0
-      AND (SELECT pc.pred_count FROM pair_counts pc) = 1
-  ) AS pair_required_apply_versions,
-  (
-    SELECT
-      ('HISTORY_SCHEMA_CONFLICT' = ANY (pr.pair_statuses))
-      OR ('OBJECT_STATE_PARTIAL' = ANY (pr.pair_statuses))
-      OR ('BLOCKED_BY_PREDECESSOR' = ANY (pr.pair_statuses))
-      OR ('UNKNOWN' = ANY (pr.pair_statuses))
-      OR (SELECT pc.ledger_count FROM pair_counts pc) <> 0
-      OR (SELECT pc.pred_count FROM pair_counts pc) IS DISTINCT FROM 1
-    FROM pair_resolved pr
-  ) AS pair_stop_required,
-  (SELECT pc.ledger_count FROM pair_counts pc) AS pair_observation_preview_ledger_count,
-  (SELECT pc.pred_count FROM pair_counts pc) AS pair_observation_external_predecessor_count;
-`;
+${buildPairProgramCatalogProofSelectSql(identitySource)}`;
+}
+
+/**
+ * Byte-faithful Pair-program slice of canonical preflight SQL (pair_program → pair_resolved[/pair_post]).
+ * Direct history_rows read matches supported supabase_migrations access; MATERIALIZED CTE hints match
+ * canonical pair_counts/pair_objects annotations; single-row FROM plan avoids scalar-subquery replans.
+ */
+export function buildPairProgramIsolatedPreflightProofSql(root = process.cwd()): string {
+  return buildPairProgramIsolatedCatalogProofSql(root, 'preflight');
+}
+
+/** Byte-faithful Pair-program slice of canonical postcheck SQL through pair_post. */
+export function buildPairProgramIsolatedPostcheckProofSql(root = process.cwd()): string {
+  return buildPairProgramIsolatedCatalogProofSql(root, 'postcheck');
+}
+
+export const PAIR_DISPOSABLE_PG_PROOF_SESSION_SQL = [
+  `SET LOCAL jit = off`,
+  `SET LOCAL max_parallel_workers_per_gather = 0`,
+  `SET LOCAL work_mem = '8MB'`,
+  `SET LOCAL temp_buffers = '8MB'`,
+] as const;
+
+export function pairObjectVerdictsFromSqlProofRow(row: {
+  pair_object_verdict_o1: unknown;
+  pair_object_verdict_o2: unknown;
+  pair_object_verdict_o3: unknown;
+  pair_object_verdict_o4: unknown;
+  pair_object_verdict_o5: unknown;
+}): PairObjectVerdict[] {
+  const raw = [
+    row.pair_object_verdict_o1,
+    row.pair_object_verdict_o2,
+    row.pair_object_verdict_o3,
+    row.pair_object_verdict_o4,
+    row.pair_object_verdict_o5,
+  ];
+  return raw.map((value) => {
+    if (value === 'EXACT' || value === 'ABSENT' || value === 'PARTIAL' || value === 'UNKNOWN') return value;
+    return 'UNKNOWN';
+  });
+}
+
+export function computePairObservedPreflightIdentityDigest(
+  observation: PairApplyObservation,
+  sqlObjectVerdicts: readonly PairObjectVerdict[],
+  ledgerCount: number,
+): string {
+  return createHash('md5')
+    .update(buildPairObservedPreflightIdentityMaterial(observation, sqlObjectVerdicts, ledgerCount), 'utf8')
+    .digest('hex');
+}
+
+export function assertPairSqlObservedIdentityMatchesTsMaterial(input: {
+  sql_observed_preflight_identity: string;
+  observation: PairApplyObservation;
+  sql_object_verdicts: readonly PairObjectVerdict[];
+  preview_ledger_count: number;
+}): void {
+  const computed = computePairObservedPreflightIdentityDigest(
+    input.observation,
+    input.sql_object_verdicts,
+    input.preview_ledger_count,
+  );
+  if (computed !== input.sql_observed_preflight_identity) {
+    throw new Error('PAIR_SQL_TS_IDENTITY_MISMATCH');
+  }
 }
 
 export function runbookUnconditionalApplyWordingCount(text: string): number {
