@@ -8,6 +8,16 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import {
+  APPROVED_PREVIEW_PROJECT_REF,
+  expectedConnectionUserForProjectRef,
+  SESSION_POOLER_HOST,
+} from '../../lib/m55/previewRemoteApply/remoteConnectionAuthority.ts';
+import {
+  acquireSecureStdinConnectionConfig,
+  type ExecutionCredentialAcquisitionResult,
+} from '../../lib/m55/previewRemoteApply/remoteExecutionCredentialAcquirer.ts';
+
 export const AUTHORITY_SCHEMA_VERSION =
   'm55_production_deployment_migration_authority_v1' as const;
 
@@ -3371,6 +3381,251 @@ export function decidePairLocalSyntheticMigrationStep(input: {
     failed_flags: [],
   };
 }
+
+/** This gate can build an approved-mechanism connect plan. It must not open a socket. */
+export const PAIR_PRODUCTION_LIVE_CONNECT_PERMITTED = false as const;
+
+const PAIR_PRODUCTION_CONNECT_PLANS = new WeakSet<object>();
+
+export type PairProductionReadOnlyConnectPlan = {
+  live_connect_permitted: false;
+  live_connect_invoked: false;
+  credential_handle_bound: boolean;
+  approved_mechanism: boolean;
+  preview_endpoint_rejected: boolean;
+  production_query_seal_issued: false;
+  production_apply_established: false;
+  failed_flags: readonly string[];
+};
+
+/**
+ * Binds an approved credential handle (`SECURE_STDIN_CONNECTION_CONFIG_v1`) and
+ * classifies the endpoint. Preview pooler credentials and loopback are not Production.
+ * Secrets are released only for that classification, then `cleanup()` runs.
+ * `createDefaultExecutionPgClient` is not called.
+ */
+export function planPairProductionReadOnlyConnect(
+  acquisition: ExecutionCredentialAcquisitionResult,
+  human_production_read_only_session_authorized: boolean,
+): PairProductionReadOnlyConnectPlan {
+  const failed: string[] = [];
+  if (human_production_read_only_session_authorized !== true) {
+    failed.push('HOLD_PAIR_PRODUCTION_READ_ONLY_AUTH_MISSING');
+  }
+  if (PAIR_PRODUCTION_LIVE_CONNECT_PERMITTED !== false) {
+    failed.push('HOLD_PAIR_PRODUCTION_LIVE_CONNECT_GATE_BROKEN');
+  }
+  let credential_handle_bound = false;
+  let approved_mechanism = false;
+  if (!acquisition.ok) {
+    failed.push('HOLD_PAIR_PRODUCTION_CREDENTIAL_ACQUISITION_FAILED');
+  } else {
+    let sealed = false;
+    try {
+      const secrets = acquisition.releaseConnectionSecrets();
+      sealed = true;
+      credential_handle_bound = true;
+      approved_mechanism = (APPROVED_CONNECTION_MECHANISMS as readonly string[]).includes(
+        acquisition.handle.credentialMethod,
+      );
+      if (!approved_mechanism) failed.push('HOLD_PAIR_CONNECTION_MECHANISM_UNAPPROVED');
+      const previewUser = expectedConnectionUserForProjectRef(APPROVED_PREVIEW_PROJECT_REF);
+      if (secrets.user === previewUser) {
+        failed.push('HOLD_PAIR_PREVIEW_ENDPOINT_IS_NOT_PRODUCTION');
+      }
+      if (secrets.host === '127.0.0.1' || secrets.host === 'localhost') {
+        failed.push('HOLD_PAIR_LOOPBACK_IS_NOT_PRODUCTION_ENDPOINT');
+      }
+      if (secrets.host === SESSION_POOLER_HOST && secrets.user === previewUser) {
+        failed.push('HOLD_PAIR_PREVIEW_POOLER_NOT_PRODUCTION');
+      }
+      failed.push('HOLD_PAIR_PRODUCTION_ENDPOINT_UNPINNED');
+    } catch {
+      if (!sealed) failed.push('HOLD_PAIR_PRODUCTION_CREDENTIAL_HANDLE_UNSEALED');
+    } finally {
+      acquisition.cleanup();
+    }
+  }
+  failed.push('HOLD_PAIR_PRODUCTION_LIVE_CONNECT_FORBIDDEN');
+  const plan: PairProductionReadOnlyConnectPlan = {
+    live_connect_permitted: false,
+    live_connect_invoked: false,
+    credential_handle_bound,
+    approved_mechanism,
+    preview_endpoint_rejected: failed.includes('HOLD_PAIR_PREVIEW_ENDPOINT_IS_NOT_PRODUCTION'),
+    production_query_seal_issued: false,
+    production_apply_established: false,
+    failed_flags: [...new Set(failed)],
+  };
+  PAIR_PRODUCTION_CONNECT_PLANS.add(plan);
+  return plan;
+}
+
+export type PairProductionMigrationStepDecision = {
+  production_apply_established: false;
+  production_authorization: 'HOLD_RUNTIME_CATALOG_UNBOUND';
+  action: 'STOP';
+  version: string | null;
+  next_version_eligible: boolean;
+  preconditions_consistent: boolean;
+  failed_flags: readonly string[];
+};
+
+/**
+ * Production apply decision. Reuses the LOCAL version / identity / ACK / postcheck
+ * predicates. A connect plan that was not issued here, a caller-supplied bundle
+ * channel, or the absence of a live read-only query seal all STOP.
+ * This gate never issues that seal.
+ */
+export function decidePairProductionMigrationStep(input: {
+  connect_plan: PairProductionReadOnlyConnectPlan;
+  human_production_migration_apply_authorized: boolean;
+  human_local_synthetic_migration_apply_authorized?: boolean;
+  acquisition_channel: PairObservationAcquisitionChannel;
+  approved_preflight_identity: string;
+  observed_preflight_identity: string;
+  postcheck_identity: string;
+  approved_required_apply_versions: readonly string[];
+  observed_required_apply_versions: readonly string[];
+  commit_ack_class: PairApprovalBinding['commit_ack_class'];
+  observation_stop_required: boolean;
+  history_gap: boolean;
+}): PairProductionMigrationStepDecision {
+  const failed: string[] = [];
+  if (!PAIR_PRODUCTION_CONNECT_PLANS.has(input.connect_plan)) {
+    failed.push('HOLD_PAIR_PRODUCTION_CONNECT_PLAN_NOT_ISSUED');
+  }
+  if (input.connect_plan.production_query_seal_issued !== false || input.connect_plan.live_connect_invoked !== false) {
+    failed.push('HOLD_PAIR_PRODUCTION_CONNECT_PLAN_SHAPE');
+  }
+  if (input.human_local_synthetic_migration_apply_authorized === true) {
+    failed.push('HOLD_PAIR_LOCAL_SYNTHETIC_CANNOT_AUTHORIZE_PRODUCTION');
+  }
+  if (input.human_production_migration_apply_authorized !== true) {
+    failed.push('HOLD_PAIR_PRODUCTION_APPLY_NOT_HUMAN_AUTHORIZED');
+  }
+  if (input.acquisition_channel !== 'PRODUCTION_READ_ONLY_SESSION_SQL') {
+    failed.push('HOLD_PAIR_PRODUCTION_ACQUISITION_CHANNEL');
+  }
+  if (!input.connect_plan.credential_handle_bound || !input.connect_plan.approved_mechanism) {
+    failed.push('HOLD_PAIR_PRODUCTION_CREDENTIAL_HANDLE_UNSEALED');
+  }
+  if (
+    input.connect_plan.failed_flags.includes('HOLD_PAIR_PREVIEW_ENDPOINT_IS_NOT_PRODUCTION') ||
+    input.connect_plan.failed_flags.includes('HOLD_PAIR_LOOPBACK_IS_NOT_PRODUCTION_ENDPOINT') ||
+    input.connect_plan.failed_flags.includes('HOLD_PAIR_PRODUCTION_ENDPOINT_UNPINNED')
+  ) {
+    failed.push('HOLD_PAIR_PRODUCTION_ENDPOINT_REJECTED');
+  }
+  failed.push('HOLD_PAIR_PRODUCTION_LIVE_SESSION_SEAL_ABSENT');
+  const identityOk = input.approved_preflight_identity === input.observed_preflight_identity;
+  const postcheckOk = input.postcheck_identity === input.observed_preflight_identity;
+  const applySetOk = !rejectApplySetChangedAfterApproval(
+    input.approved_required_apply_versions,
+    input.observed_required_apply_versions,
+  );
+  if (!identityOk) failed.push('HOLD_PAIR_STALE_PREFLIGHT');
+  if (!postcheckOk) failed.push('HOLD_PAIR_PREFLIGHT_POSTCHECK_IDENTITY_DIVERGE');
+  if (!applySetOk) failed.push('HOLD_PAIR_APPLY_SET_CHANGED');
+  if (input.commit_ack_class === 'COMMIT_ACK_AMBIGUOUS' || input.commit_ack_class === 'UNKNOWN') {
+    failed.push('HOLD_PAIR_AMBIGUOUS_COMMIT_NO_RETRY');
+  }
+  if (input.history_gap || input.observation_stop_required) {
+    failed.push('HOLD_PAIR_OBSERVATION_HOLD');
+  }
+  const version = input.observed_required_apply_versions[0] ?? null;
+  const versionEligible =
+    input.observed_required_apply_versions.length > 0 &&
+    version !== null &&
+    validatePairVersionApprovedForExecution(version, [version]);
+  if (input.observed_required_apply_versions.length > 0 && !versionEligible) {
+    failed.push('HOLD_PAIR_NEXT_VERSION_INELIGIBLE');
+  }
+  const blocking = failed.filter((flag) => flag !== 'HOLD_PAIR_PRODUCTION_LIVE_SESSION_SEAL_ABSENT');
+  return {
+    production_apply_established: false,
+    production_authorization: 'HOLD_RUNTIME_CATALOG_UNBOUND',
+    action: 'STOP',
+    version: versionEligible ? version : null,
+    next_version_eligible: versionEligible && identityOk && postcheckOk && applySetOk && blocking.length === 0,
+    preconditions_consistent: identityOk && postcheckOk && applySetOk,
+    failed_flags: [...new Set(failed)],
+  };
+}
+
+export const PAIR_PRODUCTION_TRAFFIC_GATE_PATHS = [
+  'app/api/stripe/webhook/route.ts',
+  'app/api/clerk/webhook/route.ts',
+  'lib/m55/compatibility/compatibilityCheckoutFulfillment.ts',
+] as const;
+
+export type PairProductionAppRouteCompatibility = {
+  production_app_commit: typeof PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT;
+  webhook_fulfillment_signature_matches_pair_migration: boolean;
+  deletion_rpc_identity_unchanged_by_pair_migrations: boolean;
+  production_app_calls_pair2_checkout_slot: boolean;
+  operational_safety: typeof PAIR_P5_STATIC_OLD_APP_NEW_SCHEMA;
+  executable_traffic_gate_present: boolean;
+  minimum_unapproved_gate_paths: typeof PAIR_PRODUCTION_TRAFFIC_GATE_PATHS;
+  unresolved_conditions: readonly string[];
+};
+
+function gitShowAtCommit(root: string, commit: string, path: string): string | null {
+  const result = spawnSync('git', ['show', `${commit}:${path}`], { cwd: root, encoding: 'utf8' });
+  if (result.status !== 0) return null;
+  return result.stdout;
+}
+
+/** Static call-site check against the pinned Production app commit. Not an operational GREEN. */
+export function assessPairProductionAppRouteCompatibility(
+  root = process.cwd(),
+): PairProductionAppRouteCompatibility {
+  const commit = PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT;
+  const stripe = gitShowAtCommit(root, commit, 'app/api/stripe/webhook/route.ts');
+  const clerk = gitShowAtCommit(root, commit, 'app/api/clerk/webhook/route.ts');
+  const commerce = gitShowAtCommit(root, commit, 'lib/m55/compatibility/compatibilityCommerceDb.ts');
+  const fulfillMigration = readFileSync(
+    join(root, 'supabase/migrations/20261013110000_m55_pair_fulfill_tuple_advisory_v1.sql'),
+    'utf8',
+  );
+  const pairSql = PAIR_MIGRATION_REGISTRY_PATHS.map((entry) => readFileSync(join(root, entry.path), 'utf8')).join('\n');
+  const fulfillSignature =
+    fulfillMigration.includes('p_purchase_context_id uuid') &&
+    fulfillMigration.includes('p_checkout_session_id text') &&
+    fulfillMigration.includes('p_payment_intent_id text');
+  const appFulfillCall =
+    stripe?.includes('fulfillCompatibilityCheckoutSession') === true &&
+    commerce?.includes("rpc('m55_fulfill_compatibility_report_v1'") === true &&
+    commerce?.includes('p_purchase_context_id:') === true &&
+    commerce?.includes('p_checkout_session_id:') === true &&
+    commerce?.includes('p_payment_intent_id:') === true;
+  const deletionUnchanged =
+    clerk?.includes("'m55_account_deletion_process_v1'") === true &&
+    clerk?.includes('p_svix_id:') === true &&
+    clerk?.includes('p_clerk_user_id:') === true &&
+    !pairSql.includes('CREATE OR REPLACE FUNCTION public.m55_account_deletion_process_v1') &&
+    !pairSql.includes('CREATE FUNCTION public.m55_account_deletion_process_v1');
+  const callsSlot = commerce?.includes('m55_acquire_compatibility_checkout_create_slot_v1') === true;
+  const gateText = `${stripe ?? ''}\n${clerk ?? ''}`;
+  const executableGate = /PAIR_PRODUCTION_TRAFFIC_HOLD|maintenance_mode_hold/.test(gateText);
+  return {
+    production_app_commit: commit,
+    webhook_fulfillment_signature_matches_pair_migration: fulfillSignature && appFulfillCall,
+    deletion_rpc_identity_unchanged_by_pair_migrations: deletionUnchanged,
+    production_app_calls_pair2_checkout_slot: callsSlot,
+    operational_safety: PAIR_P5_STATIC_OLD_APP_NEW_SCHEMA,
+    executable_traffic_gate_present: executableGate,
+    minimum_unapproved_gate_paths: PAIR_PRODUCTION_TRAFFIC_GATE_PATHS,
+    unresolved_conditions: [
+      'HOLD_PAIR_OPERATIONAL_COMPATIBILITY_UNPROVEN',
+      'HOLD_PAIR_EXECUTABLE_TRAFFIC_GATE_ABSENT',
+      'HOLD_PAIR_P3_FULFILL_CONCURRENCY_WINDOW',
+      'HOLD_PAIR_P4_P5_DELETION_FK_RESTRICT',
+    ],
+  };
+}
+
+export { acquireSecureStdinConnectionConfig };
 
 export function validateVersionApprovedForExecution(
   version: string,

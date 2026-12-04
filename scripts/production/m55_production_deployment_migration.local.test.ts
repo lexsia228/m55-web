@@ -1,4 +1,9 @@
 import { createHash } from 'node:crypto';
+import {
+  APPROVED_PREVIEW_PROJECT_REF,
+  expectedConnectionUserForProjectRef,
+  SESSION_POOLER_HOST,
+} from '../../lib/m55/previewRemoteApply/remoteConnectionAuthority.ts';
 import { spawnSync } from 'node:child_process';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
@@ -90,6 +95,11 @@ import {
   PAIR_CA_PIN_IDENTITY_MARKER,
   PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT,
   acquirePairObservationBundleFromExecutedSessionRows,
+  acquireSecureStdinConnectionConfig,
+  assessPairProductionAppRouteCompatibility,
+  decidePairProductionMigrationStep,
+  planPairProductionReadOnlyConnect,
+  PAIR_PRODUCTION_LIVE_CONNECT_PERMITTED,
   buildPairObservationAcquisitionBundle,
   decidePairLocalSyntheticMigrationStep,
   serializePairProductionObservationCsvV1,
@@ -3772,4 +3782,140 @@ describe('pair p5 local synthetic end-to-end execution path', () => {
       });
     },
   );
+});
+
+describe('pair p5 production read-only connect plan', () => {
+  function pinnedCaPem(): string {
+    const text = readFileSync(
+      join(ROOT, 'lib/m55/previewRemoteApply.remoteExecutionCredentialAndTransport.local.test.ts'),
+      'utf8',
+    );
+    const match = text.match(/const SUPABASE_ROOT_2021_CA_PEM = `([^`]+)`/);
+    assert.ok(match);
+    return match[1];
+  }
+
+  function stdinConfig(host: string, user: string): Buffer {
+    return Buffer.from(
+      JSON.stringify({
+        host,
+        port: 5432,
+        database: 'postgres',
+        user,
+        password: 'synthetic-not-a-live-secret',
+        sslmode: 'require',
+        tlsCaPem: pinnedCaPem(),
+      }),
+      'utf8',
+    );
+  }
+
+  it('130. approved handle classifies endpoint, refuses live connect, and cannot authorize Production apply', async () => {
+    assert.equal(PAIR_PRODUCTION_LIVE_CONNECT_PERMITTED, false);
+    const preview = await acquireSecureStdinConnectionConfig({
+      readBytes: () =>
+        stdinConfig(SESSION_POOLER_HOST, expectedConnectionUserForProjectRef(APPROVED_PREVIEW_PROJECT_REF)),
+    });
+    assert.equal(preview.ok, true);
+    if (!preview.ok) return;
+    const previewPlan = planPairProductionReadOnlyConnect(preview, true);
+    assert.equal(previewPlan.credential_handle_bound, true);
+    assert.equal(previewPlan.live_connect_invoked, false);
+    assert.equal(previewPlan.production_apply_established, false);
+    assert.equal(previewPlan.preview_endpoint_rejected, true);
+    assert.match(previewPlan.failed_flags.join(','), /HOLD_PAIR_PREVIEW_ENDPOINT_IS_NOT_PRODUCTION/);
+    assert.match(previewPlan.failed_flags.join(','), /HOLD_PAIR_PRODUCTION_LIVE_CONNECT_FORBIDDEN/);
+    assert.equal(JSON.stringify(previewPlan).includes('synthetic-not-a-live-secret'), false);
+
+    const loopback = await acquireSecureStdinConnectionConfig({
+      readBytes: () => stdinConfig('127.0.0.1', 'postgres'),
+    });
+    assert.equal(loopback.ok, true);
+    if (!loopback.ok) return;
+    const loopbackPlan = planPairProductionReadOnlyConnect(loopback, true);
+    assert.match(loopbackPlan.failed_flags.join(','), /HOLD_PAIR_LOOPBACK_IS_NOT_PRODUCTION_ENDPOINT/);
+    assert.equal(loopbackPlan.live_connect_invoked, false);
+
+    const forged = planPairProductionReadOnlyConnect(
+      {
+        ok: true,
+        handle: { credentialMethod: 'SECURE_STDIN_CONNECTION_CONFIG_v1', cleanupToken: 'forged' },
+        releaseConnectionSecrets: () => {
+          throw new Error('HOLD_UNEXPECTED_INTERNAL');
+        },
+        cleanup: () => undefined,
+      },
+      true,
+    );
+    assert.equal(forged.credential_handle_bound, false);
+    assert.match(forged.failed_flags.join(','), /HOLD_PAIR_PRODUCTION_CREDENTIAL_HANDLE_UNSEALED/);
+
+    const unbound = {
+      ...loopbackPlan,
+      credential_handle_bound: true,
+      production_query_seal_issued: false as const,
+      live_connect_invoked: false as const,
+      production_apply_established: false as const,
+    };
+    const copied = decidePairProductionMigrationStep({
+      connect_plan: unbound,
+      human_production_migration_apply_authorized: true,
+      acquisition_channel: 'PRODUCTION_READ_ONLY_SESSION_SQL',
+      approved_preflight_identity: 'a'.repeat(32),
+      observed_preflight_identity: 'a'.repeat(32),
+      postcheck_identity: 'a'.repeat(32),
+      approved_required_apply_versions: [PAIR_CANONICAL_VERSIONS[0]],
+      observed_required_apply_versions: [PAIR_CANONICAL_VERSIONS[0]],
+      commit_ack_class: 'NOT_STARTED',
+      observation_stop_required: false,
+      history_gap: false,
+    });
+    assert.equal(copied.action, 'STOP');
+    assert.equal(copied.production_apply_established, false);
+    assert.match(copied.failed_flags.join(','), /HOLD_PAIR_PRODUCTION_CONNECT_PLAN_NOT_ISSUED/);
+
+    const issued = decidePairProductionMigrationStep({
+      connect_plan: loopbackPlan,
+      human_production_migration_apply_authorized: true,
+      human_local_synthetic_migration_apply_authorized: true,
+      acquisition_channel: 'LOCAL_DISPOSABLE_SESSION_SQL',
+      approved_preflight_identity: 'c'.repeat(32),
+      observed_preflight_identity: 'd'.repeat(32),
+      postcheck_identity: 'e'.repeat(32),
+      approved_required_apply_versions: [PAIR_CANONICAL_VERSIONS[0]],
+      observed_required_apply_versions: [PAIR_CANONICAL_VERSIONS[1]],
+      commit_ack_class: 'COMMIT_ACK_AMBIGUOUS',
+      observation_stop_required: false,
+      history_gap: true,
+    });
+    assert.equal(issued.action, 'STOP');
+    assert.equal(issued.production_authorization, 'HOLD_RUNTIME_CATALOG_UNBOUND');
+    assert.equal(issued.production_apply_established, false);
+    assert.equal(issued.next_version_eligible, false);
+    assert.match(issued.failed_flags.join(','), /HOLD_PAIR_STALE_PREFLIGHT/);
+    assert.match(issued.failed_flags.join(','), /HOLD_PAIR_PREFLIGHT_POSTCHECK_IDENTITY_DIVERGE/);
+    assert.match(issued.failed_flags.join(','), /HOLD_PAIR_APPLY_SET_CHANGED/);
+    assert.match(issued.failed_flags.join(','), /HOLD_PAIR_AMBIGUOUS_COMMIT_NO_RETRY/);
+    assert.match(issued.failed_flags.join(','), /HOLD_PAIR_OBSERVATION_HOLD/);
+    assert.match(issued.failed_flags.join(','), /HOLD_PAIR_LOCAL_SYNTHETIC_CANNOT_AUTHORIZE_PRODUCTION/);
+    assert.match(issued.failed_flags.join(','), /HOLD_PAIR_PRODUCTION_LIVE_SESSION_SEAL_ABSENT/);
+
+    const routes = assessPairProductionAppRouteCompatibility(ROOT);
+    assert.equal(routes.webhook_fulfillment_signature_matches_pair_migration, true);
+    assert.equal(routes.deletion_rpc_identity_unchanged_by_pair_migrations, true);
+    assert.equal(routes.production_app_calls_pair2_checkout_slot, false);
+    assert.equal(routes.operational_safety, PAIR_P5_STATIC_OLD_APP_NEW_SCHEMA);
+    assert.equal(routes.executable_traffic_gate_present, false);
+    assert.deepEqual([...routes.minimum_unapproved_gate_paths], [
+      'app/api/stripe/webhook/route.ts',
+      'app/api/clerk/webhook/route.ts',
+      'lib/m55/compatibility/compatibilityCheckoutFulfillment.ts',
+    ]);
+    const production = validatePairProductionApproval(
+      { human_production_migration_apply_authorized: true, observation_acquisition_bundle: { acquisition_channel: 'PRODUCTION_READ_ONLY_SESSION_SQL' } },
+      ROOT,
+    );
+    assert.equal(production.ok, false);
+    assert.equal(production.production_authorization, 'HOLD_RUNTIME_CATALOG_UNBOUND');
+  });
 });
