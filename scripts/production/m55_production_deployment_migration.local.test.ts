@@ -124,10 +124,14 @@ import {
   PAIR_PRODUCTION_LIVE_CONNECT_PERMITTED,
   PAIR_P5_ACCEPTED_OBSERVATION_PREFLIGHT_IDENTITY_PIN,
   PAIR_P5_REVIEW_BASELINE_FEATURE_HEAD_PIN,
+  PAIR_PRODUCTION_CLERK_WEBHOOK_URL,
   PAIR_PRODUCTION_STRIPE_WEBHOOK_URL,
+  PAIR_VERCEL_CUTOVER_CLERK_RULE_NAME,
   PAIR_VERCEL_CUTOVER_STRIPE_RULE_NAME,
-  issuePairProductionHumanExecutorLiveConnectGrant,
+  issuePairProductionHumanExecutorLiveConnectSession,
+  pairProductionObservationSealTrustIssued,
   pairProductionRuntimeLiveConnectPermitted,
+  pairProductionVercelDenyProbeIndicatesEdgeFirewallDeny,
   pairProductionTrafficProtectionRequiredForVersion,
   pairProductionVercelDenyProbeIndicatesEdgeBlock,
   parsePairProductionTrafficProtectionEvidence,
@@ -176,6 +180,31 @@ const RUNBOOK = join(ROOT, 'docs/planning/m55_production_deployment_migration_hu
 
 const FEATURE_HEAD = '1707e037e5cb532310d72076ea81018c9e13b7e1';
 const ORIGIN_MAIN = '6ac8ded3d165ddacca8b4a1f53e9af2d899dee69';
+
+function pairProductionTestPinnedCaPem(): string {
+  const text = readFileSync(
+    join(ROOT, 'lib/m55/previewRemoteApply.remoteExecutionCredentialAndTransport.local.test.ts'),
+    'utf8',
+  );
+  const match = text.match(/const SUPABASE_ROOT_2021_CA_PEM = `([^`]+)`/);
+  assert.ok(match);
+  return match[1];
+}
+
+function pairProductionTestStdinConfig(host: string, user: string): Buffer {
+  return Buffer.from(
+    JSON.stringify({
+      host,
+      port: 5432,
+      database: 'postgres',
+      user,
+      password: 'synthetic-not-a-live-secret',
+      sslmode: 'require',
+      tlsCaPem: pairProductionTestPinnedCaPem(),
+    }),
+    'utf8',
+  );
+}
 const FUTURE_MAIN = 'a1b2c3d4e5f6789012345678901234567890abcd';
 const CURRENT_PROD_DEPLOY = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
 
@@ -4777,55 +4806,63 @@ describe('pair p5 HTTP route reuse and cutover mechanism inventory', () => {
     assert.equal(PAIR_PRODUCTION_LIVE_CONNECT_PERMITTED, false);
   });
 
-  it('136. Human executor live-connect grants, traffic evidence, and CLI entry rejections (no Production socket)', async () => {
+  it('136. Human executor session grants, firewall traffic evidence, CLI rejections (no Production socket)', async () => {
     assert.equal(PAIR_PRODUCTION_LIVE_CONNECT_PERMITTED, false);
-    const grantRead = issuePairProductionHumanExecutorLiveConnectGrant(
+    const sessRead = issuePairProductionHumanExecutorLiveConnectSession(
       PAIR_PRODUCTION_HUMAN_EXECUTOR_MODULE_ID,
       {
-        kind: 'READ_ONLY_OBSERVATION',
-        approved_feature_head: PAIR_P5_REVIEW_BASELINE_FEATURE_HEAD_PIN,
-        approved_production_app_commit: PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT,
         executor_session_id: 'sess-read-only-01',
+        approved_feature_head: PAIR_P5_REVIEW_BASELINE_FEATURE_HEAD_PIN,
+        read_only_observation_authorized: true,
+        one_version_apply_authorized: false,
       },
     );
-    assert.equal('kind' in grantRead, true);
-    if (!('kind' in grantRead)) return;
-    assert.equal(pairProductionRuntimeLiveConnectPermitted(grantRead, 'READ_ONLY'), true);
-    assert.equal(pairProductionRuntimeLiveConnectPermitted(grantRead, 'APPLY'), false);
+    assert.equal('executor_session_id' in sessRead, true);
+    if (!('executor_session_id' in sessRead)) return;
+    assert.equal(pairProductionRuntimeLiveConnectPermitted(sessRead, 'READ_ONLY'), true);
+    assert.equal(pairProductionRuntimeLiveConnectPermitted(sessRead, 'APPLY'), false);
 
-    const grantApply = issuePairProductionHumanExecutorLiveConnectGrant(
+    const sessApply = issuePairProductionHumanExecutorLiveConnectSession(
       PAIR_PRODUCTION_HUMAN_EXECUTOR_MODULE_ID,
       {
-        kind: 'ONE_VERSION_APPLY',
-        approved_feature_head: PAIR_P5_REVIEW_BASELINE_FEATURE_HEAD_PIN,
-        approved_production_app_commit: PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT,
         executor_session_id: 'sess-apply-01',
+        approved_feature_head: PAIR_P5_REVIEW_BASELINE_FEATURE_HEAD_PIN,
+        read_only_observation_authorized: true,
+        one_version_apply_authorized: true,
       },
     );
-    assert.equal('kind' in grantApply, true);
-    if (!('kind' in grantApply)) return;
-    assert.equal(pairProductionRuntimeLiveConnectPermitted(grantApply, 'APPLY'), true);
+    assert.equal('executor_session_id' in sessApply, true);
+    if (!('executor_session_id' in sessApply)) return;
+    assert.equal(pairProductionRuntimeLiveConnectPermitted(sessApply, 'READ_ONLY'), true);
+    assert.equal(pairProductionRuntimeLiveConnectPermitted(sessApply, 'APPLY'), true);
 
-    const badIssuer = issuePairProductionHumanExecutorLiveConnectGrant('forged_module', {
-      kind: 'READ_ONLY_OBSERVATION',
+    const badIssuer = issuePairProductionHumanExecutorLiveConnectSession('forged_module', {
+      executor_session_id: 'sess-forged-01',
       approved_feature_head: PAIR_P5_REVIEW_BASELINE_FEATURE_HEAD_PIN,
-      approved_production_app_commit: PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT,
-      executor_session_id: 'sess-forged',
+      read_only_observation_authorized: true,
+      one_version_apply_authorized: false,
     });
-    assert.equal('kind' in badIssuer, false);
+    assert.equal('executor_session_id' in badIssuer, false);
 
+    const now = Date.now();
     const edgeProbe = {
+      request_method: 'POST' as const,
       request_url: PAIR_PRODUCTION_STRIPE_WEBHOOK_URL,
       http_status: 403,
-      response_headers: { server: 'Vercel', 'x-vercel-id': 'probe_test' },
+      response_headers: { 'x-vercel-id': 'probe_test', 'x-vercel-error': 'Forbidden' },
       response_body_prefix: 'Forbidden',
+      executor_session_id: 'sess-apply-01',
+      acquired_at_ms: now,
     };
-    assert.equal(pairProductionVercelDenyProbeIndicatesEdgeBlock(edgeProbe), true);
     assert.equal(
-      pairProductionVercelDenyProbeIndicatesEdgeBlock({
-        ...edgeProbe,
-        response_body_prefix: '{"error":true}',
-      }),
+      pairProductionVercelDenyProbeIndicatesEdgeFirewallDeny(edgeProbe, PAIR_PRODUCTION_STRIPE_WEBHOOK_URL),
+      true,
+    );
+    assert.equal(
+      pairProductionVercelDenyProbeIndicatesEdgeFirewallDeny(
+        { ...edgeProbe, response_body_prefix: '{"error":true}' },
+        PAIR_PRODUCTION_STRIPE_WEBHOOK_URL,
+      ),
       false,
     );
 
@@ -4836,10 +4873,12 @@ describe('pair p5 HTTP route reuse and cutover mechanism inventory', () => {
 
     const trafficOk = parsePairProductionTrafficProtectionEvidence({
       mechanism: PAIR_SELECTED_CUTOVER_SOLUTION,
+      executor_session_id: 'sess-apply-01',
+      evidence_assembled_at_ms: now,
       stripe_rule_name: PAIR_VERCEL_CUTOVER_STRIPE_RULE_NAME,
-      clerk_rule_name: 'M55-Pair-P5-Clerk-Hold',
+      clerk_rule_name: PAIR_VERCEL_CUTOVER_CLERK_RULE_NAME,
       stripe_webhook_url: PAIR_PRODUCTION_STRIPE_WEBHOOK_URL,
-      clerk_webhook_url: 'https://m-55.jp/api/clerk/webhook',
+      clerk_webhook_url: PAIR_PRODUCTION_CLERK_WEBHOOK_URL,
       stripe_hold_required: true,
       clerk_hold_required: false,
       stripe_hold_active_attested: true,
@@ -4857,17 +4896,23 @@ describe('pair p5 HTTP route reuse and cutover mechanism inventory', () => {
       validatePairProductionTrafficProtectionEvidence({
         exact_version: p3,
         evidence: trafficOk.evidence,
+        executor_session_id: 'sess-apply-01',
+        apply_wall_clock_ms: now + 1,
       }),
       [],
     );
-
-    assert.equal(pairProductionRuntimeLiveConnectPermitted(grantApply, 'READ_ONLY'), false);
 
     const { runPairProductionHumanExecutorCli } = await import('./m55_pair_production_human_executor.ts');
     const deniedObserve = await runPairProductionHumanExecutorCli(['observe'], {
       gitHead: () => PAIR_P5_REVIEW_BASELINE_FEATURE_HEAD_PIN,
     });
     assert.equal(deniedObserve, 1);
+
+    const missingHead = await runPairProductionHumanExecutorCli(
+      ['observe', '--human-production-read-only-session-authorized'],
+      { gitHead: () => PAIR_P5_REVIEW_BASELINE_FEATURE_HEAD_PIN },
+    );
+    assert.equal(missingHead, 1);
 
     const validateMissing = await runPairProductionHumanExecutorCli(['validate-authority'], {});
     assert.equal(validateMissing, 1);
@@ -4878,26 +4923,173 @@ describe('pair p5 HTTP route reuse and cutover mechanism inventory', () => {
     const authorityObj = futureAuthority();
     writeFileSync(tmpAuthority, JSON.stringify(authorityObj), 'utf8');
     try {
-      const expectedReady = validateProductionDeploymentMigrationAuthority(
+      const fullValidation = validateProductionDeploymentMigrationAuthority(
         authorityObj,
         fullValidationCtx(),
-      ).ready;
+      );
       const validateOk = await runPairProductionHumanExecutorCli(
         ['validate-authority', tmpAuthority],
         {
           gitHead: () => FEATURE_HEAD,
         },
       );
-      assert.equal(validateOk, expectedReady ? 0 : 1);
-      const applyDenied = await runPairProductionHumanExecutorCli(['apply-one'], {
-        gitHead: () => PAIR_P5_REVIEW_BASELINE_FEATURE_HEAD_PIN,
-      });
+      assert.equal(validateOk, 1);
+      assert.equal(fullValidation.ready, true);
+      const applyDenied = await runPairProductionHumanExecutorCli(
+        ['apply-one', '--approved-feature-head', PAIR_P5_REVIEW_BASELINE_FEATURE_HEAD_PIN],
+        { gitHead: () => PAIR_P5_REVIEW_BASELINE_FEATURE_HEAD_PIN },
+      );
       assert.equal(applyDenied, 1);
     } finally {
       unlinkSync(tmpAuthority);
     }
 
     assert.equal(PAIR_P5_ACCEPTED_OBSERVATION_PREFLIGHT_IDENTITY_PIN.length, 32);
+  });
+
+  it('137. CLI apply-one synthetic path: observe→decide→one-version ACK/postcheck without Production trust', async () => {
+    const identity = 'd'.repeat(32);
+    const sessionId = 'sess-synthetic-cli-137';
+    const featureHead = PAIR_P5_REVIEW_BASELINE_FEATURE_HEAD_PIN;
+    const wallMs = 1_700_000_000_000;
+    const preRow = {
+      pair_program_id: PAIR_P5_PRODUCTION_PROGRAM_ID,
+      pair_versions: [...PAIR_CANONICAL_VERSIONS],
+      pair_per_version_statuses: [
+        'REQUIRED_APPLY',
+        'REQUIRED_APPLY',
+        'REQUIRED_APPLY',
+        'REQUIRED_APPLY',
+        'REQUIRED_APPLY',
+      ],
+      pair_observed_preflight_identity: identity,
+      pair_required_apply_versions: [...PAIR_CANONICAL_VERSIONS],
+      pair_history_object_contract_green: false,
+      pair_observation_preview_ledger_count: 0,
+      pair_observation_external_predecessor_count: 1,
+      pair_runtime_catalog_binding: 'UNWIRED',
+      pair_production_authorization: 'HOLD_RUNTIME_CATALOG_UNBOUND',
+      pair_catalog_observation_trust_class: 'SELECT_ONLY_UNVERIFIED',
+      pair_expected_production_project: PAIR_P5_PRODUCTION_PROJECT,
+    };
+    const postRow = {
+      ...preRow,
+      pair_per_version_statuses: [
+        'APPLIED_EXACT',
+        'REQUIRED_APPLY',
+        'REQUIRED_APPLY',
+        'REQUIRED_APPLY',
+        'REQUIRED_APPLY',
+      ],
+      pair_required_apply_versions: [...PAIR_CANONICAL_VERSIONS.slice(1)],
+    };
+    let observationPhase: 'fresh' | 'precommit' | 'postcommit' = 'fresh';
+    const catalogForPhase = () => (observationPhase === 'fresh' ? preRow : postRow);
+    const applyPlan = preparePairProductionOneVersionApplyPlan(PAIR_CANONICAL_VERSIONS[0], ROOT);
+    assert.equal(applyPlan.ok, true);
+    if (!applyPlan.ok) return;
+
+    const client = new FakeExecutionPgClient(
+      {
+        host: PAIR_PRODUCTION_SESSION_POOLER_HOST,
+        port: 5432,
+        database: 'postgres',
+        user: PAIR_PRODUCTION_CONNECTION_USER,
+        password: 'synthetic-not-a-live-secret',
+        sslmode: 'require',
+        tlsCaPem: pairProductionTestPinnedCaPem(),
+        tlsTrustProfile: TLS_TRUST_PROFILE,
+        tlsServerName: PAIR_PRODUCTION_SESSION_POOLER_HOST,
+        connectionTimeoutMillis: 1000,
+      },
+      {
+        queryHandler: (sql) => {
+          if (sql.includes('pg_advisory_xact_lock')) {
+            return { rows: [{ pg_advisory_xact_lock: true }], rowCount: 1 };
+          }
+          if (/^BEGIN\b/i.test(sql) || /^COMMIT\b/i.test(sql) || /^ROLLBACK\b/i.test(sql)) {
+            return { rows: [], rowCount: 0 };
+          }
+          if (/^SET TRANSACTION\b/i.test(sql) || sql.includes('set_config(') || /^SET LOCAL\b/i.test(sql)) {
+            return { rows: [], rowCount: 0 };
+          }
+          if (sql.includes('m55_production_migration_preflight.sql') || sql.includes('READ-ONLY — M55 Production migration preflight')) {
+            return { rows: [{ ...catalogForPhase() }], rowCount: 1 };
+          }
+          if (
+            sql.includes('m55_production_migration_postcheck.sql') ||
+            sql.includes('migration integrated postcheck')
+          ) {
+            return { rows: [{ ...catalogForPhase() }], rowCount: 1 };
+          }
+          if (sql === HISTORY_INSERT_SQL_METADATA || sql.includes('INSERT INTO supabase_migrations.schema_migrations')) {
+            observationPhase = 'precommit';
+            return { rows: [], rowCount: 1 };
+          }
+          if (
+            sql.includes('FROM supabase_migrations.schema_migrations') &&
+            sql.includes('WHERE version = $1')
+          ) {
+            return {
+              rows: [{ version: PAIR_CANONICAL_VERSIONS[0], name: applyPlan.migration_name }],
+              rowCount: 1,
+            };
+          }
+          return { rows: [], rowCount: 0 };
+        },
+      },
+    );
+    await client.connect();
+
+    const stdinBuf = () =>
+      pairProductionTestStdinConfig(PAIR_PRODUCTION_SESSION_POOLER_HOST, PAIR_PRODUCTION_CONNECTION_USER);
+
+    const { writeFileSync, unlinkSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const trafficPath = join(tmpdir(), `m55-traffic-${randomUUID()}.json`);
+    writeFileSync(
+      trafficPath,
+      JSON.stringify({
+        stripe_hold_required: false,
+        clerk_hold_required: false,
+        stripe_deny_probe: null,
+        clerk_deny_probe: null,
+      }),
+      'utf8',
+    );
+
+    const { runPairProductionHumanExecutorCli } = await import('./m55_pair_production_human_executor.ts');
+    try {
+      const code = await runPairProductionHumanExecutorCli(
+        [
+          'apply-one',
+          '--human-production-migration-apply-authorized',
+          '--approved-feature-head',
+          featureHead,
+          '--executor-session-id',
+          sessionId,
+          '--approved-preflight-identity',
+          identity,
+          '--approved-required-apply-versions',
+          PAIR_CANONICAL_VERSIONS.join(','),
+          '--traffic-evidence-json',
+          trafficPath,
+          '--no-provider-endpoint-disable-attested',
+        ],
+        {
+          gitHead: () => featureHead,
+          nowMs: () => wallMs,
+          synthetic_local_proof: true,
+          createClient: () => client,
+          acquireCredentials: async () =>
+            acquireSecureStdinConnectionConfig({ readBytes: stdinBuf }),
+        },
+      );
+      assert.equal(code, 0);
+      assert.ok(client.calls.includes('commit'));
+    } finally {
+      unlinkSync(trafficPath);
+    }
   });
 });
 

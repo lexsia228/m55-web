@@ -1,11 +1,10 @@
 /**
  * Human-only Production Pair P5 migration executor CLI.
- * Reuses m55_production_deployment_migration_authority live transport (no reimplementation).
  */
 
 import { execFileSync, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -17,13 +16,17 @@ import {
   computePairRegistrySha256,
   decidePairProductionMigrationStep,
   executePairProductionOneVersionViaLiveTransport,
-  issuePairProductionHumanExecutorLiveConnectGrant,
+  issuePairProductionHumanExecutorLiveConnectSession,
   PAIR_PRODUCTION_CLERK_WEBHOOK_URL,
   PAIR_PRODUCTION_CONNECTION_USER,
   PAIR_PRODUCTION_HUMAN_EXECUTOR_MODULE_ID,
   PAIR_PRODUCTION_SESSION_POOLER_HOST,
   PAIR_PRODUCTION_STRIPE_WEBHOOK_URL,
   PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT,
+  PAIR_SELECTED_CUTOVER_SOLUTION,
+  PAIR_VERCEL_CUTOVER_CLERK_RULE_NAME,
+  PAIR_VERCEL_CUTOVER_STRIPE_RULE_NAME,
+  pairProductionObservationSealTrustIssued,
   pairProductionTrafficProtectionRequiredForVersion,
   parsePairProductionTrafficProtectionEvidence,
   planPairProductionReadOnlyConnect,
@@ -31,8 +34,9 @@ import {
   sealPairProductionObservationViaLiveTransport,
   serializeAuthorityValidationResult,
   validateProductionDeploymentMigrationAuthority,
-  type PairProductionHumanExecutorLiveConnectGrant,
+  type PairProductionHumanExecutorLiveConnectSession,
   type PairProductionTrafficProtectionEvidence,
+  type PairProductionVercelDenyProbeEvidence,
   type ProductionDeploymentMigrationAuthority,
 } from './m55_production_deployment_migration_authority.ts';
 import { createDefaultExecutionPgClient } from '../../lib/m55/previewRemoteApply/remoteExecutionPgTransport.ts';
@@ -40,11 +44,20 @@ import type { ExecutionCredentialAcquisitionResult } from '../../lib/m55/preview
 
 export { PAIR_PRODUCTION_HUMAN_EXECUTOR_MODULE_ID };
 
+export type UrlProbeResult = {
+  readonly http_status: number;
+  readonly response_headers: Readonly<Record<string, string>>;
+  readonly response_body_prefix: string;
+};
+
 export type PairProductionHumanExecutorDeps = {
   readonly acquireCredentials?: typeof acquireSecureStdinConnectionConfig;
   readonly createClient?: typeof createDefaultExecutionPgClient;
-  readonly readPasswordFromClipboard?: () => string;
+  readonly readPasswordFromClipboard?: () => string | Buffer;
   readonly gitHead?: () => string;
+  readonly nowMs?: () => number;
+  readonly probePostUrl?: (url: string) => UrlProbeResult;
+  readonly synthetic_local_proof?: boolean;
 };
 
 function repoRoot(): string {
@@ -62,10 +75,9 @@ function readPinnedTlsCaPem(root: string): string {
 }
 
 function readPasswordFromClipboardDefault(): string {
-  const raw = execFileSync('pbpaste', [], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-  const trimmed = raw.trim();
-  if (!trimmed) throw new Error('HOLD_PAIR_CLIPBOARD_PASSWORD_EMPTY');
-  return trimmed;
+  const raw = execFileSync('pbpaste', [], { encoding: 'buffer', stdio: ['ignore', 'pipe', 'pipe'] });
+  if (raw.length === 0) throw new Error('HOLD_PAIR_CLIPBOARD_PASSWORD_EMPTY');
+  return raw.toString('utf8');
 }
 
 function buildStdinConnectionConfigBuffer(root: string, password: string): Buffer {
@@ -124,31 +136,29 @@ function flagString(flags: Map<string, string | true>, name: string): string | n
   return typeof value === 'string' ? value : null;
 }
 
-function issueGrant(
-  kind: 'READ_ONLY_OBSERVATION' | 'ONE_VERSION_APPLY',
-  featureHead: string,
-  sessionId: string,
-): PairProductionHumanExecutorLiveConnectGrant {
-  const issued = issuePairProductionHumanExecutorLiveConnectGrant(
-    PAIR_PRODUCTION_HUMAN_EXECUTOR_MODULE_ID,
-    {
-      kind,
-      approved_feature_head: featureHead,
-      approved_production_app_commit: PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT,
-      executor_session_id: sessionId,
-    },
-  );
-  if (!('kind' in issued)) {
-    emitJson({ ok: false, failed_flags: issued.failed_flags });
-  }
-  return issued;
-}
-
-function emitJson(payload: Record<string, unknown>): never {
+function finish(payload: Record<string, unknown>): number {
   const text = JSON.stringify(payload);
   assertSecretSafeOutput(text);
   process.stdout.write(`${text}\n`);
-  process.exit(payload.ok === true ? 0 : 1);
+  return payload.ok === true ? 0 : 1;
+}
+
+function issueSession(
+  input: {
+    executor_session_id: string;
+    approved_feature_head: string;
+    read_only_observation_authorized: boolean;
+    one_version_apply_authorized: boolean;
+  },
+): PairProductionHumanExecutorLiveConnectSession | number {
+  const issued = issuePairProductionHumanExecutorLiveConnectSession(
+    PAIR_PRODUCTION_HUMAN_EXECUTOR_MODULE_ID,
+    input,
+  );
+  if (!('executor_session_id' in issued)) {
+    return finish({ ok: false, failed_flags: issued.failed_flags });
+  }
+  return issued;
 }
 
 async function acquireProductionCredentials(
@@ -161,7 +171,8 @@ async function acquireProductionCredentials(
     let password = '';
     try {
       const readClipboard = deps.readPasswordFromClipboard ?? readPasswordFromClipboardDefault;
-      password = readClipboard();
+      const raw = readClipboard();
+      password = typeof raw === 'string' ? raw : raw.toString('utf8');
       const buffer = buildStdinConnectionConfigBuffer(root, password);
       password = '';
       return await acquire({ readBytes: () => buffer });
@@ -172,66 +183,218 @@ async function acquireProductionCredentials(
   return await acquire();
 }
 
+function parseRawHttpHeaders(headerBlock: string): Record<string, string> {
+  const headers: Record<string, string> = {};
+  for (const line of headerBlock.split(/\r?\n/u)) {
+    const idx = line.indexOf(':');
+    if (idx <= 0) continue;
+    const key = line.slice(0, idx).trim();
+    const value = line.slice(idx + 1).trim();
+    if (key.length > 0) headers[key] = value;
+  }
+  return headers;
+}
+
+export function probePostUrlWithCurl(url: string): UrlProbeResult {
+  const result = spawnSync(
+    'curl',
+    [
+      '-sS',
+      '-D',
+      '-',
+      '-o',
+      '-',
+      '-X',
+      'POST',
+      '--max-time',
+      '30',
+      url,
+    ],
+    { encoding: 'buffer', maxBuffer: 64 * 1024 },
+  );
+  if (result.error || result.status !== 0) {
+    throw new Error('HOLD_PAIR_TRAFFIC_PROBE_CURL_FAILED');
+  }
+  const raw = result.stdout;
+  const split = raw.indexOf(Buffer.from('\r\n\r\n'));
+  const headerEnd = split >= 0 ? split : raw.indexOf(Buffer.from('\n\n'));
+  if (headerEnd < 0) throw new Error('HOLD_PAIR_TRAFFIC_PROBE_HEADERS_UNPARSEABLE');
+  const headerText = raw.subarray(0, headerEnd).toString('utf8');
+  const bodyBuf = raw.subarray(headerEnd + (split >= 0 ? 4 : 2));
+  const statusLine = headerText.split(/\r?\n/u)[0] ?? '';
+  const statusMatch = statusLine.match(/ (\d{3}) /);
+  const http_status = statusMatch ? Number(statusMatch[1]) : 0;
+  const response_headers = parseRawHttpHeaders(headerText);
+  return {
+    http_status,
+    response_headers,
+    response_body_prefix: bodyBuf.subarray(0, 256).toString('utf8'),
+  };
+}
+
+function buildProbeEvidence(
+  url: string,
+  executorSessionId: string,
+  acquiredAtMs: number,
+  probe: UrlProbeResult,
+): PairProductionVercelDenyProbeEvidence {
+  return {
+    request_method: 'POST',
+    request_url: url,
+    http_status: probe.http_status,
+    response_headers: probe.response_headers,
+    response_body_prefix: probe.response_body_prefix,
+    executor_session_id: executorSessionId,
+    acquired_at_ms: acquiredAtMs,
+  };
+}
+
+function mergeTrafficAttestations(
+  base: Record<string, unknown>,
+  flags: Map<string, string | true>,
+  sessionId: string,
+  assembledAtMs: number,
+): Record<string, unknown> {
+  return {
+    ...base,
+    mechanism: PAIR_SELECTED_CUTOVER_SOLUTION,
+    executor_session_id: sessionId,
+    evidence_assembled_at_ms: assembledAtMs,
+    stripe_rule_name: PAIR_VERCEL_CUTOVER_STRIPE_RULE_NAME,
+    clerk_rule_name: PAIR_VERCEL_CUTOVER_CLERK_RULE_NAME,
+    stripe_webhook_url: PAIR_PRODUCTION_STRIPE_WEBHOOK_URL,
+    clerk_webhook_url: PAIR_PRODUCTION_CLERK_WEBHOOK_URL,
+    stripe_hold_active_attested: flagTrue(flags, 'stripe-hold-active-attested'),
+    clerk_hold_active_attested: flagTrue(flags, 'clerk-hold-active-attested'),
+    stripe_recent_delivery_count_zero_attested: flagTrue(
+      flags,
+      'stripe-recent-delivery-count-zero-attested',
+    ),
+    clerk_recent_delivery_count_zero_attested: flagTrue(
+      flags,
+      'clerk-recent-delivery-count-zero-attested',
+    ),
+    in_flight_checkout_sessions_zero_attested: flagTrue(
+      flags,
+      'in-flight-checkout-sessions-zero-attested',
+    ),
+    no_provider_endpoint_disable_attested: flagTrue(
+      flags,
+      'no-provider-endpoint-disable-attested',
+    ),
+  };
+}
+
 export async function runPairProductionHumanExecutorCli(
   argv: readonly string[],
   deps: PairProductionHumanExecutorDeps = {},
 ): Promise<number> {
   const root = repoRoot();
+  const wallMs = deps.nowMs?.() ?? Date.now();
   const { command, flags, positional } = parseArgs(argv);
   if (!command) {
-    emitJson({ ok: false, failed_flags: ['HOLD_PAIR_EXECUTOR_COMMAND_MISSING'] });
+    return finish({ ok: false, failed_flags: ['HOLD_PAIR_EXECUTOR_COMMAND_MISSING'] });
   }
 
   if (command === 'validate-authority') {
     const path = positional[0] ?? flagString(flags, 'authority-path');
-    if (!path) emitJson({ ok: false, failed_flags: ['HOLD_PAIR_AUTHORITY_PATH_MISSING'] });
+    if (!path) return finish({ ok: false, failed_flags: ['HOLD_PAIR_AUTHORITY_PATH_MISSING'] });
     let authority: ProductionDeploymentMigrationAuthority;
     try {
-      const authorityPath = isAbsolute(path!) ? path! : join(root, path!);
+      const authorityPath = isAbsolute(path) ? path : join(root, path);
       authority = JSON.parse(readFileSync(authorityPath, 'utf8')) as ProductionDeploymentMigrationAuthority;
     } catch {
-      emitJson({ ok: false, failed_flags: ['HOLD_PAIR_AUTHORITY_JSON_UNREADABLE'] });
+      return finish({ ok: false, failed_flags: ['HOLD_PAIR_AUTHORITY_JSON_UNREADABLE'] });
     }
-    const result = validateProductionDeploymentMigrationAuthority(authority, { now: new Date() });
+    const result = validateProductionDeploymentMigrationAuthority(authority, { now: new Date(wallMs) });
     process.stdout.write(`${serializeAuthorityValidationResult(result)}\n`);
     return result.ready ? 0 : 1;
   }
 
+  if (command === 'traffic-probe') {
+    const sessionId = flagString(flags, 'executor-session-id');
+    const target = flagString(flags, 'target');
+    const outPath = flagString(flags, 'output');
+    if (!sessionId || sessionId.length < 8) {
+      return finish({ ok: false, failed_flags: ['HOLD_PAIR_EXECUTOR_SESSION_ID'] });
+    }
+    if (target !== 'stripe' && target !== 'clerk') {
+      return finish({ ok: false, failed_flags: ['HOLD_PAIR_TRAFFIC_PROBE_TARGET_INVALID'] });
+    }
+    const url =
+      target === 'stripe' ? PAIR_PRODUCTION_STRIPE_WEBHOOK_URL : PAIR_PRODUCTION_CLERK_WEBHOOK_URL;
+    const acquiredAtMs = deps.nowMs?.() ?? Date.now();
+    let probe: UrlProbeResult;
+    try {
+      probe = deps.probePostUrl?.(url) ?? probePostUrlWithCurl(url);
+    } catch {
+      return finish({ ok: false, failed_flags: ['HOLD_PAIR_TRAFFIC_PROBE_CURL_FAILED'] });
+    }
+    const denyProbe = buildProbeEvidence(url, sessionId, acquiredAtMs, probe);
+    const payload: Record<string, unknown> = {
+      ok: true,
+      command: 'traffic-probe',
+      target,
+      executor_session_id: sessionId,
+      acquired_at_ms: acquiredAtMs,
+      stripe_deny_probe: target === 'stripe' ? denyProbe : null,
+      clerk_deny_probe: target === 'clerk' ? denyProbe : null,
+    };
+    if (outPath) {
+      const resolved = isAbsolute(outPath) ? outPath : join(root, outPath);
+      writeFileSync(resolved, `${JSON.stringify(payload, null, 2)}\n`, 'utf8');
+      return finish({ ok: true, command: 'traffic-probe', output: resolved, executor_session_id: sessionId });
+    }
+    return finish(payload);
+  }
+
   const featureHeadObserved = (deps.gitHead ?? (() => gitHeadDefault(root)))();
-  const approvedFeatureHead = flagString(flags, 'approved-feature-head') ?? featureHeadObserved;
+  const approvedFeatureHead = flagString(flags, 'approved-feature-head');
+  if (!approvedFeatureHead || !/^[0-9a-f]{40}$/.test(approvedFeatureHead)) {
+    return finish({ ok: false, failed_flags: ['HOLD_PAIR_APPROVED_FEATURE_HEAD_REQUIRED'] });
+  }
   if (approvedFeatureHead !== featureHeadObserved) {
-    emitJson({
+    return finish({
       ok: false,
       failed_flags: ['HOLD_PAIR_FEATURE_HEAD_MISMATCH'],
       observed_feature_head: featureHeadObserved,
+      approved_feature_head: approvedFeatureHead,
     });
   }
 
   const sessionId = flagString(flags, 'executor-session-id') ?? randomUUID();
   const passwordSource = flagString(flags, 'password-source') ?? 'stdin';
+  const syntheticProof = deps.synthetic_local_proof === true;
 
   if (command === 'observe') {
     if (!flagTrue(flags, 'human-production-read-only-session-authorized')) {
-      emitJson({ ok: false, failed_flags: ['HOLD_PAIR_PRODUCTION_READ_ONLY_AUTH_MISSING'] });
+      return finish({ ok: false, failed_flags: ['HOLD_PAIR_PRODUCTION_READ_ONLY_AUTH_MISSING'] });
     }
-    const grant = issueGrant('READ_ONLY_OBSERVATION', approvedFeatureHead, sessionId);
+    const liveSession = issueSession({
+      executor_session_id: sessionId,
+      approved_feature_head: approvedFeatureHead,
+      read_only_observation_authorized: true,
+      one_version_apply_authorized: false,
+    });
+    if (typeof liveSession === 'number') return liveSession;
 
     const acquisitionA = await acquireProductionCredentials(deps, root, passwordSource);
-    const plan = planPairProductionReadOnlyConnect(acquisitionA, true, grant);
+    const plan = planPairProductionReadOnlyConnect(acquisitionA, true, liveSession);
     if (plan.failed_flags.length > 0) {
-      emitJson({ ok: false, failed_flags: plan.failed_flags });
+      return finish({ ok: false, failed_flags: plan.failed_flags });
     }
     const acquisitionB = await acquireProductionCredentials(deps, root, passwordSource);
     const sealed = await sealPairProductionObservationViaLiveTransport({
       connect_plan: plan,
       acquisition: acquisitionB,
       human_production_live_session_authorized: true,
-      live_connect_grant: grant,
+      live_connect_session: liveSession,
+      human_executor_synthetic_local_proof: syntheticProof ? true : undefined,
       createClient: deps.createClient,
       root,
     });
     if (!sealed.ok) {
-      emitJson({
+      return finish({
         ok: false,
         failed_flags: sealed.failed_flags,
         live_socket_opened: sealed.live_socket_opened,
@@ -239,7 +402,7 @@ export async function runPairProductionHumanExecutorCli(
     }
     const manifest = buildPairProductionObservationSqlManifest(root);
     const registrySha = computePairRegistrySha256(buildPairMigrationRegistryFromFiles(root));
-    emitJson({
+    return finish({
       ok: true,
       command: 'observe',
       observed_feature_head: featureHeadObserved,
@@ -254,59 +417,72 @@ export async function runPairProductionHumanExecutorCli(
       pair_history_object_contract_green:
         sealed.session.acquisition_bundle.preflight_sql_row.pair_history_object_contract_green,
       executor_session_id: sessionId,
+      synthetic_local_proof: syntheticProof,
     });
   }
 
   if (command === 'apply-one') {
     if (!flagTrue(flags, 'human-production-migration-apply-authorized')) {
-      emitJson({ ok: false, failed_flags: ['HOLD_PAIR_PRODUCTION_APPLY_NOT_HUMAN_AUTHORIZED'] });
+      return finish({ ok: false, failed_flags: ['HOLD_PAIR_PRODUCTION_APPLY_NOT_HUMAN_AUTHORIZED'] });
     }
     const approvedPreflightIdentity = flagString(flags, 'approved-preflight-identity');
     const approvedApplyRaw = flagString(flags, 'approved-required-apply-versions');
     const trafficPath = flagString(flags, 'traffic-evidence-json');
     if (!approvedPreflightIdentity || !/^[0-9a-f]{32}$/.test(approvedPreflightIdentity)) {
-      emitJson({ ok: false, failed_flags: ['HOLD_PAIR_APPROVED_PREFLIGHT_IDENTITY_SHAPE'] });
+      return finish({ ok: false, failed_flags: ['HOLD_PAIR_APPROVED_PREFLIGHT_IDENTITY_SHAPE'] });
     }
     if (!approvedApplyRaw) {
-      emitJson({ ok: false, failed_flags: ['HOLD_PAIR_APPROVED_APPLY_SET_MISSING'] });
+      return finish({ ok: false, failed_flags: ['HOLD_PAIR_APPROVED_APPLY_SET_MISSING'] });
     }
-    const approvedRequiredApplyVersions = approvedApplyRaw!
+    const approvedRequiredApplyVersions = approvedApplyRaw
       .split(',')
       .map((v) => v.trim())
       .filter(Boolean);
     if (!trafficPath) {
-      emitJson({ ok: false, failed_flags: ['HOLD_PAIR_TRAFFIC_EVIDENCE_PATH_MISSING'] });
-    }
-    let trafficEvidence: PairProductionTrafficProtectionEvidence;
-    try {
-      const parsed = parsePairProductionTrafficProtectionEvidence(
-        JSON.parse(
-          readFileSync(isAbsolute(trafficPath!) ? trafficPath! : join(root, trafficPath!), 'utf8'),
-        ),
-      );
-      if (!parsed.ok) emitJson({ ok: false, failed_flags: parsed.failed_flags });
-      trafficEvidence = parsed.evidence;
-    } catch {
-      emitJson({ ok: false, failed_flags: ['HOLD_PAIR_TRAFFIC_EVIDENCE_JSON_UNREADABLE'] });
+      return finish({ ok: false, failed_flags: ['HOLD_PAIR_TRAFFIC_EVIDENCE_PATH_MISSING'] });
     }
 
-    const grant = issueGrant('ONE_VERSION_APPLY', approvedFeatureHead, sessionId);
+    let trafficRaw: Record<string, unknown>;
+    try {
+      trafficRaw = JSON.parse(
+        readFileSync(isAbsolute(trafficPath) ? trafficPath : join(root, trafficPath), 'utf8'),
+      ) as Record<string, unknown>;
+    } catch {
+      return finish({ ok: false, failed_flags: ['HOLD_PAIR_TRAFFIC_EVIDENCE_JSON_UNREADABLE'] });
+    }
+    const mergedTraffic = mergeTrafficAttestations(trafficRaw, flags, sessionId, wallMs);
+    const parsedTraffic = parsePairProductionTrafficProtectionEvidence(mergedTraffic);
+    if (!parsedTraffic.ok) {
+      return finish({ ok: false, failed_flags: parsedTraffic.failed_flags });
+    }
+    let trafficEvidence: PairProductionTrafficProtectionEvidence = parsedTraffic.evidence;
+
+    const liveSession = issueSession({
+      executor_session_id: sessionId,
+      approved_feature_head: approvedFeatureHead,
+      read_only_observation_authorized: true,
+      one_version_apply_authorized: true,
+    });
+    if (typeof liveSession === 'number') return liveSession;
 
     const acquisitionPlan = await acquireProductionCredentials(deps, root, passwordSource);
-    const plan = planPairProductionReadOnlyConnect(acquisitionPlan, true, grant);
-    if (plan.failed_flags.length > 0) emitJson({ ok: false, failed_flags: plan.failed_flags });
+    const plan = planPairProductionReadOnlyConnect(acquisitionPlan, true, liveSession);
+    if (plan.failed_flags.length > 0) {
+      return finish({ ok: false, failed_flags: plan.failed_flags });
+    }
 
     const acquisitionSeal = await acquireProductionCredentials(deps, root, passwordSource);
     const sealed = await sealPairProductionObservationViaLiveTransport({
       connect_plan: plan,
       acquisition: acquisitionSeal,
       human_production_live_session_authorized: true,
-      live_connect_grant: grant,
+      live_connect_session: liveSession,
+      human_executor_synthetic_local_proof: syntheticProof ? true : undefined,
       createClient: deps.createClient,
       root,
     });
     if (!sealed.ok) {
-      emitJson({
+      return finish({
         ok: false,
         failed_flags: sealed.failed_flags,
         live_socket_opened: sealed.live_socket_opened,
@@ -319,7 +495,7 @@ export async function runPairProductionHumanExecutorCli(
       sealed.session.acquisition_bundle.preflight_sql_row.pair_required_apply_versions;
 
     if (observedIdentity !== approvedPreflightIdentity) {
-      emitJson({
+      return finish({
         ok: false,
         failed_flags: ['HOLD_PAIR_STALE_PREFLIGHT'],
         observed_preflight_identity: observedIdentity,
@@ -330,7 +506,7 @@ export async function runPairProductionHumanExecutorCli(
       observedRequired.length !== approvedRequiredApplyVersions.length ||
       observedRequired.some((v, i) => v !== approvedRequiredApplyVersions[i])
     ) {
-      emitJson({
+      return finish({
         ok: false,
         failed_flags: ['HOLD_PAIR_APPLY_SET_CHANGED'],
         observed_required_apply_versions: observedRequired,
@@ -338,11 +514,11 @@ export async function runPairProductionHumanExecutorCli(
     }
     const nextVersion = observedRequired[0] ?? null;
     if (!nextVersion) {
-      emitJson({ ok: false, failed_flags: ['HOLD_PAIR_NEXT_VERSION_INELIGIBLE'], action: 'COMPLETE' });
+      return finish({ ok: false, failed_flags: ['HOLD_PAIR_NEXT_VERSION_INELIGIBLE'], action: 'COMPLETE' });
     }
-    const window = pairProductionTrafficProtectionRequiredForVersion(nextVersion!);
-    const trafficForDecision: PairProductionTrafficProtectionEvidence = {
-      ...trafficEvidence!,
+    const window = pairProductionTrafficProtectionRequiredForVersion(nextVersion);
+    trafficEvidence = {
+      ...trafficEvidence,
       stripe_hold_required: window.stripe_hold_required,
       clerk_hold_required: window.clerk_hold_required,
     };
@@ -351,8 +527,9 @@ export async function runPairProductionHumanExecutorCli(
       connect_plan: plan,
       sealed_session: sealed.session,
       human_production_migration_apply_authorized: true,
+      human_executor_synthetic_local_proof: syntheticProof ? true : undefined,
       acquisition_channel: 'PRODUCTION_READ_ONLY_SESSION_SQL',
-      approved_preflight_identity: approvedPreflightIdentity!,
+      approved_preflight_identity: approvedPreflightIdentity,
       observed_preflight_identity: observedIdentity,
       postcheck_identity: sealed.session.acquisition_bundle.postcheck_pair_observed_preflight_identity,
       approved_required_apply_versions: approvedRequiredApplyVersions,
@@ -362,10 +539,12 @@ export async function runPairProductionHumanExecutorCli(
       observation_stop_required:
         sealed.session.acquisition_bundle.preflight_sql_row.pair_observation_preview_ledger_count !== 0,
       history_gap: false,
-      traffic_protection_evidence: trafficForDecision,
+      traffic_protection_evidence: trafficEvidence,
+      traffic_executor_session_id: sessionId,
+      apply_wall_clock_ms: wallMs,
     });
     if (decision.action !== 'APPLY_ONE' || !decision.version) {
-      emitJson({
+      return finish({
         ok: false,
         failed_flags: decision.failed_flags,
         action: decision.action,
@@ -378,11 +557,12 @@ export async function runPairProductionHumanExecutorCli(
       sealed_session: sealed.session,
       acquisition: acquisitionApply,
       human_production_migration_apply_authorized: true,
-      live_connect_grant: grant,
+      live_connect_session: liveSession,
+      human_executor_synthetic_local_proof: syntheticProof ? true : undefined,
       createClient: deps.createClient,
       root,
     });
-    emitJson({
+    return finish({
       ok: applied.ok,
       command: 'apply-one',
       version: applied.ok ? applied.version : decision.version,
@@ -391,16 +571,19 @@ export async function runPairProductionHumanExecutorCli(
       live_socket_opened: applied.live_socket_opened,
       failed_flags: applied.ok ? [] : applied.failed_flags,
       executor_session_id: sessionId,
+      synthetic_local_proof: syntheticProof,
+      production_observation_trust_issued: pairProductionObservationSealTrustIssued(
+        sealed.session.acquisition_bundle,
+      ),
     });
   }
 
-  emitJson({ ok: false, failed_flags: ['HOLD_PAIR_EXECUTOR_COMMAND_UNKNOWN'] });
+  return finish({ ok: false, failed_flags: ['HOLD_PAIR_EXECUTOR_COMMAND_UNKNOWN'] });
 }
 
 const entryPath = process.argv[1];
 const isCliMain =
-  typeof entryPath === 'string' &&
-  import.meta.url === pathToFileURL(entryPath).href;
+  typeof entryPath === 'string' && import.meta.url === pathToFileURL(entryPath).href;
 if (isCliMain) {
   void runPairProductionHumanExecutorCli(process.argv.slice(2)).then((code) => process.exit(code));
 }

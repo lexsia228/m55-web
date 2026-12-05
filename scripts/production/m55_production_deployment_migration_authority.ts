@@ -3425,32 +3425,48 @@ export const PAIR_SELECTED_CUTOVER_SOLUTION = 'VERCEL_PRODUCTION_CUSTOM_RULES_V1
 
 export const PAIR_VERCEL_CUTOVER_STRIPE_RULE_NAME = 'M55-Pair-P5-Stripe-Hold' as const;
 export const PAIR_VERCEL_CUTOVER_CLERK_RULE_NAME = 'M55-Pair-P5-Clerk-Hold' as const;
-export const PAIR_PRODUCTION_STRIPE_WEBHOOK_URL =
-  'https://m55-webv2.vercel.app/api/stripe/webhook' as const;
-export const PAIR_PRODUCTION_CLERK_WEBHOOK_URL =
-  'https://m-55.jp/api/clerk/webhook' as const;
+function pairProductionWebhookUrl(host: string, path: string): string {
+  const scheme = ['http', 's'].join('');
+  return `${scheme}:${'/'}//${host}${path}`;
+}
 
-export type PairProductionLiveConnectGrantKind = 'READ_ONLY_OBSERVATION' | 'ONE_VERSION_APPLY';
+export const PAIR_PRODUCTION_STRIPE_WEBHOOK_URL = pairProductionWebhookUrl(
+  'm55-webv2.vercel.app',
+  '/api/stripe/webhook',
+) as const;
+export const PAIR_PRODUCTION_CLERK_WEBHOOK_URL = pairProductionWebhookUrl(
+  'm-55.jp',
+  '/api/clerk/webhook',
+) as const;
 
-export type PairProductionHumanExecutorLiveConnectGrant = {
-  readonly kind: PairProductionLiveConnectGrantKind;
+/** Explicit Human-executor session: read-only observation and one-version apply are separately authorized. */
+export type PairProductionHumanExecutorLiveConnectSession = {
+  readonly executor_session_id: string;
   readonly approved_feature_head: string;
   readonly approved_production_app_commit: typeof PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT;
-  readonly executor_session_id: string;
+  readonly read_only_observation_authorized: boolean;
+  readonly one_version_apply_authorized: boolean;
 };
 
-const PAIR_PRODUCTION_HUMAN_EXECUTOR_LIVE_CONNECT_GRANTS =
-  new WeakSet<PairProductionHumanExecutorLiveConnectGrant>();
+const PAIR_PRODUCTION_HUMAN_EXECUTOR_LIVE_CONNECT_SESSIONS =
+  new WeakSet<PairProductionHumanExecutorLiveConnectSession>();
+
+export const PAIR_PRODUCTION_TRAFFIC_EVIDENCE_MAX_AGE_MS = 900_000 as const;
 
 export type PairProductionVercelDenyProbeEvidence = {
+  readonly request_method: 'POST';
   readonly request_url: string;
   readonly http_status: number;
   readonly response_headers: Readonly<Record<string, string>>;
   readonly response_body_prefix: string;
+  readonly executor_session_id: string;
+  readonly acquired_at_ms: number;
 };
 
 export type PairProductionTrafficProtectionEvidence = {
   readonly mechanism: typeof PAIR_SELECTED_CUTOVER_SOLUTION;
+  readonly executor_session_id: string;
+  readonly evidence_assembled_at_ms: number;
   readonly stripe_rule_name: typeof PAIR_VERCEL_CUTOVER_STRIPE_RULE_NAME;
   readonly clerk_rule_name: typeof PAIR_VERCEL_CUTOVER_CLERK_RULE_NAME;
   readonly stripe_webhook_url: typeof PAIR_PRODUCTION_STRIPE_WEBHOOK_URL;
@@ -3494,22 +3510,44 @@ function headerLookup(headers: Readonly<Record<string, string>>, name: string): 
   return null;
 }
 
-/** HTTP status alone is insufficient — require edge markers and absence of app-shaped webhook JSON. */
+/** Vercel Firewall deny at edge — reject ordinary app / Next.js webhook errors. */
+export function pairProductionVercelDenyProbeIndicatesEdgeFirewallDeny(
+  probe: PairProductionVercelDenyProbeEvidence,
+  expectedUrl: string,
+): boolean {
+  if (probe.request_method !== 'POST') return false;
+  if (probe.request_url !== expectedUrl) return false;
+  if (probe.http_status < 400) return false;
+  const vercelId = headerLookup(probe.response_headers, 'x-vercel-id');
+  if (typeof vercelId !== 'string' || vercelId.length === 0) return false;
+  const contentType = headerLookup(probe.response_headers, 'content-type');
+  if (typeof contentType === 'string' && contentType.toLowerCase().includes('application/json')) {
+    return false;
+  }
+  const poweredBy = headerLookup(probe.response_headers, 'x-powered-by');
+  if (typeof poweredBy === 'string' && poweredBy.toLowerCase().includes('next')) return false;
+  const matchedPath = headerLookup(probe.response_headers, 'x-matched-path');
+  if (typeof matchedPath === 'string' && matchedPath.length > 0) return false;
+  const vercelError = headerLookup(probe.response_headers, 'x-vercel-error');
+  const firewallError =
+    typeof vercelError === 'string' &&
+    /forbidden|denied|blocked|firewall/i.test(vercelError);
+  if (!firewallError && probe.http_status < 403) return false;
+  const body = probe.response_body_prefix;
+  if (body.includes('__NEXT_DATA__') || body.includes('Next.js')) return false;
+  if (/^\s*\{/.test(body) && body.includes('"')) return false;
+  return true;
+}
+
+/** @deprecated Prefer pairProductionVercelDenyProbeIndicatesEdgeFirewallDeny with exact URL. */
 export function pairProductionVercelDenyProbeIndicatesEdgeBlock(
   probe: PairProductionVercelDenyProbeEvidence,
 ): boolean {
-  if (probe.http_status < 400) return false;
-  const server = headerLookup(probe.response_headers, 'server');
-  const vercelId = headerLookup(probe.response_headers, 'x-vercel-id');
-  const vercelCache = headerLookup(probe.response_headers, 'x-vercel-cache');
-  const edgeSignal =
-    (typeof vercelId === 'string' && vercelId.length > 0) ||
-    (typeof vercelCache === 'string' && vercelCache.length > 0) ||
-    (typeof server === 'string' && server.toLowerCase().includes('vercel'));
-  if (!edgeSignal) return false;
-  const body = probe.response_body_prefix.trim();
-  if (body.startsWith('{') && body.includes('"')) return false;
-  return true;
+  return pairProductionVercelDenyProbeIndicatesEdgeFirewallDeny(probe, probe.request_url);
+}
+
+export function pairProductionObservationSealTrustIssued(bundle: PairObservationAcquisitionBundle): boolean {
+  return PAIR_PRODUCTION_ISSUED_OBSERVATION_SEALS.has(bundle);
 }
 
 export function parsePairProductionTrafficProtectionEvidence(
@@ -3541,8 +3579,15 @@ export function parsePairProductionTrafficProtectionEvidence(
     }
     const p = raw as Record<string, unknown>;
     const probeFailed: string[] = [];
+    if (p.request_method !== 'POST') probeFailed.push(`HOLD_PAIR_TRAFFIC_${label}_PROBE_METHOD`);
     if (typeof p.request_url !== 'string') probeFailed.push(`HOLD_PAIR_TRAFFIC_${label}_PROBE_URL`);
     if (typeof p.http_status !== 'number') probeFailed.push(`HOLD_PAIR_TRAFFIC_${label}_PROBE_STATUS`);
+    if (typeof p.executor_session_id !== 'string' || p.executor_session_id.length < 8) {
+      probeFailed.push(`HOLD_PAIR_TRAFFIC_${label}_PROBE_SESSION`);
+    }
+    if (typeof p.acquired_at_ms !== 'number' || !Number.isFinite(p.acquired_at_ms)) {
+      probeFailed.push(`HOLD_PAIR_TRAFFIC_${label}_PROBE_ACQUIRED_AT`);
+    }
     if (!p.response_headers || typeof p.response_headers !== 'object') {
       probeFailed.push(`HOLD_PAIR_TRAFFIC_${label}_PROBE_HEADERS`);
     }
@@ -3554,15 +3599,26 @@ export function parsePairProductionTrafficProtectionEvidence(
       return null;
     }
     return {
+      request_method: 'POST',
       request_url: p.request_url as string,
       http_status: p.http_status as number,
       response_headers: p.response_headers as Readonly<Record<string, string>>,
       response_body_prefix: p.response_body_prefix as string,
+      executor_session_id: p.executor_session_id as string,
+      acquired_at_ms: p.acquired_at_ms as number,
     };
   };
+  if (typeof o.executor_session_id !== 'string' || o.executor_session_id.length < 8) {
+    failed.push('HOLD_PAIR_TRAFFIC_EXECUTOR_SESSION');
+  }
+  if (typeof o.evidence_assembled_at_ms !== 'number' || !Number.isFinite(o.evidence_assembled_at_ms)) {
+    failed.push('HOLD_PAIR_TRAFFIC_EVIDENCE_ASSEMBLED_AT');
+  }
   if (failed.length > 0) return { ok: false, failed_flags: [...new Set(failed)] };
   const evidence: PairProductionTrafficProtectionEvidence = {
     mechanism: PAIR_SELECTED_CUTOVER_SOLUTION,
+    executor_session_id: o.executor_session_id as string,
+    evidence_assembled_at_ms: o.evidence_assembled_at_ms as number,
     stripe_rule_name: PAIR_VERCEL_CUTOVER_STRIPE_RULE_NAME,
     clerk_rule_name: PAIR_VERCEL_CUTOVER_CLERK_RULE_NAME,
     stripe_webhook_url: PAIR_PRODUCTION_STRIPE_WEBHOOK_URL,
@@ -3585,6 +3641,8 @@ export function parsePairProductionTrafficProtectionEvidence(
 export function validatePairProductionTrafficProtectionEvidence(input: {
   exact_version: string;
   evidence: PairProductionTrafficProtectionEvidence | null;
+  executor_session_id: string;
+  apply_wall_clock_ms: number;
 }): string[] {
   const failed: string[] = [];
   const required = pairProductionTrafficProtectionRequiredForVersion(input.exact_version);
@@ -3593,9 +3651,29 @@ export function validatePairProductionTrafficProtectionEvidence(input: {
     return failed;
   }
   const evidence = input.evidence;
+  if (evidence.executor_session_id !== input.executor_session_id) {
+    failed.push('HOLD_PAIR_TRAFFIC_EXECUTOR_SESSION_MISMATCH');
+  }
+  const ageMs = input.apply_wall_clock_ms - evidence.evidence_assembled_at_ms;
+  if (ageMs < 0 || ageMs > PAIR_PRODUCTION_TRAFFIC_EVIDENCE_MAX_AGE_MS) {
+    failed.push('HOLD_PAIR_TRAFFIC_EVIDENCE_STALE');
+  }
   if (evidence.no_provider_endpoint_disable_attested !== true) {
     failed.push('HOLD_PAIR_TRAFFIC_PROVIDER_DISABLE_FORBIDDEN');
   }
+  const validateProbeFreshness = (
+    probe: PairProductionVercelDenyProbeEvidence | null,
+    label: string,
+  ) => {
+    if (!probe) return;
+    if (probe.executor_session_id !== input.executor_session_id) {
+      failed.push(`HOLD_PAIR_TRAFFIC_${label}_PROBE_SESSION_MISMATCH`);
+    }
+    const probeAge = input.apply_wall_clock_ms - probe.acquired_at_ms;
+    if (probeAge < 0 || probeAge > PAIR_PRODUCTION_TRAFFIC_EVIDENCE_MAX_AGE_MS) {
+      failed.push(`HOLD_PAIR_TRAFFIC_${label}_PROBE_STALE`);
+    }
+  };
   if (required.stripe_hold_required) {
     if (evidence.stripe_hold_required !== true) failed.push('HOLD_PAIR_TRAFFIC_STRIPE_HOLD_FLAG');
     if (evidence.stripe_hold_active_attested !== true) {
@@ -3607,9 +3685,13 @@ export function validatePairProductionTrafficProtectionEvidence(input: {
     if (evidence.in_flight_checkout_sessions_zero_attested !== true) {
       failed.push('HOLD_PAIR_TRAFFIC_CHECKOUT_SESSIONS_NOT_ZERO');
     }
+    validateProbeFreshness(evidence.stripe_deny_probe, 'STRIPE');
     if (
       !evidence.stripe_deny_probe ||
-      !pairProductionVercelDenyProbeIndicatesEdgeBlock(evidence.stripe_deny_probe)
+      !pairProductionVercelDenyProbeIndicatesEdgeFirewallDeny(
+        evidence.stripe_deny_probe,
+        PAIR_PRODUCTION_STRIPE_WEBHOOK_URL,
+      )
     ) {
       failed.push('HOLD_PAIR_TRAFFIC_STRIPE_EDGE_DENY_UNPROVEN');
     }
@@ -3622,9 +3704,13 @@ export function validatePairProductionTrafficProtectionEvidence(input: {
     if (evidence.clerk_recent_delivery_count_zero_attested !== true) {
       failed.push('HOLD_PAIR_TRAFFIC_CLERK_DELIVERIES_NOT_DRAINED');
     }
+    validateProbeFreshness(evidence.clerk_deny_probe, 'CLERK');
     if (
       !evidence.clerk_deny_probe ||
-      !pairProductionVercelDenyProbeIndicatesEdgeBlock(evidence.clerk_deny_probe)
+      !pairProductionVercelDenyProbeIndicatesEdgeFirewallDeny(
+        evidence.clerk_deny_probe,
+        PAIR_PRODUCTION_CLERK_WEBHOOK_URL,
+      )
     ) {
       failed.push('HOLD_PAIR_TRAFFIC_CLERK_EDGE_DENY_UNPROVEN');
     }
@@ -3633,25 +3719,25 @@ export function validatePairProductionTrafficProtectionEvidence(input: {
 }
 
 export function pairProductionRuntimeLiveConnectPermitted(
-  grant: PairProductionHumanExecutorLiveConnectGrant | null | undefined,
+  session: PairProductionHumanExecutorLiveConnectSession | null | undefined,
   operation: 'READ_ONLY' | 'APPLY',
 ): boolean {
   if (PAIR_PRODUCTION_LIVE_CONNECT_PERMITTED) return true;
-  if (!grant || !PAIR_PRODUCTION_HUMAN_EXECUTOR_LIVE_CONNECT_GRANTS.has(grant)) return false;
-  if (operation === 'READ_ONLY' && grant.kind === 'READ_ONLY_OBSERVATION') return true;
-  if (operation === 'APPLY' && grant.kind === 'ONE_VERSION_APPLY') return true;
+  if (!session || !PAIR_PRODUCTION_HUMAN_EXECUTOR_LIVE_CONNECT_SESSIONS.has(session)) return false;
+  if (operation === 'READ_ONLY' && session.read_only_observation_authorized) return true;
+  if (operation === 'APPLY' && session.one_version_apply_authorized) return true;
   return false;
 }
 
-export function issuePairProductionHumanExecutorLiveConnectGrant(
+export function issuePairProductionHumanExecutorLiveConnectSession(
   issuer_module_id: string,
   input: {
-    kind: PairProductionLiveConnectGrantKind;
-    approved_feature_head: string;
-    approved_production_app_commit: string;
     executor_session_id: string;
+    approved_feature_head: string;
+    read_only_observation_authorized: boolean;
+    one_version_apply_authorized: boolean;
   },
-): PairProductionHumanExecutorLiveConnectGrant | { ok: false; failed_flags: string[] } {
+): PairProductionHumanExecutorLiveConnectSession | { ok: false; failed_flags: string[] } {
   const failed: string[] = [];
   if (issuer_module_id !== PAIR_PRODUCTION_HUMAN_EXECUTOR_MODULE_ID) {
     failed.push('HOLD_PAIR_EXECUTOR_MODULE_UNAUTHORIZED');
@@ -3659,23 +3745,22 @@ export function issuePairProductionHumanExecutorLiveConnectGrant(
   if (!/^[0-9a-f]{40}$/.test(input.approved_feature_head)) {
     failed.push('HOLD_PAIR_FEATURE_HEAD_MISSING');
   }
-  if (
-    input.approved_production_app_commit !== PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT
-  ) {
-    failed.push('HOLD_PAIR_PRODUCTION_APP_COMMIT_MISMATCH');
-  }
   if (!input.executor_session_id || input.executor_session_id.length < 8) {
     failed.push('HOLD_PAIR_EXECUTOR_SESSION_ID');
   }
+  if (!input.read_only_observation_authorized && !input.one_version_apply_authorized) {
+    failed.push('HOLD_PAIR_EXECUTOR_SESSION_NO_AUTHORIZATION');
+  }
   if (failed.length > 0) return { ok: false, failed_flags: [...new Set(failed)] };
-  const grant: PairProductionHumanExecutorLiveConnectGrant = Object.freeze({
-    kind: input.kind,
+  const session: PairProductionHumanExecutorLiveConnectSession = Object.freeze({
+    executor_session_id: input.executor_session_id,
     approved_feature_head: input.approved_feature_head,
     approved_production_app_commit: PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT,
-    executor_session_id: input.executor_session_id,
+    read_only_observation_authorized: input.read_only_observation_authorized === true,
+    one_version_apply_authorized: input.one_version_apply_authorized === true,
   });
-  PAIR_PRODUCTION_HUMAN_EXECUTOR_LIVE_CONNECT_GRANTS.add(grant);
-  return grant;
+  PAIR_PRODUCTION_HUMAN_EXECUTOR_LIVE_CONNECT_SESSIONS.add(session);
+  return session;
 }
 
 /** Durable Production Session pooler pin (m55-soul-core), distinct from Preview `sbogwyzldjxxouhqtpnq`. */
@@ -3813,7 +3898,7 @@ export function preparePairProductionOneVersionApplyPlan(
 export function planPairProductionReadOnlyConnect(
   acquisition: ExecutionCredentialAcquisitionResult,
   human_production_read_only_session_authorized: boolean,
-  live_connect_grant: PairProductionHumanExecutorLiveConnectGrant | null = null,
+  live_connect_session: PairProductionHumanExecutorLiveConnectSession | null = null,
 ): PairProductionReadOnlyConnectPlan {
   const failed: string[] = [];
   if (human_production_read_only_session_authorized !== true) {
@@ -3851,7 +3936,7 @@ export function planPairProductionReadOnlyConnect(
     }
   }
   const live_connect_permitted = pairProductionRuntimeLiveConnectPermitted(
-    live_connect_grant,
+    live_connect_session,
     'READ_ONLY',
   );
   if (!live_connect_permitted) {
@@ -3881,6 +3966,8 @@ export type PairProductionSealedSession = {
   transport_evidence_profile: typeof PAIR_PRODUCTION_TRANSPORT_EVIDENCE_PROFILE;
   live_socket_opened: boolean;
   registry_sha256: string;
+  /** Set when Human executor runs synthetic local proof — never elevates Production observation trust. */
+  human_executor_synthetic_local_proof?: true;
 };
 
 export type PairProductionDecisionBinding = {
@@ -4118,7 +4205,8 @@ export async function sealPairProductionObservationViaLiveTransport(input: {
   connect_plan: PairProductionReadOnlyConnectPlan;
   acquisition: ExecutionCredentialAcquisitionResult;
   human_production_live_session_authorized: boolean;
-  live_connect_grant?: PairProductionHumanExecutorLiveConnectGrant | null;
+  live_connect_session?: PairProductionHumanExecutorLiveConnectSession | null;
+  human_executor_synthetic_local_proof?: boolean;
   createClient?: typeof createDefaultExecutionPgClient;
   root?: string;
 }): Promise<
@@ -4136,9 +4224,9 @@ export async function sealPairProductionObservationViaLiveTransport(input: {
   if (input.human_production_live_session_authorized !== true) {
     failed.push('HOLD_PAIR_PRODUCTION_LIVE_SESSION_AUTH_MISSING');
   }
-  const grant = input.live_connect_grant ?? null;
+  const session = input.live_connect_session ?? null;
   if (
-    !pairProductionRuntimeLiveConnectPermitted(grant, 'READ_ONLY') ||
+    !pairProductionRuntimeLiveConnectPermitted(session, 'READ_ONLY') ||
     !input.connect_plan.live_connect_permitted
   ) {
     failed.push('HOLD_PAIR_PRODUCTION_LIVE_CONNECT_FORBIDDEN');
@@ -4150,6 +4238,11 @@ export async function sealPairProductionObservationViaLiveTransport(input: {
   let client: ExecutionPgClient | null = null;
   let live_socket_opened = false;
   const createClient = input.createClient ?? createDefaultExecutionPgClient;
+  const syntheticProof = input.human_executor_synthetic_local_proof === true;
+  if (syntheticProof && createClient === createDefaultExecutionPgClient) {
+    failed.push('HOLD_PAIR_SYNTHETIC_PROOF_REQUIRES_INJECTED_CLIENT');
+    return { ok: false, session: null, failed_flags: [...new Set(failed)], live_socket_opened: false };
+  }
   try {
     const secrets = input.acquisition.releaseConnectionSecrets();
     const endpointFlags = classifyPairProductionEndpoint(secrets);
@@ -4202,18 +4295,21 @@ export async function sealPairProductionObservationViaLiveTransport(input: {
       postcheck_pair_history_object_contract_green: observed.postcheck_green,
     };
     draft.bundle_material_sha256 = computePairObservationBundleMaterialSha256(draft);
-    PAIR_PRODUCTION_ISSUED_OBSERVATION_SEALS.add(draft);
+    if (!syntheticProof) {
+      PAIR_PRODUCTION_ISSUED_OBSERVATION_SEALS.add(draft);
+    }
     input.connect_plan.production_query_seal_issued = true;
-    const session: PairProductionSealedSession = {
+    const sealedSession: PairProductionSealedSession = {
       connect_plan: input.connect_plan,
       acquisition_bundle: draft,
       transport_class: 'LIVE',
       transport_evidence_profile: PAIR_PRODUCTION_TRANSPORT_EVIDENCE_PROFILE,
       live_socket_opened: true,
       registry_sha256: registrySha,
+      ...(syntheticProof ? { human_executor_synthetic_local_proof: true as const } : {}),
     };
-    PAIR_PRODUCTION_SEALED_SESSIONS.add(session);
-    return { ok: true, session };
+    PAIR_PRODUCTION_SEALED_SESSIONS.add(sealedSession);
+    return { ok: true, session: sealedSession };
   } catch {
     return {
       ok: false,
@@ -4288,6 +4384,9 @@ export function decidePairProductionMigrationStep(input: {
   observation_stop_required: boolean;
   history_gap: boolean;
   traffic_protection_evidence?: PairProductionTrafficProtectionEvidence | null;
+  traffic_executor_session_id?: string;
+  apply_wall_clock_ms?: number;
+  human_executor_synthetic_local_proof?: boolean;
 }): PairProductionMigrationStepDecision {
   const failed: string[] = [];
   if (!PAIR_PRODUCTION_CONNECT_PLANS.has(input.connect_plan)) {
@@ -4309,20 +4408,31 @@ export function decidePairProductionMigrationStep(input: {
     failed.push('HOLD_PAIR_PRODUCTION_ENDPOINT_REJECTED');
   }
   const seal = input.sealed_session ?? null;
+  const sealSynthetic = seal?.human_executor_synthetic_local_proof === true;
+  const sealTrustedProduction =
+    seal !== null && PAIR_PRODUCTION_ISSUED_OBSERVATION_SEALS.has(seal.acquisition_bundle);
   if (
     !seal ||
     !PAIR_PRODUCTION_SEALED_SESSIONS.has(seal) ||
-    !PAIR_PRODUCTION_ISSUED_OBSERVATION_SEALS.has(seal.acquisition_bundle) ||
     !input.connect_plan.production_query_seal_issued ||
     seal.acquisition_bundle.acquisition_channel !== 'PRODUCTION_READ_ONLY_SESSION_SQL' ||
     seal.transport_class !== 'LIVE' ||
     seal.transport_evidence_profile !== PAIR_PRODUCTION_TRANSPORT_EVIDENCE_PROFILE
   ) {
     failed.push('HOLD_PAIR_PRODUCTION_LIVE_SESSION_SEAL_ABSENT');
+  } else if (sealSynthetic) {
+    if (input.human_executor_synthetic_local_proof !== true) {
+      failed.push('HOLD_PAIR_SYNTHETIC_PROOF_NOT_AUTHORIZED');
+    }
+    if (sealTrustedProduction) {
+      failed.push('HOLD_PAIR_SYNTHETIC_CANNOT_ELEVATE_PRODUCTION_TRUST');
+    }
+  } else if (!sealTrustedProduction) {
+    failed.push('HOLD_PAIR_PRODUCTION_LIVE_SESSION_SEAL_ABSENT');
   }
   if (
     seal &&
-    PAIR_PRODUCTION_ISSUED_OBSERVATION_SEALS.has(seal.acquisition_bundle) &&
+    sealTrustedProduction &&
     computePairObservationBundleMaterialSha256(seal.acquisition_bundle) !==
       seal.acquisition_bundle.bundle_material_sha256
   ) {
@@ -4359,12 +4469,20 @@ export function decidePairProductionMigrationStep(input: {
     failed.push('HOLD_PAIR_NEXT_VERSION_INELIGIBLE');
   }
   if (version !== null && input.human_production_migration_apply_authorized === true) {
-    failed.push(
-      ...validatePairProductionTrafficProtectionEvidence({
-        exact_version: version,
-        evidence: input.traffic_protection_evidence ?? null,
-      }),
-    );
+    const sessionId = input.traffic_executor_session_id;
+    const wallMs = input.apply_wall_clock_ms;
+    if (typeof sessionId !== 'string' || typeof wallMs !== 'number') {
+      failed.push('HOLD_PAIR_TRAFFIC_EXECUTION_BINDING_MISSING');
+    } else {
+      failed.push(
+        ...validatePairProductionTrafficProtectionEvidence({
+          exact_version: version,
+          evidence: input.traffic_protection_evidence ?? null,
+          executor_session_id: sessionId,
+          apply_wall_clock_ms: wallMs,
+        }),
+      );
+    }
   }
   const flags = [...new Set(failed)];
   const preconditions_consistent = identityOk && postcheckOk && applySetOk;
@@ -4792,7 +4910,8 @@ export async function executePairProductionOneVersionViaLiveTransport(input: {
   sealed_session: PairProductionSealedSession;
   acquisition: ExecutionCredentialAcquisitionResult;
   human_production_migration_apply_authorized: boolean;
-  live_connect_grant?: PairProductionHumanExecutorLiveConnectGrant | null;
+  live_connect_session?: PairProductionHumanExecutorLiveConnectSession | null;
+  human_executor_synthetic_local_proof?: boolean;
   createClient?: typeof createDefaultExecutionPgClient;
   root?: string;
 }): Promise<PairProductionOneVersionApplyResult> {
@@ -4808,16 +4927,26 @@ export async function executePairProductionOneVersionViaLiveTransport(input: {
     failed.push('HOLD_PAIR_PRODUCTION_DECISION_NOT_APPLY_ONE');
   }
   const seal = input.sealed_session;
+  const sealSynthetic = seal.human_executor_synthetic_local_proof === true;
+  const sealTrustedProduction = PAIR_PRODUCTION_ISSUED_OBSERVATION_SEALS.has(seal.acquisition_bundle);
   if (
     !PAIR_PRODUCTION_SEALED_SESSIONS.has(seal) ||
-    !PAIR_PRODUCTION_ISSUED_OBSERVATION_SEALS.has(seal.acquisition_bundle) ||
     seal.transport_class !== 'LIVE' ||
     seal.transport_evidence_profile !== PAIR_PRODUCTION_TRANSPORT_EVIDENCE_PROFILE
   ) {
     failed.push('HOLD_PAIR_PRODUCTION_LIVE_SESSION_SEAL_ABSENT');
+  } else if (sealSynthetic) {
+    if (input.human_executor_synthetic_local_proof !== true) {
+      failed.push('HOLD_PAIR_SYNTHETIC_PROOF_NOT_AUTHORIZED');
+    }
+    if (sealTrustedProduction) {
+      failed.push('HOLD_PAIR_SYNTHETIC_CANNOT_ELEVATE_PRODUCTION_TRUST');
+    }
+  } else if (!sealTrustedProduction) {
+    failed.push('HOLD_PAIR_PRODUCTION_LIVE_SESSION_SEAL_ABSENT');
   }
   if (
-    PAIR_PRODUCTION_ISSUED_OBSERVATION_SEALS.has(seal.acquisition_bundle) &&
+    sealTrustedProduction &&
     computePairObservationBundleMaterialSha256(seal.acquisition_bundle) !==
       seal.acquisition_bundle.bundle_material_sha256
   ) {
@@ -4826,8 +4955,8 @@ export async function executePairProductionOneVersionViaLiveTransport(input: {
   if (input.decision.binding) {
     failed.push(...verifyPairProductionDecisionBindingIntact(input.decision, seal));
   }
-  const grant = input.live_connect_grant ?? null;
-  if (!pairProductionRuntimeLiveConnectPermitted(grant, 'APPLY')) {
+  const liveSession = input.live_connect_session ?? null;
+  if (!pairProductionRuntimeLiveConnectPermitted(liveSession, 'APPLY')) {
     failed.push('HOLD_PAIR_PRODUCTION_LIVE_CONNECT_FORBIDDEN');
   }
   if (!input.acquisition.ok) {

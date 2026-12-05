@@ -329,20 +329,36 @@ node --experimental-strip-types scripts/production/m55_pair_production_human_exe
 Pair P5 Production observation / one-version apply (explicit Human flags; same Node process issues seal → decision → apply):
 
 ```bash
-# Read-only observation (password via macOS Clipboard after copying M55 Production Database Password only)
+# Acquire Vercel Firewall deny probes (POST, exact URL; writes probe JSON — merge two targets before apply)
+node --experimental-strip-types scripts/production/m55_pair_production_human_executor.ts traffic-probe \
+  --executor-session-id "<same-session-uuid>" \
+  --target stripe \
+  --output /tmp/m55-pair-p5-traffic-stripe-probe.json
+node --experimental-strip-types scripts/production/m55_pair_production_human_executor.ts traffic-probe \
+  --executor-session-id "<same-session-uuid>" \
+  --target clerk \
+  --output /tmp/m55-pair-p5-traffic-clerk-probe.json
+
+# Read-only observation (`--approved-feature-head` required; must equal `git rev-parse HEAD`)
 node --experimental-strip-types scripts/production/m55_pair_production_human_executor.ts observe \
   --human-production-read-only-session-authorized \
   --password-source macos-clipboard \
+  --executor-session-id "<same-session-uuid>" \
   --approved-feature-head "$(git rev-parse HEAD)"
 
-# One version apply (after Vercel deny rules active + traffic-evidence JSON machine proof)
+# One version apply (combine probe JSON fields + attest flags; session-bound evidence)
 node --experimental-strip-types scripts/production/m55_pair_production_human_executor.ts apply-one \
   --human-production-migration-apply-authorized \
   --password-source macos-clipboard \
+  --executor-session-id "<same-session-uuid>" \
   --approved-feature-head "$(git rev-parse HEAD)" \
   --approved-preflight-identity "<32-hex-from-observe>" \
   --approved-required-apply-versions "20261009000000,20261010000000,20261013110000,20261030180000,20261115175500" \
-  --traffic-evidence-json /path/to/traffic_evidence.json
+  --traffic-evidence-json /path/to/traffic_evidence.json \
+  --no-provider-endpoint-disable-attested \
+  --stripe-hold-active-attested \
+  --stripe-recent-delivery-count-zero-attested \
+  --in-flight-checkout-sessions-zero-attested
 ```
 
 STOP if `ready=false`.
