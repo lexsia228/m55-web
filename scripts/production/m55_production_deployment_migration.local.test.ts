@@ -10,7 +10,7 @@ import { HISTORY_INSERT_SQL_METADATA } from '../../lib/m55/previewRemoteApply/ty
 import { spawnSync } from 'node:child_process';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Client } from 'pg';
@@ -130,10 +130,15 @@ import {
   PAIR_VERCEL_CUTOVER_CLERK_RULE_NAME,
   PAIR_VERCEL_CUTOVER_STRIPE_RULE_NAME,
   issuePairProductionHumanExecutorAuthorityBinding,
+  issuePairProductionHumanExecutorAuthorityGate,
   issuePairProductionHumanExecutorLiveConnectSession,
   latchPairProductionAmbiguousCommitAck,
+  computeProductionDeploymentAuthorityMaterialSha256,
   pairProductionAmbiguousCommitAckBlocksExecutor,
   pairProductionAmbiguousCommitAckSidecarPath,
+  pairProductionExecutionLatchBlocksCommand,
+  pairProductionFixedExecutionLatchPath,
+  PAIR_P5_PRODUCTION_DEPLOYMENT_MIGRATION_GATE_TITLE,
   pairProductionObservationSealTrustIssued,
   pairProductionRuntimeLiveConnectPermitted,
   pairProductionVercelDenyProbeIndicatesEdgeFirewallDeny,
@@ -174,6 +179,7 @@ import {
   validatePairProductionApproval,
   validatePairVersionApprovedForExecution,
   validateProductionDeploymentMigrationAuthority,
+  productionDeploymentMigrationAuthorityIsPairP5Program,
   validateVersionApprovedForExecution,
   type MigrationRegistryEntry,
   type ProductionDeploymentMigrationAuthority,
@@ -213,6 +219,75 @@ function pairProductionTestStdinConfig(host: string, user: string): Buffer {
 }
 const FUTURE_MAIN = 'a1b2c3d4e5f6789012345678901234567890abcd';
 const CURRENT_PROD_DEPLOY = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+const PAIR_P5_OBSERVED_PRODUCTION_DEPLOY =
+  'cccccccccccccccccccccccccccccccccccccccc';
+
+function pairP5AuthorityMigrationRegistry(): MigrationRegistryEntry[] {
+  return PAIR_MIGRATION_REGISTRY_PATHS.map((pin) => {
+    const file = readFileSync(join(ROOT, pin.path));
+    return {
+      ordinal: 'P1',
+      version: pin.version,
+      path: pin.path,
+      sha256: pin.sha256_pin,
+      bytes: file.byteLength,
+      line_count: 0,
+      statement_count: 0,
+      predecessor: pin.predecessor,
+      history_version: pin.version,
+      object_classes: ['pair'] as const,
+      immutable: true as const,
+    };
+  });
+}
+
+function pairP5FutureAuthority(
+  overrides: Partial<ProductionDeploymentMigrationAuthority> = {},
+): ProductionDeploymentMigrationAuthority {
+  return futureAuthority({
+    gate_title: PAIR_P5_PRODUCTION_DEPLOYMENT_MIGRATION_GATE_TITLE,
+    approved_feature_head: PAIR_P5_REVIEW_BASELINE_FEATURE_HEAD_PIN,
+    approved_preflight_identity: PAIR_P5_ACCEPTED_OBSERVATION_PREFLIGHT_IDENTITY_PIN,
+    current_schema_identity: PAIR_P5_ACCEPTED_OBSERVATION_PREFLIGHT_IDENTITY_PIN,
+    approved_required_apply_versions: [...PAIR_CANONICAL_VERSIONS],
+    approved_migration_registry: pairP5AuthorityMigrationRegistry(),
+    approved_per_version_plan: PAIR_MIGRATION_REGISTRY_PATHS.map((pin) => ({
+      ordinal: 'P1',
+      version: pin.version,
+      status: 'REQUIRED_APPLY' as const,
+    })),
+    compatibility_classification: 'MIGRATE_THEN_DEPLOY_REQUIRED',
+    selected_rollout_order: PAIR_P5_PROVISIONAL_ROLLOUT_ORDER,
+    approved_preflight_classification: 'GREENFIELD_READY',
+    current_production_deployment_commit: PAIR_P5_OBSERVED_PRODUCTION_DEPLOY,
+    approved_deployment_commit: FUTURE_MAIN,
+    ca_pin_identity_or_exact_human_match_marker: PAIR_CA_PIN_IDENTITY_MARKER,
+    ...overrides,
+  });
+}
+
+function pairFullValidationCtx(overrides: Record<string, unknown> = {}) {
+  return {
+    now: new Date(),
+    root: ROOT,
+    observedFeatureHead: PAIR_P5_REVIEW_BASELINE_FEATURE_HEAD_PIN,
+    observedRegistrySha256: computePairRegistrySha256(buildPairMigrationRegistryFromFiles(ROOT)),
+    observedMainCommit: FUTURE_MAIN,
+    observedPreflightIdentity: PAIR_P5_ACCEPTED_OBSERVATION_PREFLIGHT_IDENTITY_PIN,
+    observedRequiredApplyVersions: [...PAIR_CANONICAL_VERSIONS],
+    observedProductionDeploymentCommit: PAIR_P5_OBSERVED_PRODUCTION_DEPLOY,
+    observedSchemaIdentity: PAIR_P5_ACCEPTED_OBSERVATION_PREFLIGHT_IDENTITY_PIN,
+    ...overrides,
+  };
+}
+
+function cleanupPairProductionExecutionLatch(): void {
+  try {
+    unlinkSync(pairProductionFixedExecutionLatchPath(ROOT));
+  } catch {
+    /* absent */
+  }
+}
 
 function allVersionsObjectExact(value: boolean): Record<string, boolean> {
   return Object.fromEntries(CANONICAL_VERSIONS.map((v) => [v, value]));
@@ -4945,21 +5020,61 @@ describe('pair p5 HTTP route reuse and cutover mechanism inventory', () => {
     const { writeFileSync, unlinkSync } = await import('node:fs');
     const { tmpdir } = await import('node:os');
     const tmpAuthority = join(tmpdir(), `m55-authority-${randomUUID()}.json`);
-    const authorityObj = futureAuthority();
+    const authorityObj = pairP5FutureAuthority();
     writeFileSync(tmpAuthority, JSON.stringify(authorityObj), 'utf8');
     try {
       const fullValidation = validateProductionDeploymentMigrationAuthority(
         authorityObj,
-        fullValidationCtx(),
+        pairFullValidationCtx(),
       );
+      assert.equal(fullValidation.ready, true, fullValidation.failed_flags.join(','));
       const validateOk = await runPairProductionHumanExecutorCli(
-        ['validate-authority', tmpAuthority],
+        [
+          'validate-authority',
+          tmpAuthority,
+          '--observed-main-commit',
+          FUTURE_MAIN,
+          '--observed-production-deployment-commit',
+          PAIR_P5_OBSERVED_PRODUCTION_DEPLOY,
+          '--observed-preflight-identity',
+          PAIR_P5_ACCEPTED_OBSERVATION_PREFLIGHT_IDENTITY_PIN,
+          '--observed-schema-identity',
+          PAIR_P5_ACCEPTED_OBSERVATION_PREFLIGHT_IDENTITY_PIN,
+          '--observed-required-apply-versions',
+          PAIR_CANONICAL_VERSIONS.join(','),
+        ],
         {
-          gitHead: () => FEATURE_HEAD,
+          gitHead: () => PAIR_P5_REVIEW_BASELINE_FEATURE_HEAD_PIN,
         },
       );
-      assert.equal(validateOk, 1);
-      assert.equal(fullValidation.ready, true);
+      assert.equal(validateOk, 0);
+      const tmpLegacy = join(tmpdir(), `m55-legacy-authority-${randomUUID()}.json`);
+      writeFileSync(tmpLegacy, JSON.stringify(futureAuthority()), 'utf8');
+      const legacyPairPath = validateProductionDeploymentMigrationAuthority(
+        futureAuthority(),
+        pairFullValidationCtx(),
+      );
+      assert.equal(legacyPairPath.ready, false);
+      assert.equal(productionDeploymentMigrationAuthorityIsPairP5Program(pairP5FutureAuthority()), true);
+      const legacyCli = await runPairProductionHumanExecutorCli(
+        [
+          'validate-authority',
+          tmpLegacy,
+          '--observed-main-commit',
+          FUTURE_MAIN,
+          '--observed-production-deployment-commit',
+          CURRENT_PROD_DEPLOY,
+          '--observed-preflight-identity',
+          fullValidationCtx().observedPreflightIdentity,
+          '--observed-schema-identity',
+          fullValidationCtx().observedSchemaIdentity,
+          '--observed-required-apply-versions',
+          CANONICAL_VERSIONS.join(','),
+        ],
+        { gitHead: () => FEATURE_HEAD },
+      );
+      assert.equal(legacyCli, 1);
+      unlinkSync(tmpLegacy);
       const applyDenied = await runPairProductionHumanExecutorCli(
         ['apply-one', '--approved-feature-head', PAIR_P5_REVIEW_BASELINE_FEATURE_HEAD_PIN],
         { gitHead: () => PAIR_P5_REVIEW_BASELINE_FEATURE_HEAD_PIN },
@@ -4972,35 +5087,260 @@ describe('pair p5 HTTP route reuse and cutover mechanism inventory', () => {
     const prodIdentity = verifyPairProductionAppIdentityAgainstMain(ROOT, 'origin/main');
     assert.equal(prodIdentity.ok, true);
 
-    const latchAuthorityPath = join(tmpdir(), `m55-pair-ambiguous-latch-${randomUUID()}.json`);
-    writeFileSync(latchAuthorityPath, '{}');
+    cleanupPairProductionExecutionLatch();
     try {
       latchPairProductionAmbiguousCommitAck({
         execution_nonce_hash: 'nonce-ambiguous-test',
         authority_material_sha256: 'a'.repeat(64),
         version: PAIR_CANONICAL_VERSIONS[0],
         commit_ack_class: 'COMMIT_ACK_AMBIGUOUS',
-        authority_json_path: latchAuthorityPath,
+        latch_root: ROOT,
       });
       assert.equal(pairProductionAmbiguousCommitAckBlocksExecutor('nonce-ambiguous-test'), true);
       assert.equal(
-        pairProductionAmbiguousCommitAckBlocksExecutor('nonce-ambiguous-test', latchAuthorityPath),
+        pairProductionAmbiguousCommitAckBlocksExecutor('other-nonce'),
         true,
       );
-      assert.equal(
-        pairProductionAmbiguousCommitAckBlocksExecutor('other-nonce', latchAuthorityPath),
-        false,
-      );
     } finally {
-      unlinkSync(latchAuthorityPath);
-      try {
-        unlinkSync(pairProductionAmbiguousCommitAckSidecarPath(latchAuthorityPath));
-      } catch {
-        /* ignore */
-      }
+      cleanupPairProductionExecutionLatch();
     }
 
     assert.equal(PAIR_P5_ACCEPTED_OBSERVATION_PREFLIGHT_IDENTITY_PIN.length, 32);
+  });
+
+  it('136b. Pair fixed execution latch: corrupt JSON, renamed authority, unverified postcheck hold', async () => {
+    cleanupPairProductionExecutionLatch();
+    mkdirSync(join(ROOT, '.m55'), { recursive: true, mode: 0o700 });
+    writeFileSync(pairProductionFixedExecutionLatchPath(ROOT), '{not-json', 'utf8');
+    const corrupt = pairProductionExecutionLatchBlocksCommand({
+      latch_root: ROOT,
+      execution_nonce_hash: 'x'.repeat(64),
+      authority_material_sha256: 'b'.repeat(64),
+      command: 'READ_ONLY',
+    });
+    assert.equal(corrupt.blocked, true);
+    assert.match(corrupt.failed_flags.join(','), /HOLD_PAIR_EXECUTION_LATCH_CORRUPT/);
+    cleanupPairProductionExecutionLatch();
+
+    const authorityA = pairP5FutureAuthority({
+      execution_nonce_hash: hashApprovalPhrase('nonce-authority-a'),
+    });
+    const authorityB = pairP5FutureAuthority({
+      execution_nonce_hash: hashApprovalPhrase('nonce-authority-b'),
+    });
+    const pathA = join(tmpdir(), `m55-pair-auth-a-${randomUUID()}.json`);
+    const pathB = join(tmpdir(), `m55-pair-auth-b-${randomUUID()}.json`);
+    writeFileSync(pathA, JSON.stringify(authorityA), 'utf8');
+    writeFileSync(pathB, JSON.stringify(authorityB), 'utf8');
+    try {
+      latchPairProductionAmbiguousCommitAck({
+        execution_nonce_hash: authorityA.execution_nonce_hash,
+        authority_material_sha256: computeProductionDeploymentAuthorityMaterialSha256(authorityA),
+        version: PAIR_CANONICAL_VERSIONS[0],
+        commit_ack_class: 'COMMIT_ACK_AMBIGUOUS',
+        latch_root: ROOT,
+        authority_json_path: pathA,
+      });
+      const gateRenamed = issuePairProductionHumanExecutorAuthorityGate({
+        authority: authorityB,
+        executor_session_id: 'sess-latch-rename',
+        observed_feature_head: PAIR_P5_REVIEW_BASELINE_FEATURE_HEAD_PIN,
+        observed_current_production_deployment_commit: PAIR_P5_OBSERVED_PRODUCTION_DEPLOY,
+        authority_json_path: pathB,
+        root: ROOT,
+      });
+      assert.equal(gateRenamed.ok, false);
+      if (!gateRenamed.ok) {
+        assert.match(gateRenamed.failed_flags.join(','), /HOLD_PAIR_AMBIGUOUS_COMMIT_NO_RETRY/);
+      }
+      const reconcile = pairProductionExecutionLatchBlocksCommand({
+        latch_root: ROOT,
+        execution_nonce_hash: authorityB.execution_nonce_hash,
+        authority_material_sha256: computeProductionDeploymentAuthorityMaterialSha256(authorityB),
+        authority_json_path: pathB,
+        command: 'READ_ONLY',
+        human_execution_recovery_approved: true,
+      });
+      assert.equal(reconcile.blocked, false);
+    } finally {
+      unlinkSync(pathA);
+      unlinkSync(pathB);
+      cleanupPairProductionExecutionLatch();
+    }
+
+    const identity = 'f'.repeat(32);
+    const preRow = {
+      pair_program_id: PAIR_P5_PRODUCTION_PROGRAM_ID,
+      pair_versions: [...PAIR_CANONICAL_VERSIONS],
+      pair_per_version_statuses: [
+        'REQUIRED_APPLY',
+        'REQUIRED_APPLY',
+        'REQUIRED_APPLY',
+        'REQUIRED_APPLY',
+        'REQUIRED_APPLY',
+      ],
+      pair_observed_preflight_identity: identity,
+      pair_required_apply_versions: [...PAIR_CANONICAL_VERSIONS],
+      pair_history_object_contract_green: true,
+      pair_observation_preview_ledger_count: 0,
+      pair_observation_external_predecessor_count: 1,
+      pair_runtime_catalog_binding: 'UNWIRED',
+      pair_production_authorization: 'HOLD_RUNTIME_CATALOG_UNBOUND',
+      pair_catalog_observation_trust_class: 'SELECT_ONLY_UNVERIFIED',
+      pair_expected_production_project: PAIR_P5_PRODUCTION_PROJECT,
+    };
+    const afterApplyPreCommit = {
+      ...preRow,
+      pair_per_version_statuses: [
+        'APPLIED_EXACT',
+        'REQUIRED_APPLY',
+        'REQUIRED_APPLY',
+        'REQUIRED_APPLY',
+        'REQUIRED_APPLY',
+      ],
+      pair_required_apply_versions: [...PAIR_CANONICAL_VERSIONS.slice(1)],
+    };
+    const badPostRow = {
+      ...preRow,
+      pair_per_version_statuses: [
+        'HISTORY_SCHEMA_CONFLICT',
+        'BLOCKED_BY_PREDECESSOR',
+        'BLOCKED_BY_PREDECESSOR',
+        'BLOCKED_BY_PREDECESSOR',
+        'BLOCKED_BY_PREDECESSOR',
+      ],
+      pair_required_apply_versions: [] as string[],
+    };
+    const applyPlan = preparePairProductionOneVersionApplyPlan(PAIR_CANONICAL_VERSIONS[0], ROOT);
+    assert.equal(applyPlan.ok, true);
+    if (!applyPlan.ok) return;
+    const manifest = buildPairProductionObservationSqlManifest(ROOT);
+    const registrySha = computePairRegistrySha256(buildPairMigrationRegistryFromFiles(ROOT));
+    const bindingBase = {
+      approved_preflight_identity: preRow.pair_observed_preflight_identity,
+      approved_required_apply_versions: [...preRow.pair_required_apply_versions],
+      registry_sha256: registrySha,
+      exact_version: PAIR_CANONICAL_VERSIONS[0],
+      seal_bundle_material_sha256: 'c'.repeat(64),
+      manifest_preflight_sha256: manifest.preflight.sha256,
+      manifest_postcheck_sha256: manifest.postcheck.sha256,
+    };
+    const binding = Object.freeze({
+      ...bindingBase,
+      decision_material_sha256: computePairProductionDecisionMaterialSha256(bindingBase),
+    });
+    let observationPhase: 'fresh' | 'applied' | 'postfail' = 'fresh';
+    const failPostClient = new FakeExecutionPgClient(
+      {
+        host: PAIR_PRODUCTION_SESSION_POOLER_HOST,
+        port: 5432,
+        database: 'postgres',
+        user: PAIR_PRODUCTION_CONNECTION_USER,
+        password: 'synthetic-not-a-live-secret',
+        sslmode: 'require',
+        tlsCaPem: pairProductionTestPinnedCaPem(),
+        tlsTrustProfile: TLS_TRUST_PROFILE,
+        tlsServerName: PAIR_PRODUCTION_SESSION_POOLER_HOST,
+        connectionTimeoutMillis: 1000,
+      },
+      {
+        queryHandler: (sql) => {
+          if (sql.includes('pg_advisory_xact_lock')) {
+            return { rows: [{ pg_advisory_xact_lock: true }], rowCount: 1 };
+          }
+          if (/^COMMIT\b/i.test(sql)) {
+            observationPhase = 'postfail';
+            return { rows: [], rowCount: 0 };
+          }
+          if (/^BEGIN\b/i.test(sql) || /^ROLLBACK\b/i.test(sql)) {
+            return { rows: [], rowCount: 0 };
+          }
+          if (/^SET TRANSACTION\b/i.test(sql) || sql.includes('set_config(') || /^SET LOCAL\b/i.test(sql)) {
+            return { rows: [], rowCount: 0 };
+          }
+          if (sql.includes('m55_production_migration_preflight.sql') || sql.includes('READ-ONLY — M55 Production migration preflight')) {
+            const row =
+              observationPhase === 'fresh'
+                ? preRow
+                : observationPhase === 'applied'
+                  ? afterApplyPreCommit
+                  : badPostRow;
+            return { rows: [{ ...row }], rowCount: 1 };
+          }
+          if (
+            sql.includes('m55_production_migration_postcheck.sql') ||
+            sql.includes('migration integrated postcheck')
+          ) {
+            return {
+              rows: [
+                {
+                  ...(observationPhase === 'postfail' ? badPostRow : afterApplyPreCommit),
+                },
+              ],
+              rowCount: 1,
+            };
+          }
+          if (sql === HISTORY_INSERT_SQL_METADATA || sql.includes('INSERT INTO supabase_migrations.schema_migrations')) {
+            observationPhase = 'applied';
+            return { rows: [], rowCount: 1 };
+          }
+          if (
+            sql.includes('FROM supabase_migrations.schema_migrations') &&
+            sql.includes('WHERE version = $1')
+          ) {
+            return {
+              rows: [{ version: PAIR_CANONICAL_VERSIONS[0], name: applyPlan.migration_name }],
+              rowCount: 1,
+            };
+          }
+          return { rows: [], rowCount: 0 };
+        },
+      },
+    );
+    await failPostClient.connect();
+    const innerCommit = failPostClient.commit.bind(failPostClient);
+    failPostClient.commit = async () => {
+      observationPhase = 'postfail';
+      return innerCommit();
+    };
+    const latchNonce = hashApprovalPhrase('postcheck-fail-latch');
+    const latchMaterial = 'd'.repeat(64);
+    cleanupPairProductionExecutionLatch();
+    try {
+      const failed = await runPairProductionLockedOneVersionApply({
+        client: failPostClient,
+        binding,
+        apply_plan: {
+          version: applyPlan.version,
+          migration_name: applyPlan.migration_name,
+          statements: applyPlan.statements,
+          history_insert_sql: applyPlan.history_insert_sql,
+        },
+        root: ROOT,
+        execution_latch: {
+          latch_root: ROOT,
+          authority_material_sha256: latchMaterial,
+          execution_nonce_hash: latchNonce,
+        },
+        mutation_wall_clock_ms: 1_700_000_000_001,
+      });
+      assert.equal(failed.ok, false);
+      if (!failed.ok) {
+        assert.equal(failed.commit_ack_class, 'DEFINITIVE_COMMIT_ACK');
+        assert.equal(failed.post_commit_verification, 'FAIL');
+      }
+      assert.equal(existsSync(pairProductionFixedExecutionLatchPath(ROOT)), true);
+      const stillBlocked = pairProductionExecutionLatchBlocksCommand({
+        latch_root: ROOT,
+        execution_nonce_hash: latchNonce,
+        authority_material_sha256: latchMaterial,
+        command: 'APPLY_ONE',
+      });
+      assert.equal(stillBlocked.blocked, true);
+      assert.match(stillBlocked.failed_flags.join(','), /HOLD_PAIR_COMMIT_UNVERIFIED_NO_APPLY/);
+    } finally {
+      cleanupPairProductionExecutionLatch();
+    }
   });
 
   it('137. CLI apply-one synthetic path: observe→decide→one-version ACK/postcheck without Production trust', async () => {

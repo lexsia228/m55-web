@@ -6,7 +6,15 @@
 
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 
 import {
@@ -950,6 +958,32 @@ export function validateApplySetDependency(required: readonly string[]): boolean
 
 /** Pair P5 production program. Does not extend CANONICAL_VERSIONS or P1–P7 registry. */
 export const PAIR_P5_PRODUCTION_PROGRAM_ID = 'M55_PAIR_P5_PRODUCTION_MIGRATION_PROGRAM_v1' as const;
+export const PAIR_P5_PRODUCTION_DEPLOYMENT_MIGRATION_GATE_TITLE =
+  'CATEGORY-1-M55-PAIR-P5-PRODUCTION-MIGRATION-EXECUTION' as const;
+
+export function productionDeploymentMigrationAuthorityIsPairP5Program(
+  authority: ProductionDeploymentMigrationAuthority,
+): boolean {
+  return authority.gate_title === PAIR_P5_PRODUCTION_DEPLOYMENT_MIGRATION_GATE_TITLE;
+}
+
+export function pairProductionExecutionTargetFingerprint(): string {
+  return createHash('sha256')
+    .update(
+      [
+        PRODUCTION_VERCEL_PROJECT,
+        PRODUCTION_SUPABASE_PROJECT,
+        SESSION_POOLER_HOST,
+        PAIR_P5_PRODUCTION_PROGRAM_ID,
+        'one_version_apply',
+      ].join('|'),
+    )
+    .digest('hex');
+}
+
+export function pairProductionFixedExecutionLatchPath(root = process.cwd()): string {
+  return join(root, '.m55', 'pair_production_execution_latch_v2.json');
+}
 export const PAIR_P5_EXCLUDED_PREVIEW_LEDGER_VERSION = '20261008200000' as const;
 export const PAIR_P5_EXTERNAL_PREDECESSOR_VERSION = '20260713000000' as const;
 export const PAIR_P5_PRODUCTION_PROJECT = PRODUCTION_SUPABASE_PROJECT;
@@ -3597,14 +3631,15 @@ export const PAIR_PRODUCTION_AMBIGUOUS_COMMIT_ACK_SIDECAR_SUFFIX =
 
 export type PairProductionExecutionLatchState =
   | 'COMMIT_ATTEMPT_PENDING'
-  | 'COMMIT_ACK_STOP'
-  | 'CLEARED';
+  | 'COMMIT_ACK_CONFIRMED_UNVERIFIED'
+  | 'COMMIT_ACK_STOP';
 
 type PairProductionExecutionLatchRecordV2 = {
   readonly schema_version: 'm55_pair_production_execution_latch_v2';
+  readonly production_target_fingerprint: string;
   readonly authority_material_sha256: string;
   readonly execution_nonce_hash: string;
-  readonly state: Exclude<PairProductionExecutionLatchState, 'CLEARED'>;
+  readonly state: PairProductionExecutionLatchState;
   readonly version: string;
   readonly commit_ack_class?: 'COMMIT_ACK_AMBIGUOUS' | 'UNKNOWN';
   readonly updated_at_ms: number;
@@ -3625,7 +3660,7 @@ export function pairProductionAmbiguousCommitAckSidecarPath(authorityJsonPath: s
 function parsePairProductionExecutionLatchRecord(
   raw: unknown,
 ): PairProductionExecutionLatchRecordV2 | { corrupt: true } | null {
-  if (!raw || typeof raw !== 'object') return null;
+  if (!raw || typeof raw !== 'object') return { corrupt: true };
   const o = raw as Record<string, unknown>;
   if (o.schema_version === 'm55_pair_production_execution_latch_v2') {
     if (typeof o.authority_material_sha256 !== 'string' || o.authority_material_sha256.length !== 64) {
@@ -3634,20 +3669,36 @@ function parsePairProductionExecutionLatchRecord(
     if (typeof o.execution_nonce_hash !== 'string' || o.execution_nonce_hash.length < 8) {
       return { corrupt: true };
     }
-    if (o.state !== 'COMMIT_ATTEMPT_PENDING' && o.state !== 'COMMIT_ACK_STOP') {
+    const targetFingerprint =
+      typeof o.production_target_fingerprint === 'string' &&
+      o.production_target_fingerprint.length === 64
+        ? o.production_target_fingerprint
+        : pairProductionExecutionTargetFingerprint();
+    if (
+      o.state !== 'COMMIT_ATTEMPT_PENDING' &&
+      o.state !== 'COMMIT_ACK_STOP' &&
+      o.state !== 'COMMIT_ACK_CONFIRMED_UNVERIFIED'
+    ) {
+      return { corrupt: true };
+    }
+    if (typeof o.version !== 'string') {
+      return { corrupt: true };
+    }
+    if (typeof o.updated_at_ms !== 'number' || !Number.isFinite(o.updated_at_ms)) {
       return { corrupt: true };
     }
     return {
       schema_version: 'm55_pair_production_execution_latch_v2',
+      production_target_fingerprint: targetFingerprint,
       authority_material_sha256: o.authority_material_sha256,
       execution_nonce_hash: o.execution_nonce_hash,
       state: o.state,
-      version: typeof o.version === 'string' ? o.version : '',
+      version: o.version,
       commit_ack_class:
         o.commit_ack_class === 'COMMIT_ACK_AMBIGUOUS' || o.commit_ack_class === 'UNKNOWN'
           ? o.commit_ack_class
           : undefined,
-      updated_at_ms: typeof o.updated_at_ms === 'number' ? o.updated_at_ms : 0,
+      updated_at_ms: o.updated_at_ms,
     };
   }
   if (o.schema_version === 'm55_pair_production_ambiguous_commit_ack_v1') {
@@ -3660,6 +3711,7 @@ function parsePairProductionExecutionLatchRecord(
     const v1 = o as PairProductionAmbiguousCommitAckRecordV1;
     return {
       schema_version: 'm55_pair_production_execution_latch_v2',
+      production_target_fingerprint: pairProductionExecutionTargetFingerprint(),
       authority_material_sha256: '0'.repeat(64),
       execution_nonce_hash: v1.execution_nonce_hash,
       state: 'COMMIT_ACK_STOP',
@@ -3668,94 +3720,122 @@ function parsePairProductionExecutionLatchRecord(
       updated_at_ms: v1.latched_at_ms,
     };
   }
-  return null;
+  return { corrupt: true };
 }
 
-function readPairProductionExecutionLatchRecord(
-  authorityJsonPath: string,
-): PairProductionExecutionLatchRecordV2 | { corrupt: true } | null {
-  try {
-    const raw = JSON.parse(
-      readFileSync(pairProductionAmbiguousCommitAckSidecarPath(authorityJsonPath), 'utf8'),
-    ) as unknown;
-    return parsePairProductionExecutionLatchRecord(raw);
-  } catch {
-    return null;
+type PairProductionExecutionLatchRead =
+  | { status: 'absent' }
+  | { status: 'corrupt' }
+  | { status: 'ok'; record: PairProductionExecutionLatchRecordV2 };
+
+function readPairProductionExecutionLatchAtPath(latchPath: string): PairProductionExecutionLatchRead {
+  if (!existsSync(latchPath)) {
+    return { status: 'absent' };
   }
+  let raw: string;
+  try {
+    raw = readFileSync(latchPath, 'utf8');
+  } catch {
+    return { status: 'corrupt' };
+  }
+  let parsedJson: unknown;
+  try {
+    parsedJson = JSON.parse(raw) as unknown;
+  } catch {
+    return { status: 'corrupt' };
+  }
+  const parsed = parsePairProductionExecutionLatchRecord(parsedJson);
+  if (parsed === null) return { status: 'absent' };
+  if ('corrupt' in parsed) return { status: 'corrupt' };
+  return { status: 'ok', record: parsed };
 }
 
-function persistPairProductionExecutionLatchRecord(input: {
-  authority_json_path: string;
-  record: PairProductionExecutionLatchRecordV2;
-}): void {
-  writeFileSync(
+function readPairProductionExecutionLatch(input: {
+  latch_root: string;
+  authority_json_path?: string | null;
+}): PairProductionExecutionLatchRead {
+  const fixed = readPairProductionExecutionLatchAtPath(
+    pairProductionFixedExecutionLatchPath(input.latch_root),
+  );
+  if (fixed.status !== 'absent') return fixed;
+  if (!input.authority_json_path) return { status: 'absent' };
+  return readPairProductionExecutionLatchAtPath(
     pairProductionAmbiguousCommitAckSidecarPath(input.authority_json_path),
-    JSON.stringify(input.record),
-    { encoding: 'utf8', mode: 0o600 },
   );
 }
 
-function executionLatchRecordMatchesAuthority(
-  record: PairProductionExecutionLatchRecordV2,
-  input: {
-    execution_nonce_hash: string;
-    authority_material_sha256: string;
-  },
-): boolean {
-  if (record.authority_material_sha256 === input.authority_material_sha256) return true;
-  if (
-    record.authority_material_sha256 === '0'.repeat(64) &&
-    record.execution_nonce_hash === input.execution_nonce_hash
-  ) {
-    return true;
-  }
-  return record.execution_nonce_hash === input.execution_nonce_hash;
+function persistPairProductionExecutionLatchRecord(input: {
+  latch_root: string;
+  record: PairProductionExecutionLatchRecordV2;
+}): void {
+  const target = pairProductionFixedExecutionLatchPath(input.latch_root);
+  mkdirSync(join(input.latch_root, '.m55'), { recursive: true, mode: 0o700 });
+  const tmp = `${target}.tmp.${process.pid}`;
+  writeFileSync(tmp, JSON.stringify(input.record), { encoding: 'utf8', mode: 0o600 });
+  renameSync(tmp, target);
+}
+
+function executionLatchAppliesToProductionTarget(record: PairProductionExecutionLatchRecordV2): boolean {
+  return record.production_target_fingerprint === pairProductionExecutionTargetFingerprint();
 }
 
 export function pairProductionExecutionLatchBlocksCommand(input: {
+  latch_root?: string;
   execution_nonce_hash: string;
   authority_material_sha256: string;
   authority_json_path?: string | null;
   command: 'READ_ONLY' | 'APPLY_ONE';
   human_execution_recovery_approved?: boolean;
 }): { blocked: boolean; failed_flags: string[] } {
+  const latchRoot = input.latch_root ?? process.cwd();
   if (PAIR_PRODUCTION_AMBIGUOUS_COMMIT_ACK_NONCES.has(input.execution_nonce_hash)) {
     return { blocked: true, failed_flags: ['HOLD_PAIR_AMBIGUOUS_COMMIT_NO_RETRY'] };
   }
-  if (!input.authority_json_path) {
-    return { blocked: false, failed_flags: [] };
-  }
-  const parsed = readPairProductionExecutionLatchRecord(input.authority_json_path);
-  if (parsed === null) return { blocked: false, failed_flags: [] };
-  if ('corrupt' in parsed) {
+  const read = readPairProductionExecutionLatch({
+    latch_root: latchRoot,
+    authority_json_path: input.authority_json_path,
+  });
+  if (read.status === 'absent') return { blocked: false, failed_flags: [] };
+  if (read.status === 'corrupt') {
     return { blocked: true, failed_flags: ['HOLD_PAIR_EXECUTION_LATCH_CORRUPT'] };
   }
-  if (
-    !executionLatchRecordMatchesAuthority(parsed, {
-      execution_nonce_hash: input.execution_nonce_hash,
-      authority_material_sha256: input.authority_material_sha256,
-    })
-  ) {
+  if (!executionLatchAppliesToProductionTarget(read.record)) {
     return { blocked: false, failed_flags: [] };
   }
+  if (input.command === 'APPLY_ONE') {
+    if (read.record.state === 'COMMIT_ATTEMPT_PENDING') {
+      return { blocked: true, failed_flags: ['HOLD_PAIR_COMMIT_ATTEMPT_PENDING_NO_RETRY'] };
+    }
+    if (read.record.state === 'COMMIT_ACK_CONFIRMED_UNVERIFIED') {
+      return { blocked: true, failed_flags: ['HOLD_PAIR_COMMIT_UNVERIFIED_NO_APPLY'] };
+    }
+    if (read.record.state === 'COMMIT_ACK_STOP') {
+      return { blocked: true, failed_flags: ['HOLD_PAIR_AMBIGUOUS_COMMIT_NO_RETRY'] };
+    }
+  }
   if (
-    input.human_execution_recovery_approved === true &&
     input.command === 'READ_ONLY' &&
-    parsed.state === 'COMMIT_ACK_STOP'
+    input.human_execution_recovery_approved === true &&
+    (read.record.state === 'COMMIT_ACK_STOP' ||
+      read.record.state === 'COMMIT_ACK_CONFIRMED_UNVERIFIED' ||
+      read.record.state === 'COMMIT_ATTEMPT_PENDING')
   ) {
     return { blocked: false, failed_flags: [] };
   }
-  if (parsed.state === 'COMMIT_ATTEMPT_PENDING') {
+  if (input.command === 'READ_ONLY' && read.record.state === 'COMMIT_ATTEMPT_PENDING') {
     return { blocked: true, failed_flags: ['HOLD_PAIR_COMMIT_ATTEMPT_PENDING_NO_RETRY'] };
   }
-  if (parsed.state === 'COMMIT_ACK_STOP') {
+  if (input.command === 'READ_ONLY' && read.record.state === 'COMMIT_ACK_STOP') {
     return { blocked: true, failed_flags: ['HOLD_PAIR_AMBIGUOUS_COMMIT_NO_RETRY'] };
+  }
+  if (input.command === 'READ_ONLY' && read.record.state === 'COMMIT_ACK_CONFIRMED_UNVERIFIED') {
+    return { blocked: true, failed_flags: ['HOLD_PAIR_COMMIT_UNVERIFIED_RECONCILE_REQUIRED'] };
   }
   return { blocked: false, failed_flags: [] };
 }
 
 export function recordPairProductionCommitAttemptPending(input: {
-  authority_json_path: string;
+  latch_root: string;
   authority_material_sha256: string;
   execution_nonce_hash: string;
   version: string;
@@ -3763,26 +3843,51 @@ export function recordPairProductionCommitAttemptPending(input: {
 }): void {
   const record: PairProductionExecutionLatchRecordV2 = {
     schema_version: 'm55_pair_production_execution_latch_v2',
+    production_target_fingerprint: pairProductionExecutionTargetFingerprint(),
     authority_material_sha256: input.authority_material_sha256,
     execution_nonce_hash: input.execution_nonce_hash,
     state: 'COMMIT_ATTEMPT_PENDING',
     version: input.version,
     updated_at_ms: input.updated_at_ms,
   };
-  persistPairProductionExecutionLatchRecord({
-    authority_json_path: input.authority_json_path,
-    record,
-  });
+  persistPairProductionExecutionLatchRecord({ latch_root: input.latch_root, record });
+}
+
+export function recordPairProductionCommitAckConfirmedUnverified(input: {
+  latch_root: string;
+  authority_material_sha256: string;
+  execution_nonce_hash: string;
+  version: string;
+  updated_at_ms: number;
+}): void {
+  const record: PairProductionExecutionLatchRecordV2 = {
+    schema_version: 'm55_pair_production_execution_latch_v2',
+    production_target_fingerprint: pairProductionExecutionTargetFingerprint(),
+    authority_material_sha256: input.authority_material_sha256,
+    execution_nonce_hash: input.execution_nonce_hash,
+    state: 'COMMIT_ACK_CONFIRMED_UNVERIFIED',
+    version: input.version,
+    updated_at_ms: input.updated_at_ms,
+  };
+  persistPairProductionExecutionLatchRecord({ latch_root: input.latch_root, record });
 }
 
 export function clearPairProductionExecutionLatch(input: {
-  authority_json_path: string;
+  latch_root: string;
   execution_nonce_hash: string;
+  authority_json_path?: string | null;
 }): void {
   try {
-    unlinkSync(pairProductionAmbiguousCommitAckSidecarPath(input.authority_json_path));
+    unlinkSync(pairProductionFixedExecutionLatchPath(input.latch_root));
   } catch {
-    /* absent sidecar is cleared */
+    /* absent latch is cleared */
+  }
+  if (input.authority_json_path) {
+    try {
+      unlinkSync(pairProductionAmbiguousCommitAckSidecarPath(input.authority_json_path));
+    } catch {
+      /* ignore legacy sidecar */
+    }
   }
   PAIR_PRODUCTION_AMBIGUOUS_COMMIT_ACK_NONCES.delete(input.execution_nonce_hash);
 }
@@ -3814,6 +3919,7 @@ export function pairProductionAmbiguousCommitAckBlocksExecutor(
   authorityMaterialSha256 = '0'.repeat(64),
 ): boolean {
   return pairProductionExecutionLatchBlocksCommand({
+    latch_root: process.cwd(),
     execution_nonce_hash: executionNonceHash,
     authority_material_sha256: authorityMaterialSha256,
     authority_json_path: authorityJsonPath,
@@ -3825,27 +3931,27 @@ export function latchPairProductionAmbiguousCommitAck(input: {
   execution_nonce_hash: string;
   version: string;
   commit_ack_class: 'COMMIT_ACK_AMBIGUOUS' | 'UNKNOWN';
+  latch_root?: string;
   authority_json_path?: string | null;
   authority_material_sha256?: string;
   latched_at_ms?: number;
 }): void {
   if (input.commit_ack_class === 'COMMIT_ACK_AMBIGUOUS' || input.commit_ack_class === 'UNKNOWN') {
     PAIR_PRODUCTION_AMBIGUOUS_COMMIT_ACK_NONCES.add(input.execution_nonce_hash);
-    if (input.authority_json_path) {
-      const record: PairProductionExecutionLatchRecordV2 = {
-        schema_version: 'm55_pair_production_execution_latch_v2',
-        authority_material_sha256: input.authority_material_sha256 ?? '0'.repeat(64),
-        execution_nonce_hash: input.execution_nonce_hash,
-        state: 'COMMIT_ACK_STOP',
-        version: input.version,
-        commit_ack_class: input.commit_ack_class,
-        updated_at_ms: input.latched_at_ms ?? Date.now(),
-      };
-      persistPairProductionExecutionLatchRecord({
-        authority_json_path: input.authority_json_path,
-        record,
-      });
-    }
+    const record: PairProductionExecutionLatchRecordV2 = {
+      schema_version: 'm55_pair_production_execution_latch_v2',
+      production_target_fingerprint: pairProductionExecutionTargetFingerprint(),
+      authority_material_sha256: input.authority_material_sha256 ?? '0'.repeat(64),
+      execution_nonce_hash: input.execution_nonce_hash,
+      state: 'COMMIT_ACK_STOP',
+      version: input.version,
+      commit_ack_class: input.commit_ack_class,
+      updated_at_ms: input.latched_at_ms ?? Date.now(),
+    };
+    persistPairProductionExecutionLatchRecord({
+      latch_root: input.latch_root ?? process.cwd(),
+      record,
+    });
   }
 }
 
@@ -3866,11 +3972,13 @@ export function issuePairProductionHumanExecutorAuthorityGate(input: {
   observed_current_production_deployment_commit: string;
   authority_json_path?: string | null;
   human_execution_recovery_approved?: boolean;
+  root?: string;
 }): { ok: true; binding: PairProductionHumanExecutorAuthorityBinding } | { ok: false; failed_flags: string[] } {
   const failed: string[] = [];
   const authority = input.authority;
   const materialSha = computeProductionDeploymentAuthorityMaterialSha256(authority);
   const latch = pairProductionExecutionLatchBlocksCommand({
+    latch_root: input.root ?? process.cwd(),
     execution_nonce_hash: authority.execution_nonce_hash,
     authority_material_sha256: materialSha,
     authority_json_path: input.authority_json_path,
@@ -3955,7 +4063,9 @@ export function issuePairProductionHumanExecutorAuthorityBinding(input: {
 
   const authority = input.authority;
   const materialSha = computeProductionDeploymentAuthorityMaterialSha256(authority);
+  const latchRoot = input.root ?? process.cwd();
   const latch = pairProductionExecutionLatchBlocksCommand({
+    latch_root: latchRoot,
     execution_nonce_hash: authority.execution_nonce_hash,
     authority_material_sha256: materialSha,
     authority_json_path: input.authority_json_path,
@@ -5257,7 +5367,8 @@ export async function runPairProductionLockedOneVersionApply(input: {
     history_insert_sql: typeof HISTORY_INSERT_SQL_METADATA;
   };
   execution_latch?: {
-    readonly authority_json_path: string;
+    readonly latch_root: string;
+    readonly authority_json_path?: string | null;
     readonly authority_material_sha256: string;
     readonly execution_nonce_hash: string;
   };
@@ -5411,7 +5522,7 @@ export async function runPairProductionLockedOneVersionApply(input: {
 
     if (input.execution_latch) {
       recordPairProductionCommitAttemptPending({
-        authority_json_path: input.execution_latch.authority_json_path,
+        latch_root: input.execution_latch.latch_root,
         authority_material_sha256: input.execution_latch.authority_material_sha256,
         execution_nonce_hash: input.execution_latch.execution_nonce_hash,
         version: applyPlan.version,
@@ -5435,6 +5546,7 @@ export async function runPairProductionLockedOneVersionApply(input: {
           authority_material_sha256: input.execution_latch.authority_material_sha256,
           version: applyPlan.version,
           commit_ack_class: commit_ack_class === 'COMMIT_ACK_AMBIGUOUS' ? 'COMMIT_ACK_AMBIGUOUS' : 'UNKNOWN',
+          latch_root: input.execution_latch.latch_root,
           authority_json_path: input.execution_latch.authority_json_path,
           latched_at_ms: input.mutation_wall_clock_ms ?? Date.now(),
         });
@@ -5448,9 +5560,12 @@ export async function runPairProductionLockedOneVersionApply(input: {
       };
     }
     if (input.execution_latch) {
-      clearPairProductionExecutionLatch({
-        authority_json_path: input.execution_latch.authority_json_path,
+      recordPairProductionCommitAckConfirmedUnverified({
+        latch_root: input.execution_latch.latch_root,
+        authority_material_sha256: input.execution_latch.authority_material_sha256,
         execution_nonce_hash: input.execution_latch.execution_nonce_hash,
+        version: applyPlan.version,
+        updated_at_ms: input.mutation_wall_clock_ms ?? Date.now(),
       });
     }
 
@@ -5481,6 +5596,13 @@ export async function runPairProductionLockedOneVersionApply(input: {
         live_socket_opened: false,
       };
     }
+    if (input.execution_latch) {
+      clearPairProductionExecutionLatch({
+        latch_root: input.execution_latch.latch_root,
+        execution_nonce_hash: input.execution_latch.execution_nonce_hash,
+        authority_json_path: input.execution_latch.authority_json_path,
+      });
+    }
     return {
       ok: true,
       commit_ack_class: 'DEFINITIVE_COMMIT_ACK',
@@ -5507,6 +5629,7 @@ export async function runPairProductionLockedOneVersionApply(input: {
           authority_material_sha256: input.execution_latch.authority_material_sha256,
           version: applyPlan.version,
           commit_ack_class: 'COMMIT_ACK_AMBIGUOUS',
+          latch_root: input.execution_latch.latch_root,
           authority_json_path: input.execution_latch.authority_json_path,
           latched_at_ms: input.mutation_wall_clock_ms ?? Date.now(),
         });
@@ -5548,7 +5671,8 @@ export async function executePairProductionOneVersionViaLiveTransport(input: {
   human_executor_synthetic_local_proof?: boolean;
   human_executor_authority_binding?: PairProductionHumanExecutorAuthorityBinding | null;
   pair_production_execution_latch?: {
-    readonly authority_json_path: string;
+    readonly latch_root: string;
+    readonly authority_json_path?: string | null;
   };
   mutation_wall_clock_ms?: number;
   createClient?: typeof createDefaultExecutionPgClient;
@@ -5677,10 +5801,9 @@ export async function executePairProductionOneVersionViaLiveTransport(input: {
     await client.connect();
     live_socket_opened = true;
     const executionLatch =
-      authorityBinding &&
-      input.pair_production_execution_latch?.authority_json_path &&
-      !sealSynthetic
+      authorityBinding && input.pair_production_execution_latch && !sealSynthetic
         ? {
+            latch_root: input.pair_production_execution_latch.latch_root,
             authority_json_path: input.pair_production_execution_latch.authority_json_path,
             authority_material_sha256: authorityBinding.authority_material_sha256,
             execution_nonce_hash: authorityBinding.execution_nonce_hash,
@@ -6512,6 +6635,73 @@ export function selectedOrderMatchesMatrix(
   return mapCompatibilityToRolloutOrder(classification) === selectedOrder;
 }
 
+export function validatePairProductionDeploymentMigrationAuthority(
+  authority: ProductionDeploymentMigrationAuthority,
+  ctx: {
+    now: Date;
+    observedMainCommit?: string;
+    observedFeatureHead?: string;
+    observedRegistrySha256?: string;
+    observedPreflightIdentity?: string;
+    observedRequiredApplyVersions?: readonly string[];
+    observedProductionDeploymentCommit?: string;
+    observedSchemaIdentity?: string;
+    root?: string;
+  },
+): AuthorityValidationResult {
+  const shared = validateProductionDeploymentMigrationAuthority(authority, {
+    ...ctx,
+    pairP5ScopedValidation: true,
+  });
+  const failed = [...shared.failed_flags];
+  const unknown = [...shared.unknown_flags];
+  const root = ctx.root ?? process.cwd();
+  if (authority.gate_title !== PAIR_P5_PRODUCTION_DEPLOYMENT_MIGRATION_GATE_TITLE) {
+    failed.push('HOLD_PAIR_AUTHORITY_GATE_TITLE_MISMATCH');
+  }
+  if (!authority.approved_preflight_identity || !/^[0-9a-f]{32}$/.test(authority.approved_preflight_identity)) {
+    failed.push('HOLD_PAIR_AUTHORITY_PREFLIGHT_IDENTITY_SHAPE');
+  }
+  if (
+    ctx.observedPreflightIdentity &&
+    authority.approved_preflight_identity !== ctx.observedPreflightIdentity
+  ) {
+    failed.push('HOLD_PAIR_AUTHORITY_PREFLIGHT_IDENTITY_MISMATCH');
+  }
+  const pairRegistry = validatePairMigrationRegistry(root);
+  if (!pairRegistry.ok) failed.push(...pairRegistry.failed_flags);
+  const expectedPairSha = computePairRegistrySha256(buildPairMigrationRegistryFromFiles(root));
+  if (ctx.observedRegistrySha256 && ctx.observedRegistrySha256 !== expectedPairSha) {
+    failed.push('HOLD_PAIR_REGISTRY_SHA_MISMATCH');
+  }
+  for (const entry of authority.approved_migration_registry) {
+    const pin = PAIR_MIGRATION_REGISTRY_PATHS.find((row) => row.version === entry.version);
+    if (!pin || entry.sha256 !== pin.sha256_pin) {
+      failed.push('HOLD_PAIR_AUTHORITY_REGISTRY_MISMATCH');
+      break;
+    }
+  }
+  if (!validatePairApplySetDependency(authority.approved_required_apply_versions)) {
+    failed.push('HOLD_PAIR_REQUIRED_APPLY_SET_AMBIGUOUS');
+  }
+  for (const version of authority.approved_required_apply_versions) {
+    if (!PAIR_CANONICAL_VERSIONS.includes(version)) {
+      failed.push('HOLD_PAIR_UNAPPROVED_VERSION');
+      break;
+    }
+  }
+  if (authority.selected_rollout_order !== PAIR_P5_PROVISIONAL_ROLLOUT_ORDER) {
+    failed.push('HOLD_PAIR_ROLLOUT_ORDER_MISMATCH');
+  }
+  if (
+    ctx.observedSchemaIdentity &&
+    authority.current_schema_identity !== ctx.observedSchemaIdentity
+  ) {
+    failed.push('HOLD_PAIR_SCHEMA_IDENTITY_MISMATCH');
+  }
+  return result(failed.length === 0 && unknown.length === 0, [...new Set(failed)], unknown);
+}
+
 export function validateProductionDeploymentMigrationAuthority(
   authority: ProductionDeploymentMigrationAuthority | null | undefined,
   ctx: {
@@ -6523,6 +6713,8 @@ export function validateProductionDeploymentMigrationAuthority(
     observedRequiredApplyVersions?: readonly string[];
     observedProductionDeploymentCommit?: string;
     observedSchemaIdentity?: string;
+    root?: string;
+    pairP5ScopedValidation?: boolean;
   },
 ): AuthorityValidationResult {
   const failed: string[] = [];
@@ -6530,6 +6722,13 @@ export function validateProductionDeploymentMigrationAuthority(
 
   if (!authority) {
     return result(false, ['HOLD_AUTHORITY_MISSING'], unknown);
+  }
+
+  if (
+    productionDeploymentMigrationAuthorityIsPairP5Program(authority) &&
+    ctx.pairP5ScopedValidation !== true
+  ) {
+    return validatePairProductionDeploymentMigrationAuthority(authority, ctx);
   }
 
   if (authority.schema_version !== AUTHORITY_SCHEMA_VERSION) {
@@ -6617,12 +6816,14 @@ export function validateProductionDeploymentMigrationAuthority(
     failed.push('HOLD_CA_PIN_IDENTITY_MISSING');
   }
 
-  const registryCheck = validateMigrationRegistry(authority.approved_migration_registry);
-  if (!registryCheck.ok) failed.push(...registryCheck.failed_flags);
+  if (!ctx.pairP5ScopedValidation) {
+    const registryCheck = validateMigrationRegistry(authority.approved_migration_registry);
+    if (!registryCheck.ok) failed.push(...registryCheck.failed_flags);
 
-  const expectedSha = computeRegistrySha256(authority.approved_migration_registry);
-  if (ctx.observedRegistrySha256 && ctx.observedRegistrySha256 !== expectedSha) {
-    failed.push('HOLD_MIGRATION_REGISTRY_SHA_MISMATCH');
+    const expectedSha = computeRegistrySha256(authority.approved_migration_registry);
+    if (ctx.observedRegistrySha256 && ctx.observedRegistrySha256 !== expectedSha) {
+      failed.push('HOLD_MIGRATION_REGISTRY_SHA_MISMATCH');
+    }
   }
 
   if (ctx.observedMainCommit && ctx.observedMainCommit !== authority.approved_main_commit) {
@@ -6649,15 +6850,17 @@ export function validateProductionDeploymentMigrationAuthority(
     failed.push('HOLD_OBSERVED_SCHEMA_IDENTITY_MISSING');
   }
 
-  if (!authority.approved_preflight_identity || authority.approved_preflight_identity.length !== 64) {
-    failed.push('HOLD_PREFLIGHT_IDENTITY_MISSING');
-  }
+  if (!ctx.pairP5ScopedValidation) {
+    if (!authority.approved_preflight_identity || authority.approved_preflight_identity.length !== 64) {
+      failed.push('HOLD_PREFLIGHT_IDENTITY_MISSING');
+    }
 
-  if (
-    ctx.observedPreflightIdentity &&
-    authority.approved_preflight_identity !== ctx.observedPreflightIdentity
-  ) {
-    failed.push('HOLD_PREFLIGHT_IDENTITY_MISMATCH');
+    if (
+      ctx.observedPreflightIdentity &&
+      authority.approved_preflight_identity !== ctx.observedPreflightIdentity
+    ) {
+      failed.push('HOLD_PREFLIGHT_IDENTITY_MISMATCH');
+    }
   }
 
   if (
@@ -6676,14 +6879,16 @@ export function validateProductionDeploymentMigrationAuthority(
     failed.push('HOLD_PREFLIGHT_CLASSIFICATION_INVALID');
   }
 
-  if (!validateApplySetDependency(authority.approved_required_apply_versions)) {
-    failed.push('HOLD_REQUIRED_APPLY_SET_AMBIGUOUS');
-  }
+  if (!ctx.pairP5ScopedValidation) {
+    if (!validateApplySetDependency(authority.approved_required_apply_versions)) {
+      failed.push('HOLD_REQUIRED_APPLY_SET_AMBIGUOUS');
+    }
 
-  for (const version of authority.approved_required_apply_versions) {
-    if (!CANONICAL_VERSIONS.includes(version)) {
-      failed.push('HOLD_UNAPPROVED_VERSION_REQUESTED');
-      break;
+    for (const version of authority.approved_required_apply_versions) {
+      if (!CANONICAL_VERSIONS.includes(version)) {
+        failed.push('HOLD_UNAPPROVED_VERSION_REQUESTED');
+        break;
+      }
     }
   }
 

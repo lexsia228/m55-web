@@ -361,8 +361,29 @@ export async function runPairProductionHumanExecutorCli(
     } catch {
       return finish({ ok: false, failed_flags: ['HOLD_PAIR_AUTHORITY_JSON_UNREADABLE'] });
     }
+    const approvedFeatureHead = flagString(flags, 'approved-feature-head');
+    const featureHeadObserved = (deps.gitHead ?? (() => gitHeadDefault(root)))();
+    const observedFeatureHead = approvedFeatureHead ?? featureHeadObserved;
+    const observedProductionDeployment =
+      flagString(flags, 'observed-production-deployment-commit') ?? undefined;
+    const observedPreflight = flagString(flags, 'observed-preflight-identity');
+    const observedApplyRaw = flagString(flags, 'observed-required-apply-versions');
+    const observedApply = observedApplyRaw
+      ? observedApplyRaw.split(',').map((v) => v.trim()).filter(Boolean)
+      : undefined;
     const result = validateProductionDeploymentMigrationAuthority(authority, {
       now: new Date(deps.nowMs?.() ?? Date.now()),
+      root,
+      observedMainCommit: flagString(flags, 'observed-main-commit') ?? undefined,
+      observedFeatureHead,
+      observedRegistrySha256:
+        flagString(flags, 'observed-registry-sha256') ??
+        computePairRegistrySha256(buildPairMigrationRegistryFromFiles(root)),
+      observedPreflightIdentity: observedPreflight ?? undefined,
+      observedRequiredApplyVersions: observedApply,
+      observedProductionDeploymentCommit: observedProductionDeployment,
+      observedSchemaIdentity:
+        flagString(flags, 'observed-schema-identity') ?? observedPreflight ?? undefined,
     });
     process.stdout.write(`${serializeAuthorityValidationResult(result)}\n`);
     return result.ready ? 0 : 1;
@@ -567,6 +588,7 @@ export async function runPairProductionHumanExecutorCli(
         observed_current_production_deployment_commit: observedProductionDeploymentCommit,
         authority_json_path: authorityAbsPath,
         human_execution_recovery_approved: humanExecutionRecoveryApproved,
+        root,
       });
       if (!gate.ok) return finish({ ok: false, failed_flags: gate.failed_flags });
       authorityBinding = gate.binding;
@@ -764,6 +786,7 @@ export async function runPairProductionHumanExecutorCli(
         observed_feature_head: approvedFeatureHead,
         observed_current_production_deployment_commit: observedProductionDeploymentCommit,
         authority_json_path: authorityAbsPathApply,
+        root,
       });
       if (!gateApply.ok) return finish({ ok: false, failed_flags: gateApply.failed_flags });
       authorityBinding = gateApply.binding;
@@ -964,8 +987,8 @@ export async function runPairProductionHumanExecutorCli(
       human_executor_authority_binding: authorityBinding,
       human_executor_synthetic_local_proof: syntheticProof ? true : undefined,
       pair_production_execution_latch: authorityAbsPathApply
-        ? { authority_json_path: authorityAbsPathApply }
-        : undefined,
+        ? { latch_root: root, authority_json_path: authorityAbsPathApply }
+        : { latch_root: root },
       mutation_wall_clock_ms: mutationWallMsApply,
       createClient: deps.createClient,
       root,
@@ -981,6 +1004,7 @@ export async function runPairProductionHumanExecutorCli(
         authority_material_sha256: authorityBinding.authority_material_sha256,
         version: decision.version ?? '',
         commit_ack_class: ackClass === 'COMMIT_ACK_AMBIGUOUS' ? 'COMMIT_ACK_AMBIGUOUS' : 'UNKNOWN',
+        latch_root: root,
         authority_json_path: authorityAbsPathApply,
         latched_at_ms: mutationWallMsApply,
       });
