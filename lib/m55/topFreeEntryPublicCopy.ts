@@ -85,6 +85,99 @@ export const TOP_FREE_ENTRY_PUBLIC_COPY = {
     tierFreeJa: '10資質レーンで、いまの輪郭を見る。',
 
     /* §2 — Product map (below frozen hero, before free detail) */
+    /**
+     * Brand aspiration — once on HOME, non-hero. Aspiration only; not an outcome guarantee.
+     * Rendered by HomePanel adjacent to the product map (map component stays prop-stable).
+     */
+    brandBenefitJa: '自分を知る。その先に、少し楽な毎日を。',
+    /**
+     * Compact HOME value-angle rail — marketing comprehension, NOT canonical TOC.
+     * Canonical paid chapter titles remain PAID_DTR_CHAPTERS / PAID_DTR_LP.chapters.
+     * Aspiration framing only; not an outcome guarantee or same-person free→paid proof.
+     * Conditions appear in Free as well — these are not Premium-exclusive claims.
+     */
+    meaningFlowAriaJa: '自分のことを、違う角度から理解する',
+    meaningFlowStepsJa: [
+      {
+        key: 'input',
+        labelJa: '自分に出やすい反応',
+        bodyJa: '今の自分に出やすい傾向を、全体像として読む。',
+      },
+      {
+        key: 'free',
+        labelJa: '力が出やすい条件',
+        bodyJa: 'なぜ力が出るのか、どこで安定しやすいのかを読む。',
+      },
+      {
+        key: 'premium',
+        labelJa: '負担が重なる条件',
+        bodyJa: '無理が出やすい場面を、自分を責めずに整理する。',
+      },
+      {
+        key: 'revisit',
+        labelJa: '日々の扱い方',
+        bodyJa: '戻し方・整え方・日常での使い方を読む。',
+      },
+    ] as const,
+    /** Interest-area examples: NOT individual diagnoses or condition-specific products. */
+    lifeValueEyebrowJa: 'あなた自身のことから、日常まで',
+    lifeValueHeadlineJa: '自分のこと、どこまで知ってる？',
+    lifeValueLeadJa:
+      '気になる場面は違っても、見つめ直せるのは自分の反応と、その背景にある条件です。相手の気持ちや適職を当てるものではありません。',
+    /** HOME editorial interest themes; NOT paid variants, scores, or separate diagnoses. */
+    lifeInterestTopicsJa: [
+      { key: 'self', titleJa: '自分の性格・傾向', bodyJa: 'いつもの自分に表れやすい反応や考え方' },
+      { key: 'strength', titleJa: '強み・力の出し方', bodyJa: '力が出やすい場面と、止まりやすい条件' },
+      { key: 'love', titleJa: '恋愛・近しい関係', bodyJa: '近い人との、自分らしい距離の取り方' },
+      { key: 'work', titleJa: '仕事・働き方', bodyJa: '頼まれごとや決めごとが重なるとき' },
+      { key: 'relationship', titleJa: '人間関係', bodyJa: '伝え方や気遣いに表れやすい自分の傾向' },
+      { key: 'strain', titleJa: '疲れ方・整え方', bodyJa: '負担が重なる条件と、戻り方のヒント' },
+    ] as const,
+    lifeValueScenesJa: [
+      {
+        key: 'relationships',
+        tabCategoryJa: '人間関係',
+        tabSceneJa: '伝えたあと',
+        eyebrowJa: '伝え方と距離感',
+        questionJa: '距離を伝えたあと、言い方を考え直すとき。',
+        contextJa: '自分が伝えた言葉と、距離の取り方を振り返る。',
+        valueJa: '人に合わせる動きと、自分を守る余白を、両方の視点で考える手がかりに。',
+        promptJa: '次に話すとき、正しさの前に、自分の感じたことを一つ言葉にできるだろうか。',
+        sourceJa: '無料の対人場面の例と、Premiumの関係場面の説明見本に基づく活用例',
+      },
+      {
+        key: 'work',
+        tabCategoryJa: '仕事',
+        tabSceneJa: '頼まれごと',
+        eyebrowJa: '優先順位と判断の負担',
+        questionJa: '頼まれごとが重なり、何から始めるか迷うとき。',
+        contextJa:
+          '適職判定ではなく、着手前の比較や決めごとが重なる条件と、エネルギーが減りやすい流れを考える。',
+        valueJa: '自分が動きやすい条件と、判断負荷が重なる条件を見つめる視点に。',
+        promptJa: '今日は後回しにする作業を一つ決めるなら、何を選ぶだろう。',
+        sourceJa: 'Premiumの仕事・判断負荷に関する説明見本に基づく活用例。仕事専用の結果ではありません',
+      },
+      {
+        key: 'close',
+        tabCategoryJa: '近しい関係',
+        tabSceneJa: '距離の取り方',
+        eyebrowJa: '近しい人との距離',
+        questionJa: '近い関係だからこそ、距離を見直しにくいとき。',
+        contextJa:
+          '相手の本音や未来を当てるのではなく、自分の反応の仕方と距離の取り方を見つめ直す。',
+        valueJa: '近しい関係で出やすい自分の動きを、責めずに整理する手がかりに。',
+        promptJa: '近い関係の中で、自分はどんな距離を取りたいのだろう。',
+        sourceJa:
+          '近い関係での見直しに関する無料見本をもとにした活用例。恋愛専用の結果ではありません。',
+      },
+    ] as const,
+    lifeValueNoteJa:
+      '場面は既存の読み解きの活用例です。無料とPremiumの見本は、同一人物の前後比較ではありません。恋愛の未来、相手の本音、適職や生活改善の結果を判定・保証するものではありません。',
+    lifeValueSampleLinkJa: 'プレミアムの見本を読む',
+    lifeValueAfterEyebrowJa: '読んだあとに持ち帰れること',
+    lifeValueAfterHeadlineJa: '気づきを、次の選択のヒントに。',
+    lifeValueAfterBodyJa:
+      '反応に名前をつけ、負担が重なる条件を整理し、今日できる小さな選択を考える。答えを決めつけず、自分の扱い方を見つめるために。',
     productMapEyebrowJa: 'M55でできること',
     productMapHeadlineJa: '自分の反応から、二人の関係、\n力が出やすい条件まで。',
     productMapSelfTitleJa: '自分の反応を知る',
@@ -101,9 +194,9 @@ export const TOP_FREE_ENTRY_PUBLIC_COPY = {
     productMapPairPreparingBodyJa:
       '二人の距離や、すれ違いが生まれやすい場面を読み解く体験を準備しています。',
     productMapPairPreparingStatusJa: '準備中',
-    productMapPremiumTitleJa: '自分を深く読み解く',
+    productMapPremiumTitleJa: 'M55 プレミアムレポート',
     productMapPremiumBodyJa:
-      '無料で見えた自分の入口をもとに、\n動き方、人との距離感、負担が重なり始める流れ、\n整え方まで詳しく整理します。',
+      '無料で見えた傾向を土台に、力が出る条件や無理が重なる場面、整え方を読み解くプレミアムレポート。',
     productMapPremiumLinkJa: 'プレミアムの内容を見る',
     productMapPairPremiumTitleJa: pairPremiumCommerce.publicName,
     productMapPairPremiumBodyJa:
@@ -169,12 +262,11 @@ export const TOP_FREE_ENTRY_PUBLIC_COPY = {
 
     /* §5 — Premium (preview + plan merged) */
     premiumValueBridgeEyebrowJa: '自分の無料結果から、さらに深く',
-    premiumValueBridgeLeadJa:
-      '無料は、今の自分を見る入口。\nプレミアムは、\nなぜそうなるかと、どう扱うかまで。',
+    premiumValueBridgeLeadJa: '文章で掘り下げ、扱い方を知る。',
     premiumValueBridgeFreeHeadingJa: '無料結果',
     premiumValueBridgeFreeItemsJa: [
-      'いまの自分に出やすい反応',
-      'それが活きる場面と、重くなる場面',
+      'いまの自分に出やすい反応と、典型の場面',
+      'それが活きる条件と、重くなる条件',
       '自分に表れやすい資質',
     ] as const,
     premiumValueBridgePremiumHeadingJa: 'プレミアムレポート',
@@ -182,30 +274,36 @@ export const TOP_FREE_ENTRY_PUBLIC_COPY = {
      * Mirrors the labels the paid opening actually renders
      * (PAID_DTR_OPENING_POINT_LABELS_JA), so HOME cannot promise a different
      * product from the one the reader opens after paying.
+     * Take-home framing: reason/conditions + handling + revisitable digital report
+     * (revisit restated by premiumDigitalCueJa — not an outcome guarantee).
      */
     premiumValueBridgePremiumItemsJa: [
-      'その反応になる理由',
-      '力が出やすいときと、止まりやすいとき',
-      '戻り方と、人との距離での出方',
+      '見えている反応の重なりを、章の文章で読む',
+      '負担の構造と、具体的な扱い方',
+      '購入後に同じレポートを開き直す',
     ] as const,
+    /** Formal public product name — visual primary on HOME premium opening. */
     premiumEyebrowJa: 'M55 プレミアムレポート',
-    premiumHeadlineJa: '自分の力が出やすい条件と、\n負担が重なり始める流れを読み解く。',
+    /** Marketing value proposition — never replaces the formal product name. */
+    premiumHeadlineJa: '自分の「なぜ」から、日々の扱い方まで。',
     premiumBodyJa:
-      '生年月日から見える基礎傾向と、いまの回答をもとに、\n自分の動き方、人との距離感、\n負担が重なり始める流れ、整え方を\nプレミアムレポートとして整理します。',
+      '無料で見えた反応を手がかりに、その背景や負担の重なり方、日々の扱い方を文章で掘り下げるデジタルレポートです。',
     premiumPreviewLabelJa: 'M55 プレミアムレポートの表示例',
+    premiumDigitalCueJa:
+      '画面で読むデジタルレポート。購入後はマイページから開き直せます。',
     premiumCtaJa: 'プレミアムレポートを見る',
 
     /* §5 continued — LIGHT / FULL (nested in premium section) */
     planComparisonIntroJa:
-      'どちらも、同じプレミアムレポートを読めます。\n違いは、購入後に追加で読み解けるテーマ数です。',
-    planLightNameJa: 'ライト',
+      'どちらも、同じプレミアムレポートを読めます。\n違いは、追加読み解きがライトは1件、フルは合計5件であることだけです。',
+    planLightNameJa: 'M55 プレミアムレポート ライト',
     planLightFitJa: 'まず全体像を知り、\nいちばん気になることを1つ深く見たい人へ。',
     planLightPriceJa: PAID_DTR_SAVED_REPORT_PRICING.light.priceLabelJa,
     planLightSpecJa: formatHomePlanLightSpecJa(
       PAID_DTR_SAVED_REPORT_PRICING.light.includedReplyCount,
     ),
-    planFullNameJa: 'フル',
-    planFullFitJa: '複数の気になるテーマを、\nまとめて深く見たい人へ。',
+    planFullNameJa: 'M55 プレミアムレポート フル',
+    planFullFitJa: '気になるテーマを、1件ずつ、合計5件まで深く見たい人へ。',
     planFullPriceJa: PAID_DTR_SAVED_REPORT_PRICING.full.priceLabelJa,
     planFullSpecJa: formatHomePlanFullSpecJa(PAID_DTR_SAVED_REPORT_PRICING.full.totalReplyCap),
     planCommonFactsJa: [
