@@ -753,6 +753,14 @@ Coordination reference (non-authoritative): GitHub Issue `#263` on `lexsia228/m5
 
 `GROK_MERGE_MANAGER_DELTA_ONLY_RECONFIRMATION = TRUE`
 
+`GROK_MERGE_MANAGER_DELTA_RECONFIRMATION_IS_NOT_MUTATION_AUTHORIZATION = TRUE`
+
+`GROK_MERGE_MANAGER_HEAD_DRIFT_SUSPENDS_ALL_ITEM_MUTATIONS = TRUE`
+
+`GROK_MERGE_MANAGER_SELF_REAPPROVAL_PROHIBITED = TRUE`
+
+`GROK_MERGE_MANAGER_ITEM_OPERATION_ALLOWLIST_REQUIRED = TRUE`
+
 `GROK_MERGE_MANAGER_COMPLETE_FIRST = TRUE`
 
 `AUTOMATED_GOVERNANCE_MERGE_PROHIBITED` remains **TRUE** per Host Enforcement SSOT.
@@ -770,8 +778,8 @@ BATCH_ID=
 HUMAN_APPROVED_AT=
 CONTROLLING_CHATGPT_OR_LANE=
 GROK_BOT_INSTANCE=
-ALLOWED_OPERATIONS=                    # subset only, e.g. close | ready | update_branch | merge
-PINNED_ITEMS=                          # one line per item: PR_NUMBER | HEAD_SHA | BASE_SHA | BRANCH
+ALLOWED_OPERATIONS=                    # batch ceiling only; subset e.g. close | ready | update_branch | merge
+PINNED_ITEMS=                          # one line per item: PR_NUMBER | HEAD_SHA | BASE_SHA | BRANCH | ITEM_ALLOWED_OPERATIONS
 INTEGRATION_ORDER=                       # explicit merge sequence for dependent PRs
 ACCEPTANCE_PER_ITEM=                   # required CI, review state, checks, Human visual when applicable
 DEPENDENCIES=                          # item → prerequisite PR/SHA/gate
@@ -783,15 +791,19 @@ PROHIBITED=                            # force-push, main direct push, DB/Stripe
 
 Absent or ambiguous fields → **STOP** (fail-closed).
 
-A batch GO for operating-model documentation does **not** include merge of that documentation PR or closure/merge of unrelated open PRs unless each is explicitly listed in `PINNED_ITEMS`.
+**Per-item operation allowlist:** `ALLOWED_OPERATIONS` is the batch-wide **ceiling**. Each `PINNED_ITEMS` line must declare `ITEM_ALLOWED_OPERATIONS` as a subset of that ceiling. The **effective** permission for an item is the intersection: an operation must appear in **both** `ALLOWED_OPERATIONS` and that item's `ITEM_ALLOWED_OPERATIONS`. Unlisted, ambiguous, mismatched, or ceiling-violating operations → **STOP** for that item. This applies to all PR mutations including `merge`, `ready`, `close`, and `update_branch`.
+
+A batch GO for operating-model documentation does **not** include merge of that documentation PR or closure/merge of unrelated open PRs unless each is explicitly listed in `PINNED_ITEMS` with matching `ITEM_ALLOWED_OPERATIONS`.
 
 ### Q4. Continuous execution inside the batch
 
 Within an active frozen batch, Grok may:
 
 - run read-only investigations and monitoring without additional per-step Human approval;
-- at each **mutation boundary**, freshly confirm repo identity, pinned HEAD, diff delta, CI, dependencies, and lane ownership;
-- proceed to the next authorized operation without asking Human for routine success steps.
+- at each **mutation boundary**, freshly confirm repo identity, exact pinned `HEAD_SHA`, the intended operation against batch ceiling **and** item `ITEM_ALLOWED_OPERATIONS`, diff delta, CI, dependencies, and lane ownership;
+- proceed to the next authorized operation without asking Human for routine success steps **only** while the item remains authorized under §Q3 and §Q7.
+
+Grok must **not** treat delta reconfirmation or review evidence as substituted Human authorization.
 
 Human reporting target inside the batch:
 
@@ -804,14 +816,16 @@ Routine per-PR success narration is **not** required.
 
 ### Q5. Sequential safe merge to `main`
 
-For each authorized `merge` to `main`:
+For each item where `merge` is in the effective allowlist (§Q3):
 
-1. confirm item still matches pinned HEAD or re-evaluate only the delta invalidators;
-2. confirm required checks and owning-contract review gates;
-3. perform **one** merge;
+1. confirm observed PR `HEAD_SHA` **exactly equals** the pinned `HEAD_SHA` for that item; any drift → **suspend all mutations** for that item per §Q7 (do not merge on a new HEAD under the old pin);
+2. confirm required checks and owning-contract review gates for the pinned HEAD;
+3. perform **one** `merge` operation only if still within item effective allowlist;
 4. fetch fresh `origin/main` and record resulting merge SHA;
 5. re-validate downstream pinned items against new main (conflicts, required checks, stale HEAD);
-6. continue only with items still valid under the batch packet.
+6. continue only with items still valid under the frozen batch packet and §Q7.
+
+If an authorized `update_branch` or other mutation changes a pinned item's HEAD, **all further mutations on that item suspend** until Human issues an amended batch packet with the new exact HEAD and `ITEM_ALLOWED_OPERATIONS`.
 
 Merge order is **sequential**, never parallel merges to `main`.
 
@@ -819,7 +833,7 @@ Non-fast-forward or force-push → **STOP** for that item and dependents.
 
 ### Q6. Skip blocked / continue safe
 
-When one pinned item becomes BLOCKED (CI failure, review failure, HEAD drift, conflict, missing approval, acceptance mismatch):
+When one pinned item becomes BLOCKED (CI failure, review failure, **HEAD drift / HEAD_SHA mismatch**, operation not in effective allowlist, conflict, missing approval, acceptance mismatch):
 
 - **retain** that item and any dependents that require it;
 - **continue** unrelated pinned items that remain valid and independent;
@@ -833,21 +847,28 @@ Global **STOP entire batch** when any of:
 - common dependency graph becomes ambiguous;
 - attempted operation would violate `AUTOMATED_GOVERNANCE_MERGE_PROHIBITED` or enforcement-critical adoption rules.
 
-### Q7. HEAD change and CLOSED GREEN
+### Q7. Exact HEAD authorization and CLOSED GREEN
 
 `HEAD_CHANGE_INVALIDATES_ONLY_AFFECTED_REVIEW_DELTA = TRUE`
 
-If a pinned PR HEAD changes after batch freeze:
+`HEAD_DRIFT_SUSPENDS_ALL_ITEM_PR_MUTATIONS = TRUE`
 
-- unaffectedly independent items may continue if still explicitly valid;
-- affected items require delta-only reconfirmation against frozen acceptance;
-- until reconfirmation or an amended batch packet, **merge and other pinned HEAD mutations for that item are suspended** (unapproved HEAD merge prohibited);
-- CLOSED GREEN areas are **not** reopened for full rerun; reconfirm only changed HEAD/diff/dependency surface.
+If a pinned item's observed `HEAD_SHA` differs from the frozen `PINNED_ITEMS` value **for any reason** (including an authorized `update_branch` that advanced the branch):
+
+- **suspend all mutation authorization** for that item: `merge`, `ready`, `close`, `update_branch`, and any other PR mutation;
+- **resume is prohibited** until Human approves an **amended batch packet** naming the new exact `HEAD_SHA` and explicit `ITEM_ALLOWED_OPERATIONS` (and amended `ALLOWED_OPERATIONS` ceiling when needed);
+- delta-only reconfirmation may inform Human re-approval but is **not** mutation authorization; Grok must **not** self-re-approve or restart mutations from review evidence alone;
+- unaffected independent items may continue when still valid under the unchanged batch packet.
+
+CLOSED GREEN areas are **not** reopened for full rerun; delta work supports re-approval judgment only on the changed HEAD/diff/dependency surface.
 
 ### Q8. Prohibited even under batch GO
 
 - silent or implicit batch scope expansion;
-- merge without listed PR + HEAD;
+- any PR mutation without listed PR + exact pinned `HEAD_SHA` **and** effective per-item operation allowlist match;
+- mutations on a new HEAD under an old pin without amended Human batch packet;
+- Grok self-re-approval or treating delta reconfirmation / audit output as authorization;
+- operations absent from `ITEM_ALLOWED_OPERATIONS`, absent from batch ceiling, or ambiguous between the two;
 - weakening host rules or required checks;
 - auto-approving reviews;
 - mutating Production provider/DB/env/Stripe/Clerk/Vercel settings;
@@ -861,5 +882,5 @@ Draft-PR-first handoff remains the default implementation boundary (`docs/ssot/M
 
 Ordinary Codex remains the primary **direct independent exact-diff reviewer**; Grok Merge Manager does not replace Codex review contracts.
 
-Ready-for-review and merge remain separate gates unless a batch packet explicitly authorizes `ready` and/or `merge` per item with frozen acceptance.
+`ready`, `merge`, `close`, `update_branch`, and other PR mutations each require explicit listing in **both** batch `ALLOWED_OPERATIONS` (ceiling) and that item's `ITEM_ALLOWED_OPERATIONS`, plus exact `HEAD_SHA` match at the mutation boundary. Review evidence and delta reconfirmation do not replace Human amended batch authorization after HEAD drift.
 
