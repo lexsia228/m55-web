@@ -1,8 +1,16 @@
 'use client';
 
+import { useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import type { ApplicationStatus, ProfileStatus } from '../../../lib/m55/creatorDistribution/contract';
+import {
+  parseCreatorCommercialContractAuthorityV1,
+  type CreatorCommercialContractAuthorityV1,
+  isR8ProviderSurfaceAuthorityV1,
+} from '../../../lib/m55/creatorDashboard/creatorCommercialContractSurface';
+import { describePortalActiveReferralGuidanceJa } from '../../../lib/m55/creatorDashboard/creatorReferralUi';
+import { CreatorPayoutReadinessPanel } from './CreatorPayoutReadinessPanel';
 import styles from '../creator.module.css';
 
 const UNKNOWN_PUBLIC_STATUS_LABEL = '状態を確認中';
@@ -31,6 +39,7 @@ function publicStatusLabel(status: string, labels: Record<string, string>): stri
 type PrimaryMediaVerification = null | 'ACTION_REQUIRED' | 'VERIFIED' | 'FAILED';
 
 type Portal = {
+  commercialContractAuthority?: CreatorCommercialContractAuthorityV1;
   application: null | {
     id: string;
     status: ApplicationStatus;
@@ -54,8 +63,7 @@ function mediaVerificationNextAction(verification: PrimaryMediaVerification) {
   if (verification === 'FAILED') {
     return (
       <p className={styles.nextAction}>
-        運営確認を完了できていません。
-        <Link href="/support" className={styles.tertiaryLink}>サポート</Link>へお問い合わせください。
+        確認が完了しませんでした。<Link href="/support" className={styles.tertiaryLink}>サポート</Link>へお問い合わせください。
       </p>
     );
   }
@@ -63,13 +71,22 @@ function mediaVerificationNextAction(verification: PrimaryMediaVerification) {
 }
 
 export function CreatorPortalPanel() {
+  const searchParams = useSearchParams();
+  const providerReturnSessionId =
+    searchParams.get('provider') === 'return' ? searchParams.get('session') : null;
+
   const [portal, setPortal] = useState<Portal | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   async function load() {
     const response = await fetch('/api/creator/portal', { cache: 'no-store' });
     if (!response.ok) throw new Error('申請状況を取得できませんでした。');
-    setPortal(await response.json());
+    const body = (await response.json()) as Portal;
+    const authority = parseCreatorCommercialContractAuthorityV1(body.commercialContractAuthority);
+    setPortal({
+      ...body,
+      commercialContractAuthority: authority ?? 'PRE_ACTIVATION_R7',
+    });
   }
   useEffect(() => { load().catch(() => setError('申請状況を取得できませんでした。')); }, []);
   async function reaccept() {
@@ -88,6 +105,16 @@ export function CreatorPortalPanel() {
   if (!portal) return <p role="status" className={styles.loading}>読み込み中…</p>;
   const app = portal.application;
   const profile = portal.profile;
+  const commercialContractAuthority = portal.commercialContractAuthority ?? 'PRE_ACTIVATION_R7';
+  const mountR8PayoutPanel = isR8ProviderSurfaceAuthorityV1(commercialContractAuthority);
+  const profileActive = profile?.status === 'ACTIVE';
+  const applicationPhaseLabel =
+    profile && profileActive
+      ? '参加中（Creator有効）'
+      : app
+        ? publicStatusLabel(app.status, APPLICATION_PUBLIC_LABELS)
+        : null;
+
   return (
     <section className={styles.portalSection}>
       {!app && !profile && (
@@ -97,8 +124,13 @@ export function CreatorPortalPanel() {
       )}
       {app && (
         <div className={styles.statusPanel}>
-          <p className={styles.statusHeading}>現在の状況</p>
-          <span className={styles.statusBadge}>{publicStatusLabel(app.status, APPLICATION_PUBLIC_LABELS)}</span>
+          <p className={styles.statusHeading}>参加審査</p>
+          <span className={styles.statusBadge}>{applicationPhaseLabel}</span>
+          {profileActive && app.status === 'APPROVED_PENDING_ACTIVATION' ? (
+            <p className={styles.statusMeta}>
+              申請記録は承認済みです。現在はCreatorプロフィールが有効です（下記参照）。
+            </p>
+          ) : null}
           <p className={styles.statusMeta}>申請日：{new Date(app.submitted_at).toLocaleDateString('ja-JP')}</p>
           {app.status === 'SUBMITTED' && (
             mediaVerificationNextAction(app.primary_media_verification) ?? (
@@ -152,6 +184,12 @@ export function CreatorPortalPanel() {
           )}
         </div>
       )}
+      {profile && mountR8PayoutPanel ? (
+        <CreatorPayoutReadinessPanel
+          profileStatus={profile.status}
+          providerReturnSessionId={providerReturnSessionId}
+        />
+      ) : null}
       {profile &&
         (profile.status === 'ACTIVE' ||
           profile.status === 'SUSPENDED' ||
@@ -160,9 +198,11 @@ export function CreatorPortalPanel() {
           紹介の記録とコミッション状況は
           <Link href="/creator/dashboard" className={styles.tertiaryLink}>Creatorダッシュボード</Link>
           で確認できます。
-          {profile.status === 'ACTIVE'
-            ? '支払い・出金は別途のご案内前は行われません。'
-            : '紹介URLの新規発行は有効なプロフィールのみ可能です。'}
+          {profile.status === 'ACTIVE' ? (
+            <> {describePortalActiveReferralGuidanceJa(commercialContractAuthority)}</>
+          ) : (
+            ' 紹介URLの新規発行は有効なプロフィールのみ可能です。'
+          )}
         </p>
       )}
       {!profile && (

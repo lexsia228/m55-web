@@ -1,6 +1,8 @@
 import 'server-only';
 import { auth } from '@clerk/nextjs/server';
 import { getSupabaseAdmin } from '../../supabaseAdmin';
+import { isOperatingModelReferralGateMetV1 } from '../creatorProvider/referralOperatingModelGate';
+import { resolveR8CreatorCommercialContractAuthorityV1 } from './r8CreatorCommercialContractRuntime';
 
 export type CreatorProfileStatus =
   | 'APPROVED_PENDING_ACTIVATION'
@@ -22,6 +24,7 @@ export type ResolvedCreatorContext =
       creatorEconomicIdentityId: string;
       profileStatus: CreatorProfileStatus;
       referralIssuePermitted: boolean;
+      r7ReferralIssueEligible: boolean;
       dashboardHistoryReadable: boolean;
     };
 
@@ -37,39 +40,64 @@ export function isCreatorProfileActiveForR5ReferralTouchV1(
   return profileStatus === 'ACTIVE';
 }
 
-export async function isCreatorReferralCapabilityPermittedV1(
+/** Security-definer clearance RPC (pre-activation + isolated); any failure fail-closed. */
+async function isCreatorReferralClearanceViaRpcV1(
   creatorEconomicIdentityId: string,
-  profileStatus: CreatorProfileStatus,
+  getSupabaseAdminFn: () => unknown = getSupabaseAdmin,
 ): Promise<boolean> {
-  if (!isCreatorProfileActiveForR5ReferralTouchV1(profileStatus)) {
-    return false;
-  }
-
-  const db = getSupabaseAdmin() as any;
-  const { data, error } = await db
-    .from('m55_r5_compliance_cases')
-    .select('case_id')
-    .eq('creator_economic_identity_id', creatorEconomicIdentityId)
-    .in('status', ['OPEN', 'HOLD'])
-    .or(
-      'decision.is.null,decision.eq.KEEP_HOLD,decision.eq.REQUEST_CORRECTION,decision.eq.PAUSE_CREATOR,decision.eq.TERMINATE_PARTNERSHIP',
-    )
-    .limit(1);
+  const db = getSupabaseAdminFn() as any;
+  const { data, error } = await db.rpc('m55_r5_creator_referral_clearance_v1', {
+    p_creator_economic_identity_id: creatorEconomicIdentityId,
+  });
 
   if (error) {
     throw new Error('PORTAL_UNAVAILABLE');
   }
 
-  return (data ?? []).length === 0;
+  return data === true;
 }
 
-export async function resolveCreatorContextFromSession(): Promise<ResolvedCreatorContext> {
-  const { userId } = await auth();
+export async function isCreatorReferralCapabilityPermittedV1(
+  creatorEconomicIdentityId: string,
+  profileStatus: CreatorProfileStatus,
+  options?: { env?: NodeJS.ProcessEnv; getSupabaseAdminFn?: () => unknown },
+): Promise<boolean> {
+  if (!isCreatorProfileActiveForR5ReferralTouchV1(profileStatus)) {
+    return false;
+  }
+
+  const authority = resolveR8CreatorCommercialContractAuthorityV1(
+    options?.env ?? process.env,
+  );
+  if (authority === 'FAIL_CLOSED_INCONSISTENT') {
+    throw new Error('PORTAL_UNAVAILABLE');
+  }
+  return isCreatorReferralClearanceViaRpcV1(
+    creatorEconomicIdentityId,
+    options?.getSupabaseAdminFn ?? getSupabaseAdmin,
+  );
+}
+
+export async function resolveCreatorContextFromSession(options?: {
+  env?: NodeJS.ProcessEnv;
+  /** Test seam only — production callers omit this and use Clerk auth. */
+  authFn?: () => Promise<{ userId: string | null | undefined }>;
+  /** Test seam only — production callers omit this and use getSupabaseAdmin. */
+  getSupabaseAdminFn?: () => unknown;
+}): Promise<ResolvedCreatorContext> {
+  const env = options?.env ?? process.env;
+  const { userId } = await (options?.authFn ?? auth)();
   if (!userId) {
     return { ok: false, error: 'UNAUTHORIZED' };
   }
 
-  const db = getSupabaseAdmin() as any;
+  // Reject inconsistent isolation markers before any DB access (auth-only so far).
+  const authority = resolveR8CreatorCommercialContractAuthorityV1(env);
+  if (authority === 'FAIL_CLOSED_INCONSISTENT') {
+    return { ok: false, error: 'PORTAL_UNAVAILABLE' };
+  }
+
+  const db = (options?.getSupabaseAdminFn ?? getSupabaseAdmin)() as any;
   const { data, error } = await db
     .from('m55_creator_profiles')
     .select('id, economic_identity_id, status')
@@ -85,12 +113,27 @@ export async function resolveCreatorContextFromSession(): Promise<ResolvedCreato
 
   const profileStatus = data.status as CreatorProfileStatus;
   const dashboardHistoryReadable = HISTORY_READABLE.has(profileStatus);
+  let r7ReferralIssueEligible = false;
   let referralIssuePermitted = false;
   try {
-    referralIssuePermitted = await isCreatorReferralCapabilityPermittedV1(
+    r7ReferralIssueEligible = await isCreatorReferralCapabilityPermittedV1(
       data.economic_identity_id as string,
       profileStatus,
+      {
+        env,
+        getSupabaseAdminFn: options?.getSupabaseAdminFn,
+      },
     );
+    if (!r7ReferralIssueEligible) {
+      referralIssuePermitted = false;
+    } else if (authority === 'ISOLATED_R8_STRUCTURAL') {
+      referralIssuePermitted = await isOperatingModelReferralGateMetV1(
+        data.economic_identity_id as string,
+      );
+    } else {
+      // Pre-activation Production/Preview: preserve R7 referral commercial path.
+      referralIssuePermitted = true;
+    }
   } catch {
     return { ok: false, error: 'PORTAL_UNAVAILABLE' };
   }
@@ -102,6 +145,7 @@ export async function resolveCreatorContextFromSession(): Promise<ResolvedCreato
     creatorEconomicIdentityId: data.economic_identity_id as string,
     profileStatus,
     referralIssuePermitted,
+    r7ReferralIssueEligible,
     dashboardHistoryReadable,
   };
 }
