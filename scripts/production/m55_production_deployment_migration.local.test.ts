@@ -136,6 +136,7 @@ import {
   pairProductionVercelDenyProbeIndicatesEdgeBlock,
   parsePairProductionTrafficProtectionEvidence,
   validatePairProductionTrafficProtectionEvidence,
+  verifyPairProductionAppIdentityAgainstMain,
   PAIR_PRODUCTION_MIGRATION_ADVISORY_LOCK_SQL,
   PAIR_P5_PRODUCTION_PROGRAM_ID,
   PAIR_P5_PRODUCTION_PROJECT,
@@ -4886,7 +4887,11 @@ describe('pair p5 HTTP route reuse and cutover mechanism inventory', () => {
       stripe_deny_probe: edgeProbe,
       clerk_deny_probe: null,
       stripe_recent_delivery_count_zero_attested: true,
+      stripe_in_flight_webhook_processing_quiesced_attested: true,
+      stripe_unprocessed_events_preservation_acknowledged: true,
+      failed_fulfillment_recovery_hold_acknowledged: true,
       clerk_recent_delivery_count_zero_attested: true,
+      clerk_in_flight_webhook_processing_quiesced_attested: true,
       in_flight_checkout_sessions_zero_attested: true,
       no_provider_endpoint_disable_attested: true,
     });
@@ -4943,6 +4948,9 @@ describe('pair p5 HTTP route reuse and cutover mechanism inventory', () => {
     } finally {
       unlinkSync(tmpAuthority);
     }
+
+    const prodIdentity = verifyPairProductionAppIdentityAgainstMain(ROOT, 'origin/main');
+    assert.equal(prodIdentity.ok, true);
 
     assert.equal(PAIR_P5_ACCEPTED_OBSERVATION_PREFLIGHT_IDENTITY_PIN.length, 32);
   });

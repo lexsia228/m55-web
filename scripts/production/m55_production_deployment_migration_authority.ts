@@ -3433,11 +3433,11 @@ function pairProductionWebhookUrl(host: string, path: string): string {
 export const PAIR_PRODUCTION_STRIPE_WEBHOOK_URL = pairProductionWebhookUrl(
   'm55-webv2.vercel.app',
   '/api/stripe/webhook',
-) as const;
+);
 export const PAIR_PRODUCTION_CLERK_WEBHOOK_URL = pairProductionWebhookUrl(
   'm-55.jp',
   '/api/clerk/webhook',
-) as const;
+);
 
 /** Explicit Human-executor session: read-only observation and one-version apply are separately authorized. */
 export type PairProductionHumanExecutorLiveConnectSession = {
@@ -3478,7 +3478,11 @@ export type PairProductionTrafficProtectionEvidence = {
   readonly stripe_deny_probe: PairProductionVercelDenyProbeEvidence | null;
   readonly clerk_deny_probe: PairProductionVercelDenyProbeEvidence | null;
   readonly stripe_recent_delivery_count_zero_attested: boolean;
+  readonly stripe_in_flight_webhook_processing_quiesced_attested: boolean;
+  readonly stripe_unprocessed_events_preservation_acknowledged: boolean;
+  readonly failed_fulfillment_recovery_hold_acknowledged: boolean;
   readonly clerk_recent_delivery_count_zero_attested: boolean;
+  readonly clerk_in_flight_webhook_processing_quiesced_attested: boolean;
   readonly in_flight_checkout_sessions_zero_attested: boolean;
   readonly no_provider_endpoint_disable_attested: boolean;
 };
@@ -3630,7 +3634,15 @@ export function parsePairProductionTrafficProtectionEvidence(
     stripe_deny_probe: parseProbe(o.stripe_deny_probe, 'STRIPE'),
     clerk_deny_probe: parseProbe(o.clerk_deny_probe, 'CLERK'),
     stripe_recent_delivery_count_zero_attested: o.stripe_recent_delivery_count_zero_attested === true,
+    stripe_in_flight_webhook_processing_quiesced_attested:
+      o.stripe_in_flight_webhook_processing_quiesced_attested === true,
+    stripe_unprocessed_events_preservation_acknowledged:
+      o.stripe_unprocessed_events_preservation_acknowledged === true,
+    failed_fulfillment_recovery_hold_acknowledged:
+      o.failed_fulfillment_recovery_hold_acknowledged === true,
     clerk_recent_delivery_count_zero_attested: o.clerk_recent_delivery_count_zero_attested === true,
+    clerk_in_flight_webhook_processing_quiesced_attested:
+      o.clerk_in_flight_webhook_processing_quiesced_attested === true,
     in_flight_checkout_sessions_zero_attested: o.in_flight_checkout_sessions_zero_attested === true,
     no_provider_endpoint_disable_attested: o.no_provider_endpoint_disable_attested === true,
   };
@@ -3682,6 +3694,15 @@ export function validatePairProductionTrafficProtectionEvidence(input: {
     if (evidence.stripe_recent_delivery_count_zero_attested !== true) {
       failed.push('HOLD_PAIR_TRAFFIC_STRIPE_DELIVERIES_NOT_DRAINED');
     }
+    if (evidence.stripe_in_flight_webhook_processing_quiesced_attested !== true) {
+      failed.push('HOLD_PAIR_TRAFFIC_STRIPE_INFLIGHT_PROCESSING_NOT_QUIESCED');
+    }
+    if (evidence.stripe_unprocessed_events_preservation_acknowledged !== true) {
+      failed.push('HOLD_PAIR_TRAFFIC_STRIPE_EVENT_PRESERVATION_UNACKNOWLEDGED');
+    }
+    if (evidence.failed_fulfillment_recovery_hold_acknowledged !== true) {
+      failed.push('HOLD_PAIR_TRAFFIC_FAILED_FULFILLMENT_RECOVERY_UNACKNOWLEDGED');
+    }
     if (evidence.in_flight_checkout_sessions_zero_attested !== true) {
       failed.push('HOLD_PAIR_TRAFFIC_CHECKOUT_SESSIONS_NOT_ZERO');
     }
@@ -3703,6 +3724,9 @@ export function validatePairProductionTrafficProtectionEvidence(input: {
     }
     if (evidence.clerk_recent_delivery_count_zero_attested !== true) {
       failed.push('HOLD_PAIR_TRAFFIC_CLERK_DELIVERIES_NOT_DRAINED');
+    }
+    if (evidence.clerk_in_flight_webhook_processing_quiesced_attested !== true) {
+      failed.push('HOLD_PAIR_TRAFFIC_CLERK_INFLIGHT_PROCESSING_NOT_QUIESCED');
     }
     validateProbeFreshness(evidence.clerk_deny_probe, 'CLERK');
     if (
@@ -4238,9 +4262,14 @@ export async function sealPairProductionObservationViaLiveTransport(input: {
   let client: ExecutionPgClient | null = null;
   let live_socket_opened = false;
   const createClient = input.createClient ?? createDefaultExecutionPgClient;
+  const usingDefaultLiveClient = createClient === createDefaultExecutionPgClient;
   const syntheticProof = input.human_executor_synthetic_local_proof === true;
-  if (syntheticProof && createClient === createDefaultExecutionPgClient) {
+  if (syntheticProof && usingDefaultLiveClient) {
     failed.push('HOLD_PAIR_SYNTHETIC_PROOF_REQUIRES_INJECTED_CLIENT');
+    return { ok: false, session: null, failed_flags: [...new Set(failed)], live_socket_opened: false };
+  }
+  if (!syntheticProof && !usingDefaultLiveClient) {
+    failed.push('HOLD_PAIR_INJECTED_CLIENT_CANNOT_ISSUE_PRODUCTION_TRUST');
     return { ok: false, session: null, failed_flags: [...new Set(failed)], live_socket_opened: false };
   }
   try {
@@ -4295,7 +4324,7 @@ export async function sealPairProductionObservationViaLiveTransport(input: {
       postcheck_pair_history_object_contract_green: observed.postcheck_green,
     };
     draft.bundle_material_sha256 = computePairObservationBundleMaterialSha256(draft);
-    if (!syntheticProof) {
+    if (!syntheticProof && usingDefaultLiveClient) {
       PAIR_PRODUCTION_ISSUED_OBSERVATION_SEALS.add(draft);
     }
     input.connect_plan.production_query_seal_issued = true;
@@ -4926,9 +4955,17 @@ export async function executePairProductionOneVersionViaLiveTransport(input: {
   if (input.decision.action !== 'APPLY_ONE' || !input.decision.version || !input.decision.binding) {
     failed.push('HOLD_PAIR_PRODUCTION_DECISION_NOT_APPLY_ONE');
   }
+  const createClientEarly = input.createClient ?? createDefaultExecutionPgClient;
+  const usingDefaultLiveClientEarly = createClientEarly === createDefaultExecutionPgClient;
   const seal = input.sealed_session;
   const sealSynthetic = seal.human_executor_synthetic_local_proof === true;
   const sealTrustedProduction = PAIR_PRODUCTION_ISSUED_OBSERVATION_SEALS.has(seal.acquisition_bundle);
+  if (sealSynthetic && usingDefaultLiveClientEarly) {
+    failed.push('HOLD_PAIR_SYNTHETIC_PROOF_REQUIRES_INJECTED_CLIENT');
+  }
+  if (!sealSynthetic && !usingDefaultLiveClientEarly) {
+    failed.push('HOLD_PAIR_INJECTED_CLIENT_PRODUCTION_APPLY_FORBIDDEN');
+  }
   if (
     !PAIR_PRODUCTION_SEALED_SESSIONS.has(seal) ||
     seal.transport_class !== 'LIVE' ||
@@ -4987,7 +5024,7 @@ export async function executePairProductionOneVersionViaLiveTransport(input: {
   const binding = input.decision.binding;
   let client: ExecutionPgClient | null = null;
   let live_socket_opened = false;
-  const createClient = input.createClient ?? createDefaultExecutionPgClient;
+  const createClient = createClientEarly;
   try {
     const secrets = input.acquisition.releaseConnectionSecrets();
     const built = buildPairProductionExecutionPgClientConfig(secrets);
@@ -5606,6 +5643,56 @@ export const PAIR_PRODUCTION_TRAFFIC_GATE_PATHS = [
   'app/api/clerk/webhook/route.ts',
   'lib/m55/compatibility/compatibilityCheckoutFulfillment.ts',
 ] as const;
+
+/** Observed main→baseline delta: governance docs only; Production runtime blobs unchanged. */
+export const PAIR_P5_MAIN_PRODUCTION_RUNTIME_PRESERVATION_PATHS = [
+  'AGENTS.md',
+  'docs/ssot/M55_CONTROL_TOWER_OPERATIONS_MAP.md',
+  'docs/ssot/M55_DRAFT_PR_FIRST_REVIEW_MODEL_SSOT.md',
+  'docs/ssot/M55_MULTI_AGENT_PARALLEL_OPERATING_MODEL_SSOT.md',
+  'docs/ssot/README.md',
+] as const;
+
+export function verifyPairProductionAppIdentityAgainstMain(
+  root = process.cwd(),
+  mainRef = 'origin/main',
+): { ok: true; main_commit: string } | { ok: false; failed_flags: string[] } {
+  const baseline = PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT;
+  const mainRev = spawnSync('git', ['rev-parse', mainRef], { cwd: root, encoding: 'utf8' });
+  if (mainRev.status !== 0 || !mainRev.stdout.trim()) {
+    return { ok: false, failed_flags: ['HOLD_PAIR_PRODUCTION_MAIN_REF_UNOBSERVED'] };
+  }
+  const mainCommit = mainRev.stdout.trim();
+  const diff = spawnSync('git', ['diff', '--name-only', `${baseline}..${mainRef}`], {
+    cwd: root,
+    encoding: 'utf8',
+  });
+  if (diff.status !== 0) {
+    return { ok: false, failed_flags: ['HOLD_PAIR_PRODUCTION_MAIN_DELTA_UNOBSERVED'] };
+  }
+  const changed = diff.stdout
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
+  const allow = new Set<string>(PAIR_P5_MAIN_PRODUCTION_RUNTIME_PRESERVATION_PATHS);
+  const failed: string[] = [];
+  for (const path of changed) {
+    if (!allow.has(path)) {
+      failed.push('HOLD_PAIR_PRODUCTION_APP_MAIN_RUNTIME_DELTA');
+      break;
+    }
+  }
+  for (const gatePath of PAIR_PRODUCTION_TRAFFIC_GATE_PATHS) {
+    const baseBlob = gitBlobShaAtCommit(root, baseline, gatePath);
+    const mainBlob = gitBlobShaAtCommit(root, mainCommit, gatePath);
+    if (!baseBlob || !mainBlob || baseBlob !== mainBlob) {
+      failed.push('HOLD_PAIR_PRODUCTION_APP_ROUTE_RUNTIME_DRIFT');
+      break;
+    }
+  }
+  if (failed.length > 0) return { ok: false, failed_flags: [...new Set(failed)] };
+  return { ok: true, main_commit: mainCommit };
+}
 
 export type PairProductionAppRouteCompatibility = {
   production_app_commit: typeof PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT;

@@ -30,6 +30,8 @@ import {
   pairProductionTrafficProtectionRequiredForVersion,
   parsePairProductionTrafficProtectionEvidence,
   planPairProductionReadOnlyConnect,
+  validatePairProductionTrafficProtectionEvidence,
+  verifyPairProductionAppIdentityAgainstMain,
   PRODUCTION_DATABASE_NAME,
   sealPairProductionObservationViaLiveTransport,
   serializeAuthorityValidationResult,
@@ -58,6 +60,7 @@ export type PairProductionHumanExecutorDeps = {
   readonly nowMs?: () => number;
   readonly probePostUrl?: (url: string) => UrlProbeResult;
   readonly synthetic_local_proof?: boolean;
+  readonly verifyProductionAppIdentity?: typeof verifyPairProductionAppIdentityAgainstMain;
 };
 
 function repoRoot(): string {
@@ -270,9 +273,25 @@ function mergeTrafficAttestations(
       flags,
       'stripe-recent-delivery-count-zero-attested',
     ),
+    stripe_in_flight_webhook_processing_quiesced_attested: flagTrue(
+      flags,
+      'stripe-in-flight-webhook-processing-quiesced-attested',
+    ),
+    stripe_unprocessed_events_preservation_acknowledged: flagTrue(
+      flags,
+      'stripe-unprocessed-events-preservation-acknowledged',
+    ),
+    failed_fulfillment_recovery_hold_acknowledged: flagTrue(
+      flags,
+      'failed-fulfillment-recovery-hold-acknowledged',
+    ),
     clerk_recent_delivery_count_zero_attested: flagTrue(
       flags,
       'clerk-recent-delivery-count-zero-attested',
+    ),
+    clerk_in_flight_webhook_processing_quiesced_attested: flagTrue(
+      flags,
+      'clerk-in-flight-webhook-processing-quiesced-attested',
     ),
     in_flight_checkout_sessions_zero_attested: flagTrue(
       flags,
@@ -290,7 +309,6 @@ export async function runPairProductionHumanExecutorCli(
   deps: PairProductionHumanExecutorDeps = {},
 ): Promise<number> {
   const root = repoRoot();
-  const wallMs = deps.nowMs?.() ?? Date.now();
   const { command, flags, positional } = parseArgs(argv);
   if (!command) {
     return finish({ ok: false, failed_flags: ['HOLD_PAIR_EXECUTOR_COMMAND_MISSING'] });
@@ -306,7 +324,9 @@ export async function runPairProductionHumanExecutorCli(
     } catch {
       return finish({ ok: false, failed_flags: ['HOLD_PAIR_AUTHORITY_JSON_UNREADABLE'] });
     }
-    const result = validateProductionDeploymentMigrationAuthority(authority, { now: new Date(wallMs) });
+    const result = validateProductionDeploymentMigrationAuthority(authority, {
+      now: new Date(deps.nowMs?.() ?? Date.now()),
+    });
     process.stdout.write(`${serializeAuthorityValidationResult(result)}\n`);
     return result.ready ? 0 : 1;
   }
@@ -366,10 +386,39 @@ export async function runPairProductionHumanExecutorCli(
   const passwordSource = flagString(flags, 'password-source') ?? 'stdin';
   const syntheticProof = deps.synthetic_local_proof === true;
 
+  const assertProductionAppIdentity = ():
+    | {
+        ok: true;
+        observed_main_commit: string;
+        review_baseline_production_app_commit: typeof PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT;
+      }
+    | { ok: false; exit: number } => {
+    if (syntheticProof) {
+      return {
+        ok: true,
+        observed_main_commit: 'SYNTHETIC_LOCAL_PROOF',
+        review_baseline_production_app_commit: PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT,
+      };
+    }
+    const verify =
+      deps.verifyProductionAppIdentity ?? (() => verifyPairProductionAppIdentityAgainstMain(root));
+    const checked = verify();
+    if (!checked.ok) {
+      return { ok: false, exit: finish({ ok: false, failed_flags: checked.failed_flags }) };
+    }
+    return {
+      ok: true,
+      observed_main_commit: checked.main_commit,
+      review_baseline_production_app_commit: PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT,
+    };
+  };
+
   if (command === 'observe') {
     if (!flagTrue(flags, 'human-production-read-only-session-authorized')) {
       return finish({ ok: false, failed_flags: ['HOLD_PAIR_PRODUCTION_READ_ONLY_AUTH_MISSING'] });
     }
+    const identity = assertProductionAppIdentity();
+    if (!identity.ok) return identity.exit;
     const liveSession = issueSession({
       executor_session_id: sessionId,
       approved_feature_head: approvedFeatureHead,
@@ -407,6 +456,8 @@ export async function runPairProductionHumanExecutorCli(
       command: 'observe',
       observed_feature_head: featureHeadObserved,
       observed_production_app_commit: PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT,
+      observed_main_commit: identity.observed_main_commit,
+      review_baseline_production_app_commit: identity.review_baseline_production_app_commit,
       manifest_preflight_sha256: manifest.preflight.sha256,
       manifest_postcheck_sha256: manifest.postcheck.sha256,
       pair_registry_sha256: registrySha,
@@ -450,12 +501,16 @@ export async function runPairProductionHumanExecutorCli(
     } catch {
       return finish({ ok: false, failed_flags: ['HOLD_PAIR_TRAFFIC_EVIDENCE_JSON_UNREADABLE'] });
     }
-    const mergedTraffic = mergeTrafficAttestations(trafficRaw, flags, sessionId, wallMs);
+    const evidenceAssembledMs = deps.nowMs?.() ?? Date.now();
+    const mergedTraffic = mergeTrafficAttestations(trafficRaw, flags, sessionId, evidenceAssembledMs);
     const parsedTraffic = parsePairProductionTrafficProtectionEvidence(mergedTraffic);
     if (!parsedTraffic.ok) {
       return finish({ ok: false, failed_flags: parsedTraffic.failed_flags });
     }
     let trafficEvidence: PairProductionTrafficProtectionEvidence = parsedTraffic.evidence;
+
+    const identity = assertProductionAppIdentity();
+    if (!identity.ok) return identity.exit;
 
     const liveSession = issueSession({
       executor_session_id: sessionId,
@@ -523,6 +578,17 @@ export async function runPairProductionHumanExecutorCli(
       clerk_hold_required: window.clerk_hold_required,
     };
 
+    const mutationWallMsDecide = deps.nowMs?.() ?? Date.now();
+    const trafficFlagsDecide = validatePairProductionTrafficProtectionEvidence({
+      exact_version: nextVersion,
+      evidence: trafficEvidence,
+      executor_session_id: sessionId,
+      apply_wall_clock_ms: mutationWallMsDecide,
+    });
+    if (trafficFlagsDecide.length > 0) {
+      return finish({ ok: false, failed_flags: trafficFlagsDecide });
+    }
+
     const decision = decidePairProductionMigrationStep({
       connect_plan: plan,
       sealed_session: sealed.session,
@@ -541,7 +607,7 @@ export async function runPairProductionHumanExecutorCli(
       history_gap: false,
       traffic_protection_evidence: trafficEvidence,
       traffic_executor_session_id: sessionId,
-      apply_wall_clock_ms: wallMs,
+      apply_wall_clock_ms: mutationWallMsDecide,
     });
     if (decision.action !== 'APPLY_ONE' || !decision.version) {
       return finish({
@@ -549,6 +615,17 @@ export async function runPairProductionHumanExecutorCli(
         failed_flags: decision.failed_flags,
         action: decision.action,
       });
+    }
+
+    const mutationWallMsApply = deps.nowMs?.() ?? Date.now();
+    const trafficFlagsApply = validatePairProductionTrafficProtectionEvidence({
+      exact_version: decision.version,
+      evidence: trafficEvidence,
+      executor_session_id: sessionId,
+      apply_wall_clock_ms: mutationWallMsApply,
+    });
+    if (trafficFlagsApply.length > 0) {
+      return finish({ ok: false, failed_flags: trafficFlagsApply });
     }
 
     const acquisitionApply = await acquireProductionCredentials(deps, root, passwordSource);
@@ -572,6 +649,9 @@ export async function runPairProductionHumanExecutorCli(
       failed_flags: applied.ok ? [] : applied.failed_flags,
       executor_session_id: sessionId,
       synthetic_local_proof: syntheticProof,
+      observed_main_commit: identity.observed_main_commit,
+      review_baseline_production_app_commit: identity.review_baseline_production_app_commit,
+      mutation_wall_clock_ms_apply: mutationWallMsApply,
       production_observation_trust_issued: pairProductionObservationSealTrustIssued(
         sealed.session.acquisition_bundle,
       ),

@@ -358,8 +358,14 @@ node --experimental-strip-types scripts/production/m55_pair_production_human_exe
   --no-provider-endpoint-disable-attested \
   --stripe-hold-active-attested \
   --stripe-recent-delivery-count-zero-attested \
-  --in-flight-checkout-sessions-zero-attested
+  --stripe-in-flight-webhook-processing-quiesced-attested \
+  --stripe-unprocessed-events-preservation-acknowledged \
+  --failed-fulfillment-recovery-hold-acknowledged \
+  --in-flight-checkout-sessions-zero-attested \
+  --clerk-in-flight-webhook-processing-quiesced-attested
 ```
+
+Traffic evidence freshness is evaluated at **mutation decision** and again immediately before **one-version apply** (not at CLI start). Stripe delivery count zero alone is not in-flight processing proof; quiescence and event-preservation / failed-fulfillment recovery holds must be explicitly attested.
 
 STOP if `ready=false`.
 
