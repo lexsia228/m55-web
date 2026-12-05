@@ -13,7 +13,8 @@ describe('creatorContext / compliance / settlement fail-closed wiring', () => {
     assert.match(src, /FAIL_CLOSED_INCONSISTENT/);
     assert.match(src, /ISOLATED_R8_STRUCTURAL/);
     assert.match(src, /isCreatorReferralClearanceViaRpcV1/);
-    assert.match(src, /isCreatorReferralClearanceViaComplianceTableV1/);
+    assert.doesNotMatch(src, /isCreatorReferralClearanceViaComplianceTableV1/);
+    assert.doesNotMatch(src, /\.from\('m55_r5_compliance_cases'\)/);
     assert.match(src, /isOperatingModelReferralGateMetV1/);
     assert.doesNotMatch(src, /isMissingSchemaObjectErrorV1/);
     assert.doesNotMatch(src, /SCHEMA_ABSENT/);
@@ -33,18 +34,17 @@ describe('creatorContext / compliance / settlement fail-closed wiring', () => {
     assert.ok(sessionOmIdx > sessionRejectIdx);
   });
 
-  it('compliance rejects inconsistent before getSupabaseAdmin / RPC / table', () => {
+  it('compliance rejects inconsistent before getSupabaseAdmin / owned-history RPC', () => {
     const src = readFileSync(join(root, 'lib/m55/creatorDashboard/dashboardReadModel.ts'), 'utf8');
     assert.match(src, /resolveR8CreatorCommercialContractAuthorityV1/);
     assert.match(src, /FAIL_CLOSED_INCONSISTENT/);
-    assert.match(src, /ISOLATED_R8_STRUCTURAL/);
     assert.match(src, /m55_r7_list_owned_compliance_cases_v1/);
-    assert.match(src, /\.from\('m55_r5_compliance_cases'\)/);
+    assert.doesNotMatch(src, /\.from\('m55_r5_compliance_cases'\)/);
     assert.doesNotMatch(src, /isMissingSchemaObjectErrorV1/);
 
     const loadFn = src.slice(src.indexOf('export async function loadOwnedComplianceCasesPageV1'));
     const rejectIdx = loadFn.indexOf("authority === 'FAIL_CLOSED_INCONSISTENT'");
-    const dbIdx = loadFn.indexOf('getSupabaseAdmin');
+    const dbIdx = loadFn.indexOf('const db = (input.getSupabaseAdminFn ?? getSupabaseAdmin)');
     assert.ok(rejectIdx >= 0);
     assert.ok(dbIdx > rejectIdx);
   });

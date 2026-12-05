@@ -422,6 +422,8 @@ export async function loadOwnedComplianceCasesPageV1(input: {
   limit: number;
   displayReferenceFor: (id: string) => string;
   env?: NodeJS.ProcessEnv;
+  /** Test seam only — production callers omit this and use getSupabaseAdmin. */
+  getSupabaseAdminFn?: () => unknown;
 }): Promise<{
   rows: Array<{
     displayReference: string;
@@ -441,73 +443,29 @@ export async function loadOwnedComplianceCasesPageV1(input: {
     throw new Error('COMPLIANCE_READ_FAILED');
   }
 
-  const db = getSupabaseAdmin() as any;
+  const db = (input.getSupabaseAdminFn ?? getSupabaseAdmin)() as any;
 
-  if (authority === 'ISOLATED_R8_STRUCTURAL') {
-    const { data, error } = await db.rpc('m55_r7_list_owned_compliance_cases_v1', {
-      p_creator_economic_identity_id: input.creatorEconomicIdentityId,
-      p_opened_from: fromIso,
-      p_opened_to: toIso,
-      p_cursor_opened_at: input.cursor?.openedAt ?? null,
-      p_cursor_case_id: input.cursor?.caseId ?? null,
-      p_limit: pageSize,
-    });
-    if (error) throw new Error('COMPLIANCE_READ_FAILED');
+  const { data, error } = await db.rpc('m55_r7_list_owned_compliance_cases_v1', {
+    p_creator_economic_identity_id: input.creatorEconomicIdentityId,
+    p_opened_from: fromIso,
+    p_opened_to: toIso,
+    p_cursor_opened_at: input.cursor?.openedAt ?? null,
+    p_cursor_case_id: input.cursor?.caseId ?? null,
+    p_limit: pageSize,
+  });
+  if (error) throw new Error('COMPLIANCE_READ_FAILED');
 
-    const { rows: raw, hasMore } = parseOwnedComplianceCasesRpcPageV1(data, pageSize);
-    const rows = raw.map((row) => ({
-      displayReference: input.displayReferenceFor(row.case_id),
-      caseKind: row.case_kind,
-      status: row.status,
-      openedAt: row.opened_at,
-      resolvedAt: row.resolved_at,
-      publicDecisionLabel: mapPublicReasonLabelV1(row.decision_reason ?? row.decision),
-    }));
-
-    const last = raw[raw.length - 1];
-    return {
-      rows,
-      nextCursor:
-        hasMore && last
-          ? encodeComplianceCaseKeysetCursorV1({ openedAt: last.opened_at, caseId: last.case_id })
-          : null,
-    };
-  }
-
-  // Pre-activation Production/Preview: R7 table read (no R8 RPC dependency).
-  let query = db
-    .from('m55_r5_compliance_cases')
-    .select('case_id, case_kind, status, opened_at, resolved_at, decision, decision_reason')
-    .eq('creator_economic_identity_id', input.creatorEconomicIdentityId)
-    .gte('opened_at', fromIso)
-    .lte('opened_at', toIso)
-    .order('opened_at', { ascending: false })
-    .order('case_id', { ascending: false })
-    .limit(pageSize + 1);
-
-  if (input.cursor) {
-    const orFilter = `opened_at.lt.${input.cursor.openedAt},and(opened_at.eq.${input.cursor.openedAt},case_id.lt.${input.cursor.caseId})`;
-    query = query.or(orFilter);
-  }
-
-  const tableResult = await query;
-  if (tableResult.error) throw new Error('COMPLIANCE_READ_FAILED');
-
-  const raw = tableResult.data ?? [];
-  const hasMore = raw.length > pageSize;
-  const slice = hasMore ? raw.slice(0, pageSize) : raw;
-  const rows = slice.map((row: Record<string, unknown>) => ({
-    displayReference: input.displayReferenceFor(row.case_id as string),
-    caseKind: row.case_kind as string,
-    status: row.status as string,
-    openedAt: row.opened_at as string,
-    resolvedAt: (row.resolved_at as string | null) ?? null,
-    publicDecisionLabel: mapPublicReasonLabelV1(
-      (row.decision_reason as string | null) ?? (row.decision as string | null),
-    ),
+  const { rows: raw, hasMore } = parseOwnedComplianceCasesRpcPageV1(data, pageSize);
+  const rows = raw.map((row) => ({
+    displayReference: input.displayReferenceFor(row.case_id),
+    caseKind: row.case_kind,
+    status: row.status,
+    openedAt: row.opened_at,
+    resolvedAt: row.resolved_at,
+    publicDecisionLabel: mapPublicReasonLabelV1(row.decision_reason ?? row.decision),
   }));
 
-  const last = slice[slice.length - 1] as { opened_at: string; case_id: string } | undefined;
+  const last = raw[raw.length - 1];
   return {
     rows,
     nextCursor:

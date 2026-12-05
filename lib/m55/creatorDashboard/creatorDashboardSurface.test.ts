@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { describe, it } from 'node:test';
@@ -55,7 +56,7 @@ describe('creator dashboard surface contracts', () => {
     assert.match(ctxSrc, /resolveR8CreatorCommercialContractAuthorityV1/);
     assert.match(ctxSrc, /ISOLATED_R8_STRUCTURAL/);
     assert.match(ctxSrc, /FAIL_CLOSED_INCONSISTENT/);
-    assert.match(ctxSrc, /\.from\('m55_r5_compliance_cases'\)/);
+    assert.doesNotMatch(ctxSrc, /\.from\('m55_r5_compliance_cases'\)/);
     assert.doesNotMatch(ctxSrc, /SCHEMA_ABSENT/);
   });
 
@@ -137,14 +138,13 @@ describe('creator dashboard surface contracts', () => {
     assert.match(exportRoute, /EXPORT_HEADERS_JA/);
   });
 
-  it('loads owned compliance history via RPC under ISOLATED_R8; rejects inconsistent; else R7 table', () => {
+  it('loads owned compliance history via security-definer RPC for pre-activation and isolated', () => {
     const readModel = readFileSync(join(root, 'lib/m55/creatorDashboard/dashboardReadModel.ts'), 'utf8');
     assert.match(readModel, /m55_r7_list_owned_compliance_cases_v1/);
     assert.match(readModel, /parseOwnedComplianceCasesRpcPageV1/);
     assert.match(readModel, /resolveR8CreatorCommercialContractAuthorityV1/);
     assert.match(readModel, /FAIL_CLOSED_INCONSISTENT/);
-    assert.match(readModel, /ISOLATED_R8_STRUCTURAL/);
-    assert.match(readModel, /\.from\('m55_r5_compliance_cases'\)/);
+    assert.doesNotMatch(readModel, /\.from\('m55_r5_compliance_cases'\)/);
     const sql = readFileSync(
       join(root,
         'supabase/migrations/20261119170000_m55_r7_creator_compliance_cases_owned_read_fix_v1.sql'),
@@ -180,5 +180,81 @@ describe('creator dashboard surface contracts', () => {
     assert.match(sql, /m55_r5_compliance_cases/);
     assert.match(sql, /to service_role/);
     assert.equal(/grant execute.*to authenticated/i.test(sql), false);
+  });
+});
+
+const require = createRequire(import.meta.url);
+const serverOnlyPath = require.resolve('server-only');
+require.cache[serverOnlyPath] = {
+  id: serverOnlyPath,
+  filename: serverOnlyPath,
+  loaded: true,
+  exports: {},
+} as NodeModule;
+
+const { loadOwnedComplianceCasesPageV1 } = await import('./dashboardReadModel.ts');
+
+const LOAD_ECONOMIC_ID = '33333333-3333-4333-8333-333333333333';
+
+describe('loadOwnedComplianceCasesPageV1 — caller behavior', () => {
+  it('pre-activation uses owned-history RPC with creator economic identity only', async () => {
+    let rpcEconomicId: string | null = null;
+    let tableCalls = 0;
+    const fakeDb = {
+      rpc: (name: string, args: Record<string, unknown>) => {
+        assert.equal(name, 'm55_r7_list_owned_compliance_cases_v1');
+        rpcEconomicId = args.p_creator_economic_identity_id as string;
+        return Promise.resolve({
+          data: { rows: [], has_more: false },
+          error: null,
+        });
+      },
+      from: () => {
+        tableCalls += 1;
+        throw new Error('compliance table access forbidden');
+      },
+    };
+
+    const page = await loadOwnedComplianceCasesPageV1({
+      creatorEconomicIdentityId: LOAD_ECONOMIC_ID,
+      fromMs: Date.now() - 86_400_000,
+      toMs: Date.now(),
+      cursor: null,
+      limit: 50,
+      displayReferenceFor: (id) => id.slice(0, 8),
+      env: { VERCEL_ENV: 'preview', NODE_ENV: 'production' },
+      getSupabaseAdminFn: () => fakeDb,
+    });
+    assert.deepEqual(page.rows, []);
+    assert.equal(rpcEconomicId, LOAD_ECONOMIC_ID);
+    assert.equal(tableCalls, 0);
+  });
+
+  it('inconsistent environment rejects before RPC', async () => {
+    let rpcCalls = 0;
+    const fakeDb = {
+      rpc: () => {
+        rpcCalls += 1;
+        return Promise.resolve({ data: null, error: null });
+      },
+    };
+    await assert.rejects(
+      () =>
+        loadOwnedComplianceCasesPageV1({
+          creatorEconomicIdentityId: LOAD_ECONOMIC_ID,
+          fromMs: Date.now() - 86_400_000,
+          toMs: Date.now(),
+          cursor: null,
+          limit: 50,
+          displayReferenceFor: (id) => id,
+          env: {
+            NODE_ENV: 'development',
+            M55_R8_ISOLATED_DATABASE_URL: 'postgresql://127.0.0.1:54322/postgres',
+          },
+          getSupabaseAdminFn: () => fakeDb,
+        }),
+      /COMPLIANCE_READ_FAILED/,
+    );
+    assert.equal(rpcCalls, 0);
   });
 });

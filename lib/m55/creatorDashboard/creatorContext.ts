@@ -40,33 +40,12 @@ export function isCreatorProfileActiveForR5ReferralTouchV1(
   return profileStatus === 'ACTIVE';
 }
 
-/** R7 Production / pre-activation path: direct compliance_cases probe. */
-async function isCreatorReferralClearanceViaComplianceTableV1(
-  creatorEconomicIdentityId: string,
-): Promise<boolean> {
-  const db = getSupabaseAdmin() as any;
-  const { data, error } = await db
-    .from('m55_r5_compliance_cases')
-    .select('case_id')
-    .eq('creator_economic_identity_id', creatorEconomicIdentityId)
-    .in('status', ['OPEN', 'HOLD'])
-    .or(
-      'decision.is.null,decision.eq.KEEP_HOLD,decision.eq.REQUEST_CORRECTION,decision.eq.PAUSE_CREATOR,decision.eq.TERMINATE_PARTNERSHIP',
-    )
-    .limit(1);
-
-  if (error) {
-    throw new Error('PORTAL_UNAVAILABLE');
-  }
-
-  return (data ?? []).length === 0;
-}
-
-/** Isolated R8 contract: clearance RPC required; any failure fail-closed. */
+/** Security-definer clearance RPC (pre-activation + isolated); any failure fail-closed. */
 async function isCreatorReferralClearanceViaRpcV1(
   creatorEconomicIdentityId: string,
+  getSupabaseAdminFn: () => unknown = getSupabaseAdmin,
 ): Promise<boolean> {
-  const db = getSupabaseAdmin() as any;
+  const db = getSupabaseAdminFn() as any;
   const { data, error } = await db.rpc('m55_r5_creator_referral_clearance_v1', {
     p_creator_economic_identity_id: creatorEconomicIdentityId,
   });
@@ -81,7 +60,7 @@ async function isCreatorReferralClearanceViaRpcV1(
 export async function isCreatorReferralCapabilityPermittedV1(
   creatorEconomicIdentityId: string,
   profileStatus: CreatorProfileStatus,
-  options?: { env?: NodeJS.ProcessEnv },
+  options?: { env?: NodeJS.ProcessEnv; getSupabaseAdminFn?: () => unknown },
 ): Promise<boolean> {
   if (!isCreatorProfileActiveForR5ReferralTouchV1(profileStatus)) {
     return false;
@@ -93,10 +72,10 @@ export async function isCreatorReferralCapabilityPermittedV1(
   if (authority === 'FAIL_CLOSED_INCONSISTENT') {
     throw new Error('PORTAL_UNAVAILABLE');
   }
-  if (authority === 'ISOLATED_R8_STRUCTURAL') {
-    return isCreatorReferralClearanceViaRpcV1(creatorEconomicIdentityId);
-  }
-  return isCreatorReferralClearanceViaComplianceTableV1(creatorEconomicIdentityId);
+  return isCreatorReferralClearanceViaRpcV1(
+    creatorEconomicIdentityId,
+    options?.getSupabaseAdminFn ?? getSupabaseAdmin,
+  );
 }
 
 export async function resolveCreatorContextFromSession(options?: {
@@ -140,7 +119,10 @@ export async function resolveCreatorContextFromSession(options?: {
     r7ReferralIssueEligible = await isCreatorReferralCapabilityPermittedV1(
       data.economic_identity_id as string,
       profileStatus,
-      { env },
+      {
+        env,
+        getSupabaseAdminFn: options?.getSupabaseAdminFn,
+      },
     );
     if (!r7ReferralIssueEligible) {
       referralIssuePermitted = false;

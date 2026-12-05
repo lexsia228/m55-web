@@ -68,15 +68,12 @@ export function isR8CreatorCommercialContractRuntimeV1(
   return resolveR8CreatorCommercialContractAuthorityV1(env) === 'ISOLATED_R8_STRUCTURAL';
 }
 
-export type CreatorReferralClearanceModeV1 =
-  | 'R7_TABLE'
-  | 'R8_RPC'
-  | 'REJECT_INCONSISTENT';
+export type CreatorReferralClearanceModeV1 = 'R8_RPC' | 'REJECT_INCONSISTENT';
 export type ReferralOperatingModelModeV1 =
   | 'PRESERVE_R7'
   | 'STRICT_R8'
   | 'REJECT_INCONSISTENT';
-export type ComplianceReadModeV1 = 'R7_TABLE' | 'R8_RPC' | 'REJECT_INCONSISTENT';
+export type ComplianceReadModeV1 = 'R8_RPC' | 'REJECT_INCONSISTENT';
 export type SettlementBundleReadModeV1 =
   | 'EMPTY_PRE_ACTIVATION'
   | 'STRICT_R8_DB'
@@ -96,7 +93,7 @@ export function resolveCreatorReferralClearanceModeV1(
     case 'FAIL_CLOSED_INCONSISTENT':
       return 'REJECT_INCONSISTENT';
     case 'PRE_ACTIVATION_R7':
-      return 'R7_TABLE';
+      return 'R8_RPC';
   }
 }
 
@@ -122,7 +119,7 @@ export function resolveComplianceReadModeV1(
     case 'FAIL_CLOSED_INCONSISTENT':
       return 'REJECT_INCONSISTENT';
     case 'PRE_ACTIVATION_R7':
-      return 'R7_TABLE';
+      return 'R8_RPC';
   }
 }
 

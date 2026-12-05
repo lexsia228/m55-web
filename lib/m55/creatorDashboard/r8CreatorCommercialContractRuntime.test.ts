@@ -77,10 +77,7 @@ async function clearanceCallerV1(
   if (authority === 'FAIL_CLOSED_INCONSISTENT') {
     throw new Error('PORTAL_UNAVAILABLE');
   }
-  if (authority === 'ISOLATED_R8_STRUCTURAL') {
-    return db.rpc();
-  }
-  return db.table();
+  return db.rpc();
 }
 
 /** Mirrors creatorContext OM branch after clearance eligibility */
@@ -107,10 +104,7 @@ async function complianceCallerV1(
   if (authority === 'FAIL_CLOSED_INCONSISTENT') {
     throw new Error('COMPLIANCE_READ_FAILED');
   }
-  if (authority === 'ISOLATED_R8_STRUCTURAL') {
-    return db.rpc();
-  }
-  return db.table();
+  return db.rpc();
 }
 
 /** Mirrors listPersistedSettlementBundlesForCreatorV1 authority branch */
@@ -138,9 +132,9 @@ describe('resolveR8CreatorCommercialContractAuthorityV1 — structural authority
     });
     assert.equal(resolveR8CreatorCommercialContractAuthorityV1(e), 'PRE_ACTIVATION_R7');
     assert.equal(isR8CreatorCommercialContractRuntimeV1(e), false);
-    assert.equal(resolveCreatorReferralClearanceModeV1(e), 'R7_TABLE');
+    assert.equal(resolveCreatorReferralClearanceModeV1(e), 'R8_RPC');
     assert.equal(resolveReferralOperatingModelModeV1(e), 'PRESERVE_R7');
-    assert.equal(resolveComplianceReadModeV1(e), 'R7_TABLE');
+    assert.equal(resolveComplianceReadModeV1(e), 'R8_RPC');
     assert.equal(resolveSettlementBundleReadModeV1(e), 'EMPTY_PRE_ACTIVATION');
   });
 
@@ -223,6 +217,18 @@ describe('caller behavior — zero DB on FAIL_CLOSED_INCONSISTENT', () => {
     assert.equal(dbCalls, 1);
     assert.equal(await clearanceCallerV1(legitimateLocalStackEnv(), db), true);
     assert.equal(dbCalls, 2);
+    let tableCalls = 0;
+    await clearanceCallerV1(env({ VERCEL_ENV: 'production' }), {
+      rpc: async () => {
+        dbCalls += 1;
+        return true;
+      },
+      table: async () => {
+        tableCalls += 1;
+        return true;
+      },
+    });
+    assert.equal(tableCalls, 0);
   });
 
   it('OM gate rejects before provider DB callback', async () => {
@@ -255,10 +261,22 @@ describe('caller behavior — zero DB on FAIL_CLOSED_INCONSISTENT', () => {
     };
     await assert.rejects(() => complianceCallerV1(inconsistentEnv(), db), /COMPLIANCE_READ_FAILED/);
     assert.equal(dbCalls, 0);
-    assert.equal(await complianceCallerV1(env({ VERCEL_ENV: 'production' }), db), 'table');
+    assert.equal(await complianceCallerV1(env({ VERCEL_ENV: 'production' }), db), 'rpc');
     assert.equal(dbCalls, 1);
     assert.equal(await complianceCallerV1(legitimateLocalStackEnv(), db), 'rpc');
     assert.equal(dbCalls, 2);
+    let tableCalls = 0;
+    await complianceCallerV1(env({ VERCEL_ENV: 'preview', NODE_ENV: 'production' }), {
+      rpc: async () => {
+        dbCalls += 1;
+        return 'rpc';
+      },
+      table: async () => {
+        tableCalls += 1;
+        return 'table';
+      },
+    });
+    assert.equal(tableCalls, 0);
   });
 
   it('settlement rejects before query DB callback; pre-activation returns empty', async () => {
