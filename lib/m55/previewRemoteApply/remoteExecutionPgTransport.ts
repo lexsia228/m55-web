@@ -95,6 +95,14 @@ function getPgErrorCode(error: unknown): string | null {
   return null;
 }
 
+/** Classifies node-pg CommandComplete for COMMIT; promise resolve alone is not sufficient. */
+export function classifyPgCommitCommandTag(command: unknown): CommitResponseClass {
+  if (command === 'COMMIT') {
+    return 'DEFINITIVE_COMMIT_ACK';
+  }
+  return 'ACK_UNCERTAIN_OR_MISSING';
+}
+
 function isConnectionLossPgError(error: unknown): boolean {
   const code = getPgErrorCode(error);
   if (code === '57P01' || code === '57P02' || code === '57P03' || code === '08000' || code === '08003' || code === '08006') {
@@ -109,7 +117,14 @@ function isConnectionLossPgError(error: unknown): boolean {
 
 type PgModuleClient = {
   connect(): Promise<void>;
-  query(text: string, values?: unknown[]): Promise<{ rows: Record<string, unknown>[]; rowCount: number | null }>;
+  query(
+    text: string,
+    values?: unknown[],
+  ): Promise<{
+    rows: Record<string, unknown>[];
+    rowCount: number | null;
+    command?: string;
+  }>;
   end(): Promise<void>;
 };
 
@@ -321,9 +336,9 @@ class RealLazyPgExecutionClient implements ExecutionPgClient {
       throw new Error('HOLD_UNEXPECTED_INTERNAL');
     }
     try {
-      await this.pgClient.query('COMMIT');
+      const result = await this.pgClient.query('COMMIT');
       this.inTransaction = false;
-      return { responseClass: 'DEFINITIVE_COMMIT_ACK' };
+      return { responseClass: classifyPgCommitCommandTag(result.command) };
     } catch (error) {
       this.inTransaction = false;
       const code = getPgErrorCode(error);

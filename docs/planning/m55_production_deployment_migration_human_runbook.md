@@ -328,7 +328,7 @@ node --experimental-strip-types scripts/production/m55_pair_production_human_exe
 
 Pair P5 Production observation / one-version apply requires **`--authority-json`** on the signed Human authority document (not CLI flags alone). Use one **`--password-source macos-clipboard`** (or stdin once) per command — the executor reuses the cached config for plan / seal / apply within the same process. **`production_evidence_class`** in JSON output is `PRODUCTION_HUMAN_AUTHORITY` for live Human runs (never mix with synthetic proof).
 
-Production runs use a **pre-seal authority gate** (signed material + review-baseline deployment pin only), then **re-bind** Human authority against the **live sealed observation bundle** and **independently observed** `verifyPairProductionAppIdentityAgainstMain` main commit before decide/apply. Ambiguous `COMMIT_ACK` persists beside the authority file as `<authority-json>.m55_pair_ambiguous_commit_ack_v1.json` (mode `0600`); a latched sidecar blocks retry across **process restarts** for the same `execution_nonce_hash` until new Human authority.
+Production runs use a **pre-seal authority gate** (signed material + Human-supplied live deployment SHA only), then **re-bind** Human authority against the **live sealed observation bundle**, **`--observed-production-deployment-commit`** (must match authority `current_production_deployment_commit`; **not** the static review baseline `96077400…`), and **independently observed** `verifyPairProductionAppIdentityAgainstMain` main commit before decide/apply. Execution latch v2 persists beside the authority file as `<authority-json>.m55_pair_ambiguous_commit_ack_v1.json` (mode `0600`): `COMMIT_ATTEMPT_PENDING` is written **before** COMMIT; ambiguous outcomes become `COMMIT_ACK_STOP` keyed by `authority_material_sha256` + `execution_nonce_hash`. Corrupt sidecar is fail-closed. Read-only reconciliation after ambiguous ACK requires `--human-pair-production-execution-recovery-approved` (apply remains blocked until new Human authority).
 
 ```bash
 # Acquire Vercel Firewall deny probes (POST, exact URL; affirmative firewall headers required)
@@ -361,6 +361,7 @@ node --experimental-strip-types scripts/production/m55_pair_production_human_exe
   --human-production-read-only-session-authorized \
   --password-source macos-clipboard \
   --authority-json /path/to/authority.json \
+  --observed-production-deployment-commit "<40-hex-live-production-app-commit>" \
   --executor-session-id "<same-session-uuid>" \
   --approved-feature-head "$(git rev-parse HEAD)"
 
@@ -369,6 +370,7 @@ node --experimental-strip-types scripts/production/m55_pair_production_human_exe
   --human-production-migration-apply-authorized \
   --password-source macos-clipboard \
   --authority-json /path/to/authority.json \
+  --observed-production-deployment-commit "<40-hex-live-production-app-commit>" \
   --executor-session-id "<same-session-uuid>" \
   --approved-feature-head "$(git rev-parse HEAD)" \
   --approved-preflight-identity "<32-hex-from-observe>" \

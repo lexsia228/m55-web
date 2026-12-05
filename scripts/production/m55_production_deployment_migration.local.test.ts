@@ -4977,6 +4977,7 @@ describe('pair p5 HTTP route reuse and cutover mechanism inventory', () => {
     try {
       latchPairProductionAmbiguousCommitAck({
         execution_nonce_hash: 'nonce-ambiguous-test',
+        authority_material_sha256: 'a'.repeat(64),
         version: PAIR_CANONICAL_VERSIONS[0],
         commit_ack_class: 'COMMIT_ACK_AMBIGUOUS',
         authority_json_path: latchAuthorityPath,

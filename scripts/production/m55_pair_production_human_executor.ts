@@ -489,6 +489,21 @@ export async function runPairProductionHumanExecutorCli(
     return finish({ ok: false, failed_flags: [credentialCache.error] });
   }
   const productionEvidenceClass = evidenceClassForRun(syntheticProof);
+  const humanExecutionRecoveryApproved = flagTrue(
+    flags,
+    'human-pair-production-execution-recovery-approved',
+  );
+  const observedProductionDeploymentFlag = flagString(flags, 'observed-production-deployment-commit');
+  const resolveObservedProductionDeploymentCommit = (): string | null => {
+    if (syntheticProof) return 'SYNTHETIC_LOCAL_PROOF';
+    if (
+      !observedProductionDeploymentFlag ||
+      !/^[0-9a-f]{40}$/.test(observedProductionDeploymentFlag)
+    ) {
+      return null;
+    }
+    return observedProductionDeploymentFlag;
+  };
 
   const assertProductionAppIdentity = ():
     | {
@@ -527,6 +542,13 @@ export async function runPairProductionHumanExecutorCli(
     if (!syntheticProof && !authorityPath) {
       return finish({ ok: false, failed_flags: ['HOLD_PAIR_AUTHORITY_PATH_MISSING'] });
     }
+    const observedProductionDeploymentCommit = resolveObservedProductionDeploymentCommit();
+    if (!observedProductionDeploymentCommit) {
+      return finish({
+        ok: false,
+        failed_flags: ['HOLD_PAIR_OBSERVED_PRODUCTION_DEPLOYMENT_COMMIT_REQUIRED'],
+      });
+    }
     const identity = assertProductionAppIdentity();
     if (!identity.ok) return identity.exit;
     const manifestObserve = buildPairProductionObservationSqlManifest(root);
@@ -538,19 +560,13 @@ export async function runPairProductionHumanExecutorCli(
       const loaded = loadAuthorityJson(root, authorityPath);
       if ('error' in loaded) return finish({ ok: false, failed_flags: [loaded.error] });
       authorityDoc = loaded;
-      if (
-        pairProductionAmbiguousCommitAckBlocksExecutor(
-          authorityDoc.execution_nonce_hash,
-          authorityAbsPath,
-        )
-      ) {
-        return finish({ ok: false, failed_flags: ['HOLD_PAIR_AMBIGUOUS_COMMIT_NO_RETRY'] });
-      }
       const gate = issuePairProductionHumanExecutorAuthorityGate({
         authority: authorityDoc,
         executor_session_id: sessionId,
         observed_feature_head: approvedFeatureHead,
+        observed_current_production_deployment_commit: observedProductionDeploymentCommit,
         authority_json_path: authorityAbsPath,
+        human_execution_recovery_approved: humanExecutionRecoveryApproved,
       });
       if (!gate.ok) return finish({ ok: false, failed_flags: gate.failed_flags });
       authorityBinding = gate.binding;
@@ -570,6 +586,7 @@ export async function runPairProductionHumanExecutorCli(
         executor_session_id: sessionId,
         observed_feature_head: approvedFeatureHead,
         observed_main_commit: identity.observed_main_commit,
+        observed_current_production_deployment_commit: observedProductionDeploymentCommit,
         observed_registry_sha256: registryShaObserve,
         observed_pair_preflight_identity: '0'.repeat(32),
         observed_schema_identity: '0'.repeat(32),
@@ -641,6 +658,7 @@ export async function runPairProductionHumanExecutorCli(
         executor_session_id: sessionId,
         observed_feature_head: approvedFeatureHead,
         observed_main_commit: identity.observed_main_commit,
+        observed_current_production_deployment_commit: observedProductionDeploymentCommit,
         observed_registry_sha256: sealed.session.registry_sha256,
         observed_pair_preflight_identity: observedPreflight,
         observed_schema_identity: observedPreflight,
@@ -651,6 +669,7 @@ export async function runPairProductionHumanExecutorCli(
         evidence_class: productionEvidenceClass,
         operation: 'READ_ONLY',
         authority_json_path: authorityAbsPath,
+        human_execution_recovery_approved: humanExecutionRecoveryApproved,
         root,
       });
       if (!rebound.ok) {
@@ -663,7 +682,7 @@ export async function runPairProductionHumanExecutorCli(
       command: 'observe',
       production_evidence_class: productionEvidenceClass,
       observed_feature_head: featureHeadObserved,
-      observed_production_app_commit: PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT,
+      observed_production_app_commit: observedProductionDeploymentCommit,
       observed_main_commit: identity.observed_main_commit,
       review_baseline_production_app_commit: identity.review_baseline_production_app_commit,
       manifest_preflight_sha256: manifestObserve.preflight.sha256,
@@ -720,6 +739,13 @@ export async function runPairProductionHumanExecutorCli(
     }
     let trafficEvidence: PairProductionTrafficProtectionEvidence = parsedTraffic.evidence;
 
+    const observedProductionDeploymentCommit = resolveObservedProductionDeploymentCommit();
+    if (!observedProductionDeploymentCommit) {
+      return finish({
+        ok: false,
+        failed_flags: ['HOLD_PAIR_OBSERVED_PRODUCTION_DEPLOYMENT_COMMIT_REQUIRED'],
+      });
+    }
     const identity = assertProductionAppIdentity();
     if (!identity.ok) return identity.exit;
 
@@ -732,18 +758,11 @@ export async function runPairProductionHumanExecutorCli(
       const loaded = loadAuthorityJson(root, authorityPath!);
       if ('error' in loaded) return finish({ ok: false, failed_flags: [loaded.error] });
       authorityDocApply = loaded;
-      if (
-        pairProductionAmbiguousCommitAckBlocksExecutor(
-          authorityDocApply.execution_nonce_hash,
-          authorityAbsPathApply,
-        )
-      ) {
-        return finish({ ok: false, failed_flags: ['HOLD_PAIR_AMBIGUOUS_COMMIT_NO_RETRY'] });
-      }
       const gateApply = issuePairProductionHumanExecutorAuthorityGate({
         authority: authorityDocApply,
         executor_session_id: sessionId,
         observed_feature_head: approvedFeatureHead,
+        observed_current_production_deployment_commit: observedProductionDeploymentCommit,
         authority_json_path: authorityAbsPathApply,
       });
       if (!gateApply.ok) return finish({ ok: false, failed_flags: gateApply.failed_flags });
@@ -764,6 +783,7 @@ export async function runPairProductionHumanExecutorCli(
         executor_session_id: sessionId,
         observed_feature_head: approvedFeatureHead,
         observed_main_commit: identity.observed_main_commit,
+        observed_current_production_deployment_commit: observedProductionDeploymentCommit,
         observed_registry_sha256: registryShaApply,
         observed_pair_preflight_identity: approvedPreflightIdentity,
         observed_schema_identity: approvedPreflightIdentity,
@@ -834,6 +854,7 @@ export async function runPairProductionHumanExecutorCli(
         executor_session_id: sessionId,
         observed_feature_head: approvedFeatureHead,
         observed_main_commit: identity.observed_main_commit,
+        observed_current_production_deployment_commit: observedProductionDeploymentCommit,
         observed_registry_sha256: sealed.session.registry_sha256,
         observed_pair_preflight_identity: observedIdentity,
         observed_schema_identity: observedIdentity,
@@ -942,16 +963,22 @@ export async function runPairProductionHumanExecutorCli(
       live_connect_session: liveSession,
       human_executor_authority_binding: authorityBinding,
       human_executor_synthetic_local_proof: syntheticProof ? true : undefined,
+      pair_production_execution_latch: authorityAbsPathApply
+        ? { authority_json_path: authorityAbsPathApply }
+        : undefined,
+      mutation_wall_clock_ms: mutationWallMsApply,
       createClient: deps.createClient,
       root,
     });
     const ackClass = applied.commit_ack_class;
     if (
       !applied.ok &&
-      (ackClass === 'COMMIT_ACK_AMBIGUOUS' || ackClass === ('UNKNOWN' as typeof ackClass))
+      (ackClass === 'COMMIT_ACK_AMBIGUOUS' || ackClass === 'UNKNOWN') &&
+      authorityAbsPathApply
     ) {
       latchPairProductionAmbiguousCommitAck({
         execution_nonce_hash: authorityBinding.execution_nonce_hash,
+        authority_material_sha256: authorityBinding.authority_material_sha256,
         version: decision.version ?? '',
         commit_ack_class: ackClass === 'COMMIT_ACK_AMBIGUOUS' ? 'COMMIT_ACK_AMBIGUOUS' : 'UNKNOWN',
         authority_json_path: authorityAbsPathApply,
