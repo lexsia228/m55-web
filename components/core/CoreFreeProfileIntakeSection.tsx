@@ -5,19 +5,31 @@ import Link from 'next/link';
 import { ProfileRepository } from '../../lib/soul/profile';
 import { GUEST_PROFILE_INTAKE_COPY_V1 } from '../../lib/m55/freeResult/guestFreeJourneyCopyV1';
 import { FREE_FUNNEL_PAGE_CONTENT as C } from '../../lib/m55/commercialUx/experience/pageContent/freeFunnelCopy';
+import type { ProfileIntakeSaveOperation } from '../../lib/m55/selfFunnel/coreEssenceOwnerBinding';
 import CoreFreeContinuousFlowProgress from './CoreFreeContinuousFlowProgress';
 import CoreFreeSegmentedDobFields from './CoreFreeSegmentedDobFields';
 import styles from './CoreExperience.module.css';
 
 type Props = {
   ownerId: string | null;
-  onSaved: () => void;
+  profileSaveOperation: ProfileIntakeSaveOperation;
+  onTryCommitProfile: (
+    operation: ProfileIntakeSaveOperation,
+    profile: { nickname: string; birthDate: string },
+  ) => boolean;
+  /** UI-only; stale submit callbacks must still be rejected at commit boundary. */
+  profileIntakeEnabled?: boolean;
 };
 
 /**
  * Inline /core profile gate — nickname + segmented DOB (no native date picker).
  */
-export default function CoreFreeProfileIntakeSection({ ownerId, onSaved }: Props) {
+export default function CoreFreeProfileIntakeSection({
+  ownerId,
+  profileSaveOperation,
+  onTryCommitProfile,
+  profileIntakeEnabled = true,
+}: Props) {
   const nickId = useId();
   const [nickname, setNickname] = useState('');
   const [nickError, setNickError] = useState<string | null>(null);
@@ -35,11 +47,7 @@ export default function CoreFreeProfileIntakeSection({ ownerId, onSaved }: Props
       return;
     }
     setNickError(null);
-    ProfileRepository.save(ownerId, { nickname: nick, birthDate: birthDateIso });
-    if (typeof window !== 'undefined') {
-      window.dispatchEvent(new Event('m55:profile_updated'));
-    }
-    onSaved();
+    onTryCommitProfile(profileSaveOperation, { nickname: nick, birthDate: birthDateIso });
   }
 
   return (
@@ -47,6 +55,7 @@ export default function CoreFreeProfileIntakeSection({ ownerId, onSaved }: Props
       className={`${styles.section} ${styles.coreSectionSurface} ${styles.freeGuidedShell} ${styles.freeProfileIntakeShell}`}
       aria-labelledby="core-free-profile-intake-title"
       data-testid="m55-core-profile-intake"
+      data-m55-profile-save-operation={JSON.stringify(profileSaveOperation)}
     >
       <div className={styles.freeGuidedVisualCol}>
         <CoreFreeContinuousFlowProgress stepNumber={1} completedCount={0} />
@@ -91,6 +100,7 @@ export default function CoreFreeProfileIntakeSection({ ownerId, onSaved }: Props
           onValidSubmit={handleDobConfirmed}
           submitLabelJa={GUEST_PROFILE_INTAKE_COPY_V1.primaryActionJa}
           submitTestId="m55-core-start-intake"
+          submitDisabled={!profileIntakeEnabled}
         />
 
         <p className={styles.freeGuidedTrustRow}>約1分・正解なし</p>
