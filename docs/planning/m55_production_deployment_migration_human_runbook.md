@@ -326,15 +326,26 @@ Separate Human approval phrase required. Record approval hash only.
 # Machine-readable Pair registry + validator-shaped authority_draft (deterministic fields from live PairApplyObservation JSON only).
 # Requires --pair-apply-observation-json (read-only preflight observation material — not historical pins). Missing observation => HOLD.
 # JSON output: preparation_ready, failed_flags, pair_apply_plan, pair_registry_sha256, human_must_supply, authority_draft (per-version plan, required/already-applied/blocked from observation).
-# Preparation-only observation (no signed authority): LOCAL synthetic proof harness only — emits PairApplyObservation JSON from read-only SQL + catalog acquisition (not Production trust).
+# Authority preparation input: m55_pair_apply_observation_envelope_v1 JSON from observe (read-only SQL + catalog acquisition). Bare PairApplyObservation JSON is rejected.
+# Production path: signed authority + live read-only observe → envelope with acquisition_evidence_class PRODUCTION_HUMAN_AUTHORITY.
+node --experimental-strip-types scripts/production/m55_pair_production_human_executor.ts observe \
+  --human-production-read-only-session-authorized \
+  --password-source macos-clipboard \
+  --authority-json /path/to/authority.json \
+  --observed-production-deployment-commit "<40-hex-live-production-app-commit>" \
+  --executor-session-id "<session-uuid>" \
+  --approved-feature-head "$(git rev-parse HEAD)" \
+  --pair-apply-observation-output /tmp/m55-pair-p5-pair-apply-observation-envelope.json
+
+# Local synthetic harness only (not Production trust):
 node --experimental-strip-types scripts/production/m55_pair_production_human_executor.ts observe \
   --emit-pair-apply-observation-only \
   --human-production-read-only-session-authorized \
   --approved-feature-head "$(git rev-parse HEAD)" \
-  --pair-apply-observation-output /tmp/m55-pair-p5-pair-apply-observation.json
+  --pair-apply-observation-output /tmp/m55-pair-p5-pair-apply-observation-envelope.json
 
 node --experimental-strip-types scripts/production/m55_pair_production_human_executor.ts prepare-authority-fields \
-  --pair-apply-observation-json /tmp/m55-pair-p5-pair-apply-observation.json \
+  --pair-apply-observation-json /tmp/m55-pair-p5-pair-apply-observation-envelope.json \
   --output /tmp/m55-pair-p5-authority-prep.json \
   --observed-main-commit "<40-hex-approved-main>" \
   --observed-production-deployment-commit "<40-hex-live-production-app-commit>" \

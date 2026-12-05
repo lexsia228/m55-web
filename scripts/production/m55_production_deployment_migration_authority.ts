@@ -7854,13 +7854,43 @@ SELECT
   ) AS pair4_threads_report_owner_fk_exact
 `;
 
-export function pairObjectVerdictsFromSqlProofRow(row: {
+export type PairSqlObjectVerdictProofRow = {
   pair_object_verdict_o1: unknown;
   pair_object_verdict_o2: unknown;
   pair_object_verdict_o3: unknown;
   pair_object_verdict_o4: unknown;
   pair_object_verdict_o5: unknown;
-}): PairObjectVerdict[] {
+};
+
+export function pairSqlObjectVerdictProofRowFromUnknown(
+  row: unknown,
+): { ok: true; row: PairSqlObjectVerdictProofRow } | { ok: false; failed_flags: string[] } {
+  if (!row || typeof row !== 'object' || Array.isArray(row)) {
+    return { ok: false, failed_flags: ['HOLD_PAIR_SQL_OBJECT_VERDICT_ROW_SHAPE'] };
+  }
+  const record = row as Record<string, unknown>;
+  const normalized: PairSqlObjectVerdictProofRow = {
+    pair_object_verdict_o1: record.pair_object_verdict_o1,
+    pair_object_verdict_o2: record.pair_object_verdict_o2,
+    pair_object_verdict_o3: record.pair_object_verdict_o3,
+    pair_object_verdict_o4: record.pair_object_verdict_o4,
+    pair_object_verdict_o5: record.pair_object_verdict_o5,
+  };
+  for (const key of [
+    'pair_object_verdict_o1',
+    'pair_object_verdict_o2',
+    'pair_object_verdict_o3',
+    'pair_object_verdict_o4',
+    'pair_object_verdict_o5',
+  ] as const) {
+    if (!(key in record)) {
+      return { ok: false, failed_flags: ['HOLD_PAIR_SQL_OBJECT_VERDICT_ROW_SHAPE'] };
+    }
+  }
+  return { ok: true, row: normalized };
+}
+
+export function pairObjectVerdictsFromSqlProofRow(row: PairSqlObjectVerdictProofRow): PairObjectVerdict[] {
   const raw = [
     row.pair_object_verdict_o1,
     row.pair_object_verdict_o2,
@@ -7949,6 +7979,105 @@ export type PairApplyObservationAcquisitionResult = {
   readonly failed_flags: readonly string[];
 };
 
+export const PAIR_APPLY_OBSERVATION_ENVELOPE_SCHEMA = 'm55_pair_apply_observation_envelope_v1' as const;
+
+export type PairApplyObservationEnvelopeEvidenceClass =
+  | 'PRODUCTION_HUMAN_AUTHORITY'
+  | 'LOCAL_SYNTHETIC_PROOF';
+
+export type PairApplyObservationEnvelope = {
+  readonly schema_version: typeof PAIR_APPLY_OBSERVATION_ENVELOPE_SCHEMA;
+  readonly acquisition_evidence_class: PairApplyObservationEnvelopeEvidenceClass;
+  readonly pair_apply_observation: PairApplyObservation;
+  readonly pair_apply_observation_preparation_ready: boolean;
+  readonly pair_apply_observation_failed_flags: readonly string[];
+  readonly pair_observed_preflight_identity: string;
+  readonly manifest_preflight_sha256: string;
+  readonly manifest_postcheck_sha256: string;
+  readonly executor_session_id: string;
+  readonly emit_pair_apply_observation_only?: boolean;
+};
+
+function pairApplyObservationShapeValid(value: unknown): value is PairApplyObservation {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const o = value as Record<string, unknown>;
+  return Array.isArray(o.history_versions) && typeof o.external_predecessor_count === 'number';
+}
+
+export function buildPairApplyObservationEnvelope(input: {
+  acquisition_evidence_class: PairApplyObservationEnvelopeEvidenceClass;
+  pair_apply_observation: PairApplyObservation;
+  pair_apply_observation_preparation_ready: boolean;
+  pair_apply_observation_failed_flags: readonly string[];
+  pair_observed_preflight_identity: string;
+  manifest_preflight_sha256: string;
+  manifest_postcheck_sha256: string;
+  executor_session_id: string;
+  emit_pair_apply_observation_only?: boolean;
+}): PairApplyObservationEnvelope {
+  return {
+    schema_version: PAIR_APPLY_OBSERVATION_ENVELOPE_SCHEMA,
+    acquisition_evidence_class: input.acquisition_evidence_class,
+    pair_apply_observation: input.pair_apply_observation,
+    pair_apply_observation_preparation_ready: input.pair_apply_observation_preparation_ready,
+    pair_apply_observation_failed_flags: [...input.pair_apply_observation_failed_flags],
+    pair_observed_preflight_identity: input.pair_observed_preflight_identity,
+    manifest_preflight_sha256: input.manifest_preflight_sha256,
+    manifest_postcheck_sha256: input.manifest_postcheck_sha256,
+    executor_session_id: input.executor_session_id,
+    ...(input.emit_pair_apply_observation_only ? { emit_pair_apply_observation_only: true } : {}),
+  };
+}
+
+export function parsePairApplyObservationEnvelopeForPreparation(
+  value: unknown,
+): { ok: true; envelope: PairApplyObservationEnvelope } | { ok: false; failed_flags: string[] } {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return { ok: false, failed_flags: ['HOLD_PAIR_APPLY_OBSERVATION_ENVELOPE_SHAPE'] };
+  }
+  const o = value as Record<string, unknown>;
+  if (o.schema_version !== PAIR_APPLY_OBSERVATION_ENVELOPE_SCHEMA) {
+    return { ok: false, failed_flags: ['HOLD_PAIR_APPLY_OBSERVATION_ENVELOPE_REQUIRED'] };
+  }
+  if (
+    o.acquisition_evidence_class !== 'PRODUCTION_HUMAN_AUTHORITY' &&
+    o.acquisition_evidence_class !== 'LOCAL_SYNTHETIC_PROOF'
+  ) {
+    return { ok: false, failed_flags: ['HOLD_PAIR_APPLY_OBSERVATION_ENVELOPE_EVIDENCE_CLASS'] };
+  }
+  if (!pairApplyObservationShapeValid(o.pair_apply_observation)) {
+    return { ok: false, failed_flags: ['HOLD_PAIR_APPLY_OBSERVATION_ENVELOPE_OBSERVATION_SHAPE'] };
+  }
+  if (typeof o.pair_observed_preflight_identity !== 'string' || !/^[0-9a-f]{32}$/.test(o.pair_observed_preflight_identity)) {
+    return { ok: false, failed_flags: ['HOLD_PAIR_APPLY_OBSERVATION_ENVELOPE_PREFLIGHT_SHAPE'] };
+  }
+  if (typeof o.manifest_preflight_sha256 !== 'string' || o.manifest_preflight_sha256.length !== 64) {
+    return { ok: false, failed_flags: ['HOLD_PAIR_APPLY_OBSERVATION_ENVELOPE_MANIFEST_SHAPE'] };
+  }
+  if (typeof o.manifest_postcheck_sha256 !== 'string' || o.manifest_postcheck_sha256.length !== 64) {
+    return { ok: false, failed_flags: ['HOLD_PAIR_APPLY_OBSERVATION_ENVELOPE_MANIFEST_SHAPE'] };
+  }
+  if (typeof o.executor_session_id !== 'string' || o.executor_session_id.length < 8) {
+    return { ok: false, failed_flags: ['HOLD_PAIR_APPLY_OBSERVATION_ENVELOPE_SESSION_SHAPE'] };
+  }
+  const observation = o.pair_apply_observation as PairApplyObservation;
+  const envelope: PairApplyObservationEnvelope = {
+    schema_version: PAIR_APPLY_OBSERVATION_ENVELOPE_SCHEMA,
+    acquisition_evidence_class: o.acquisition_evidence_class,
+    pair_apply_observation: observation,
+    pair_apply_observation_preparation_ready: o.pair_apply_observation_preparation_ready === true,
+    pair_apply_observation_failed_flags: Array.isArray(o.pair_apply_observation_failed_flags)
+      ? o.pair_apply_observation_failed_flags.map(String)
+      : [],
+    pair_observed_preflight_identity: o.pair_observed_preflight_identity,
+    manifest_preflight_sha256: o.manifest_preflight_sha256,
+    manifest_postcheck_sha256: o.manifest_postcheck_sha256,
+    executor_session_id: o.executor_session_id,
+    ...(o.emit_pair_apply_observation_only === true ? { emit_pair_apply_observation_only: true } : {}),
+  };
+  return { ok: true, envelope };
+}
+
 export async function acquirePairApplyObservationFromConnectedClient(input: {
   client: ExecutionPgClient;
   root?: string;
@@ -8015,9 +8144,114 @@ export async function acquirePairApplyObservationFromConnectedClient(input: {
   const proofResult = await input.client.query(proofSql);
   if (proofResult.rowCount !== 1 || !proofResult.rows[0]) {
     failed.push('HOLD_PAIR_APPLY_OBSERVATION_PROOF_QUERY_EMPTY');
+    const uniqueFailed = [...new Set(failed)];
+    return {
+      observation: {
+        history_versions: [],
+        external_predecessor_count: 0,
+        version_object_state: {},
+        fulfill_catalog: null,
+        consult_threads_present: null,
+        consult_messages_present: null,
+        consult_send_commits_present: null,
+        consult_reserve_security_exact: null,
+        cascade_fk_exact_count: null,
+        consult_thread_fk_total_count: null,
+        pair1_owner_unique_exact: null,
+        pair1_identity_trigger_exact: null,
+        pair1_identity_owner_fk_exact: null,
+        pair2_checkout_fns_exact: null,
+        pair2_classify_fn_exact: null,
+        pair4_rls_force_all_exact: null,
+        pair4_commit_fns_exact: null,
+        pair4_ensure_fn_exact: null,
+        pair4_backfill_fn_exact: null,
+        pair4_messages_thread_fk_exact: null,
+        pair4_threads_report_owner_fk_exact: null,
+      },
+      pair_apply_plan: computePairApplySetFromObservation({
+        history_versions: [],
+        external_predecessor_count: 0,
+        version_object_state: {},
+        fulfill_catalog: null,
+        consult_threads_present: null,
+        consult_messages_present: null,
+        consult_send_commits_present: null,
+        consult_reserve_security_exact: null,
+        cascade_fk_exact_count: null,
+        consult_thread_fk_total_count: null,
+        pair1_owner_unique_exact: null,
+        pair1_identity_trigger_exact: null,
+        pair1_identity_owner_fk_exact: null,
+        pair2_checkout_fns_exact: null,
+        pair2_classify_fn_exact: null,
+        pair4_rls_force_all_exact: null,
+        pair4_commit_fns_exact: null,
+        pair4_ensure_fn_exact: null,
+        pair4_backfill_fn_exact: null,
+        pair4_messages_thread_fk_exact: null,
+        pair4_threads_report_owner_fk_exact: null,
+      }),
+      preparation_ready: false,
+      failed_flags: uniqueFailed,
+    };
   }
-  const proofRow = (proofResult.rows[0] ?? {}) as Record<string, unknown>;
-  const objectVerdicts = pairObjectVerdictsFromSqlProofRow(proofRow);
+  const proofParsed = pairSqlObjectVerdictProofRowFromUnknown(proofResult.rows[0]);
+  if (!proofParsed.ok) {
+    failed.push(...proofParsed.failed_flags);
+    const uniqueFailed = [...new Set(failed)];
+    return {
+      observation: {
+        history_versions: [],
+        external_predecessor_count: 0,
+        version_object_state: {},
+        fulfill_catalog: null,
+        consult_threads_present: null,
+        consult_messages_present: null,
+        consult_send_commits_present: null,
+        consult_reserve_security_exact: null,
+        cascade_fk_exact_count: null,
+        consult_thread_fk_total_count: null,
+        pair1_owner_unique_exact: null,
+        pair1_identity_trigger_exact: null,
+        pair1_identity_owner_fk_exact: null,
+        pair2_checkout_fns_exact: null,
+        pair2_classify_fn_exact: null,
+        pair4_rls_force_all_exact: null,
+        pair4_commit_fns_exact: null,
+        pair4_ensure_fn_exact: null,
+        pair4_backfill_fn_exact: null,
+        pair4_messages_thread_fk_exact: null,
+        pair4_threads_report_owner_fk_exact: null,
+      },
+      pair_apply_plan: computePairApplySetFromObservation({
+        history_versions: [],
+        external_predecessor_count: 0,
+        version_object_state: {},
+        fulfill_catalog: null,
+        consult_threads_present: null,
+        consult_messages_present: null,
+        consult_send_commits_present: null,
+        consult_reserve_security_exact: null,
+        cascade_fk_exact_count: null,
+        consult_thread_fk_total_count: null,
+        pair1_owner_unique_exact: null,
+        pair1_identity_trigger_exact: null,
+        pair1_identity_owner_fk_exact: null,
+        pair2_checkout_fns_exact: null,
+        pair2_classify_fn_exact: null,
+        pair4_rls_force_all_exact: null,
+        pair4_commit_fns_exact: null,
+        pair4_ensure_fn_exact: null,
+        pair4_backfill_fn_exact: null,
+        pair4_messages_thread_fk_exact: null,
+        pair4_threads_report_owner_fk_exact: null,
+      }),
+      preparation_ready: false,
+      failed_flags: uniqueFailed,
+    };
+  }
+  const objectVerdicts = pairObjectVerdictsFromSqlProofRow(proofParsed.row);
   const observation = pairApplyObservationFromCatalogAcquisitionRow(
     catalogResult.rows[0] as Record<string, unknown>,
     objectVerdicts,

@@ -186,7 +186,9 @@ import {
   validatePairApplySetDependency,
   validatePairMigrationRegistry,
   validatePairAuthorityApprovedMigrationRegistryExact,
+  buildPairApplyObservationEnvelope,
   buildPairP5HumanAuthorityPreparationDraft,
+  parsePairApplyObservationEnvelopeForPreparation,
   buildPairP5HumanAuthorityPreparationFields,
   releasePairProductionExecutionLatchAfterHumanReconciliation,
   validatePairProductionDeploymentMigrationAuthority,
@@ -5938,7 +5940,13 @@ describe('pair p5 HTTP route reuse and cutover mechanism inventory', () => {
         },
       );
       assert.equal(observeCode, 0);
-      const emittedObs = JSON.parse(readFileSync(obsPath, 'utf8')) as PairApplyObservation;
+      const emittedEnvelope = parsePairApplyObservationEnvelopeForPreparation(
+        JSON.parse(readFileSync(obsPath, 'utf8')),
+      );
+      assert.equal(emittedEnvelope.ok, true);
+      if (!emittedEnvelope.ok) return;
+      assert.equal(emittedEnvelope.envelope.acquisition_evidence_class, 'LOCAL_SYNTHETIC_PROOF');
+      const emittedObs = emittedEnvelope.envelope.pair_apply_observation;
       const afterP1 = pairP5SyntheticObservationSqlFixtures('after_p1');
       assert.equal(emittedObs.history_versions.length, 0);
       const prepPath = join(tmpdir(), `m55-prep-${randomUUID()}.json`);
@@ -5968,44 +5976,55 @@ describe('pair p5 HTTP route reuse and cutover mechanism inventory', () => {
       assert.equal(prep.preparation_ready, true);
       assert.equal(prep.authority_draft.approved_per_version_plan[0]?.status, 'REQUIRED_APPLY');
 
+      const manifestObserve = buildPairProductionObservationSqlManifest(ROOT);
       const afterObsPath = join(tmpdir(), `m55-obs-after-p1-${randomUUID()}.json`);
+      const afterObservation: PairApplyObservation = {
+        history_versions: [PAIR_CANONICAL_VERSIONS[0]],
+        external_predecessor_count: 1,
+        version_object_state: {
+          ...Object.fromEntries(PAIR_CANONICAL_VERSIONS.map((v) => [v, 'ABSENT' as const])),
+          [PAIR_CANONICAL_VERSIONS[0]]: 'EXACT',
+        },
+        fulfill_catalog: {
+          prosrc_md5: PAIR_FULFILL_PROSRC_MD5.pair1,
+          signature_present: true,
+          security_definer: true,
+          search_path_exact: true,
+          service_role_execute: true,
+          anon_execute: false,
+          authenticated_execute: false,
+        },
+        consult_threads_present: false,
+        consult_messages_present: false,
+        consult_send_commits_present: false,
+        consult_reserve_security_exact: false,
+        cascade_fk_exact_count: 0,
+        consult_thread_fk_total_count: 0,
+        pair1_owner_unique_exact: true,
+        pair1_identity_trigger_exact: true,
+        pair1_identity_owner_fk_exact: true,
+        pair2_checkout_fns_exact: false,
+        pair2_classify_fn_exact: false,
+        pair4_rls_force_all_exact: false,
+        pair4_commit_fns_exact: false,
+        pair4_ensure_fn_exact: false,
+        pair4_backfill_fn_exact: false,
+        pair4_messages_thread_fk_exact: false,
+        pair4_threads_report_owner_fk_exact: false,
+      };
       writeFileSync(
         afterObsPath,
         `${JSON.stringify(
-          {
-            history_versions: [PAIR_CANONICAL_VERSIONS[0]],
-            external_predecessor_count: 1,
-            version_object_state: {
-              ...Object.fromEntries(PAIR_CANONICAL_VERSIONS.map((v) => [v, 'ABSENT' as const])),
-              [PAIR_CANONICAL_VERSIONS[0]]: 'EXACT',
-            },
-            fulfill_catalog: {
-              prosrc_md5: PAIR_FULFILL_PROSRC_MD5.pair1,
-              signature_present: true,
-              security_definer: true,
-              search_path_exact: true,
-              service_role_execute: true,
-              anon_execute: false,
-              authenticated_execute: false,
-            },
-            consult_threads_present: false,
-            consult_messages_present: false,
-            consult_send_commits_present: false,
-            consult_reserve_security_exact: false,
-            cascade_fk_exact_count: 0,
-            consult_thread_fk_total_count: 0,
-            pair1_owner_unique_exact: true,
-            pair1_identity_trigger_exact: true,
-            pair1_identity_owner_fk_exact: true,
-            pair2_checkout_fns_exact: false,
-            pair2_classify_fn_exact: false,
-            pair4_rls_force_all_exact: false,
-            pair4_commit_fns_exact: false,
-            pair4_ensure_fn_exact: false,
-            pair4_backfill_fn_exact: false,
-            pair4_messages_thread_fk_exact: false,
-            pair4_threads_report_owner_fk_exact: false,
-          } satisfies PairApplyObservation,
+          buildPairApplyObservationEnvelope({
+            acquisition_evidence_class: 'LOCAL_SYNTHETIC_PROOF',
+            pair_apply_observation: afterObservation,
+            pair_apply_observation_preparation_ready: true,
+            pair_apply_observation_failed_flags: [],
+            pair_observed_preflight_identity: afterP1.preflightRow.pair_observed_preflight_identity as string,
+            manifest_preflight_sha256: manifestObserve.preflight.sha256,
+            manifest_postcheck_sha256: manifestObserve.postcheck.sha256,
+            executor_session_id: sessionId,
+          }),
           null,
           2,
         )}\n`,
