@@ -31,6 +31,7 @@ import {
   PAIR_PRODUCTION_HUMAN_EXECUTOR_MODULE_ID,
   PAIR_PRODUCTION_SESSION_POOLER_HOST,
   PAIR_PRODUCTION_STRIPE_WEBHOOK_URL,
+  PAIR_CANONICAL_VERSIONS,
   PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT,
   PAIR_SELECTED_CUTOVER_SOLUTION,
   PAIR_VERCEL_CUTOVER_CLERK_RULE_NAME,
@@ -422,7 +423,13 @@ export async function runPairProductionHumanExecutorCli(
         flagString(flags, 'observed-schema-identity') ??
         undefined,
     });
-    process.stdout.write(`${JSON.stringify(prep, null, 2)}\n`);
+    const prepJson = `${JSON.stringify(prep, null, 2)}\n`;
+    process.stdout.write(prepJson);
+    const prepOutPath = flagString(flags, 'output');
+    if (prepOutPath) {
+      const resolvedPrepOut = isAbsolute(prepOutPath) ? prepOutPath : join(root, prepOutPath);
+      writeFileSync(resolvedPrepOut, prepJson, 'utf8');
+    }
     if (!prep.preparation_ready) {
       return finish({ ok: false, failed_flags: [...prep.failed_flags] });
     }
@@ -570,13 +577,18 @@ export async function runPairProductionHumanExecutorCli(
     const sessionId = flagString(flags, 'executor-session-id');
     const stripeProbePath = flagString(flags, 'stripe-probe-json');
     const clerkProbePath = flagString(flags, 'clerk-probe-json');
+    const trafficExactVersion = flagString(flags, 'traffic-exact-version');
     const outPath = flagString(flags, 'output');
     if (!sessionId || sessionId.length < 8) {
       return finish({ ok: false, failed_flags: ['HOLD_PAIR_EXECUTOR_SESSION_ID'] });
     }
+    if (!trafficExactVersion || !PAIR_CANONICAL_VERSIONS.includes(trafficExactVersion)) {
+      return finish({ ok: false, failed_flags: ['HOLD_PAIR_TRAFFIC_EXACT_VERSION_INVALID'] });
+    }
     if (!outPath) {
       return finish({ ok: false, failed_flags: ['HOLD_PAIR_TRAFFIC_EVIDENCE_OUTPUT_MISSING'] });
     }
+    const trafficProtectionWindow = pairProductionTrafficProtectionRequiredForVersion(trafficExactVersion);
     const readProbeFile = (p: string | null) => {
       if (!p) return null;
       const resolved = isAbsolute(p) ? p : join(root, p);
@@ -593,6 +605,8 @@ export async function runPairProductionHumanExecutorCli(
       {
         stripe_deny_probe: stripeProbe,
         clerk_deny_probe: clerkProbe,
+        stripe_hold_required: trafficProtectionWindow.stripe_hold_required,
+        clerk_hold_required: trafficProtectionWindow.clerk_hold_required,
       },
       flags,
       sessionId,
@@ -684,11 +698,19 @@ export async function runPairProductionHumanExecutorCli(
     isAbsolute(pathFlag) ? pathFlag : join(root, pathFlag);
 
   if (command === 'observe') {
+    const emitPairApplyObservationOnly = flagTrue(flags, 'emit-pair-apply-observation-only');
+    const pairApplyObservationOutput = flagString(flags, 'pair-apply-observation-output');
     if (!flagTrue(flags, 'human-production-read-only-session-authorized')) {
       return finish({ ok: false, failed_flags: ['HOLD_PAIR_PRODUCTION_READ_ONLY_AUTH_MISSING'] });
     }
-    if (!syntheticProof && !authorityPath) {
+    if (!syntheticProof && !authorityPath && !emitPairApplyObservationOnly) {
       return finish({ ok: false, failed_flags: ['HOLD_PAIR_AUTHORITY_PATH_MISSING'] });
+    }
+    if (emitPairApplyObservationOnly && !syntheticProof) {
+      return finish({
+        ok: false,
+        failed_flags: ['HOLD_PAIR_APPLY_OBSERVATION_EMISSION_REQUIRES_SYNTHETIC_LOCAL_PROOF'],
+      });
     }
     const observedProductionDeploymentCommit = resolveObservedProductionDeploymentCommit();
     if (!observedProductionDeploymentCommit) {
@@ -704,7 +726,39 @@ export async function runPairProductionHumanExecutorCli(
     const authorityAbsPath = authorityPath ? resolveAuthorityAbsPath(authorityPath) : null;
     let authorityDoc: ProductionDeploymentMigrationAuthority | null = null;
     let authorityBinding: PairProductionHumanExecutorAuthorityBinding;
-    if (!syntheticProof) {
+    if (emitPairApplyObservationOnly) {
+      const bindingIssued = issuePairProductionHumanExecutorAuthorityBinding({
+        authority: {
+          schema_version: 'm55_production_deployment_migration_authority_v1',
+          approved_preflight_identity: '0'.repeat(32),
+          approved_required_apply_versions: [],
+          approved_feature_head: approvedFeatureHead,
+          current_production_deployment_commit: PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT,
+          current_schema_identity: 'pair-apply-observation-emission',
+          execution_nonce_hash: 'pair-apply-observation-emission',
+          approved_main_commit: approvedFeatureHead,
+          approved_migration_registry: [],
+        } as unknown as ProductionDeploymentMigrationAuthority,
+        executor_session_id: sessionId,
+        observed_feature_head: approvedFeatureHead,
+        observed_main_commit: identity.observed_main_commit,
+        observed_current_production_deployment_commit: observedProductionDeploymentCommit,
+        observed_registry_sha256: registryShaObserve,
+        observed_pair_preflight_identity: '0'.repeat(32),
+        observed_schema_identity: '0'.repeat(32),
+        observed_required_apply_versions: [],
+        manifest_preflight_sha256: manifestObserve.preflight.sha256,
+        manifest_postcheck_sha256: manifestObserve.postcheck.sha256,
+        now: new Date(deps.nowMs?.() ?? Date.now()),
+        evidence_class: 'LOCAL_SYNTHETIC_PROOF',
+        operation: 'READ_ONLY',
+        root,
+      });
+      if (!bindingIssued.ok) {
+        return finish({ ok: false, failed_flags: bindingIssued.failed_flags });
+      }
+      authorityBinding = bindingIssued.binding;
+    } else if (!syntheticProof) {
       const loaded = loadAuthorityJson(root, authorityPath);
       if ('error' in loaded) return finish({ ok: false, failed_flags: [loaded.error] });
       authorityDoc = loaded;
@@ -826,6 +880,34 @@ export async function runPairProductionHumanExecutorCli(
       }
       authorityBinding = rebound.binding;
     }
+    const pairApplyObservation = sealed.session.pair_apply_observation;
+  const pairApplyObservationFailedFlags = sealed.session.pair_apply_observation_failed_flags ?? [];
+    if (pairApplyObservationOutput && pairApplyObservation) {
+      const resolvedObsOut = isAbsolute(pairApplyObservationOutput)
+        ? pairApplyObservationOutput
+        : join(root, pairApplyObservationOutput);
+      writeFileSync(
+        resolvedObsOut,
+        `${JSON.stringify(pairApplyObservation, null, 2)}\n`,
+        'utf8',
+      );
+    }
+    if (emitPairApplyObservationOnly) {
+      return finish({
+        ok: pairApplyObservationFailedFlags.length === 0,
+        command: 'observe',
+        emit_pair_apply_observation_only: true,
+        pair_apply_observation_output: pairApplyObservationOutput ?? null,
+        pair_apply_observation_preparation_ready: sealed.session.pair_apply_observation_preparation_ready === true,
+        failed_flags: [...pairApplyObservationFailedFlags],
+        pair_observed_preflight_identity:
+          sealed.session.acquisition_bundle.preflight_sql_row.pair_observed_preflight_identity,
+        pair_required_apply_versions:
+          sealed.session.acquisition_bundle.preflight_sql_row.pair_required_apply_versions,
+        executor_session_id: sessionId,
+        synthetic_local_proof: true,
+      });
+    }
     return finish({
       ok: true,
       command: 'observe',
@@ -843,6 +925,10 @@ export async function runPairProductionHumanExecutorCli(
         sealed.session.acquisition_bundle.preflight_sql_row.pair_required_apply_versions,
       pair_history_object_contract_green:
         sealed.session.acquisition_bundle.preflight_sql_row.pair_history_object_contract_green,
+      pair_apply_observation: pairApplyObservation ?? null,
+      pair_apply_observation_preparation_ready: sealed.session.pair_apply_observation_preparation_ready === true,
+      pair_apply_observation_failed_flags: [...pairApplyObservationFailedFlags],
+      pair_apply_observation_output: pairApplyObservationOutput ?? null,
       executor_session_id: sessionId,
       synthetic_local_proof: syntheticProof,
     });

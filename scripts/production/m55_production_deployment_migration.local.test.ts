@@ -191,6 +191,7 @@ import {
   releasePairProductionExecutionLatchAfterHumanReconciliation,
   validatePairProductionDeploymentMigrationAuthority,
   validatePairProductionAssembledTrafficEvidenceImmutability,
+  PAIR_APPLY_OBSERVATION_CATALOG_ACQUISITION_SQL,
   PAIR_PRODUCTION_TRAFFIC_EVIDENCE_MAX_AGE_MS,
   type PairProductionTrafficProtectionEvidence,
   type PairProductionVercelDenyProbeEvidence,
@@ -3001,162 +3002,7 @@ async function pairP5RunPreflightAndPostcheckProof(client: Client): Promise<{
   return { preflight, postcheck };
 }
 
-const PAIR_DISPOSABLE_CATALOG_OBSERVATION_SQL = `
-SELECT
-  COALESCE((SELECT array_agg(version::text ORDER BY version::text) FROM supabase_migrations.schema_migrations), ARRAY[]::text[]) AS history_versions,
-  (SELECT count(*)::int FROM supabase_migrations.schema_migrations WHERE version = $1) AS external_predecessor_count,
-  (SELECT md5(p.prosrc) FROM pg_proc p WHERE p.oid = to_regprocedure('public.m55_fulfill_compatibility_report_v1(uuid, text, text)')) AS fulfill_prosrc_md5,
-  to_regprocedure('public.m55_fulfill_compatibility_report_v1(uuid, text, text)') IS NOT NULL AS fulfill_signature_present,
-  COALESCE((SELECT p.prosecdef FROM pg_proc p WHERE p.oid = to_regprocedure('public.m55_fulfill_compatibility_report_v1(uuid, text, text)')), false) AS fulfill_security_definer,
-  EXISTS (
-    SELECT 1 FROM pg_proc p
-    WHERE p.oid = to_regprocedure('public.m55_fulfill_compatibility_report_v1(uuid, text, text)')
-      AND EXISTS (SELECT 1 FROM unnest(COALESCE(p.proconfig, ARRAY[]::text[])) cfg WHERE cfg = 'search_path=public, pg_temp')
-  ) AS fulfill_search_path_exact,
-  EXISTS (
-    SELECT 1 FROM pg_proc p
-    WHERE p.oid = to_regprocedure('public.m55_fulfill_compatibility_report_v1(uuid, text, text)')
-      AND has_function_privilege('service_role', p.oid, 'EXECUTE')
-  ) AS fulfill_service_role_execute,
-  EXISTS (
-    SELECT 1 FROM pg_proc p
-    WHERE p.oid = to_regprocedure('public.m55_fulfill_compatibility_report_v1(uuid, text, text)')
-      AND has_function_privilege('anon', p.oid, 'EXECUTE')
-  ) AS fulfill_anon_execute,
-  EXISTS (
-    SELECT 1 FROM pg_proc p
-    WHERE p.oid = to_regprocedure('public.m55_fulfill_compatibility_report_v1(uuid, text, text)')
-      AND has_function_privilege('authenticated', p.oid, 'EXECUTE')
-  ) AS fulfill_authenticated_execute,
-  to_regclass('public.compatibility_consult_threads') IS NOT NULL AS consult_threads_present,
-  to_regclass('public.compatibility_consult_messages') IS NOT NULL AS consult_messages_present,
-  to_regclass('public.compatibility_consult_send_commits') IS NOT NULL AS consult_send_commits_present,
-  EXISTS (
-    SELECT 1 FROM pg_proc p
-    WHERE p.oid = to_regprocedure('public.m55_compatibility_consult_send_reserve_v1(text, uuid, uuid, text, text)')
-      AND p.prosecdef
-      AND EXISTS (SELECT 1 FROM unnest(COALESCE(p.proconfig, ARRAY[]::text[])) cfg WHERE cfg = 'search_path=public, pg_temp')
-      AND has_function_privilege('service_role', p.oid, 'EXECUTE')
-      AND NOT has_function_privilege('anon', p.oid, 'EXECUTE')
-      AND NOT has_function_privilege('authenticated', p.oid, 'EXECUTE')
-  ) AS consult_reserve_security_exact,
-  (
-    SELECT count(*)::int
-    FROM pg_constraint con
-    JOIN pg_class src ON src.oid = con.conrelid
-    JOIN pg_namespace sns ON sns.oid = src.relnamespace
-    WHERE sns.nspname = 'public'
-      AND src.relname = 'compatibility_consult_send_commits'
-      AND src.relkind = 'r'
-      AND con.contype = 'f'
-      AND con.confrelid = (
-        SELECT c.oid FROM pg_class c
-        JOIN pg_namespace n ON n.oid = c.relnamespace
-        WHERE n.nspname = 'public' AND c.relname = 'compatibility_consult_threads' AND c.relkind = 'r'
-      )
-      AND con.confdeltype = 'c'
-      AND con.confupdtype = 'a'
-      AND con.confmatchtype = 's'
-      AND con.convalidated
-      AND NOT con.condeferrable
-      AND NOT con.condeferred
-  ) AS cascade_fk_exact_count,
-  (
-    SELECT count(*)::int
-    FROM pg_constraint con
-    JOIN pg_class src ON src.oid = con.conrelid
-    JOIN pg_namespace sns ON sns.oid = src.relnamespace
-    WHERE sns.nspname = 'public'
-      AND src.relname = 'compatibility_consult_send_commits'
-      AND src.relkind = 'r'
-      AND con.contype = 'f'
-      AND con.confrelid = (
-        SELECT c.oid FROM pg_class c
-        JOIN pg_namespace n ON n.oid = c.relnamespace
-        WHERE n.nspname = 'public' AND c.relname = 'compatibility_consult_threads' AND c.relkind = 'r'
-      )
-  ) AS consult_thread_fk_total_count,
-  EXISTS (
-    SELECT 1 FROM pg_constraint con
-    JOIN pg_class rel ON rel.oid = con.conrelid
-    JOIN pg_namespace ns ON ns.oid = rel.relnamespace
-    WHERE ns.nspname = 'public'
-      AND rel.relname = 'compatibility_owned_reports'
-      AND con.contype = 'u'
-      AND con.conname = 'compatibility_owned_reports_id_owner_unique'
-      AND con.convalidated
-  ) AS pair1_owner_unique_exact,
-  EXISTS (
-    SELECT 1 FROM pg_trigger tg
-    JOIN pg_class c ON c.oid = tg.tgrelid
-    JOIN pg_namespace n ON n.oid = c.relnamespace
-    WHERE n.nspname = 'public'
-      AND c.relname = 'compatibility_owned_report_identity_links'
-      AND tg.tgname = 'compatibility_owned_report_identity_immutable'
-      AND NOT tg.tgisinternal
-      AND (tg.tgtype & 16) = 16
-  ) AS pair1_identity_trigger_exact,
-  EXISTS (
-    SELECT 1 FROM pg_constraint con
-    JOIN pg_class src ON src.oid = con.conrelid
-    JOIN pg_namespace sns ON sns.oid = src.relnamespace
-    WHERE sns.nspname = 'public'
-      AND src.relname = 'compatibility_owned_report_identity_links'
-      AND con.conname = 'compatibility_owned_report_identity_links_report_owner_fk'
-      AND con.confdeltype = 'c'
-  ) AS pair1_identity_owner_fk_exact,
-  (
-    to_regprocedure('public.m55_acquire_compatibility_checkout_create_slot_v1(uuid, text, uuid)') IS NOT NULL
-    AND to_regprocedure('public.m55_cas_attach_compatibility_checkout_session_v1(uuid, text, text, timestamptz, uuid)') IS NOT NULL
-    AND to_regprocedure('public.m55_cas_release_compatibility_checkout_expired_v1(uuid, text, text, text, text)') IS NOT NULL
-  ) AS pair2_checkout_fns_exact,
-  EXISTS (
-    SELECT 1 FROM pg_proc p
-    WHERE p.oid = to_regprocedure('public.m55_classify_pending_checkout_context_v1(public.compatibility_purchase_contexts)')
-      AND p.prosecdef = false
-  ) AS pair2_classify_fn_exact,
-  (
-    SELECT count(*)::int
-    FROM pg_class c
-    JOIN pg_namespace n ON n.oid = c.relnamespace
-    WHERE n.nspname = 'public'
-      AND c.relname IN (
-        'compatibility_consult_threads',
-        'compatibility_consult_messages',
-        'compatibility_consult_send_commits'
-      )
-      AND c.relkind = 'r'
-      AND c.relrowsecurity
-      AND c.relforcerowsecurity
-  ) = 3 AS pair4_rls_force_all_exact,
-  (
-    to_regprocedure('public.m55_compatibility_consult_send_release_v1(text, uuid, text, uuid)') IS NOT NULL
-    AND to_regprocedure('public.m55_compatibility_consult_reply_commit(text, uuid, uuid, text, text, text, uuid, timestamptz)') IS NOT NULL
-  ) AS pair4_commit_fns_exact,
-  to_regprocedure('public.m55_ensure_compatibility_included_reply_thread_v1(uuid, text)') IS NOT NULL AS pair4_ensure_fn_exact,
-  to_regprocedure('public.m55_backfill_compatibility_included_reply_threads_v1()') IS NOT NULL AS pair4_backfill_fn_exact,
-  EXISTS (
-    SELECT 1 FROM pg_constraint con
-    JOIN pg_class src ON src.oid = con.conrelid
-    JOIN pg_namespace sns ON sns.oid = src.relnamespace
-    JOIN pg_class tgt ON tgt.oid = con.confrelid
-    JOIN pg_namespace tns ON tns.oid = tgt.relnamespace
-    WHERE sns.nspname = 'public' AND tns.nspname = 'public'
-      AND src.relname = 'compatibility_consult_messages'
-      AND tgt.relname = 'compatibility_consult_threads'
-      AND con.contype = 'f'
-      AND con.confdeltype = 'c'
-  ) AS pair4_messages_thread_fk_exact,
-  EXISTS (
-    SELECT 1 FROM pg_constraint con
-    JOIN pg_class src ON src.oid = con.conrelid
-    JOIN pg_namespace sns ON sns.oid = src.relnamespace
-    WHERE sns.nspname = 'public'
-      AND src.relname = 'compatibility_consult_threads'
-      AND con.conname = 'compatibility_consult_threads_report_owner_fk'
-      AND con.confdeltype = 'c'
-  ) AS pair4_threads_report_owner_fk_exact
-`;
+const PAIR_DISPOSABLE_CATALOG_OBSERVATION_SQL = PAIR_APPLY_OBSERVATION_CATALOG_ACQUISITION_SQL;
 
 async function pairP5ReadApplyObservationFromDisposablePg(client: Client): Promise<PairApplyObservation> {
   const probe = await client.query(PAIR_DISPOSABLE_CATALOG_OBSERVATION_SQL, [PAIR_P5_EXTERNAL_PREDECESSOR_VERSION]);
@@ -5851,44 +5697,383 @@ describe('pair p5 HTTP route reuse and cutover mechanism inventory', () => {
     );
   });
 
-  it('137. CLI apply-one synthetic path: observe→decide→one-version ACK/postcheck without Production trust', async () => {
-    const identity = 'd'.repeat(32);
-    const sessionId = 'sess-synthetic-cli-137';
-    const featureHead = PAIR_P5_REVIEW_BASELINE_FEATURE_HEAD_PIN;
-    const wallMs = 1_700_000_000_000;
-    const preRow = {
+  function pairP5SyntheticObservationSqlFixtures(
+    phase: 'p1_initial' | 'after_p1',
+  ): {
+    preflightRow: Record<string, unknown>;
+    catalogRow: Record<string, unknown>;
+    proofRow: Record<string, unknown>;
+    nextTrafficVersion: string;
+  } {
+    const absentObjects = Object.fromEntries(
+      PAIR_CANONICAL_VERSIONS.map((v) => [v, 'ABSENT' as const]),
+    );
+    const baseObs: PairApplyObservation =
+      phase === 'p1_initial'
+        ? {
+            history_versions: [],
+            external_predecessor_count: 1,
+            version_object_state: absentObjects,
+            fulfill_catalog: {
+              prosrc_md5: PAIR_FULFILL_PROSRC_MD5.base_20260713,
+              signature_present: true,
+              security_definer: true,
+              search_path_exact: true,
+              service_role_execute: true,
+              anon_execute: false,
+              authenticated_execute: false,
+            },
+            consult_threads_present: false,
+            consult_messages_present: false,
+            consult_send_commits_present: false,
+            consult_reserve_security_exact: false,
+            cascade_fk_exact_count: 0,
+            consult_thread_fk_total_count: 0,
+            pair1_owner_unique_exact: false,
+            pair1_identity_trigger_exact: false,
+            pair1_identity_owner_fk_exact: false,
+            pair2_checkout_fns_exact: false,
+            pair2_classify_fn_exact: false,
+            pair4_rls_force_all_exact: false,
+            pair4_commit_fns_exact: false,
+            pair4_ensure_fn_exact: false,
+            pair4_backfill_fn_exact: false,
+            pair4_messages_thread_fk_exact: false,
+            pair4_threads_report_owner_fk_exact: false,
+          }
+        : {
+            history_versions: [PAIR_CANONICAL_VERSIONS[0]],
+            external_predecessor_count: 1,
+            version_object_state: { ...absentObjects, [PAIR_CANONICAL_VERSIONS[0]]: 'EXACT' },
+            fulfill_catalog: {
+              prosrc_md5: PAIR_FULFILL_PROSRC_MD5.pair1,
+              signature_present: true,
+              security_definer: true,
+              search_path_exact: true,
+              service_role_execute: true,
+              anon_execute: false,
+              authenticated_execute: false,
+            },
+            consult_threads_present: false,
+            consult_messages_present: false,
+            consult_send_commits_present: false,
+            consult_reserve_security_exact: false,
+            cascade_fk_exact_count: 0,
+            consult_thread_fk_total_count: 0,
+            pair1_owner_unique_exact: true,
+            pair1_identity_trigger_exact: true,
+            pair1_identity_owner_fk_exact: true,
+            pair2_checkout_fns_exact: false,
+            pair2_classify_fn_exact: false,
+            pair4_rls_force_all_exact: false,
+            pair4_commit_fns_exact: false,
+            pair4_ensure_fn_exact: false,
+            pair4_backfill_fn_exact: false,
+            pair4_messages_thread_fk_exact: false,
+            pair4_threads_report_owner_fk_exact: false,
+          };
+    const plan = computePairApplySetFromObservation(baseObs);
+    const verdicts = PAIR_CANONICAL_VERSIONS.map((v) => baseObs.version_object_state[v] ?? 'UNKNOWN');
+    const preflightRow: Record<string, unknown> = {
       pair_program_id: PAIR_P5_PRODUCTION_PROGRAM_ID,
       pair_versions: [...PAIR_CANONICAL_VERSIONS],
-      pair_per_version_statuses: [
-        'REQUIRED_APPLY',
-        'REQUIRED_APPLY',
-        'REQUIRED_APPLY',
-        'REQUIRED_APPLY',
-        'REQUIRED_APPLY',
-      ],
-      pair_observed_preflight_identity: identity,
-      pair_required_apply_versions: [...PAIR_CANONICAL_VERSIONS],
-      pair_history_object_contract_green: false,
-      pair_observation_preview_ledger_count: 0,
-      pair_observation_external_predecessor_count: 1,
+      pair_per_version_statuses: plan.per_version_plan.map((entry) => entry.status),
+      pair_observed_preflight_identity: plan.preflight_identity,
+      pair_required_apply_versions: [...plan.required_apply_versions],
+      pair_history_object_contract_green: plan.pair_history_object_contract_green,
+      pair_observation_preview_ledger_count: countPairPreviewLedgerInObservedHistory(baseObs.history_versions),
+      pair_observation_external_predecessor_count: baseObs.external_predecessor_count,
       pair_runtime_catalog_binding: 'UNWIRED',
       pair_production_authorization: 'HOLD_RUNTIME_CATALOG_UNBOUND',
       pair_catalog_observation_trust_class: 'SELECT_ONLY_UNVERIFIED',
       pair_expected_production_project: PAIR_P5_PRODUCTION_PROJECT,
+      pair_object_verdict_o1: verdicts[0],
+      pair_object_verdict_o2: verdicts[1],
+      pair_object_verdict_o3: verdicts[2],
+      pair_object_verdict_o4: verdicts[3],
+      pair_object_verdict_o5: verdicts[4],
     };
-    const postRow = {
-      ...preRow,
-      pair_per_version_statuses: [
-        'APPLIED_EXACT',
-        'REQUIRED_APPLY',
-        'REQUIRED_APPLY',
-        'REQUIRED_APPLY',
-        'REQUIRED_APPLY',
-      ],
-      pair_required_apply_versions: [...PAIR_CANONICAL_VERSIONS.slice(1)],
+    const catalogRow: Record<string, unknown> = {
+      history_versions: [...baseObs.history_versions],
+      external_predecessor_count: baseObs.external_predecessor_count,
+      fulfill_prosrc_md5: baseObs.fulfill_catalog?.prosrc_md5 ?? null,
+      fulfill_signature_present: baseObs.fulfill_catalog?.signature_present === true,
+      fulfill_security_definer: baseObs.fulfill_catalog?.security_definer === true,
+      fulfill_search_path_exact: baseObs.fulfill_catalog?.search_path_exact === true,
+      fulfill_service_role_execute: baseObs.fulfill_catalog?.service_role_execute === true,
+      fulfill_anon_execute: baseObs.fulfill_catalog?.anon_execute === true,
+      fulfill_authenticated_execute: baseObs.fulfill_catalog?.authenticated_execute === true,
+      consult_threads_present: baseObs.consult_threads_present === true,
+      consult_messages_present: baseObs.consult_messages_present === true,
+      consult_send_commits_present: baseObs.consult_send_commits_present === true,
+      consult_reserve_security_exact: baseObs.consult_reserve_security_exact === true,
+      cascade_fk_exact_count: baseObs.cascade_fk_exact_count,
+      consult_thread_fk_total_count: baseObs.consult_thread_fk_total_count,
+      pair1_owner_unique_exact: baseObs.pair1_owner_unique_exact === true,
+      pair1_identity_trigger_exact: baseObs.pair1_identity_trigger_exact === true,
+      pair1_identity_owner_fk_exact: baseObs.pair1_identity_owner_fk_exact === true,
+      pair2_checkout_fns_exact: baseObs.pair2_checkout_fns_exact === true,
+      pair2_classify_fn_exact: baseObs.pair2_classify_fn_exact === true,
+      pair4_rls_force_all_exact: baseObs.pair4_rls_force_all_exact === true,
+      pair4_commit_fns_exact: baseObs.pair4_commit_fns_exact === true,
+      pair4_ensure_fn_exact: baseObs.pair4_ensure_fn_exact === true,
+      pair4_backfill_fn_exact: baseObs.pair4_backfill_fn_exact === true,
+      pair4_messages_thread_fk_exact: baseObs.pair4_messages_thread_fk_exact === true,
+      pair4_threads_report_owner_fk_exact: baseObs.pair4_threads_report_owner_fk_exact === true,
     };
-    let observationPhase: 'fresh' | 'precommit' | 'postcommit' = 'fresh';
-    const catalogForPhase = () => (observationPhase === 'fresh' ? preRow : postRow);
+    return {
+      preflightRow,
+      catalogRow,
+      proofRow: preflightRow,
+      nextTrafficVersion: plan.required_apply_versions[0] ?? PAIR_CANONICAL_VERSIONS[0],
+    };
+  }
+
+  function pairP5SyntheticCliObservationQueryHandler(input: {
+    preflightRow: Record<string, unknown>;
+    catalogRow: Record<string, unknown>;
+    proofRow: Record<string, unknown>;
+    postRow?: Record<string, unknown>;
+    observationPhaseRef?: { current: 'fresh' | 'precommit' | 'postcommit' };
+    applyPlan?: { migration_name: string };
+  }) {
+    const catalogForPhase = () =>
+      input.observationPhaseRef?.current === 'postcommit' && input.postRow
+        ? input.postRow
+        : input.preflightRow;
+    return (sql: string) => {
+      if (sql.includes('pg_advisory_xact_lock')) {
+        return { rows: [{ pg_advisory_xact_lock: true }], rowCount: 1 };
+      }
+      if (/^BEGIN\b/i.test(sql) || /^COMMIT\b/i.test(sql) || /^ROLLBACK\b/i.test(sql)) {
+        return { rows: [], rowCount: 0 };
+      }
+      if (/^SET TRANSACTION\b/i.test(sql) || sql.includes('set_config(') || /^SET LOCAL\b/i.test(sql)) {
+        return { rows: [], rowCount: 0 };
+      }
+      if (sql.includes('history_versions') && sql.includes('fulfill_prosrc_md5')) {
+        return { rows: [{ ...input.catalogRow }], rowCount: 1 };
+      }
+      if (sql.includes('pair_object_verdict_o1')) {
+        return { rows: [{ ...input.proofRow }], rowCount: 1 };
+      }
+      if (sql.includes('m55_production_migration_preflight.sql') || sql.includes('READ-ONLY — M55 Production migration preflight')) {
+        return { rows: [{ ...catalogForPhase() }], rowCount: 1 };
+      }
+      if (
+        sql.includes('m55_production_migration_postcheck.sql') ||
+        sql.includes('migration integrated postcheck')
+      ) {
+        return { rows: [{ ...catalogForPhase() }], rowCount: 1 };
+      }
+      if (input.applyPlan && (sql === HISTORY_INSERT_SQL_METADATA || sql.includes('INSERT INTO supabase_migrations.schema_migrations'))) {
+        if (input.observationPhaseRef) input.observationPhaseRef.current = 'precommit';
+        return { rows: [], rowCount: 1 };
+      }
+      if (
+        input.applyPlan &&
+        sql.includes('FROM supabase_migrations.schema_migrations') &&
+        sql.includes('WHERE version = $1')
+      ) {
+        return {
+          rows: [{ version: PAIR_CANONICAL_VERSIONS[0], name: input.applyPlan.migration_name }],
+          rowCount: 1,
+        };
+      }
+      return { rows: [], rowCount: 0 };
+    };
+  }
+
+  it('138. CLI producer/consumer: observe PairApplyObservation -> prepare; traffic exact-version assembly', async () => {
+    const featureHead = PAIR_P5_REVIEW_BASELINE_FEATURE_HEAD_PIN;
+    const sessionId = 'sess-cli-producer-consumer-138';
+    const wallMs = 1_700_000_100_000;
+    const p1 = pairP5SyntheticObservationSqlFixtures('p1_initial');
+    const client = new FakeExecutionPgClient(
+      {
+        host: PAIR_PRODUCTION_SESSION_POOLER_HOST,
+        port: 5432,
+        database: 'postgres',
+        user: PAIR_PRODUCTION_CONNECTION_USER,
+        password: 'synthetic-not-a-live-secret',
+        sslmode: 'require',
+        tlsCaPem: pairProductionTestPinnedCaPem(),
+        tlsTrustProfile: TLS_TRUST_PROFILE,
+        tlsServerName: PAIR_PRODUCTION_SESSION_POOLER_HOST,
+        connectionTimeoutMillis: 1000,
+      },
+      { queryHandler: pairP5SyntheticCliObservationQueryHandler(p1) },
+    );
+    await client.connect();
+    const { writeFileSync, readFileSync, unlinkSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const obsPath = join(tmpdir(), `m55-obs-${randomUUID()}.json`);
+    const { runPairProductionHumanExecutorCli } = await import('./m55_pair_production_human_executor.ts');
+    try {
+      const observeCode = await runPairProductionHumanExecutorCli(
+        [
+          'observe',
+          '--emit-pair-apply-observation-only',
+          '--human-production-read-only-session-authorized',
+          '--approved-feature-head',
+          featureHead,
+          '--executor-session-id',
+          sessionId,
+          '--pair-apply-observation-output',
+          obsPath,
+        ],
+        {
+          gitHead: () => featureHead,
+          nowMs: () => wallMs,
+          synthetic_local_proof: true,
+          createClient: () => client,
+          acquireCredentials: async () =>
+            acquireSecureStdinConnectionConfig({
+              readBytes: () =>
+                pairProductionTestStdinConfig(
+                  PAIR_PRODUCTION_SESSION_POOLER_HOST,
+                  PAIR_PRODUCTION_CONNECTION_USER,
+                ),
+            }),
+        },
+      );
+      assert.equal(observeCode, 0);
+      const emittedObs = JSON.parse(readFileSync(obsPath, 'utf8')) as PairApplyObservation;
+      const afterP1 = pairP5SyntheticObservationSqlFixtures('after_p1');
+      assert.equal(emittedObs.history_versions.length, 0);
+      const prepPath = join(tmpdir(), `m55-prep-${randomUUID()}.json`);
+      const prepCode = await runPairProductionHumanExecutorCli(
+        [
+          'prepare-authority-fields',
+          '--pair-apply-observation-json',
+          obsPath,
+          '--output',
+          prepPath,
+          '--observed-main-commit',
+          FUTURE_MAIN,
+          '--approved-feature-head',
+          featureHead,
+          '--observed-production-deployment-commit',
+          PAIR_P5_OBSERVED_PRODUCTION_DEPLOY,
+          '--observed-preflight-identity',
+          p1.preflightRow.pair_observed_preflight_identity as string,
+        ],
+        { gitHead: () => featureHead },
+      );
+      assert.equal(prepCode, 0);
+      const prep = JSON.parse(readFileSync(prepPath, 'utf8')) as {
+        preparation_ready: boolean;
+        authority_draft: ProductionDeploymentMigrationAuthority;
+      };
+      assert.equal(prep.preparation_ready, true);
+      assert.equal(prep.authority_draft.approved_per_version_plan[0]?.status, 'REQUIRED_APPLY');
+
+      const afterObsPath = join(tmpdir(), `m55-obs-after-p1-${randomUUID()}.json`);
+      writeFileSync(
+        afterObsPath,
+        `${JSON.stringify(
+          {
+            history_versions: [PAIR_CANONICAL_VERSIONS[0]],
+            external_predecessor_count: 1,
+            version_object_state: {
+              ...Object.fromEntries(PAIR_CANONICAL_VERSIONS.map((v) => [v, 'ABSENT' as const])),
+              [PAIR_CANONICAL_VERSIONS[0]]: 'EXACT',
+            },
+            fulfill_catalog: {
+              prosrc_md5: PAIR_FULFILL_PROSRC_MD5.pair1,
+              signature_present: true,
+              security_definer: true,
+              search_path_exact: true,
+              service_role_execute: true,
+              anon_execute: false,
+              authenticated_execute: false,
+            },
+            consult_threads_present: false,
+            consult_messages_present: false,
+            consult_send_commits_present: false,
+            consult_reserve_security_exact: false,
+            cascade_fk_exact_count: 0,
+            consult_thread_fk_total_count: 0,
+            pair1_owner_unique_exact: true,
+            pair1_identity_trigger_exact: true,
+            pair1_identity_owner_fk_exact: true,
+            pair2_checkout_fns_exact: false,
+            pair2_classify_fn_exact: false,
+            pair4_rls_force_all_exact: false,
+            pair4_commit_fns_exact: false,
+            pair4_ensure_fn_exact: false,
+            pair4_backfill_fn_exact: false,
+            pair4_messages_thread_fk_exact: false,
+            pair4_threads_report_owner_fk_exact: false,
+          } satisfies PairApplyObservation,
+          null,
+          2,
+        )}\n`,
+        'utf8',
+      );
+      const afterPrepPath = join(tmpdir(), `m55-prep-after-${randomUUID()}.json`);
+      const afterPrepCode = await runPairProductionHumanExecutorCli(
+        [
+          'prepare-authority-fields',
+          '--pair-apply-observation-json',
+          afterObsPath,
+          '--output',
+          afterPrepPath,
+          '--observed-preflight-identity',
+          afterP1.preflightRow.pair_observed_preflight_identity as string,
+        ],
+        { gitHead: () => featureHead },
+      );
+      assert.equal(afterPrepCode, 0);
+      const afterPrep = JSON.parse(readFileSync(afterPrepPath, 'utf8')) as {
+        authority_draft: ProductionDeploymentMigrationAuthority;
+      };
+      assert.equal(afterPrep.authority_draft.approved_per_version_plan[1]?.status, 'REQUIRED_APPLY');
+
+      const trafficCases = [
+        { version: PAIR_CANONICAL_VERSIONS[0], stripe: false, clerk: false },
+        { version: PAIR_CANONICAL_VERSIONS[2], stripe: true, clerk: false },
+        { version: PAIR_CANONICAL_VERSIONS[3], stripe: true, clerk: true },
+        { version: PAIR_CANONICAL_VERSIONS[4], stripe: false, clerk: true },
+      ] as const;
+      for (const trafficCase of trafficCases) {
+        const trafficPath = join(tmpdir(), `m55-traffic-${trafficCase.version}-${randomUUID()}.json`);
+        const assembleCode = await runPairProductionHumanExecutorCli(
+          [
+            'assemble-traffic-evidence',
+            '--executor-session-id',
+            sessionId,
+            '--traffic-exact-version',
+            trafficCase.version,
+            '--output',
+            trafficPath,
+            '--no-provider-endpoint-disable-attested',
+          ],
+          { nowMs: () => wallMs },
+        );
+        assert.equal(assembleCode, 0);
+        const assembled = JSON.parse(readFileSync(trafficPath, 'utf8')) as PairProductionTrafficProtectionEvidence;
+        assert.equal(assembled.stripe_hold_required, trafficCase.stripe);
+        assert.equal(assembled.clerk_hold_required, trafficCase.clerk);
+        assert.equal(assembled.evidence_assembled_at_ms, wallMs);
+        unlinkSync(trafficPath);
+      }
+      unlinkSync(afterObsPath);
+      unlinkSync(prepPath);
+      unlinkSync(afterPrepPath);
+    } finally {
+      unlinkSync(obsPath);
+    }
+  });
+
+  it('137. CLI apply-one synthetic path: observe→decide→one-version ACK/postcheck without Production trust', async () => {
+    const sessionId = 'sess-synthetic-cli-137';
+    const featureHead = PAIR_P5_REVIEW_BASELINE_FEATURE_HEAD_PIN;
+    const wallMs = 1_700_000_000_000;
+    const p1Fixtures = pairP5SyntheticObservationSqlFixtures('p1_initial');
+    const identity = String(p1Fixtures.preflightRow.pair_observed_preflight_identity);
+    const postFixtures = pairP5SyntheticObservationSqlFixtures('after_p1');
+    const observationPhaseRef = { current: 'fresh' as 'fresh' | 'precommit' | 'postcommit' };
     const applyPlan = preparePairProductionOneVersionApplyPlan(PAIR_CANONICAL_VERSIONS[0], ROOT);
     assert.equal(applyPlan.ok, true);
     if (!applyPlan.ok) return;
@@ -5907,40 +6092,14 @@ describe('pair p5 HTTP route reuse and cutover mechanism inventory', () => {
         connectionTimeoutMillis: 1000,
       },
       {
-        queryHandler: (sql) => {
-          if (sql.includes('pg_advisory_xact_lock')) {
-            return { rows: [{ pg_advisory_xact_lock: true }], rowCount: 1 };
-          }
-          if (/^BEGIN\b/i.test(sql) || /^COMMIT\b/i.test(sql) || /^ROLLBACK\b/i.test(sql)) {
-            return { rows: [], rowCount: 0 };
-          }
-          if (/^SET TRANSACTION\b/i.test(sql) || sql.includes('set_config(') || /^SET LOCAL\b/i.test(sql)) {
-            return { rows: [], rowCount: 0 };
-          }
-          if (sql.includes('m55_production_migration_preflight.sql') || sql.includes('READ-ONLY — M55 Production migration preflight')) {
-            return { rows: [{ ...catalogForPhase() }], rowCount: 1 };
-          }
-          if (
-            sql.includes('m55_production_migration_postcheck.sql') ||
-            sql.includes('migration integrated postcheck')
-          ) {
-            return { rows: [{ ...catalogForPhase() }], rowCount: 1 };
-          }
-          if (sql === HISTORY_INSERT_SQL_METADATA || sql.includes('INSERT INTO supabase_migrations.schema_migrations')) {
-            observationPhase = 'precommit';
-            return { rows: [], rowCount: 1 };
-          }
-          if (
-            sql.includes('FROM supabase_migrations.schema_migrations') &&
-            sql.includes('WHERE version = $1')
-          ) {
-            return {
-              rows: [{ version: PAIR_CANONICAL_VERSIONS[0], name: applyPlan.migration_name }],
-              rowCount: 1,
-            };
-          }
-          return { rows: [], rowCount: 0 };
-        },
+        queryHandler: pairP5SyntheticCliObservationQueryHandler({
+          preflightRow: p1Fixtures.preflightRow,
+          catalogRow: p1Fixtures.catalogRow,
+          proofRow: p1Fixtures.proofRow,
+          postRow: postFixtures.preflightRow,
+          observationPhaseRef,
+          applyPlan: { migration_name: applyPlan.migration_name },
+        }),
       },
     );
     await client.connect();

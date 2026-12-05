@@ -2341,6 +2341,9 @@ export function buildPairP5HumanAuthorityPreparationDraft(input: {
   if (applyPlan && input.observedPreflightIdentity && input.observedPreflightIdentity !== applyPlan.preflight_identity) {
     preparationFailed.push('HOLD_PAIR_AUTHORITY_PREPARATION_PREFLIGHT_OBSERVATION_MISMATCH');
   }
+  if (applyPlan?.stop_required) {
+    preparationFailed.push('HOLD_PAIR_AUTHORITY_PREPARATION_OBSERVATION_STOP_REQUIRED');
+  }
   const preflight = applyPlan?.preflight_identity ?? '';
   const applyVersions = applyPlan ? [...applyPlan.required_apply_versions] : [];
   const alreadyApplied = applyPlan ? [...applyPlan.already_applied_versions] : [];
@@ -5037,6 +5040,9 @@ export type PairProductionSealedSession = {
   transport_evidence_profile: typeof PAIR_PRODUCTION_TRANSPORT_EVIDENCE_PROFILE;
   live_socket_opened: boolean;
   registry_sha256: string;
+  pair_apply_observation?: PairApplyObservation;
+  pair_apply_observation_preparation_ready?: boolean;
+  pair_apply_observation_failed_flags?: readonly string[];
   /** Set when Human executor runs synthetic local proof — never elevates Production observation trust. */
   human_executor_synthetic_local_proof?: true;
 };
@@ -5377,6 +5383,11 @@ export async function sealPairProductionObservationViaLiveTransport(input: {
         live_socket_opened: true,
       };
     }
+    const pairApplyObservationAcquisition = await acquirePairApplyObservationFromConnectedClient({
+      client,
+      root,
+      preflight_sql_row: observed.preflight,
+    });
     const registrySha = computePairRegistrySha256(buildPairMigrationRegistryFromFiles(root));
     const draft: PairObservationAcquisitionBundle = {
       acquisition_channel: 'PRODUCTION_READ_ONLY_SESSION_SQL',
@@ -5399,6 +5410,9 @@ export async function sealPairProductionObservationViaLiveTransport(input: {
       transport_evidence_profile: PAIR_PRODUCTION_TRANSPORT_EVIDENCE_PROFILE,
       live_socket_opened: true,
       registry_sha256: registrySha,
+      pair_apply_observation: pairApplyObservationAcquisition.observation,
+      pair_apply_observation_preparation_ready: pairApplyObservationAcquisition.preparation_ready,
+      pair_apply_observation_failed_flags: pairApplyObservationAcquisition.failed_flags,
       ...(syntheticProof ? { human_executor_synthetic_local_proof: true as const } : {}),
     };
     PAIR_PRODUCTION_SEALED_SESSIONS.add(sealedSession);
@@ -7683,6 +7697,163 @@ export const PAIR_PRODUCTION_OBSERVATION_SESSION_SQL = [
   ...PAIR_DISPOSABLE_PG_PROOF_SESSION_SQL,
 ] as const;
 
+export const PAIR_APPLY_OBSERVATION_CATALOG_ACQUISITION_SQL = `
+SELECT
+  COALESCE((SELECT array_agg(version::text ORDER BY version::text) FROM supabase_migrations.schema_migrations), ARRAY[]::text[]) AS history_versions,
+  (SELECT count(*)::int FROM supabase_migrations.schema_migrations WHERE version = $1) AS external_predecessor_count,
+  (SELECT md5(p.prosrc) FROM pg_proc p WHERE p.oid = to_regprocedure('public.m55_fulfill_compatibility_report_v1(uuid, text, text)')) AS fulfill_prosrc_md5,
+  to_regprocedure('public.m55_fulfill_compatibility_report_v1(uuid, text, text)') IS NOT NULL AS fulfill_signature_present,
+  COALESCE((SELECT p.prosecdef FROM pg_proc p WHERE p.oid = to_regprocedure('public.m55_fulfill_compatibility_report_v1(uuid, text, text)')), false) AS fulfill_security_definer,
+  EXISTS (
+    SELECT 1 FROM pg_proc p
+    WHERE p.oid = to_regprocedure('public.m55_fulfill_compatibility_report_v1(uuid, text, text)')
+      AND EXISTS (SELECT 1 FROM unnest(COALESCE(p.proconfig, ARRAY[]::text[])) cfg WHERE cfg = 'search_path=public, pg_temp')
+  ) AS fulfill_search_path_exact,
+  EXISTS (
+    SELECT 1 FROM pg_proc p
+    WHERE p.oid = to_regprocedure('public.m55_fulfill_compatibility_report_v1(uuid, text, text)')
+      AND has_function_privilege('service_role', p.oid, 'EXECUTE')
+  ) AS fulfill_service_role_execute,
+  EXISTS (
+    SELECT 1 FROM pg_proc p
+    WHERE p.oid = to_regprocedure('public.m55_fulfill_compatibility_report_v1(uuid, text, text)')
+      AND has_function_privilege('anon', p.oid, 'EXECUTE')
+  ) AS fulfill_anon_execute,
+  EXISTS (
+    SELECT 1 FROM pg_proc p
+    WHERE p.oid = to_regprocedure('public.m55_fulfill_compatibility_report_v1(uuid, text, text)')
+      AND has_function_privilege('authenticated', p.oid, 'EXECUTE')
+  ) AS fulfill_authenticated_execute,
+  to_regclass('public.compatibility_consult_threads') IS NOT NULL AS consult_threads_present,
+  to_regclass('public.compatibility_consult_messages') IS NOT NULL AS consult_messages_present,
+  to_regclass('public.compatibility_consult_send_commits') IS NOT NULL AS consult_send_commits_present,
+  EXISTS (
+    SELECT 1 FROM pg_proc p
+    WHERE p.oid = to_regprocedure('public.m55_compatibility_consult_send_reserve_v1(text, uuid, uuid, text, text)')
+      AND p.prosecdef
+      AND EXISTS (SELECT 1 FROM unnest(COALESCE(p.proconfig, ARRAY[]::text[])) cfg WHERE cfg = 'search_path=public, pg_temp')
+      AND has_function_privilege('service_role', p.oid, 'EXECUTE')
+      AND NOT has_function_privilege('anon', p.oid, 'EXECUTE')
+      AND NOT has_function_privilege('authenticated', p.oid, 'EXECUTE')
+  ) AS consult_reserve_security_exact,
+  (
+    SELECT count(*)::int
+    FROM pg_constraint con
+    JOIN pg_class src ON src.oid = con.conrelid
+    JOIN pg_namespace sns ON sns.oid = src.relnamespace
+    WHERE sns.nspname = 'public'
+      AND src.relname = 'compatibility_consult_send_commits'
+      AND src.relkind = 'r'
+      AND con.contype = 'f'
+      AND con.confrelid = (
+        SELECT c.oid FROM pg_class c
+        JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = 'public' AND c.relname = 'compatibility_consult_threads' AND c.relkind = 'r'
+      )
+      AND con.confdeltype = 'c'
+      AND con.confupdtype = 'a'
+      AND con.confmatchtype = 's'
+      AND con.convalidated
+      AND NOT con.condeferrable
+      AND NOT con.condeferred
+  ) AS cascade_fk_exact_count,
+  (
+    SELECT count(*)::int
+    FROM pg_constraint con
+    JOIN pg_class src ON src.oid = con.conrelid
+    JOIN pg_namespace sns ON sns.oid = src.relnamespace
+    WHERE sns.nspname = 'public'
+      AND src.relname = 'compatibility_consult_send_commits'
+      AND src.relkind = 'r'
+      AND con.contype = 'f'
+      AND con.confrelid = (
+        SELECT c.oid FROM pg_class c
+        JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = 'public' AND c.relname = 'compatibility_consult_threads' AND c.relkind = 'r'
+      )
+  ) AS consult_thread_fk_total_count,
+  EXISTS (
+    SELECT 1 FROM pg_constraint con
+    JOIN pg_class rel ON rel.oid = con.conrelid
+    JOIN pg_namespace ns ON ns.oid = rel.relnamespace
+    WHERE ns.nspname = 'public'
+      AND rel.relname = 'compatibility_owned_reports'
+      AND con.contype = 'u'
+      AND con.conname = 'compatibility_owned_reports_id_owner_unique'
+      AND con.convalidated
+  ) AS pair1_owner_unique_exact,
+  EXISTS (
+    SELECT 1 FROM pg_trigger tg
+    JOIN pg_class c ON c.oid = tg.tgrelid
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'public'
+      AND c.relname = 'compatibility_owned_report_identity_links'
+      AND tg.tgname = 'compatibility_owned_report_identity_immutable'
+      AND NOT tg.tgisinternal
+      AND (tg.tgtype & 16) = 16
+  ) AS pair1_identity_trigger_exact,
+  EXISTS (
+    SELECT 1 FROM pg_constraint con
+    JOIN pg_class src ON src.oid = con.conrelid
+    JOIN pg_namespace sns ON sns.oid = src.relnamespace
+    WHERE sns.nspname = 'public'
+      AND src.relname = 'compatibility_owned_report_identity_links'
+      AND con.conname = 'compatibility_owned_report_identity_links_report_owner_fk'
+      AND con.confdeltype = 'c'
+  ) AS pair1_identity_owner_fk_exact,
+  (
+    to_regprocedure('public.m55_acquire_compatibility_checkout_create_slot_v1(uuid, text, uuid)') IS NOT NULL
+    AND to_regprocedure('public.m55_cas_attach_compatibility_checkout_session_v1(uuid, text, text, timestamptz, uuid)') IS NOT NULL
+    AND to_regprocedure('public.m55_cas_release_compatibility_checkout_expired_v1(uuid, text, text, text, text)') IS NOT NULL
+  ) AS pair2_checkout_fns_exact,
+  EXISTS (
+    SELECT 1 FROM pg_proc p
+    WHERE p.oid = to_regprocedure('public.m55_classify_pending_checkout_context_v1(public.compatibility_purchase_contexts)')
+      AND p.prosecdef = false
+  ) AS pair2_classify_fn_exact,
+  (
+    SELECT count(*)::int
+    FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'public'
+      AND c.relname IN (
+        'compatibility_consult_threads',
+        'compatibility_consult_messages',
+        'compatibility_consult_send_commits'
+      )
+      AND c.relkind = 'r'
+      AND c.relrowsecurity
+      AND c.relforcerowsecurity
+  ) = 3 AS pair4_rls_force_all_exact,
+  (
+    to_regprocedure('public.m55_compatibility_consult_send_release_v1(text, uuid, text, uuid)') IS NOT NULL
+    AND to_regprocedure('public.m55_compatibility_consult_reply_commit(text, uuid, uuid, text, text, text, uuid, timestamptz)') IS NOT NULL
+  ) AS pair4_commit_fns_exact,
+  to_regprocedure('public.m55_ensure_compatibility_included_reply_thread_v1(uuid, text)') IS NOT NULL AS pair4_ensure_fn_exact,
+  to_regprocedure('public.m55_backfill_compatibility_included_reply_threads_v1()') IS NOT NULL AS pair4_backfill_fn_exact,
+  EXISTS (
+    SELECT 1 FROM pg_constraint con
+    JOIN pg_class src ON src.oid = con.conrelid
+    JOIN pg_namespace sns ON sns.oid = src.relnamespace
+    JOIN pg_class tgt ON tgt.oid = con.confrelid
+    JOIN pg_namespace tns ON tns.oid = tgt.relnamespace
+    WHERE sns.nspname = 'public' AND tns.nspname = 'public'
+      AND src.relname = 'compatibility_consult_messages'
+      AND tgt.relname = 'compatibility_consult_threads'
+      AND con.contype = 'f'
+      AND con.confdeltype = 'c'
+  ) AS pair4_messages_thread_fk_exact,
+  EXISTS (
+    SELECT 1 FROM pg_constraint con
+    JOIN pg_class src ON src.oid = con.conrelid
+    JOIN pg_namespace sns ON sns.oid = src.relnamespace
+    WHERE sns.nspname = 'public'
+      AND src.relname = 'compatibility_consult_threads'
+      AND con.conname = 'compatibility_consult_threads_report_owner_fk'
+      AND con.confdeltype = 'c'
+  ) AS pair4_threads_report_owner_fk_exact
+`;
+
 export function pairObjectVerdictsFromSqlProofRow(row: {
   pair_object_verdict_o1: unknown;
   pair_object_verdict_o2: unknown;
@@ -7727,6 +7898,153 @@ export function assertPairSqlObservedIdentityMatchesTsMaterial(input: {
   if (computed !== input.sql_observed_preflight_identity) {
     throw new Error('PAIR_SQL_TS_IDENTITY_MISMATCH');
   }
+}
+
+export function pairApplyObservationFromCatalogAcquisitionRow(
+  row: Record<string, unknown>,
+  objectVerdicts: readonly PairObjectVerdict[],
+): PairApplyObservation {
+  const fulfill_catalog: PairFulfillCatalogEvidence = {
+    prosrc_md5: typeof row.fulfill_prosrc_md5 === 'string' ? row.fulfill_prosrc_md5 : null,
+    signature_present: row.fulfill_signature_present === true,
+    security_definer: row.fulfill_security_definer === true,
+    search_path_exact: row.fulfill_search_path_exact === true,
+    service_role_execute: row.fulfill_service_role_execute === true,
+    anon_execute: row.fulfill_anon_execute === true,
+    authenticated_execute: row.fulfill_authenticated_execute === true,
+  };
+  const version_object_state = Object.fromEntries(
+    PAIR_CANONICAL_VERSIONS.map((version, index) => [version, objectVerdicts[index] ?? ('UNKNOWN' as const)]),
+  ) as Readonly<Record<string, PairObjectVerdict>>;
+  return {
+    history_versions: Array.isArray(row.history_versions) ? row.history_versions.map(String) : [],
+    external_predecessor_count: Number(row.external_predecessor_count ?? 0),
+    version_object_state,
+    fulfill_catalog,
+    consult_threads_present: row.consult_threads_present === true ? true : row.consult_threads_present === false ? false : null,
+    consult_messages_present: row.consult_messages_present === true ? true : row.consult_messages_present === false ? false : null,
+    consult_send_commits_present: row.consult_send_commits_present === true ? true : row.consult_send_commits_present === false ? false : null,
+    consult_reserve_security_exact: row.consult_reserve_security_exact === true ? true : row.consult_reserve_security_exact === false ? false : null,
+    cascade_fk_exact_count: typeof row.cascade_fk_exact_count === 'number' ? row.cascade_fk_exact_count : null,
+    consult_thread_fk_total_count:
+      typeof row.consult_thread_fk_total_count === 'number' ? row.consult_thread_fk_total_count : null,
+    pair1_owner_unique_exact: row.pair1_owner_unique_exact === true ? true : row.pair1_owner_unique_exact === false ? false : null,
+    pair1_identity_trigger_exact: row.pair1_identity_trigger_exact === true ? true : row.pair1_identity_trigger_exact === false ? false : null,
+    pair1_identity_owner_fk_exact: row.pair1_identity_owner_fk_exact === true ? true : row.pair1_identity_owner_fk_exact === false ? false : null,
+    pair2_checkout_fns_exact: row.pair2_checkout_fns_exact === true ? true : row.pair2_checkout_fns_exact === false ? false : null,
+    pair2_classify_fn_exact: row.pair2_classify_fn_exact === true ? true : row.pair2_classify_fn_exact === false ? false : null,
+    pair4_rls_force_all_exact: row.pair4_rls_force_all_exact === true ? true : row.pair4_rls_force_all_exact === false ? false : null,
+    pair4_commit_fns_exact: row.pair4_commit_fns_exact === true ? true : row.pair4_commit_fns_exact === false ? false : null,
+    pair4_ensure_fn_exact: row.pair4_ensure_fn_exact === true ? true : row.pair4_ensure_fn_exact === false ? false : null,
+    pair4_backfill_fn_exact: row.pair4_backfill_fn_exact === true ? true : row.pair4_backfill_fn_exact === false ? false : null,
+    pair4_messages_thread_fk_exact: row.pair4_messages_thread_fk_exact === true ? true : row.pair4_messages_thread_fk_exact === false ? false : null,
+    pair4_threads_report_owner_fk_exact: row.pair4_threads_report_owner_fk_exact === true ? true : row.pair4_threads_report_owner_fk_exact === false ? false : null,
+  };
+}
+
+export type PairApplyObservationAcquisitionResult = {
+  readonly observation: PairApplyObservation;
+  readonly pair_apply_plan: PairApplyPlan;
+  readonly preparation_ready: boolean;
+  readonly failed_flags: readonly string[];
+};
+
+export async function acquirePairApplyObservationFromConnectedClient(input: {
+  client: ExecutionPgClient;
+  root?: string;
+  preflight_sql_row: PairSqlPreflightCatalogObservation;
+}): Promise<PairApplyObservationAcquisitionResult> {
+  const root = input.root ?? process.cwd();
+  const failed: string[] = [];
+  const catalogResult = await input.client.query(PAIR_APPLY_OBSERVATION_CATALOG_ACQUISITION_SQL, [
+    PAIR_P5_EXTERNAL_PREDECESSOR_VERSION,
+  ]);
+  if (catalogResult.rowCount !== 1 || !catalogResult.rows[0]) {
+    return {
+      observation: {
+        history_versions: [],
+        external_predecessor_count: 0,
+        version_object_state: {},
+        fulfill_catalog: null,
+        consult_threads_present: null,
+        consult_messages_present: null,
+        consult_send_commits_present: null,
+        consult_reserve_security_exact: null,
+        cascade_fk_exact_count: null,
+        consult_thread_fk_total_count: null,
+        pair1_owner_unique_exact: null,
+        pair1_identity_trigger_exact: null,
+        pair1_identity_owner_fk_exact: null,
+        pair2_checkout_fns_exact: null,
+        pair2_classify_fn_exact: null,
+        pair4_rls_force_all_exact: null,
+        pair4_commit_fns_exact: null,
+        pair4_ensure_fn_exact: null,
+        pair4_backfill_fn_exact: null,
+        pair4_messages_thread_fk_exact: null,
+        pair4_threads_report_owner_fk_exact: null,
+      },
+      pair_apply_plan: computePairApplySetFromObservation({
+        history_versions: [],
+        external_predecessor_count: 0,
+        version_object_state: {},
+        fulfill_catalog: null,
+        consult_threads_present: null,
+        consult_messages_present: null,
+        consult_send_commits_present: null,
+        consult_reserve_security_exact: null,
+        cascade_fk_exact_count: null,
+        consult_thread_fk_total_count: null,
+        pair1_owner_unique_exact: null,
+        pair1_identity_trigger_exact: null,
+        pair1_identity_owner_fk_exact: null,
+        pair2_checkout_fns_exact: null,
+        pair2_classify_fn_exact: null,
+        pair4_rls_force_all_exact: null,
+        pair4_commit_fns_exact: null,
+        pair4_ensure_fn_exact: null,
+        pair4_backfill_fn_exact: null,
+        pair4_messages_thread_fk_exact: null,
+        pair4_threads_report_owner_fk_exact: null,
+      }),
+      preparation_ready: false,
+      failed_flags: ['HOLD_PAIR_APPLY_OBSERVATION_CATALOG_QUERY_EMPTY'],
+    };
+  }
+  const proofSql = buildPairProgramIsolatedPreflightProofSql(root);
+  const proofResult = await input.client.query(proofSql);
+  if (proofResult.rowCount !== 1 || !proofResult.rows[0]) {
+    failed.push('HOLD_PAIR_APPLY_OBSERVATION_PROOF_QUERY_EMPTY');
+  }
+  const proofRow = (proofResult.rows[0] ?? {}) as Record<string, unknown>;
+  const objectVerdicts = pairObjectVerdictsFromSqlProofRow(proofRow);
+  const observation = pairApplyObservationFromCatalogAcquisitionRow(
+    catalogResult.rows[0] as Record<string, unknown>,
+    objectVerdicts,
+  );
+  const pairApplyPlan = computePairApplySetFromObservation(observation);
+  failed.push(...reconcilePairSqlCatalogObservationWithPlan(input.preflight_sql_row, pairApplyPlan));
+  const ledgerCount = input.preflight_sql_row.pair_observation_preview_ledger_count;
+  try {
+    assertPairSqlObservedIdentityMatchesTsMaterial({
+      sql_observed_preflight_identity: input.preflight_sql_row.pair_observed_preflight_identity,
+      observation,
+      sql_object_verdicts: objectVerdicts,
+      preview_ledger_count: ledgerCount,
+    });
+  } catch {
+    failed.push('HOLD_PAIR_APPLY_OBSERVATION_SQL_TS_IDENTITY_MISMATCH');
+  }
+  if (pairApplyPlan.stop_required) {
+    failed.push('HOLD_PAIR_AUTHORITY_PREPARATION_OBSERVATION_STOP_REQUIRED');
+  }
+  const uniqueFailed = [...new Set(failed)];
+  return {
+    observation,
+    pair_apply_plan: pairApplyPlan,
+    preparation_ready: uniqueFailed.length === 0,
+    failed_flags: uniqueFailed,
+  };
 }
 
 export function runbookUnconditionalApplyWordingCount(text: string): number {

@@ -326,8 +326,16 @@ Separate Human approval phrase required. Record approval hash only.
 # Machine-readable Pair registry + validator-shaped authority_draft (deterministic fields from live PairApplyObservation JSON only).
 # Requires --pair-apply-observation-json (read-only preflight observation material — not historical pins). Missing observation => HOLD.
 # JSON output: preparation_ready, failed_flags, pair_apply_plan, pair_registry_sha256, human_must_supply, authority_draft (per-version plan, required/already-applied/blocked from observation).
+# Preparation-only observation (no signed authority): LOCAL synthetic proof harness only — emits PairApplyObservation JSON from read-only SQL + catalog acquisition (not Production trust).
+node --experimental-strip-types scripts/production/m55_pair_production_human_executor.ts observe \
+  --emit-pair-apply-observation-only \
+  --human-production-read-only-session-authorized \
+  --approved-feature-head "$(git rev-parse HEAD)" \
+  --pair-apply-observation-output /tmp/m55-pair-p5-pair-apply-observation.json
+
 node --experimental-strip-types scripts/production/m55_pair_production_human_executor.ts prepare-authority-fields \
-  --pair-apply-observation-json /path/to/pair_apply_observation.json \
+  --pair-apply-observation-json /tmp/m55-pair-p5-pair-apply-observation.json \
+  --output /tmp/m55-pair-p5-authority-prep.json \
   --observed-main-commit "<40-hex-approved-main>" \
   --observed-production-deployment-commit "<40-hex-live-production-app-commit>" \
   --observed-preflight-identity "<32-hex-must-match-computed-observation-preflight>"
@@ -361,6 +369,7 @@ node --experimental-strip-types scripts/production/m55_pair_production_human_exe
 # Assemble traffic evidence JSON from probe outputs + attest flags (no hand-built JSON)
 node --experimental-strip-types scripts/production/m55_pair_production_human_executor.ts assemble-traffic-evidence \
   --executor-session-id "<same-session-uuid>" \
+  --traffic-exact-version "<next-canonical-version-from-observation>" \
   --stripe-probe-json /tmp/m55-pair-p5-traffic-stripe-probe.json \
   --clerk-probe-json /tmp/m55-pair-p5-traffic-clerk-probe.json \
   --no-provider-endpoint-disable-attested \
