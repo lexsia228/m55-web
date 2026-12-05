@@ -326,10 +326,10 @@ Separate Human approval phrase required. Record approval hash only.
 node --experimental-strip-types scripts/production/m55_pair_production_human_executor.ts validate-authority /path/to/authority.json
 ```
 
-Pair P5 Production observation / one-version apply (explicit Human flags; same Node process issues seal → decision → apply):
+Pair P5 Production observation / one-version apply requires **`--authority-json`** on the signed Human authority document (not CLI flags alone). Use one **`--password-source macos-clipboard`** (or stdin once) per command — the executor reuses the cached config for plan / seal / apply within the same process. **`production_evidence_class`** in JSON output is `PRODUCTION_HUMAN_AUTHORITY` for live Human runs (never mix with synthetic proof).
 
 ```bash
-# Acquire Vercel Firewall deny probes (POST, exact URL; writes probe JSON — merge two targets before apply)
+# Acquire Vercel Firewall deny probes (POST, exact URL; affirmative firewall headers required)
 node --experimental-strip-types scripts/production/m55_pair_production_human_executor.ts traffic-probe \
   --executor-session-id "<same-session-uuid>" \
   --target stripe \
@@ -339,22 +339,39 @@ node --experimental-strip-types scripts/production/m55_pair_production_human_exe
   --target clerk \
   --output /tmp/m55-pair-p5-traffic-clerk-probe.json
 
+# Assemble traffic evidence JSON from probe outputs + attest flags (no hand-built JSON)
+node --experimental-strip-types scripts/production/m55_pair_production_human_executor.ts assemble-traffic-evidence \
+  --executor-session-id "<same-session-uuid>" \
+  --stripe-probe-json /tmp/m55-pair-p5-traffic-stripe-probe.json \
+  --clerk-probe-json /tmp/m55-pair-p5-traffic-clerk-probe.json \
+  --no-provider-endpoint-disable-attested \
+  --stripe-hold-active-attested \
+  --stripe-recent-delivery-count-zero-attested \
+  --stripe-in-flight-webhook-processing-quiesced-attested \
+  --stripe-unprocessed-events-preservation-acknowledged \
+  --failed-fulfillment-recovery-hold-acknowledged \
+  --in-flight-checkout-sessions-zero-attested \
+  --clerk-in-flight-webhook-processing-quiesced-attested \
+  --output /tmp/m55-pair-p5-traffic-evidence.json
+
 # Read-only observation (`--approved-feature-head` required; must equal `git rev-parse HEAD`)
 node --experimental-strip-types scripts/production/m55_pair_production_human_executor.ts observe \
   --human-production-read-only-session-authorized \
   --password-source macos-clipboard \
+  --authority-json /path/to/authority.json \
   --executor-session-id "<same-session-uuid>" \
   --approved-feature-head "$(git rev-parse HEAD)"
 
-# One version apply (combine probe JSON fields + attest flags; session-bound evidence)
+# One version apply (traffic evidence file from assemble-traffic-evidence; ambiguous COMMIT ACK latches STOP — no retry without new Human approval)
 node --experimental-strip-types scripts/production/m55_pair_production_human_executor.ts apply-one \
   --human-production-migration-apply-authorized \
   --password-source macos-clipboard \
+  --authority-json /path/to/authority.json \
   --executor-session-id "<same-session-uuid>" \
   --approved-feature-head "$(git rev-parse HEAD)" \
   --approved-preflight-identity "<32-hex-from-observe>" \
   --approved-required-apply-versions "20261009000000,20261010000000,20261013110000,20261030180000,20261115175500" \
-  --traffic-evidence-json /path/to/traffic_evidence.json \
+  --traffic-evidence-json /tmp/m55-pair-p5-traffic-evidence.json \
   --no-provider-endpoint-disable-attested \
   --stripe-hold-active-attested \
   --stripe-recent-delivery-count-zero-attested \

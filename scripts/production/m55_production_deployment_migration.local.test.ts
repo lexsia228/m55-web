@@ -128,7 +128,10 @@ import {
   PAIR_PRODUCTION_STRIPE_WEBHOOK_URL,
   PAIR_VERCEL_CUTOVER_CLERK_RULE_NAME,
   PAIR_VERCEL_CUTOVER_STRIPE_RULE_NAME,
+  issuePairProductionHumanExecutorAuthorityBinding,
   issuePairProductionHumanExecutorLiveConnectSession,
+  latchPairProductionAmbiguousCommitAck,
+  pairProductionAmbiguousCommitAckBlocksExecutor,
   pairProductionObservationSealTrustIssued,
   pairProductionRuntimeLiveConnectPermitted,
   pairProductionVercelDenyProbeIndicatesEdgeFirewallDeny,
@@ -4850,7 +4853,11 @@ describe('pair p5 HTTP route reuse and cutover mechanism inventory', () => {
       request_method: 'POST' as const,
       request_url: PAIR_PRODUCTION_STRIPE_WEBHOOK_URL,
       http_status: 403,
-      response_headers: { 'x-vercel-id': 'probe_test', 'x-vercel-error': 'Forbidden' },
+      response_headers: {
+        'x-vercel-id': 'probe_test',
+        'x-vercel-error': 'Forbidden',
+        'x-vercel-mitigated-by': 'Firewall',
+      },
       response_body_prefix: 'Forbidden',
       executor_session_id: 'sess-apply-01',
       acquired_at_ms: now,
@@ -4862,6 +4869,17 @@ describe('pair p5 HTTP route reuse and cutover mechanism inventory', () => {
     assert.equal(
       pairProductionVercelDenyProbeIndicatesEdgeFirewallDeny(
         { ...edgeProbe, response_body_prefix: '{"error":true}' },
+        PAIR_PRODUCTION_STRIPE_WEBHOOK_URL,
+      ),
+      false,
+    );
+    assert.equal(
+      pairProductionVercelDenyProbeIndicatesEdgeFirewallDeny(
+        {
+          ...edgeProbe,
+          http_status: 500,
+          response_headers: { 'x-vercel-id': 'only_generic' },
+        },
         PAIR_PRODUCTION_STRIPE_WEBHOOK_URL,
       ),
       false,
@@ -4951,6 +4969,13 @@ describe('pair p5 HTTP route reuse and cutover mechanism inventory', () => {
 
     const prodIdentity = verifyPairProductionAppIdentityAgainstMain(ROOT, 'origin/main');
     assert.equal(prodIdentity.ok, true);
+
+    latchPairProductionAmbiguousCommitAck({
+      execution_nonce_hash: 'nonce-ambiguous-test',
+      version: PAIR_CANONICAL_VERSIONS[0],
+      commit_ack_class: 'COMMIT_ACK_AMBIGUOUS',
+    });
+    assert.equal(pairProductionAmbiguousCommitAckBlocksExecutor('nonce-ambiguous-test'), true);
 
     assert.equal(PAIR_P5_ACCEPTED_OBSERVATION_PREFLIGHT_IDENTITY_PIN.length, 32);
   });

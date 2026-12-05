@@ -3444,6 +3444,7 @@ export type PairProductionHumanExecutorLiveConnectSession = {
   readonly executor_session_id: string;
   readonly approved_feature_head: string;
   readonly approved_production_app_commit: typeof PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT;
+  readonly authority_material_sha256?: string;
   readonly read_only_observation_authorized: boolean;
   readonly one_version_apply_authorized: boolean;
 };
@@ -3514,14 +3515,17 @@ function headerLookup(headers: Readonly<Record<string, string>>, name: string): 
   return null;
 }
 
-/** Vercel Firewall deny at edge — reject ordinary app / Next.js webhook errors. */
+/** Vercel Firewall deny at edge — affirmative firewall/WAF evidence only (no generic 403/404/500 GREEN). */
 export function pairProductionVercelDenyProbeIndicatesEdgeFirewallDeny(
   probe: PairProductionVercelDenyProbeEvidence,
   expectedUrl: string,
 ): boolean {
   if (probe.request_method !== 'POST') return false;
   if (probe.request_url !== expectedUrl) return false;
-  if (probe.http_status < 400) return false;
+  if (probe.http_status === 404 || probe.http_status === 500 || probe.http_status === 502) {
+    return false;
+  }
+  if (probe.http_status < 401) return false;
   const vercelId = headerLookup(probe.response_headers, 'x-vercel-id');
   if (typeof vercelId !== 'string' || vercelId.length === 0) return false;
   const contentType = headerLookup(probe.response_headers, 'content-type');
@@ -3532,14 +3536,18 @@ export function pairProductionVercelDenyProbeIndicatesEdgeFirewallDeny(
   if (typeof poweredBy === 'string' && poweredBy.toLowerCase().includes('next')) return false;
   const matchedPath = headerLookup(probe.response_headers, 'x-matched-path');
   if (typeof matchedPath === 'string' && matchedPath.length > 0) return false;
+  const mitigatedBy = headerLookup(probe.response_headers, 'x-vercel-mitigated-by');
+  const firewallMitigated =
+    typeof mitigatedBy === 'string' && /firewall|waf|custom.rule|edge.rule/i.test(mitigatedBy);
   const vercelError = headerLookup(probe.response_headers, 'x-vercel-error');
   const firewallError =
     typeof vercelError === 'string' &&
-    /forbidden|denied|blocked|firewall/i.test(vercelError);
-  if (!firewallError && probe.http_status < 403) return false;
+    /forbidden|denied|blocked|firewall|waf|custom.rule/i.test(vercelError);
+  if (!firewallMitigated && !firewallError) return false;
   const body = probe.response_body_prefix;
   if (body.includes('__NEXT_DATA__') || body.includes('Next.js')) return false;
   if (/^\s*\{/.test(body) && body.includes('"')) return false;
+  if (/<!DOCTYPE html/i.test(body) || /<html[\s>]/i.test(body)) return false;
   return true;
 }
 
@@ -3552,6 +3560,166 @@ export function pairProductionVercelDenyProbeIndicatesEdgeBlock(
 
 export function pairProductionObservationSealTrustIssued(bundle: PairObservationAcquisitionBundle): boolean {
   return PAIR_PRODUCTION_ISSUED_OBSERVATION_SEALS.has(bundle);
+}
+
+export const PAIR_PRODUCTION_EVIDENCE_CLASSES = [
+  'PRODUCTION_HUMAN_AUTHORITY',
+  'LOCAL_SYNTHETIC_PROOF',
+] as const;
+export type PairProductionEvidenceClass = (typeof PAIR_PRODUCTION_EVIDENCE_CLASSES)[number];
+
+export type PairProductionHumanExecutorAuthorityBinding = {
+  readonly authority_material_sha256: string;
+  readonly execution_nonce_hash: string;
+  readonly executor_session_id: string;
+  readonly approved_feature_head: string;
+  readonly approved_production_app_commit: typeof PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT;
+  readonly manifest_preflight_sha256: string;
+  readonly manifest_postcheck_sha256: string;
+  readonly pair_registry_sha256: string;
+  readonly approved_preflight_identity: string;
+  readonly approved_required_apply_versions: readonly string[];
+  readonly approved_next_version: string | null;
+  readonly evidence_class: PairProductionEvidenceClass;
+};
+
+const PAIR_PRODUCTION_HUMAN_EXECUTOR_AUTHORITY_BINDINGS =
+  new WeakSet<PairProductionHumanExecutorAuthorityBinding>();
+const PAIR_PRODUCTION_AMBIGUOUS_COMMIT_ACK_NONCES = new Set<string>();
+
+export function computeProductionDeploymentAuthorityMaterialSha256(
+  authority: ProductionDeploymentMigrationAuthority,
+): string {
+  return createHash('sha256').update(JSON.stringify(authority)).digest('hex');
+}
+
+export function pairProductionAmbiguousCommitAckBlocksExecutor(executionNonceHash: string): boolean {
+  return PAIR_PRODUCTION_AMBIGUOUS_COMMIT_ACK_NONCES.has(executionNonceHash);
+}
+
+export function latchPairProductionAmbiguousCommitAck(input: {
+  execution_nonce_hash: string;
+  version: string;
+  commit_ack_class: 'COMMIT_ACK_AMBIGUOUS' | 'UNKNOWN';
+}): void {
+  if (input.commit_ack_class === 'COMMIT_ACK_AMBIGUOUS' || input.commit_ack_class === 'UNKNOWN') {
+    PAIR_PRODUCTION_AMBIGUOUS_COMMIT_ACK_NONCES.add(input.execution_nonce_hash);
+  }
+}
+
+export function pairProductionHumanExecutorAuthorityBindingActive(
+  binding: PairProductionHumanExecutorAuthorityBinding | null | undefined,
+): boolean {
+  return binding !== null && binding !== undefined && PAIR_PRODUCTION_HUMAN_EXECUTOR_AUTHORITY_BINDINGS.has(binding);
+}
+
+export function issuePairProductionHumanExecutorAuthorityBinding(input: {
+  authority: ProductionDeploymentMigrationAuthority;
+  executor_session_id: string;
+  observed_feature_head: string;
+  observed_registry_sha256: string;
+  observed_pair_preflight_identity: string;
+  observed_required_apply_versions: readonly string[];
+  manifest_preflight_sha256: string;
+  manifest_postcheck_sha256: string;
+  now: Date;
+  evidence_class: PairProductionEvidenceClass;
+  operation: 'READ_ONLY' | 'APPLY_ONE';
+  exact_apply_version?: string | null;
+  root?: string;
+}): { ok: true; binding: PairProductionHumanExecutorAuthorityBinding } | { ok: false; failed_flags: string[] } {
+  const failed: string[] = [];
+  if (input.evidence_class === 'LOCAL_SYNTHETIC_PROOF') {
+    const binding: PairProductionHumanExecutorAuthorityBinding = Object.freeze({
+      authority_material_sha256: '0'.repeat(64),
+      execution_nonce_hash: 'synthetic-local-proof',
+      executor_session_id: input.executor_session_id,
+      approved_feature_head: input.observed_feature_head,
+      approved_production_app_commit: PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT,
+      manifest_preflight_sha256: input.manifest_preflight_sha256,
+      manifest_postcheck_sha256: input.manifest_postcheck_sha256,
+      pair_registry_sha256: input.observed_registry_sha256,
+      approved_preflight_identity: input.observed_pair_preflight_identity,
+      approved_required_apply_versions: [...input.observed_required_apply_versions],
+      approved_next_version: input.observed_required_apply_versions[0] ?? null,
+      evidence_class: 'LOCAL_SYNTHETIC_PROOF',
+    });
+    PAIR_PRODUCTION_HUMAN_EXECUTOR_AUTHORITY_BINDINGS.add(binding);
+    return { ok: true, binding };
+  }
+
+  if (pairProductionAmbiguousCommitAckBlocksExecutor(input.authority.execution_nonce_hash)) {
+    failed.push('HOLD_PAIR_AMBIGUOUS_COMMIT_NO_RETRY');
+  }
+  const authority = input.authority;
+  const productionApp = PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT;
+  const validation = validateProductionDeploymentMigrationAuthority(authority, {
+    now: input.now,
+    observedFeatureHead: input.observed_feature_head,
+    observedRegistrySha256: input.observed_registry_sha256,
+    observedPreflightIdentity: authority.approved_preflight_identity,
+    observedRequiredApplyVersions: [...authority.approved_required_apply_versions],
+    observedProductionDeploymentCommit: productionApp,
+    observedSchemaIdentity: authority.current_schema_identity,
+    observedMainCommit: authority.approved_main_commit,
+  });
+  if (!validation.ready) failed.push(...validation.failed_flags);
+  if (authority.approved_feature_head !== input.observed_feature_head) {
+    failed.push('HOLD_PAIR_FEATURE_HEAD_MISMATCH');
+  }
+  if (authority.current_production_deployment_commit !== productionApp) {
+    failed.push('HOLD_PAIR_PRODUCTION_APP_DEPLOYMENT_MISMATCH');
+  }
+  if (authority.approved_preflight_identity !== input.observed_pair_preflight_identity) {
+    failed.push('HOLD_PAIR_AUTHORITY_PREFLIGHT_IDENTITY_MISMATCH');
+  }
+  if (
+    rejectApplySetChangedAfterApproval(
+      authority.approved_required_apply_versions,
+      input.observed_required_apply_versions,
+    )
+  ) {
+    failed.push('HOLD_PAIR_APPLY_SET_CHANGED');
+  }
+  if (authority.ca_pin_identity_or_exact_human_match_marker !== PAIR_CA_PIN_IDENTITY_MARKER) {
+    failed.push('HOLD_PAIR_CA_PIN_MISMATCH');
+  }
+  const registrySha = computeRegistrySha256(authority.approved_migration_registry);
+  if (registrySha !== input.observed_registry_sha256) {
+    failed.push('HOLD_PAIR_REGISTRY_SHA_MISMATCH');
+  }
+  const manifest = buildPairProductionObservationSqlManifest(input.root ?? process.cwd());
+  if (
+    manifest.preflight.sha256 !== input.manifest_preflight_sha256 ||
+    manifest.postcheck.sha256 !== input.manifest_postcheck_sha256
+  ) {
+    failed.push('HOLD_PAIR_OBSERVATION_SQL_MANIFEST_MISMATCH');
+  }
+  const approvedNext = authority.approved_required_apply_versions[0] ?? null;
+  if (input.operation === 'APPLY_ONE') {
+    if (!approvedNext || !input.exact_apply_version) {
+      failed.push('HOLD_PAIR_AUTHORITY_NEXT_VERSION_MISSING');
+    } else if (approvedNext !== input.exact_apply_version) {
+      failed.push('HOLD_PAIR_AUTHORITY_NEXT_VERSION_MISMATCH');
+    }
+  }
+  if (failed.length > 0) return { ok: false, failed_flags: [...new Set(failed)] };
+  const binding: PairProductionHumanExecutorAuthorityBinding = Object.freeze({
+    authority_material_sha256: computeProductionDeploymentAuthorityMaterialSha256(authority),
+    execution_nonce_hash: authority.execution_nonce_hash,
+    executor_session_id: input.executor_session_id,
+    approved_feature_head: authority.approved_feature_head,
+    approved_production_app_commit: productionApp,
+    manifest_preflight_sha256: input.manifest_preflight_sha256,
+    manifest_postcheck_sha256: input.manifest_postcheck_sha256,
+    pair_registry_sha256: input.observed_registry_sha256,
+    approved_preflight_identity: authority.approved_preflight_identity,
+    approved_required_apply_versions: [...authority.approved_required_apply_versions],
+    approved_next_version: approvedNext,
+    evidence_class: 'PRODUCTION_HUMAN_AUTHORITY',
+  });
+  PAIR_PRODUCTION_HUMAN_EXECUTOR_AUTHORITY_BINDINGS.add(binding);
+  return { ok: true, binding };
 }
 
 export function parsePairProductionTrafficProtectionEvidence(
@@ -3758,6 +3926,7 @@ export function issuePairProductionHumanExecutorLiveConnectSession(
   input: {
     executor_session_id: string;
     approved_feature_head: string;
+    authority_material_sha256?: string;
     read_only_observation_authorized: boolean;
     one_version_apply_authorized: boolean;
   },
@@ -3780,6 +3949,9 @@ export function issuePairProductionHumanExecutorLiveConnectSession(
     executor_session_id: input.executor_session_id,
     approved_feature_head: input.approved_feature_head,
     approved_production_app_commit: PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT,
+    ...(input.authority_material_sha256
+      ? { authority_material_sha256: input.authority_material_sha256 }
+      : {}),
     read_only_observation_authorized: input.read_only_observation_authorized === true,
     one_version_apply_authorized: input.one_version_apply_authorized === true,
   });
@@ -3923,10 +4095,27 @@ export function planPairProductionReadOnlyConnect(
   acquisition: ExecutionCredentialAcquisitionResult,
   human_production_read_only_session_authorized: boolean,
   live_connect_session: PairProductionHumanExecutorLiveConnectSession | null = null,
+  human_executor_authority_binding: PairProductionHumanExecutorAuthorityBinding | null = null,
 ): PairProductionReadOnlyConnectPlan {
   const failed: string[] = [];
   if (human_production_read_only_session_authorized !== true) {
     failed.push('HOLD_PAIR_PRODUCTION_READ_ONLY_AUTH_MISSING');
+  }
+  if (human_executor_authority_binding) {
+    if (!pairProductionHumanExecutorAuthorityBindingActive(human_executor_authority_binding)) {
+      failed.push('HOLD_PAIR_EXECUTOR_AUTHORITY_BINDING_NOT_ISSUED');
+    } else if (
+      live_connect_session &&
+      live_connect_session.executor_session_id !== human_executor_authority_binding.executor_session_id
+    ) {
+      failed.push('HOLD_PAIR_EXECUTOR_SESSION_MISMATCH');
+    } else if (
+      live_connect_session?.authority_material_sha256 &&
+      live_connect_session.authority_material_sha256 !==
+        human_executor_authority_binding.authority_material_sha256
+    ) {
+      failed.push('HOLD_PAIR_EXECUTOR_AUTHORITY_SESSION_DRIFT');
+    }
   }
   let credential_handle_bound = false;
   let approved_mechanism = false;
@@ -4230,6 +4419,7 @@ export async function sealPairProductionObservationViaLiveTransport(input: {
   acquisition: ExecutionCredentialAcquisitionResult;
   human_production_live_session_authorized: boolean;
   live_connect_session?: PairProductionHumanExecutorLiveConnectSession | null;
+  human_executor_authority_binding?: PairProductionHumanExecutorAuthorityBinding | null;
   human_executor_synthetic_local_proof?: boolean;
   createClient?: typeof createDefaultExecutionPgClient;
   root?: string;
@@ -4248,6 +4438,7 @@ export async function sealPairProductionObservationViaLiveTransport(input: {
   if (input.human_production_live_session_authorized !== true) {
     failed.push('HOLD_PAIR_PRODUCTION_LIVE_SESSION_AUTH_MISSING');
   }
+  const authorityBinding = input.human_executor_authority_binding ?? null;
   const session = input.live_connect_session ?? null;
   if (
     !pairProductionRuntimeLiveConnectPermitted(session, 'READ_ONLY') ||
@@ -4255,15 +4446,30 @@ export async function sealPairProductionObservationViaLiveTransport(input: {
   ) {
     failed.push('HOLD_PAIR_PRODUCTION_LIVE_CONNECT_FORBIDDEN');
   }
+  const createClient = input.createClient ?? createDefaultExecutionPgClient;
+  const usingDefaultLiveClient = createClient === createDefaultExecutionPgClient;
+  const syntheticProof = input.human_executor_synthetic_local_proof === true;
+  if (syntheticProof) {
+    if (
+      !authorityBinding ||
+      authorityBinding.evidence_class !== 'LOCAL_SYNTHETIC_PROOF' ||
+      !pairProductionHumanExecutorAuthorityBindingActive(authorityBinding)
+    ) {
+      failed.push('HOLD_PAIR_SYNTHETIC_AUTHORITY_BINDING_REQUIRED');
+    }
+  } else if (
+    !authorityBinding ||
+    !pairProductionHumanExecutorAuthorityBindingActive(authorityBinding) ||
+    authorityBinding.evidence_class !== 'PRODUCTION_HUMAN_AUTHORITY'
+  ) {
+    failed.push('HOLD_PAIR_EXECUTOR_AUTHORITY_BINDING_MISSING');
+  }
   if (!input.acquisition.ok) {
     failed.push('HOLD_PAIR_PRODUCTION_CREDENTIAL_ACQUISITION_FAILED');
     return { ok: false, session: null, failed_flags: [...new Set(failed)], live_socket_opened: false };
   }
   let client: ExecutionPgClient | null = null;
   let live_socket_opened = false;
-  const createClient = input.createClient ?? createDefaultExecutionPgClient;
-  const usingDefaultLiveClient = createClient === createDefaultExecutionPgClient;
-  const syntheticProof = input.human_executor_synthetic_local_proof === true;
   if (syntheticProof && usingDefaultLiveClient) {
     failed.push('HOLD_PAIR_SYNTHETIC_PROOF_REQUIRES_INJECTED_CLIENT');
     return { ok: false, session: null, failed_flags: [...new Set(failed)], live_socket_opened: false };
@@ -4416,6 +4622,7 @@ export function decidePairProductionMigrationStep(input: {
   traffic_executor_session_id?: string;
   apply_wall_clock_ms?: number;
   human_executor_synthetic_local_proof?: boolean;
+  human_executor_authority_binding?: PairProductionHumanExecutorAuthorityBinding | null;
 }): PairProductionMigrationStepDecision {
   const failed: string[] = [];
   if (!PAIR_PRODUCTION_CONNECT_PLANS.has(input.connect_plan)) {
@@ -4426,6 +4633,24 @@ export function decidePairProductionMigrationStep(input: {
   }
   if (input.human_production_migration_apply_authorized !== true) {
     failed.push('HOLD_PAIR_PRODUCTION_APPLY_NOT_HUMAN_AUTHORIZED');
+  }
+  const authorityBinding = input.human_executor_authority_binding ?? null;
+  const sealSyntheticEarly = input.sealed_session?.human_executor_synthetic_local_proof === true;
+  if (sealSyntheticEarly) {
+    if (
+      input.human_executor_synthetic_local_proof !== true ||
+      !authorityBinding ||
+      authorityBinding.evidence_class !== 'LOCAL_SYNTHETIC_PROOF' ||
+      !pairProductionHumanExecutorAuthorityBindingActive(authorityBinding)
+    ) {
+      failed.push('HOLD_PAIR_SYNTHETIC_AUTHORITY_BINDING_REQUIRED');
+    }
+  } else if (
+    !authorityBinding ||
+    !pairProductionHumanExecutorAuthorityBindingActive(authorityBinding) ||
+    authorityBinding.evidence_class !== 'PRODUCTION_HUMAN_AUTHORITY'
+  ) {
+    failed.push('HOLD_PAIR_EXECUTOR_AUTHORITY_BINDING_MISSING');
   }
   if (input.acquisition_channel !== 'PRODUCTION_READ_ONLY_SESSION_SQL') {
     failed.push('HOLD_PAIR_PRODUCTION_ACQUISITION_CHANNEL');
@@ -4498,6 +4723,20 @@ export function decidePairProductionMigrationStep(input: {
     failed.push('HOLD_PAIR_NEXT_VERSION_INELIGIBLE');
   }
   if (version !== null && input.human_production_migration_apply_authorized === true) {
+    if (
+      authorityBinding &&
+      authorityBinding.approved_next_version &&
+      authorityBinding.approved_next_version !== version
+    ) {
+      failed.push('HOLD_PAIR_AUTHORITY_NEXT_VERSION_MISMATCH');
+    }
+    if (
+      authorityBinding &&
+      typeof input.pair_registry_sha256 === 'string' &&
+      authorityBinding.pair_registry_sha256 !== input.pair_registry_sha256
+    ) {
+      failed.push('HOLD_PAIR_REGISTRY_SHA_MISMATCH');
+    }
     const sessionId = input.traffic_executor_session_id;
     const wallMs = input.apply_wall_clock_ms;
     if (typeof sessionId !== 'string' || typeof wallMs !== 'number') {
@@ -4941,6 +5180,7 @@ export async function executePairProductionOneVersionViaLiveTransport(input: {
   human_production_migration_apply_authorized: boolean;
   live_connect_session?: PairProductionHumanExecutorLiveConnectSession | null;
   human_executor_synthetic_local_proof?: boolean;
+  human_executor_authority_binding?: PairProductionHumanExecutorAuthorityBinding | null;
   createClient?: typeof createDefaultExecutionPgClient;
   root?: string;
 }): Promise<PairProductionOneVersionApplyResult> {
@@ -4949,6 +5189,7 @@ export async function executePairProductionOneVersionViaLiveTransport(input: {
   if (input.human_production_migration_apply_authorized !== true) {
     failed.push('HOLD_PAIR_PRODUCTION_APPLY_NOT_HUMAN_AUTHORIZED');
   }
+  const authorityBinding = input.human_executor_authority_binding ?? null;
   if (!PAIR_PRODUCTION_ISSUED_DECISIONS.has(input.decision)) {
     failed.push('HOLD_PAIR_PRODUCTION_CALLER_DECISION_FORBIDDEN');
   }
@@ -4965,6 +5206,25 @@ export async function executePairProductionOneVersionViaLiveTransport(input: {
   }
   if (!sealSynthetic && !usingDefaultLiveClientEarly) {
     failed.push('HOLD_PAIR_INJECTED_CLIENT_PRODUCTION_APPLY_FORBIDDEN');
+  }
+  if (sealSynthetic) {
+    if (
+      input.human_executor_synthetic_local_proof !== true ||
+      !authorityBinding ||
+      authorityBinding.evidence_class !== 'LOCAL_SYNTHETIC_PROOF'
+    ) {
+      failed.push('HOLD_PAIR_SYNTHETIC_AUTHORITY_BINDING_REQUIRED');
+    }
+  } else if (
+    !authorityBinding ||
+    !pairProductionHumanExecutorAuthorityBindingActive(authorityBinding) ||
+    authorityBinding.evidence_class !== 'PRODUCTION_HUMAN_AUTHORITY'
+  ) {
+    failed.push('HOLD_PAIR_EXECUTOR_AUTHORITY_BINDING_MISSING');
+  } else if (
+    pairProductionAmbiguousCommitAckBlocksExecutor(authorityBinding.execution_nonce_hash)
+  ) {
+    failed.push('HOLD_PAIR_AMBIGUOUS_COMMIT_NO_RETRY');
   }
   if (
     !PAIR_PRODUCTION_SEALED_SESSIONS.has(seal) ||

@@ -16,7 +16,11 @@ import {
   computePairRegistrySha256,
   decidePairProductionMigrationStep,
   executePairProductionOneVersionViaLiveTransport,
+  issuePairProductionHumanExecutorAuthorityBinding,
   issuePairProductionHumanExecutorLiveConnectSession,
+  latchPairProductionAmbiguousCommitAck,
+  pairProductionAmbiguousCommitAckBlocksExecutor,
+  pairProductionVercelDenyProbeIndicatesEdgeFirewallDeny,
   PAIR_PRODUCTION_CLERK_WEBHOOK_URL,
   PAIR_PRODUCTION_CONNECTION_USER,
   PAIR_PRODUCTION_HUMAN_EXECUTOR_MODULE_ID,
@@ -30,12 +34,15 @@ import {
   pairProductionTrafficProtectionRequiredForVersion,
   parsePairProductionTrafficProtectionEvidence,
   planPairProductionReadOnlyConnect,
+  rejectApplySetChangedAfterApproval,
   validatePairProductionTrafficProtectionEvidence,
   verifyPairProductionAppIdentityAgainstMain,
   PRODUCTION_DATABASE_NAME,
   sealPairProductionObservationViaLiveTransport,
   serializeAuthorityValidationResult,
   validateProductionDeploymentMigrationAuthority,
+  type PairProductionEvidenceClass,
+  type PairProductionHumanExecutorAuthorityBinding,
   type PairProductionHumanExecutorLiveConnectSession,
   type PairProductionTrafficProtectionEvidence,
   type PairProductionVercelDenyProbeEvidence,
@@ -150,6 +157,7 @@ function issueSession(
   input: {
     executor_session_id: string;
     approved_feature_head: string;
+    authority_material_sha256?: string;
     read_only_observation_authorized: boolean;
     one_version_apply_authorized: boolean;
   },
@@ -164,26 +172,54 @@ function issueSession(
   return issued;
 }
 
-async function acquireProductionCredentials(
+type CredentialCache = { readBytes: () => Buffer };
+
+function buildCredentialCache(
   deps: PairProductionHumanExecutorDeps,
   root: string,
   passwordSource: string,
-): Promise<ExecutionCredentialAcquisitionResult> {
-  const acquire = deps.acquireCredentials ?? acquireSecureStdinConnectionConfig;
+): CredentialCache | { error: string } {
   if (passwordSource === 'macos-clipboard') {
-    let password = '';
     try {
       const readClipboard = deps.readPasswordFromClipboard ?? readPasswordFromClipboardDefault;
       const raw = readClipboard();
-      password = typeof raw === 'string' ? raw : raw.toString('utf8');
+      const password = typeof raw === 'string' ? raw : raw.toString('utf8');
       const buffer = buildStdinConnectionConfigBuffer(root, password);
-      password = '';
-      return await acquire({ readBytes: () => buffer });
-    } finally {
-      password = '';
+      return { readBytes: () => Buffer.from(buffer) };
+    } catch {
+      return { error: 'HOLD_PAIR_CLIPBOARD_PASSWORD_EMPTY' };
     }
   }
+  return { readBytes: () => Buffer.alloc(0) };
+}
+
+async function acquireProductionCredentials(
+  deps: PairProductionHumanExecutorDeps,
+  cache: CredentialCache | null,
+  passwordSource: string,
+): Promise<ExecutionCredentialAcquisitionResult> {
+  const acquire = deps.acquireCredentials ?? acquireSecureStdinConnectionConfig;
+  if (passwordSource === 'macos-clipboard' && cache) {
+    return await acquire({ readBytes: cache.readBytes });
+  }
   return await acquire();
+}
+
+function loadAuthorityJson(
+  root: string,
+  path: string | null,
+): ProductionDeploymentMigrationAuthority | { error: string } {
+  if (!path) return { error: 'HOLD_PAIR_AUTHORITY_PATH_MISSING' };
+  try {
+    const authorityPath = isAbsolute(path) ? path : join(root, path);
+    return JSON.parse(readFileSync(authorityPath, 'utf8')) as ProductionDeploymentMigrationAuthority;
+  } catch {
+    return { error: 'HOLD_PAIR_AUTHORITY_JSON_UNREADABLE' };
+  }
+}
+
+function evidenceClassForRun(syntheticProof: boolean): PairProductionEvidenceClass {
+  return syntheticProof ? 'LOCAL_SYNTHETIC_PROOF' : 'PRODUCTION_HUMAN_AUTHORITY';
 }
 
 function parseRawHttpHeaders(headerBlock: string): Record<string, string> {
@@ -351,6 +387,19 @@ export async function runPairProductionHumanExecutorCli(
       return finish({ ok: false, failed_flags: ['HOLD_PAIR_TRAFFIC_PROBE_CURL_FAILED'] });
     }
     const denyProbe = buildProbeEvidence(url, sessionId, acquiredAtMs, probe);
+    if (!pairProductionVercelDenyProbeIndicatesEdgeFirewallDeny(denyProbe, url)) {
+      return finish({
+        ok: false,
+        failed_flags: [
+          target === 'stripe'
+            ? 'HOLD_PAIR_TRAFFIC_STRIPE_EDGE_DENY_UNPROVEN'
+            : 'HOLD_PAIR_TRAFFIC_CLERK_EDGE_DENY_UNPROVEN',
+        ],
+        command: 'traffic-probe',
+        target,
+        http_status: denyProbe.http_status,
+      });
+    }
     const payload: Record<string, unknown> = {
       ok: true,
       command: 'traffic-probe',
@@ -366,6 +415,53 @@ export async function runPairProductionHumanExecutorCli(
       return finish({ ok: true, command: 'traffic-probe', output: resolved, executor_session_id: sessionId });
     }
     return finish(payload);
+  }
+
+  if (command === 'assemble-traffic-evidence') {
+    const sessionId = flagString(flags, 'executor-session-id');
+    const stripeProbePath = flagString(flags, 'stripe-probe-json');
+    const clerkProbePath = flagString(flags, 'clerk-probe-json');
+    const outPath = flagString(flags, 'output');
+    if (!sessionId || sessionId.length < 8) {
+      return finish({ ok: false, failed_flags: ['HOLD_PAIR_EXECUTOR_SESSION_ID'] });
+    }
+    if (!outPath) {
+      return finish({ ok: false, failed_flags: ['HOLD_PAIR_TRAFFIC_EVIDENCE_OUTPUT_MISSING'] });
+    }
+    const readProbeFile = (p: string | null) => {
+      if (!p) return null;
+      const resolved = isAbsolute(p) ? p : join(root, p);
+      const raw = JSON.parse(readFileSync(resolved, 'utf8')) as Record<string, unknown>;
+      const probe =
+        (raw.stripe_deny_probe as PairProductionVercelDenyProbeEvidence | null) ??
+        (raw.clerk_deny_probe as PairProductionVercelDenyProbeEvidence | null);
+      return probe;
+    };
+  const stripeProbe = readProbeFile(stripeProbePath);
+  const clerkProbe = readProbeFile(clerkProbePath);
+    const assembledAtMs = deps.nowMs?.() ?? Date.now();
+    const merged = mergeTrafficAttestations(
+      {
+        stripe_deny_probe: stripeProbe,
+        clerk_deny_probe: clerkProbe,
+      },
+      flags,
+      sessionId,
+      assembledAtMs,
+    );
+    const parsed = parsePairProductionTrafficProtectionEvidence(merged);
+    if (!parsed.ok) {
+      return finish({ ok: false, failed_flags: parsed.failed_flags });
+    }
+    const resolvedOut = isAbsolute(outPath) ? outPath : join(root, outPath);
+    writeFileSync(resolvedOut, `${JSON.stringify(merged, null, 2)}\n`, 'utf8');
+    return finish({
+      ok: true,
+      command: 'assemble-traffic-evidence',
+      output: resolvedOut,
+      executor_session_id: sessionId,
+      evidence_assembled_at_ms: assembledAtMs,
+    });
   }
 
   const featureHeadObserved = (deps.gitHead ?? (() => gitHeadDefault(root)))();
@@ -385,6 +481,13 @@ export async function runPairProductionHumanExecutorCli(
   const sessionId = flagString(flags, 'executor-session-id') ?? randomUUID();
   const passwordSource = flagString(flags, 'password-source') ?? 'stdin';
   const syntheticProof = deps.synthetic_local_proof === true;
+  const authorityPath = flagString(flags, 'authority-json');
+  const credentialCache =
+    passwordSource === 'macos-clipboard' ? buildCredentialCache(deps, root, passwordSource) : null;
+  if (credentialCache && 'error' in credentialCache) {
+    return finish({ ok: false, failed_flags: [credentialCache.error] });
+  }
+  const productionEvidenceClass = evidenceClassForRun(syntheticProof);
 
   const assertProductionAppIdentity = ():
     | {
@@ -417,27 +520,89 @@ export async function runPairProductionHumanExecutorCli(
     if (!flagTrue(flags, 'human-production-read-only-session-authorized')) {
       return finish({ ok: false, failed_flags: ['HOLD_PAIR_PRODUCTION_READ_ONLY_AUTH_MISSING'] });
     }
+    if (!syntheticProof && !authorityPath) {
+      return finish({ ok: false, failed_flags: ['HOLD_PAIR_AUTHORITY_PATH_MISSING'] });
+    }
     const identity = assertProductionAppIdentity();
     if (!identity.ok) return identity.exit;
+    const manifestObserve = buildPairProductionObservationSqlManifest(root);
+    const registryShaObserve = computePairRegistrySha256(buildPairMigrationRegistryFromFiles(root));
+    let authorityDoc: ProductionDeploymentMigrationAuthority | null = null;
+    if (!syntheticProof) {
+      const loaded = loadAuthorityJson(root, authorityPath);
+      if ('error' in loaded) return finish({ ok: false, failed_flags: [loaded.error] });
+      authorityDoc = loaded;
+      if (pairProductionAmbiguousCommitAckBlocksExecutor(authorityDoc.execution_nonce_hash)) {
+        return finish({ ok: false, failed_flags: ['HOLD_PAIR_AMBIGUOUS_COMMIT_NO_RETRY'] });
+      }
+    }
+    const bindingIssued = issuePairProductionHumanExecutorAuthorityBinding({
+      authority:
+        authorityDoc ??
+        ({
+          schema_version: 'm55_production_deployment_migration_authority_v1',
+          approved_preflight_identity: '0'.repeat(64),
+          approved_required_apply_versions: [],
+          approved_feature_head: approvedFeatureHead,
+          current_production_deployment_commit: PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT,
+          current_schema_identity: 'synthetic',
+          execution_nonce_hash: 'synthetic',
+          approved_main_commit: approvedFeatureHead,
+          approved_migration_registry: [],
+        } as unknown as ProductionDeploymentMigrationAuthority),
+      executor_session_id: sessionId,
+      observed_feature_head: approvedFeatureHead,
+      observed_registry_sha256: registryShaObserve,
+      observed_pair_preflight_identity:
+        authorityDoc?.approved_preflight_identity ?? '0'.repeat(32),
+      observed_required_apply_versions: authorityDoc
+        ? [...authorityDoc.approved_required_apply_versions]
+        : [],
+      manifest_preflight_sha256: manifestObserve.preflight.sha256,
+      manifest_postcheck_sha256: manifestObserve.postcheck.sha256,
+      now: new Date(deps.nowMs?.() ?? Date.now()),
+      evidence_class: productionEvidenceClass,
+      operation: 'READ_ONLY',
+      root,
+    });
+    if (!bindingIssued.ok) {
+      return finish({ ok: false, failed_flags: bindingIssued.failed_flags });
+    }
+    const authorityBinding = bindingIssued.binding;
     const liveSession = issueSession({
       executor_session_id: sessionId,
       approved_feature_head: approvedFeatureHead,
+      authority_material_sha256: authorityBinding.authority_material_sha256,
       read_only_observation_authorized: true,
       one_version_apply_authorized: false,
     });
     if (typeof liveSession === 'number') return liveSession;
 
-    const acquisitionA = await acquireProductionCredentials(deps, root, passwordSource);
-    const plan = planPairProductionReadOnlyConnect(acquisitionA, true, liveSession);
+    const acquisitionA = await acquireProductionCredentials(
+      deps,
+      credentialCache && !('error' in credentialCache) ? credentialCache : null,
+      passwordSource,
+    );
+    const plan = planPairProductionReadOnlyConnect(
+      acquisitionA,
+      true,
+      liveSession,
+      authorityBinding,
+    );
     if (plan.failed_flags.length > 0) {
       return finish({ ok: false, failed_flags: plan.failed_flags });
     }
-    const acquisitionB = await acquireProductionCredentials(deps, root, passwordSource);
+    const acquisitionB = await acquireProductionCredentials(
+      deps,
+      credentialCache && !('error' in credentialCache) ? credentialCache : null,
+      passwordSource,
+    );
     const sealed = await sealPairProductionObservationViaLiveTransport({
       connect_plan: plan,
       acquisition: acquisitionB,
       human_production_live_session_authorized: true,
       live_connect_session: liveSession,
+      human_executor_authority_binding: authorityBinding,
       human_executor_synthetic_local_proof: syntheticProof ? true : undefined,
       createClient: deps.createClient,
       root,
@@ -449,18 +614,32 @@ export async function runPairProductionHumanExecutorCli(
         live_socket_opened: sealed.live_socket_opened,
       });
     }
-    const manifest = buildPairProductionObservationSqlManifest(root);
-    const registrySha = computePairRegistrySha256(buildPairMigrationRegistryFromFiles(root));
+    const observedPreflight =
+      sealed.session.acquisition_bundle.preflight_sql_row.pair_observed_preflight_identity;
+    const observedRequired =
+      sealed.session.acquisition_bundle.preflight_sql_row.pair_required_apply_versions;
+    if (
+      authorityBinding.evidence_class === 'PRODUCTION_HUMAN_AUTHORITY' &&
+      authorityDoc &&
+      (authorityDoc.approved_preflight_identity !== observedPreflight ||
+        rejectApplySetChangedAfterApproval(
+          authorityDoc.approved_required_apply_versions,
+          observedRequired,
+        ))
+    ) {
+      return finish({ ok: false, failed_flags: ['HOLD_PAIR_AUTHORITY_OBSERVATION_MISMATCH'] });
+    }
     return finish({
       ok: true,
       command: 'observe',
+      production_evidence_class: productionEvidenceClass,
       observed_feature_head: featureHeadObserved,
       observed_production_app_commit: PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT,
       observed_main_commit: identity.observed_main_commit,
       review_baseline_production_app_commit: identity.review_baseline_production_app_commit,
-      manifest_preflight_sha256: manifest.preflight.sha256,
-      manifest_postcheck_sha256: manifest.postcheck.sha256,
-      pair_registry_sha256: registrySha,
+      manifest_preflight_sha256: manifestObserve.preflight.sha256,
+      manifest_postcheck_sha256: manifestObserve.postcheck.sha256,
+      pair_registry_sha256: registryShaObserve,
       pair_observed_preflight_identity:
         sealed.session.acquisition_bundle.preflight_sql_row.pair_observed_preflight_identity,
       pair_required_apply_versions:
@@ -475,6 +654,9 @@ export async function runPairProductionHumanExecutorCli(
   if (command === 'apply-one') {
     if (!flagTrue(flags, 'human-production-migration-apply-authorized')) {
       return finish({ ok: false, failed_flags: ['HOLD_PAIR_PRODUCTION_APPLY_NOT_HUMAN_AUTHORIZED'] });
+    }
+    if (!syntheticProof && !authorityPath) {
+      return finish({ ok: false, failed_flags: ['HOLD_PAIR_AUTHORITY_PATH_MISSING'] });
     }
     const approvedPreflightIdentity = flagString(flags, 'approved-preflight-identity');
     const approvedApplyRaw = flagString(flags, 'approved-required-apply-versions');
@@ -512,26 +694,78 @@ export async function runPairProductionHumanExecutorCli(
     const identity = assertProductionAppIdentity();
     if (!identity.ok) return identity.exit;
 
+    const manifestApply = buildPairProductionObservationSqlManifest(root);
+    const registryShaApply = computePairRegistrySha256(buildPairMigrationRegistryFromFiles(root));
+    let authorityDocApply: ProductionDeploymentMigrationAuthority | null = null;
+    if (!syntheticProof) {
+      const loaded = loadAuthorityJson(root, authorityPath);
+      if ('error' in loaded) return finish({ ok: false, failed_flags: [loaded.error] });
+      authorityDocApply = loaded;
+      if (pairProductionAmbiguousCommitAckBlocksExecutor(authorityDocApply.execution_nonce_hash)) {
+        return finish({ ok: false, failed_flags: ['HOLD_PAIR_AMBIGUOUS_COMMIT_NO_RETRY'] });
+      }
+    }
+    const bindingApplyIssued = issuePairProductionHumanExecutorAuthorityBinding({
+      authority:
+        authorityDocApply ??
+        ({
+          schema_version: 'm55_production_deployment_migration_authority_v1',
+          approved_preflight_identity: approvedPreflightIdentity,
+          approved_required_apply_versions: approvedRequiredApplyVersions,
+          approved_feature_head: approvedFeatureHead,
+          current_production_deployment_commit: PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT,
+          current_schema_identity: approvedPreflightIdentity,
+          execution_nonce_hash: 'synthetic',
+          approved_main_commit: approvedFeatureHead,
+          approved_migration_registry: [],
+        } as unknown as ProductionDeploymentMigrationAuthority),
+      executor_session_id: sessionId,
+      observed_feature_head: approvedFeatureHead,
+      observed_registry_sha256: registryShaApply,
+      observed_pair_preflight_identity: approvedPreflightIdentity,
+      observed_required_apply_versions: approvedRequiredApplyVersions,
+      manifest_preflight_sha256: manifestApply.preflight.sha256,
+      manifest_postcheck_sha256: manifestApply.postcheck.sha256,
+      now: new Date(deps.nowMs?.() ?? Date.now()),
+      evidence_class: productionEvidenceClass,
+      operation: 'APPLY_ONE',
+      exact_apply_version: approvedRequiredApplyVersions[0] ?? null,
+      root,
+    });
+    if (!bindingApplyIssued.ok) {
+      return finish({ ok: false, failed_flags: bindingApplyIssued.failed_flags });
+    }
+    const authorityBinding = bindingApplyIssued.binding;
+
     const liveSession = issueSession({
       executor_session_id: sessionId,
       approved_feature_head: approvedFeatureHead,
+      authority_material_sha256: authorityBinding.authority_material_sha256,
       read_only_observation_authorized: true,
       one_version_apply_authorized: true,
     });
     if (typeof liveSession === 'number') return liveSession;
 
-    const acquisitionPlan = await acquireProductionCredentials(deps, root, passwordSource);
-    const plan = planPairProductionReadOnlyConnect(acquisitionPlan, true, liveSession);
+    const cache =
+      credentialCache && !('error' in credentialCache) ? credentialCache : null;
+    const acquisitionPlan = await acquireProductionCredentials(deps, cache, passwordSource);
+    const plan = planPairProductionReadOnlyConnect(
+      acquisitionPlan,
+      true,
+      liveSession,
+      authorityBinding,
+    );
     if (plan.failed_flags.length > 0) {
       return finish({ ok: false, failed_flags: plan.failed_flags });
     }
 
-    const acquisitionSeal = await acquireProductionCredentials(deps, root, passwordSource);
+    const acquisitionSeal = await acquireProductionCredentials(deps, cache, passwordSource);
     const sealed = await sealPairProductionObservationViaLiveTransport({
       connect_plan: plan,
       acquisition: acquisitionSeal,
       human_production_live_session_authorized: true,
       live_connect_session: liveSession,
+      human_executor_authority_binding: authorityBinding,
       human_executor_synthetic_local_proof: syntheticProof ? true : undefined,
       createClient: deps.createClient,
       root,
@@ -594,6 +828,7 @@ export async function runPairProductionHumanExecutorCli(
       sealed_session: sealed.session,
       human_production_migration_apply_authorized: true,
       human_executor_synthetic_local_proof: syntheticProof ? true : undefined,
+      human_executor_authority_binding: authorityBinding,
       acquisition_channel: 'PRODUCTION_READ_ONLY_SESSION_SQL',
       approved_preflight_identity: approvedPreflightIdentity,
       observed_preflight_identity: observedIdentity,
@@ -628,20 +863,33 @@ export async function runPairProductionHumanExecutorCli(
       return finish({ ok: false, failed_flags: trafficFlagsApply });
     }
 
-    const acquisitionApply = await acquireProductionCredentials(deps, root, passwordSource);
+    const acquisitionApply = await acquireProductionCredentials(deps, cache, passwordSource);
     const applied = await executePairProductionOneVersionViaLiveTransport({
       decision,
       sealed_session: sealed.session,
       acquisition: acquisitionApply,
       human_production_migration_apply_authorized: true,
       live_connect_session: liveSession,
+      human_executor_authority_binding: authorityBinding,
       human_executor_synthetic_local_proof: syntheticProof ? true : undefined,
       createClient: deps.createClient,
       root,
     });
+    const ackClass = applied.commit_ack_class;
+    if (
+      !applied.ok &&
+      (ackClass === 'COMMIT_ACK_AMBIGUOUS' || ackClass === ('UNKNOWN' as typeof ackClass))
+    ) {
+      latchPairProductionAmbiguousCommitAck({
+        execution_nonce_hash: authorityBinding.execution_nonce_hash,
+        version: decision.version ?? '',
+        commit_ack_class: ackClass === 'COMMIT_ACK_AMBIGUOUS' ? 'COMMIT_ACK_AMBIGUOUS' : 'UNKNOWN',
+      });
+    }
     return finish({
       ok: applied.ok,
       command: 'apply-one',
+      production_evidence_class: productionEvidenceClass,
       version: applied.ok ? applied.version : decision.version,
       commit_ack_class: applied.commit_ack_class,
       post_commit_verification: applied.post_commit_verification,
