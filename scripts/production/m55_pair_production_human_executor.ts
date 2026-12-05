@@ -17,6 +17,7 @@ import {
   decidePairProductionMigrationStep,
   executePairProductionOneVersionViaLiveTransport,
   issuePairProductionHumanExecutorAuthorityBinding,
+  issuePairProductionHumanExecutorAuthorityGate,
   issuePairProductionHumanExecutorLiveConnectSession,
   latchPairProductionAmbiguousCommitAck,
   pairProductionAmbiguousCommitAckBlocksExecutor,
@@ -516,6 +517,9 @@ export async function runPairProductionHumanExecutorCli(
     };
   };
 
+  const resolveAuthorityAbsPath = (pathFlag: string): string =>
+    isAbsolute(pathFlag) ? pathFlag : join(root, pathFlag);
+
   if (command === 'observe') {
     if (!flagTrue(flags, 'human-production-read-only-session-authorized')) {
       return finish({ ok: false, failed_flags: ['HOLD_PAIR_PRODUCTION_READ_ONLY_AUTH_MISSING'] });
@@ -527,19 +531,32 @@ export async function runPairProductionHumanExecutorCli(
     if (!identity.ok) return identity.exit;
     const manifestObserve = buildPairProductionObservationSqlManifest(root);
     const registryShaObserve = computePairRegistrySha256(buildPairMigrationRegistryFromFiles(root));
+    const authorityAbsPath = authorityPath ? resolveAuthorityAbsPath(authorityPath) : null;
     let authorityDoc: ProductionDeploymentMigrationAuthority | null = null;
+    let authorityBinding: PairProductionHumanExecutorAuthorityBinding;
     if (!syntheticProof) {
       const loaded = loadAuthorityJson(root, authorityPath);
       if ('error' in loaded) return finish({ ok: false, failed_flags: [loaded.error] });
       authorityDoc = loaded;
-      if (pairProductionAmbiguousCommitAckBlocksExecutor(authorityDoc.execution_nonce_hash)) {
+      if (
+        pairProductionAmbiguousCommitAckBlocksExecutor(
+          authorityDoc.execution_nonce_hash,
+          authorityAbsPath,
+        )
+      ) {
         return finish({ ok: false, failed_flags: ['HOLD_PAIR_AMBIGUOUS_COMMIT_NO_RETRY'] });
       }
-    }
-    const bindingIssued = issuePairProductionHumanExecutorAuthorityBinding({
-      authority:
-        authorityDoc ??
-        ({
+      const gate = issuePairProductionHumanExecutorAuthorityGate({
+        authority: authorityDoc,
+        executor_session_id: sessionId,
+        observed_feature_head: approvedFeatureHead,
+        authority_json_path: authorityAbsPath,
+      });
+      if (!gate.ok) return finish({ ok: false, failed_flags: gate.failed_flags });
+      authorityBinding = gate.binding;
+    } else {
+      const bindingIssued = issuePairProductionHumanExecutorAuthorityBinding({
+        authority: {
           schema_version: 'm55_production_deployment_migration_authority_v1',
           approved_preflight_identity: '0'.repeat(64),
           approved_required_apply_versions: [],
@@ -549,26 +566,26 @@ export async function runPairProductionHumanExecutorCli(
           execution_nonce_hash: 'synthetic',
           approved_main_commit: approvedFeatureHead,
           approved_migration_registry: [],
-        } as unknown as ProductionDeploymentMigrationAuthority),
-      executor_session_id: sessionId,
-      observed_feature_head: approvedFeatureHead,
-      observed_registry_sha256: registryShaObserve,
-      observed_pair_preflight_identity:
-        authorityDoc?.approved_preflight_identity ?? '0'.repeat(32),
-      observed_required_apply_versions: authorityDoc
-        ? [...authorityDoc.approved_required_apply_versions]
-        : [],
-      manifest_preflight_sha256: manifestObserve.preflight.sha256,
-      manifest_postcheck_sha256: manifestObserve.postcheck.sha256,
-      now: new Date(deps.nowMs?.() ?? Date.now()),
-      evidence_class: productionEvidenceClass,
-      operation: 'READ_ONLY',
-      root,
-    });
-    if (!bindingIssued.ok) {
-      return finish({ ok: false, failed_flags: bindingIssued.failed_flags });
+        } as unknown as ProductionDeploymentMigrationAuthority,
+        executor_session_id: sessionId,
+        observed_feature_head: approvedFeatureHead,
+        observed_main_commit: identity.observed_main_commit,
+        observed_registry_sha256: registryShaObserve,
+        observed_pair_preflight_identity: '0'.repeat(32),
+        observed_schema_identity: '0'.repeat(32),
+        observed_required_apply_versions: [],
+        manifest_preflight_sha256: manifestObserve.preflight.sha256,
+        manifest_postcheck_sha256: manifestObserve.postcheck.sha256,
+        now: new Date(deps.nowMs?.() ?? Date.now()),
+        evidence_class: productionEvidenceClass,
+        operation: 'READ_ONLY',
+        root,
+      });
+      if (!bindingIssued.ok) {
+        return finish({ ok: false, failed_flags: bindingIssued.failed_flags });
+      }
+      authorityBinding = bindingIssued.binding;
     }
-    const authorityBinding = bindingIssued.binding;
     const liveSession = issueSession({
       executor_session_id: sessionId,
       approved_feature_head: approvedFeatureHead,
@@ -614,20 +631,32 @@ export async function runPairProductionHumanExecutorCli(
         live_socket_opened: sealed.live_socket_opened,
       });
     }
-    const observedPreflight =
-      sealed.session.acquisition_bundle.preflight_sql_row.pair_observed_preflight_identity;
-    const observedRequired =
-      sealed.session.acquisition_bundle.preflight_sql_row.pair_required_apply_versions;
-    if (
-      authorityBinding.evidence_class === 'PRODUCTION_HUMAN_AUTHORITY' &&
-      authorityDoc &&
-      (authorityDoc.approved_preflight_identity !== observedPreflight ||
-        rejectApplySetChangedAfterApproval(
-          authorityDoc.approved_required_apply_versions,
-          observedRequired,
-        ))
-    ) {
-      return finish({ ok: false, failed_flags: ['HOLD_PAIR_AUTHORITY_OBSERVATION_MISMATCH'] });
+    if (authorityDoc && authorityAbsPath) {
+      const observedPreflight =
+        sealed.session.acquisition_bundle.preflight_sql_row.pair_observed_preflight_identity;
+      const observedRequired =
+        sealed.session.acquisition_bundle.preflight_sql_row.pair_required_apply_versions;
+      const rebound = issuePairProductionHumanExecutorAuthorityBinding({
+        authority: authorityDoc,
+        executor_session_id: sessionId,
+        observed_feature_head: approvedFeatureHead,
+        observed_main_commit: identity.observed_main_commit,
+        observed_registry_sha256: sealed.session.registry_sha256,
+        observed_pair_preflight_identity: observedPreflight,
+        observed_schema_identity: observedPreflight,
+        observed_required_apply_versions: observedRequired,
+        manifest_preflight_sha256: sealed.session.acquisition_bundle.manifest_preflight_sha256,
+        manifest_postcheck_sha256: sealed.session.acquisition_bundle.manifest_postcheck_sha256,
+        now: new Date(deps.nowMs?.() ?? Date.now()),
+        evidence_class: productionEvidenceClass,
+        operation: 'READ_ONLY',
+        authority_json_path: authorityAbsPath,
+        root,
+      });
+      if (!rebound.ok) {
+        return finish({ ok: false, failed_flags: rebound.failed_flags });
+      }
+      authorityBinding = rebound.binding;
     }
     return finish({
       ok: true,
@@ -696,19 +725,32 @@ export async function runPairProductionHumanExecutorCli(
 
     const manifestApply = buildPairProductionObservationSqlManifest(root);
     const registryShaApply = computePairRegistrySha256(buildPairMigrationRegistryFromFiles(root));
+    const authorityAbsPathApply = authorityPath ? resolveAuthorityAbsPath(authorityPath) : null;
     let authorityDocApply: ProductionDeploymentMigrationAuthority | null = null;
+    let authorityBinding: PairProductionHumanExecutorAuthorityBinding;
     if (!syntheticProof) {
-      const loaded = loadAuthorityJson(root, authorityPath);
+      const loaded = loadAuthorityJson(root, authorityPath!);
       if ('error' in loaded) return finish({ ok: false, failed_flags: [loaded.error] });
       authorityDocApply = loaded;
-      if (pairProductionAmbiguousCommitAckBlocksExecutor(authorityDocApply.execution_nonce_hash)) {
+      if (
+        pairProductionAmbiguousCommitAckBlocksExecutor(
+          authorityDocApply.execution_nonce_hash,
+          authorityAbsPathApply,
+        )
+      ) {
         return finish({ ok: false, failed_flags: ['HOLD_PAIR_AMBIGUOUS_COMMIT_NO_RETRY'] });
       }
-    }
-    const bindingApplyIssued = issuePairProductionHumanExecutorAuthorityBinding({
-      authority:
-        authorityDocApply ??
-        ({
+      const gateApply = issuePairProductionHumanExecutorAuthorityGate({
+        authority: authorityDocApply,
+        executor_session_id: sessionId,
+        observed_feature_head: approvedFeatureHead,
+        authority_json_path: authorityAbsPathApply,
+      });
+      if (!gateApply.ok) return finish({ ok: false, failed_flags: gateApply.failed_flags });
+      authorityBinding = gateApply.binding;
+    } else {
+      const bindingApplyIssued = issuePairProductionHumanExecutorAuthorityBinding({
+        authority: {
           schema_version: 'm55_production_deployment_migration_authority_v1',
           approved_preflight_identity: approvedPreflightIdentity,
           approved_required_apply_versions: approvedRequiredApplyVersions,
@@ -718,24 +760,27 @@ export async function runPairProductionHumanExecutorCli(
           execution_nonce_hash: 'synthetic',
           approved_main_commit: approvedFeatureHead,
           approved_migration_registry: [],
-        } as unknown as ProductionDeploymentMigrationAuthority),
-      executor_session_id: sessionId,
-      observed_feature_head: approvedFeatureHead,
-      observed_registry_sha256: registryShaApply,
-      observed_pair_preflight_identity: approvedPreflightIdentity,
-      observed_required_apply_versions: approvedRequiredApplyVersions,
-      manifest_preflight_sha256: manifestApply.preflight.sha256,
-      manifest_postcheck_sha256: manifestApply.postcheck.sha256,
-      now: new Date(deps.nowMs?.() ?? Date.now()),
-      evidence_class: productionEvidenceClass,
-      operation: 'APPLY_ONE',
-      exact_apply_version: approvedRequiredApplyVersions[0] ?? null,
-      root,
-    });
-    if (!bindingApplyIssued.ok) {
-      return finish({ ok: false, failed_flags: bindingApplyIssued.failed_flags });
+        } as unknown as ProductionDeploymentMigrationAuthority,
+        executor_session_id: sessionId,
+        observed_feature_head: approvedFeatureHead,
+        observed_main_commit: identity.observed_main_commit,
+        observed_registry_sha256: registryShaApply,
+        observed_pair_preflight_identity: approvedPreflightIdentity,
+        observed_schema_identity: approvedPreflightIdentity,
+        observed_required_apply_versions: approvedRequiredApplyVersions,
+        manifest_preflight_sha256: manifestApply.preflight.sha256,
+        manifest_postcheck_sha256: manifestApply.postcheck.sha256,
+        now: new Date(deps.nowMs?.() ?? Date.now()),
+        evidence_class: productionEvidenceClass,
+        operation: 'APPLY_ONE',
+        exact_apply_version: approvedRequiredApplyVersions[0] ?? null,
+        root,
+      });
+      if (!bindingApplyIssued.ok) {
+        return finish({ ok: false, failed_flags: bindingApplyIssued.failed_flags });
+      }
+      authorityBinding = bindingApplyIssued.binding;
     }
-    const authorityBinding = bindingApplyIssued.binding;
 
     const liveSession = issueSession({
       executor_session_id: sessionId,
@@ -782,6 +827,31 @@ export async function runPairProductionHumanExecutorCli(
       sealed.session.acquisition_bundle.preflight_sql_row.pair_observed_preflight_identity;
     const observedRequired =
       sealed.session.acquisition_bundle.preflight_sql_row.pair_required_apply_versions;
+
+    if (authorityDocApply && authorityAbsPathApply) {
+      const reboundApply = issuePairProductionHumanExecutorAuthorityBinding({
+        authority: authorityDocApply,
+        executor_session_id: sessionId,
+        observed_feature_head: approvedFeatureHead,
+        observed_main_commit: identity.observed_main_commit,
+        observed_registry_sha256: sealed.session.registry_sha256,
+        observed_pair_preflight_identity: observedIdentity,
+        observed_schema_identity: observedIdentity,
+        observed_required_apply_versions: observedRequired,
+        manifest_preflight_sha256: sealed.session.acquisition_bundle.manifest_preflight_sha256,
+        manifest_postcheck_sha256: sealed.session.acquisition_bundle.manifest_postcheck_sha256,
+        now: new Date(deps.nowMs?.() ?? Date.now()),
+        evidence_class: productionEvidenceClass,
+        operation: 'APPLY_ONE',
+        exact_apply_version: approvedRequiredApplyVersions[0] ?? null,
+        authority_json_path: authorityAbsPathApply,
+        root,
+      });
+      if (!reboundApply.ok) {
+        return finish({ ok: false, failed_flags: reboundApply.failed_flags });
+      }
+      authorityBinding = reboundApply.binding;
+    }
 
     if (observedIdentity !== approvedPreflightIdentity) {
       return finish({
@@ -884,6 +954,8 @@ export async function runPairProductionHumanExecutorCli(
         execution_nonce_hash: authorityBinding.execution_nonce_hash,
         version: decision.version ?? '',
         commit_ack_class: ackClass === 'COMMIT_ACK_AMBIGUOUS' ? 'COMMIT_ACK_AMBIGUOUS' : 'UNKNOWN',
+        authority_json_path: authorityAbsPathApply,
+        latched_at_ms: mutationWallMsApply,
       });
     }
     return finish({

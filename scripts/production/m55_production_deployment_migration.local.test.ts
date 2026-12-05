@@ -10,7 +10,8 @@ import { HISTORY_INSERT_SQL_METADATA } from '../../lib/m55/previewRemoteApply/ty
 import { spawnSync } from 'node:child_process';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Client } from 'pg';
 
@@ -132,6 +133,7 @@ import {
   issuePairProductionHumanExecutorLiveConnectSession,
   latchPairProductionAmbiguousCommitAck,
   pairProductionAmbiguousCommitAckBlocksExecutor,
+  pairProductionAmbiguousCommitAckSidecarPath,
   pairProductionObservationSealTrustIssued,
   pairProductionRuntimeLiveConnectPermitted,
   pairProductionVercelDenyProbeIndicatesEdgeFirewallDeny,
@@ -4970,12 +4972,32 @@ describe('pair p5 HTTP route reuse and cutover mechanism inventory', () => {
     const prodIdentity = verifyPairProductionAppIdentityAgainstMain(ROOT, 'origin/main');
     assert.equal(prodIdentity.ok, true);
 
-    latchPairProductionAmbiguousCommitAck({
-      execution_nonce_hash: 'nonce-ambiguous-test',
-      version: PAIR_CANONICAL_VERSIONS[0],
-      commit_ack_class: 'COMMIT_ACK_AMBIGUOUS',
-    });
-    assert.equal(pairProductionAmbiguousCommitAckBlocksExecutor('nonce-ambiguous-test'), true);
+    const latchAuthorityPath = join(tmpdir(), `m55-pair-ambiguous-latch-${randomUUID()}.json`);
+    writeFileSync(latchAuthorityPath, '{}');
+    try {
+      latchPairProductionAmbiguousCommitAck({
+        execution_nonce_hash: 'nonce-ambiguous-test',
+        version: PAIR_CANONICAL_VERSIONS[0],
+        commit_ack_class: 'COMMIT_ACK_AMBIGUOUS',
+        authority_json_path: latchAuthorityPath,
+      });
+      assert.equal(pairProductionAmbiguousCommitAckBlocksExecutor('nonce-ambiguous-test'), true);
+      assert.equal(
+        pairProductionAmbiguousCommitAckBlocksExecutor('nonce-ambiguous-test', latchAuthorityPath),
+        true,
+      );
+      assert.equal(
+        pairProductionAmbiguousCommitAckBlocksExecutor('other-nonce', latchAuthorityPath),
+        false,
+      );
+    } finally {
+      unlinkSync(latchAuthorityPath);
+      try {
+        unlinkSync(pairProductionAmbiguousCommitAckSidecarPath(latchAuthorityPath));
+      } catch {
+        /* ignore */
+      }
+    }
 
     assert.equal(PAIR_P5_ACCEPTED_OBSERVATION_PREFLIGHT_IDENTITY_PIN.length, 32);
   });

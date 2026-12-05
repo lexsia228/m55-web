@@ -328,6 +328,8 @@ node --experimental-strip-types scripts/production/m55_pair_production_human_exe
 
 Pair P5 Production observation / one-version apply requires **`--authority-json`** on the signed Human authority document (not CLI flags alone). Use one **`--password-source macos-clipboard`** (or stdin once) per command — the executor reuses the cached config for plan / seal / apply within the same process. **`production_evidence_class`** in JSON output is `PRODUCTION_HUMAN_AUTHORITY` for live Human runs (never mix with synthetic proof).
 
+Production runs use a **pre-seal authority gate** (signed material + review-baseline deployment pin only), then **re-bind** Human authority against the **live sealed observation bundle** and **independently observed** `verifyPairProductionAppIdentityAgainstMain` main commit before decide/apply. Ambiguous `COMMIT_ACK` persists beside the authority file as `<authority-json>.m55_pair_ambiguous_commit_ack_v1.json` (mode `0600`); a latched sidecar blocks retry across **process restarts** for the same `execution_nonce_hash` until new Human authority.
+
 ```bash
 # Acquire Vercel Firewall deny probes (POST, exact URL; affirmative firewall headers required)
 node --experimental-strip-types scripts/production/m55_pair_production_human_executor.ts traffic-probe \
