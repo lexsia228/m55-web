@@ -267,10 +267,20 @@ export default function CoreEssencePanel() {
     [ownerId, sealed],
   );
 
+  // Pre-hydration first paint: same public chrome as locked intake, writes disabled.
+  // Do not treat this as locked/ready — no profile restore, intake submit, or owner writes.
   if (sealed.kind === 'loading') {
     return (
-      <div className={CoreExperienceStyles.page}>
-        <p className={CoreExperienceStyles.muted}>読み込み中…</p>
+      <div
+        className={CoreExperienceStyles.page}
+        data-testid="m55-core-public-initial-shell"
+        aria-busy="true"
+      >
+        <CoreFreeProfileIntakeSection
+          ownerId={null}
+          onSaved={() => {}}
+          interactionEnabled={false}
+        />
       </div>
     );
   }
@@ -280,6 +290,7 @@ export default function CoreEssencePanel() {
       <div className={CoreExperienceStyles.page}>
         <CoreFreeProfileIntakeSection
           ownerId={ownerId}
+          interactionEnabled
           onSaved={() => {
             setProfileEpoch((n) => n + 1);
             setUxPhase('QUESTIONNAIRE');
