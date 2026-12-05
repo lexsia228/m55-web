@@ -841,6 +841,7 @@ If a pinned PR HEAD changes after batch freeze:
 
 - unaffectedly independent items may continue if still explicitly valid;
 - affected items require delta-only reconfirmation against frozen acceptance;
+- until reconfirmation or an amended batch packet, **merge and other pinned HEAD mutations for that item are suspended** (unapproved HEAD merge prohibited);
 - CLOSED GREEN areas are **not** reopened for full rerun; reconfirm only changed HEAD/diff/dependency surface.
 
 ### Q8. Prohibited even under batch GO
