@@ -40,8 +40,10 @@ import {
   parsePairProductionTrafficProtectionEvidence,
   planPairProductionReadOnlyConnect,
   rejectApplySetChangedAfterApproval,
+  validatePairProductionAssembledTrafficEvidenceImmutability,
   validatePairProductionTrafficProtectionEvidence,
   verifyPairProductionAppIdentityAgainstMain,
+  type PairApplyObservation,
   PRODUCTION_DATABASE_NAME,
   sealPairProductionObservationViaLiveTransport,
   serializeAuthorityValidationResult,
@@ -394,12 +396,23 @@ export async function runPairProductionHumanExecutorCli(
   }
 
   if (command === 'prepare-authority-fields') {
-    const observedApplyRaw = flagString(flags, 'observed-required-apply-versions');
-    const observedApply = observedApplyRaw
-      ? observedApplyRaw.split(',').map((v) => v.trim()).filter(Boolean)
-      : undefined;
+    const observationPath = flagString(flags, 'pair-apply-observation-json');
+    let pairApplyObservation: PairApplyObservation | undefined;
+    if (observationPath) {
+      try {
+        pairApplyObservation = JSON.parse(
+          readFileSync(
+            isAbsolute(observationPath) ? observationPath : join(root, observationPath),
+            'utf8',
+          ),
+        ) as PairApplyObservation;
+      } catch {
+        return finish({ ok: false, failed_flags: ['HOLD_PAIR_AUTHORITY_PREPARATION_OBSERVATION_UNREADABLE'] });
+      }
+    }
     const prep = buildPairP5HumanAuthorityPreparationDraft({
       root,
+      pair_apply_observation: pairApplyObservation,
       observedMainCommit: flagString(flags, 'observed-main-commit') ?? undefined,
       observedFeatureHead: flagString(flags, 'approved-feature-head') ?? undefined,
       observedProductionDeploymentCommit:
@@ -408,9 +421,11 @@ export async function runPairProductionHumanExecutorCli(
         flagString(flags, 'observed-preflight-identity') ??
         flagString(flags, 'observed-schema-identity') ??
         undefined,
-      observedRequiredApplyVersions: observedApply,
     });
     process.stdout.write(`${JSON.stringify(prep, null, 2)}\n`);
+    if (!prep.preparation_ready) {
+      return finish({ ok: false, failed_flags: [...prep.failed_flags] });
+    }
     return finish({ ok: true, command: 'prepare-authority-fields' });
   }
 
@@ -865,11 +880,17 @@ export async function runPairProductionHumanExecutorCli(
     } catch {
       return finish({ ok: false, failed_flags: ['HOLD_PAIR_TRAFFIC_EVIDENCE_JSON_UNREADABLE'] });
     }
-    const evidenceAssembledMs = deps.nowMs?.() ?? Date.now();
-    const mergedTraffic = mergeTrafficAttestations(trafficRaw, flags, sessionId, evidenceAssembledMs);
-    const parsedTraffic = parsePairProductionTrafficProtectionEvidence(mergedTraffic);
+    const parsedTraffic = parsePairProductionTrafficProtectionEvidence(trafficRaw);
     if (!parsedTraffic.ok) {
       return finish({ ok: false, failed_flags: parsedTraffic.failed_flags });
+    }
+    const immutabilityFailed = validatePairProductionAssembledTrafficEvidenceImmutability({
+      evidence: parsedTraffic.evidence,
+      executor_session_id: sessionId,
+      cli_flag_attested: (name) => flagTrue(flags, name),
+    });
+    if (immutabilityFailed.length > 0) {
+      return finish({ ok: false, failed_flags: immutabilityFailed });
     }
     let trafficEvidence: PairProductionTrafficProtectionEvidence = parsedTraffic.evidence;
 
@@ -1032,11 +1053,12 @@ export async function runPairProductionHumanExecutorCli(
       return finish({ ok: false, failed_flags: ['HOLD_PAIR_NEXT_VERSION_INELIGIBLE'], action: 'COMPLETE' });
     }
     const window = pairProductionTrafficProtectionRequiredForVersion(nextVersion);
-    trafficEvidence = {
-      ...trafficEvidence,
-      stripe_hold_required: window.stripe_hold_required,
-      clerk_hold_required: window.clerk_hold_required,
-    };
+    if (
+      trafficEvidence.stripe_hold_required !== window.stripe_hold_required ||
+      trafficEvidence.clerk_hold_required !== window.clerk_hold_required
+    ) {
+      return finish({ ok: false, failed_flags: ['HOLD_PAIR_TRAFFIC_EVIDENCE_VERSION_WINDOW_MISMATCH'] });
+    }
 
     const mutationWallMsDecide = deps.nowMs?.() ?? Date.now();
     const trafficFlagsDecide = validatePairProductionTrafficProtectionEvidence({

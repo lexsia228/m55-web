@@ -190,6 +190,7 @@ import {
   buildPairP5HumanAuthorityPreparationFields,
   releasePairProductionExecutionLatchAfterHumanReconciliation,
   validatePairProductionDeploymentMigrationAuthority,
+  validatePairProductionAssembledTrafficEvidenceImmutability,
   PAIR_PRODUCTION_TRAFFIC_EVIDENCE_MAX_AGE_MS,
   type PairProductionTrafficProtectionEvidence,
   type PairProductionVercelDenyProbeEvidence,
@@ -5669,33 +5670,130 @@ describe('pair p5 HTTP route reuse and cutover mechanism inventory', () => {
       authority_validation: newAuthorityValidation,
       release_at_ms: wallMs,
     });
-    assert.equal(okRelease.ok, true);
-    assert.equal(existsSync(pairProductionFixedExecutionLatchPath(latchRootRelease)), false);
+    assert.equal(okRelease.ok, false);
+    assert.match(
+      !okRelease.ok ? okRelease.failed_flags.join(',') : '',
+      /HOLD_PAIR_EXECUTION_LATCH_RECONCILE_RELEASE_FAIL_CLOSED/,
+    );
+    assert.equal(existsSync(pairProductionFixedExecutionLatchPath(latchRootRelease)), true);
     assert.equal(existsSync(pairProductionFixedExecutionLatchPath(ROOT)), false);
     cleanupPairProductionExecutionLatchAt(latchRootRelease);
   });
 
-  it('136e. authority preparation draft HOLD until Human supplies; binding after completion', () => {
-    const prep = buildPairP5HumanAuthorityPreparationDraft({
+  it('136e. authority preparation from observation: HOLD without observation; P1 initial and P1-applied', () => {
+    const hold = buildPairP5HumanAuthorityPreparationDraft({
       root: ROOT,
       observedMainCommit: FUTURE_MAIN,
       observedFeatureHead: PAIR_P5_REVIEW_BASELINE_FEATURE_HEAD_PIN,
       observedProductionDeploymentCommit: PAIR_P5_OBSERVED_PRODUCTION_DEPLOY,
-      observedPreflightIdentity: PAIR_P5_ACCEPTED_OBSERVATION_PREFLIGHT_IDENTITY_PIN,
-      observedRequiredApplyVersions: [...PAIR_CANONICAL_VERSIONS],
     });
+    assert.equal(hold.preparation_ready, false);
+    assert.match(hold.failed_flags.join(','), /HOLD_PAIR_AUTHORITY_PREPARATION_OBSERVATION_MISSING/);
+
+    const absentObjects = Object.fromEntries(
+      PAIR_CANONICAL_VERSIONS.map((v) => [v, 'ABSENT' as const]),
+    );
+    const observationPrestate: PairApplyObservation = {
+      history_versions: [],
+      external_predecessor_count: 1,
+      version_object_state: absentObjects,
+      fulfill_catalog: {
+        prosrc_md5: PAIR_FULFILL_PROSRC_MD5.base_20260713,
+        signature_present: true,
+        security_definer: true,
+        search_path_exact: true,
+        service_role_execute: true,
+        anon_execute: false,
+        authenticated_execute: false,
+      },
+      consult_threads_present: false,
+      consult_messages_present: false,
+      consult_send_commits_present: false,
+      consult_reserve_security_exact: false,
+      cascade_fk_exact_count: 0,
+      consult_thread_fk_total_count: 0,
+      pair1_owner_unique_exact: false,
+      pair1_identity_trigger_exact: false,
+      pair1_identity_owner_fk_exact: false,
+      pair2_checkout_fns_exact: false,
+      pair2_classify_fn_exact: false,
+      pair4_rls_force_all_exact: false,
+      pair4_commit_fns_exact: false,
+      pair4_ensure_fn_exact: false,
+      pair4_backfill_fn_exact: false,
+      pair4_messages_thread_fk_exact: false,
+      pair4_threads_report_owner_fk_exact: false,
+    };
+    const p1InitialPlan = computePairApplySetFromObservation(observationPrestate);
+    const p1Initial = buildPairP5HumanAuthorityPreparationDraft({
+      root: ROOT,
+      pair_apply_observation: observationPrestate,
+      observedMainCommit: FUTURE_MAIN,
+      observedFeatureHead: PAIR_P5_REVIEW_BASELINE_FEATURE_HEAD_PIN,
+      observedProductionDeploymentCommit: PAIR_P5_OBSERVED_PRODUCTION_DEPLOY,
+      observedPreflightIdentity: p1InitialPlan.preflight_identity,
+    });
+    assert.equal(p1Initial.preparation_ready, true);
+    assert.equal(p1Initial.authority_draft.approved_per_version_plan[0]?.status, 'REQUIRED_APPLY');
+    assert.equal(p1Initial.authority_draft.approved_per_version_plan[0]?.ordinal, 'P1');
+    assert.deepEqual([...p1Initial.authority_draft.approved_required_apply_versions], [
+      ...PAIR_CANONICAL_VERSIONS,
+    ]);
+    assert.equal(p1Initial.authority_draft.approved_already_applied_versions.length, 0);
+
+    const afterPair1Obs: PairApplyObservation = {
+      ...observationPrestate,
+      history_versions: [PAIR_CANONICAL_VERSIONS[0]],
+      version_object_state: {
+        ...absentObjects,
+        [PAIR_CANONICAL_VERSIONS[0]]: 'EXACT',
+      },
+      fulfill_catalog: {
+        ...observationPrestate.fulfill_catalog!,
+        prosrc_md5: PAIR_FULFILL_PROSRC_MD5.pair1,
+      },
+      pair1_owner_unique_exact: true,
+      pair1_identity_trigger_exact: true,
+      pair1_identity_owner_fk_exact: true,
+    };
+    const afterPair1Plan = computePairApplySetFromObservation(afterPair1Obs);
+    const afterPair1 = buildPairP5HumanAuthorityPreparationDraft({
+      root: ROOT,
+      pair_apply_observation: afterPair1Obs,
+      observedMainCommit: FUTURE_MAIN,
+      observedFeatureHead: PAIR_P5_REVIEW_BASELINE_FEATURE_HEAD_PIN,
+      observedProductionDeploymentCommit: PAIR_P5_OBSERVED_PRODUCTION_DEPLOY,
+      observedPreflightIdentity: afterPair1Plan.preflight_identity,
+    });
+    assert.equal(afterPair1.preparation_ready, true);
+    assert.equal(afterPair1.authority_draft.approved_per_version_plan[0]?.status, 'APPLIED_EXACT');
+    assert.equal(afterPair1.authority_draft.approved_per_version_plan[1]?.status, 'REQUIRED_APPLY');
+    assert.deepEqual([...afterPair1.authority_draft.approved_required_apply_versions], [
+      ...PAIR_CANONICAL_VERSIONS.slice(1),
+    ]);
+
     const incomplete = validateProductionDeploymentMigrationAuthority(
-      prep.authority_draft,
-      pairFullValidationCtx(),
+      p1Initial.authority_draft,
+      pairFullValidationCtx({
+        observedPreflightIdentity: p1InitialPlan.preflight_identity,
+        observedRequiredApplyVersions: [...PAIR_CANONICAL_VERSIONS],
+        observedSchemaIdentity: p1InitialPlan.preflight_identity,
+      }),
     );
     assert.equal(incomplete.ready, false);
-    assert.match(incomplete.failed_flags.join(','), /HOLD_FINAL_RC|HOLD_PAIR|HOLD_APPROVAL|HOLD_EXECUTION/);
-
     const human = pairP5FutureAuthority({
       execution_nonce_hash: hashApprovalPhrase('prep-bind-human-nonce'),
+      approved_preflight_identity: p1InitialPlan.preflight_identity,
+      current_schema_identity: p1InitialPlan.preflight_identity,
+      approved_per_version_plan: p1Initial.authority_draft.approved_per_version_plan,
+      approved_required_apply_versions: p1Initial.authority_draft.approved_required_apply_versions,
+      approved_already_applied_versions: p1Initial.authority_draft.approved_already_applied_versions,
     });
     const complete: ProductionDeploymentMigrationAuthority = {
-      ...prep.authority_draft,
+      ...p1Initial.authority_draft,
+      approved_preflight_classification: human.approved_preflight_classification,
+      compatibility_classification: human.compatibility_classification,
+      selected_rollout_order: human.selected_rollout_order,
       approved_main_parent_1: human.approved_main_parent_1,
       approved_main_parent_2: human.approved_main_parent_2,
       approved_origin_main_before_merge: human.approved_origin_main_before_merge,
@@ -5712,27 +5810,45 @@ describe('pair p5 HTTP route reuse and cutover mechanism inventory', () => {
       issued_at: human.issued_at,
       expires_at: human.expires_at,
     };
-    const validated = validateProductionDeploymentMigrationAuthority(complete, pairFullValidationCtx());
+    const validated = validateProductionDeploymentMigrationAuthority(
+      complete,
+      pairFullValidationCtx({
+        observedPreflightIdentity: p1InitialPlan.preflight_identity,
+        observedRequiredApplyVersions: [...PAIR_CANONICAL_VERSIONS],
+        observedSchemaIdentity: p1InitialPlan.preflight_identity,
+      }),
+    );
     assert.equal(validated.ready, true, validated.failed_flags.join(','));
-    const manifest = buildPairProductionObservationSqlManifest(ROOT);
-    const bound = issuePairProductionHumanExecutorAuthorityBinding({
-      authority: complete,
-      executor_session_id: 'sess-prep-offline',
-      observed_feature_head: PAIR_P5_REVIEW_BASELINE_FEATURE_HEAD_PIN,
-      observed_main_commit: FUTURE_MAIN,
-      observed_current_production_deployment_commit: PAIR_P5_OBSERVED_PRODUCTION_DEPLOY,
-      observed_registry_sha256: prep.pair_registry_sha256,
-      observed_pair_preflight_identity: PAIR_P5_ACCEPTED_OBSERVATION_PREFLIGHT_IDENTITY_PIN,
-      observed_schema_identity: PAIR_P5_ACCEPTED_OBSERVATION_PREFLIGHT_IDENTITY_PIN,
-      observed_required_apply_versions: [...PAIR_CANONICAL_VERSIONS],
-      manifest_preflight_sha256: manifest.preflight.sha256,
-      manifest_postcheck_sha256: manifest.postcheck.sha256,
-      now: new Date(),
-      evidence_class: 'PRODUCTION_HUMAN_AUTHORITY',
-      operation: 'READ_ONLY',
-      root: ROOT,
-    });
-    assert.equal(bound.ok, true, !bound.ok ? bound.failed_flags.join(',') : '');
+  });
+
+  it('136f. assembled traffic evidence is immutable on apply-one consume path', () => {
+    const assembledMs = 1_700_000_000_000;
+    const session = 'sess-traffic-immutable';
+    const evidence = pairTestTrafficEvidence(PAIR_CANONICAL_VERSIONS[0], session, assembledMs);
+    const advancedMs = assembledMs + PAIR_PRODUCTION_TRAFFIC_EVIDENCE_MAX_AGE_MS + 5;
+    assert.match(
+      validatePairProductionTrafficProtectionEvidence({
+        exact_version: PAIR_CANONICAL_VERSIONS[0],
+        evidence,
+        executor_session_id: session,
+        apply_wall_clock_ms: advancedMs,
+      }).join(','),
+      /HOLD_PAIR_TRAFFIC_EVIDENCE_STALE/,
+    );
+    assert.equal(
+      validatePairProductionAssembledTrafficEvidenceImmutability({
+        evidence,
+        executor_session_id: session,
+      }).length,
+      0,
+    );
+    assert.match(
+      validatePairProductionAssembledTrafficEvidenceImmutability({
+        evidence,
+        executor_session_id: 'sess-wrong',
+      }).join(','),
+      /HOLD_PAIR_TRAFFIC_EVIDENCE_SESSION_MISMATCH/,
+    );
   });
 
   it('137. CLI apply-one synthetic path: observe→decide→one-version ACK/postcheck without Production trust', async () => {
@@ -5837,12 +5953,7 @@ describe('pair p5 HTTP route reuse and cutover mechanism inventory', () => {
     const trafficPath = join(tmpdir(), `m55-traffic-${randomUUID()}.json`);
     writeFileSync(
       trafficPath,
-      JSON.stringify({
-        stripe_hold_required: false,
-        clerk_hold_required: false,
-        stripe_deny_probe: null,
-        clerk_deny_probe: null,
-      }),
+      `${JSON.stringify(pairTestTrafficEvidence(PAIR_CANONICAL_VERSIONS[0], sessionId, wallMs), null, 2)}\n`,
       'utf8',
     );
 

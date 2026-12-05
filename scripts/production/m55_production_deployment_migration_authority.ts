@@ -2274,9 +2274,12 @@ const PAIR_P5_HUMAN_AUTHORITY_PREPARATION_HUMAN_FIELDS = [
 
 export type PairP5HumanAuthorityPreparationResult = {
   readonly schema_version: 'm55_pair_p5_human_authority_preparation_v1';
+  readonly preparation_ready: boolean;
+  readonly failed_flags: readonly string[];
   readonly authority_draft: ProductionDeploymentMigrationAuthority;
   readonly pair_registry_sha256: string;
   readonly human_must_supply: readonly string[];
+  readonly pair_apply_plan: PairApplyPlan | null;
   readonly observation_pins: {
     readonly accepted_preflight_identity_pin: typeof PAIR_P5_ACCEPTED_OBSERVATION_PREFLIGHT_IDENTITY_PIN;
     readonly external_predecessor_version: typeof PAIR_P5_EXTERNAL_PREDECESSOR_VERSION;
@@ -2284,11 +2287,15 @@ export type PairP5HumanAuthorityPreparationResult = {
   };
 };
 
+function pairAuthorityOrdinalFromRegistryIndex(index: number): MigrationRegistryEntry['ordinal'] {
+  return `P${index + 1}` as MigrationRegistryEntry['ordinal'];
+}
+
 function pairP5AuthorityMigrationRegistryEntries(root: string): MigrationRegistryEntry[] {
-  return PAIR_MIGRATION_REGISTRY_PATHS.map((pin) => {
+  return PAIR_MIGRATION_REGISTRY_PATHS.map((pin, index) => {
     const file = readFileSync(join(root, pin.path));
     return {
-      ordinal: 'P1',
+      ordinal: pairAuthorityOrdinalFromRegistryIndex(index),
       version: pin.version,
       path: pin.path,
       sha256: pin.sha256_pin,
@@ -2303,25 +2310,51 @@ function pairP5AuthorityMigrationRegistryEntries(root: string): MigrationRegistr
   });
 }
 
+function pairP5PreflightClassificationFromApplyPlan(plan: PairApplyPlan): (typeof PREFLIGHT_CLASSIFICATIONS)[number] {
+  if (plan.stop_required) return 'HOLD_UNKNOWN';
+  if (plan.already_applied_versions.length === PAIR_CANONICAL_VERSIONS.length) return 'ALREADY_APPLIED';
+  if (plan.required_apply_versions.length > 0) return 'GREENFIELD_READY';
+  return 'HOLD_UNKNOWN';
+}
+
 export function buildPairP5HumanAuthorityPreparationDraft(input: {
   root?: string;
+  pair_apply_observation?: PairApplyObservation;
   observedMainCommit?: string;
   observedFeatureHead?: string;
   observedProductionDeploymentCommit?: string;
+  /** Must match computed observation preflight when supplied — not a historical pin substitute. */
   observedPreflightIdentity?: string;
-  observedRequiredApplyVersions?: readonly string[];
 }): PairP5HumanAuthorityPreparationResult {
   const root = input.root ?? process.cwd();
   const registry = pairP5AuthorityMigrationRegistryEntries(root);
-  const applyVersions =
-    input.observedRequiredApplyVersions && input.observedRequiredApplyVersions.length > 0
-      ? [...input.observedRequiredApplyVersions]
-      : [...PAIR_CANONICAL_VERSIONS];
-  const preflight =
-    input.observedPreflightIdentity ?? PAIR_P5_ACCEPTED_OBSERVATION_PREFLIGHT_IDENTITY_PIN;
+  const preparationFailed: string[] = [];
   const mainCommit = input.observedMainCommit ?? '';
   const featureHead = input.observedFeatureHead ?? '';
   const deploymentCommit = input.observedProductionDeploymentCommit ?? '';
+  if (!input.pair_apply_observation) {
+    preparationFailed.push('HOLD_PAIR_AUTHORITY_PREPARATION_OBSERVATION_MISSING');
+  }
+  const applyPlan = input.pair_apply_observation
+    ? computePairApplySetFromObservation(input.pair_apply_observation)
+    : null;
+  if (applyPlan && input.observedPreflightIdentity && input.observedPreflightIdentity !== applyPlan.preflight_identity) {
+    preparationFailed.push('HOLD_PAIR_AUTHORITY_PREPARATION_PREFLIGHT_OBSERVATION_MISMATCH');
+  }
+  const preflight = applyPlan?.preflight_identity ?? '';
+  const applyVersions = applyPlan ? [...applyPlan.required_apply_versions] : [];
+  const alreadyApplied = applyPlan ? [...applyPlan.already_applied_versions] : [];
+  const blockedVersions = applyPlan ? [...applyPlan.blocked_versions] : [];
+  const perVersionPlan: PerVersionPlanEntry[] = applyPlan
+    ? applyPlan.per_version_plan.map((row, index) => ({
+        ordinal: pairAuthorityOrdinalFromRegistryIndex(index),
+        version: row.version,
+        status: row.status,
+      }))
+    : [];
+  const preflightClassification = applyPlan
+    ? pairP5PreflightClassificationFromApplyPlan(applyPlan)
+    : 'HOLD_UNKNOWN';
   const authority_draft: ProductionDeploymentMigrationAuthority = {
     schema_version: AUTHORITY_SCHEMA_VERSION,
     gate_title: PAIR_P5_PRODUCTION_DEPLOYMENT_MIGRATION_GATE_TITLE,
@@ -2359,16 +2392,12 @@ export function buildPairP5HumanAuthorityPreparationDraft(input: {
     consumed: false,
     dns_blocker_resolved: true,
     approved_preflight_identity: preflight,
-    approved_preflight_classification: 'GREENFIELD_READY',
+    approved_preflight_classification: preflightClassification,
     approved_required_apply_versions: applyVersions,
-    approved_already_applied_versions: [],
-    approved_blocked_versions: [],
-    approved_per_version_plan: PAIR_MIGRATION_REGISTRY_PATHS.map((pin) => ({
-      ordinal: 'P1',
-      version: pin.version,
-      status: 'REQUIRED_APPLY' as const,
-    })),
-    compatibility_classification: 'MIGRATE_THEN_DEPLOY_REQUIRED',
+    approved_already_applied_versions: alreadyApplied,
+    approved_blocked_versions: blockedVersions,
+    approved_per_version_plan: perVersionPlan,
+    compatibility_classification: applyPlan?.compatibility_classification ?? 'MIGRATE_THEN_DEPLOY_REQUIRED',
     selected_rollout_order: PAIR_P5_PROVISIONAL_ROLLOUT_ORDER,
     old_app_new_schema_compatible: true,
     new_app_old_schema_compatible: false,
@@ -2376,17 +2405,68 @@ export function buildPairP5HumanAuthorityPreparationDraft(input: {
     current_schema_identity: preflight,
     candidate_main_commit: mainCommit,
   };
+  const preparation_ready = preparationFailed.length === 0 && applyPlan !== null;
   return {
     schema_version: 'm55_pair_p5_human_authority_preparation_v1',
+    preparation_ready,
+    failed_flags: [...new Set(preparationFailed)],
     authority_draft,
     pair_registry_sha256: computePairRegistrySha256(buildPairMigrationRegistryFromFiles(root)),
     human_must_supply: [...PAIR_P5_HUMAN_AUTHORITY_PREPARATION_HUMAN_FIELDS],
+    pair_apply_plan: applyPlan,
     observation_pins: {
       accepted_preflight_identity_pin: PAIR_P5_ACCEPTED_OBSERVATION_PREFLIGHT_IDENTITY_PIN,
       external_predecessor_version: PAIR_P5_EXTERNAL_PREDECESSOR_VERSION,
       excluded_preview_ledger_version: PAIR_P5_EXCLUDED_PREVIEW_LEDGER_VERSION,
     },
   };
+}
+
+export function validatePairProductionAssembledTrafficEvidenceImmutability(input: {
+  evidence: PairProductionTrafficProtectionEvidence;
+  executor_session_id: string;
+  cli_flag_attested?: (flagName: string) => boolean;
+}): string[] {
+  const failed: string[] = [];
+  if (input.evidence.executor_session_id !== input.executor_session_id) {
+    failed.push('HOLD_PAIR_TRAFFIC_EVIDENCE_SESSION_MISMATCH');
+  }
+  if (!input.cli_flag_attested) return failed;
+  const mustMatchWhenFlagged: Array<{
+    flag: string;
+    field: keyof PairProductionTrafficProtectionEvidence;
+  }> = [
+    { flag: 'stripe-hold-active-attested', field: 'stripe_hold_active_attested' },
+    { flag: 'clerk-hold-active-attested', field: 'clerk_hold_active_attested' },
+    { flag: 'stripe-recent-delivery-count-zero-attested', field: 'stripe_recent_delivery_count_zero_attested' },
+    {
+      flag: 'stripe-in-flight-webhook-processing-quiesced-attested',
+      field: 'stripe_in_flight_webhook_processing_quiesced_attested',
+    },
+    {
+      flag: 'stripe-unprocessed-events-preservation-acknowledged',
+      field: 'stripe_unprocessed_events_preservation_acknowledged',
+    },
+    {
+      flag: 'failed-fulfillment-recovery-hold-acknowledged',
+      field: 'failed_fulfillment_recovery_hold_acknowledged',
+    },
+    { flag: 'clerk-recent-delivery-count-zero-attested', field: 'clerk_recent_delivery_count_zero_attested' },
+    {
+      flag: 'clerk-in-flight-webhook-processing-quiesced-attested',
+      field: 'clerk_in_flight_webhook_processing_quiesced_attested',
+    },
+    { flag: 'in-flight-checkout-sessions-zero-attested', field: 'in_flight_checkout_sessions_zero_attested' },
+    { flag: 'no-provider-endpoint-disable-attested', field: 'no_provider_endpoint_disable_attested' },
+  ];
+  for (const { flag, field } of mustMatchWhenFlagged) {
+    if (!input.cli_flag_attested(flag)) continue;
+    if (input.evidence[field] !== true) {
+      failed.push('HOLD_PAIR_TRAFFIC_EVIDENCE_ATTESTATION_MISMATCH');
+      break;
+    }
+  }
+  return failed;
 }
 
 /** @deprecated Prefer buildPairP5HumanAuthorityPreparationDraft for validator-compatible drafts. */
@@ -4201,17 +4281,10 @@ export function releasePairProductionExecutionLatchAfterHumanReconciliation(inpu
   if (read.status !== 'ok') {
     return { ok: false, failed_flags: ['HOLD_PAIR_EXECUTION_LATCH_RELEASE_NOTHING_TO_RELEASE'] };
   }
-  const latchedNonce = read.record.execution_nonce_hash;
-  clearPairProductionExecutionLatch({
-    latch_root: input.latch_root,
-    execution_nonce_hash: latchedNonce,
-    authority_json_path: input.authority_json_path,
-  });
-  if (pairProductionExecutionLatchFilePresent(input.latch_root)) {
-    return { ok: false, failed_flags: ['HOLD_PAIR_EXECUTION_LATCH_RELEASE_READBACK_FAILED'] };
-  }
+  // Unresolved commit recovery: latch release stays fail-closed (no alternate clear path).
   void materialSha;
-  return { ok: true };
+  failed.push('HOLD_PAIR_EXECUTION_LATCH_RECONCILE_RELEASE_FAIL_CLOSED');
+  return { ok: false, failed_flags: [...new Set(failed)] };
 }
 
 export function clearPairProductionExecutionLatch(input: {
