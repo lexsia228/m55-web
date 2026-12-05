@@ -1,8 +1,8 @@
 # M55 Multi-Agent Parallel Operating Model SSOT
 
 Status: **ACTIVE / HUMAN-APPROVED OPERATING MODEL**
-Version: **1.2.0**
-Human approval date: **2026-09-09** (Merge Manager batch authorization: **2026-12-05**)
+Version: **1.2.1**
+Human approval date: **2026-09-09** (Merge Manager batch authorization: **2026-12-05**; Fresh-chat §K1 index: **2026-12-05**)
 
 This file is the durable operating contract for running multiple AI agents, ChatGPT conversations, Cursor/Codex sessions, and Grok Bots in parallel without losing lane ownership, evidence provenance, or M55 Control Tower authority.
 
@@ -18,7 +18,7 @@ This operating model is subordinate to `AGENTS.md`, the Product Authority Pack, 
 
 ## A. Frozen operating principles
 
-`M55_MULTI_AGENT_METHOD_VERSION = 1.2.0`
+`M55_MULTI_AGENT_METHOD_VERSION = 1.2.1`
 
 `ONE_LANE_ONE_MUTATION_OWNER = TRUE`
 
@@ -406,10 +406,44 @@ Recovery sequence:
 4. From the SSOT index, read this file:
    `docs/ssot/M55_MULTI_AGENT_PARALLEL_OPERATING_MODEL_SSOT.md`.
 5. Read the active lane SSOT(s), including Creator Revenue SSOT while active.
-6. Reobserve fresh GitHub/main/PR/branch facts.
+6. Reobserve fresh `origin/main`, open PRs, branch HEAD SHAs, and CI from GitHub (or `npm run m55:context` / `npm run m55:handoff` when local runtime exists). Do not treat stale local main or prior chat as authority.
 7. If local runtime is unavailable, explicitly report `LOCAL_RUNTIME_UNAVAILABLE`; do not invent worktree state.
 8. Reconstruct current parallel topology from fresh evidence and dated decision records.
 9. Return a compact recovery report before proposing mutation.
+
+### K1. Control Tower chat-swap anchors (references only)
+
+These pointers **index** existing contracts. They do not create new approval, weaken gates, or change boot semantics in `AGENTS.md` or `docs/ssot/M55_GPT_COLD_START_ACCEPTANCE.md`.
+
+**Git-first and lane continuation**
+
+- Read `docs/ssot/M55_GIT_FIRST_ENTRYPOINT.md` and `docs/ssot/M55_GIT_PREFLIGHT_MANIFEST.json`.
+- Reconstruct `CONTINUATION_HANDOFF` with all manifest `continuationHandoff.requiredFields`: `lane`, `owner`, `workspaceOrRef`, `authorizedTask`, `candidateSha`, `mutablePaths`, `observedAt`.
+- When every required field is freshly verified and no hard trigger or semantic expansion entered scope, the new session may use `CONTINUATION_FAST_PATH` per the entrypoint. Missing, stale, or contradictory handoff → default `FULL_REPO_PREFLIGHT`.
+- A new chat must **not** infer new Human GO, merge authority, or expanded mutation scope from chat memory.
+
+**Cross-lane observation index (non-authoritative)**
+
+- `ops/M55_DEVOPS_SIDE_LANE_CONNECTOR.md` links [GitHub Issue `#263`](https://github.com/lexsia228/m55-web/issues/263) as a **shared observation / delta index only**.
+- Issue `#263` is not executable authority, not a substitute for `CONTINUATION_HANDOFF`, and not permission to publish private or local-only evidence.
+
+**Assigned PR / exact HEAD / mutation owner**
+
+- Pin remote review and recovery facts from GitHub: `PR`, `BRANCH`, `HEAD_SHA`, `BASE_SHA` (see §O7 cross-device handoff packet).
+- Mutation owner and mutable paths come from lane ownership, manifest handoff, and `docs/ssot/M55_WORKTREE_REGISTRY.md` with fresh Git identity — not from folder names or chat recall.
+- Restored **Human GO** means only what is frozen in durable evidence: `CONTINUATION_HANDOFF`, an explicit lane gate, a §Q batch authorization packet, or a separately recorded Human decision that the recovery report cites by reference (PR comment, gate record). Silence or prior-chat summary is not GO.
+
+**Derived local handoff (optional)**
+
+- When local runtime exists, `npm run m55:handoff` (`scripts/m55-control-tower-handoff.mjs`) may supply derived Git + execution-state observations. It is **not** authority; `docs/ssot/M55_EXECUTION_STATE.json` remains sole executable NEXT owner.
+
+**Grok Merge Manager**
+
+- For Human batch-authorized PR sequencing/merges, read **§Q** in this file. Grok remains read-only by default; §Q applies only under an explicit frozen batch packet.
+
+**Cold-start acceptance vs ordinary chat swap**
+
+- `docs/ssot/M55_GPT_COLD_START_ACCEPTANCE.md` is the zero-memory **acceptance regression** contract. Run it only when `docs/ssot/M55_EXECUTION_STATE.json` `acceptance.revalidationRequired=true` or a real handoff-mechanism invalidator applies. Ordinary Control Tower chat replacement uses this §K recovery path and does **not** by itself require cold-start rerun (`NEW_CHAT_ALONE_IS_NOT_INVALIDATION`).
 
 Required recovery report:
 
@@ -420,10 +454,14 @@ EXECUTABLE_AUTHORITY=
 CURRENT=
 NEXT=
 REMOTE_MAIN=
+PREFLIGHT_PROFILE=                    # CONTINUATION_FAST_PATH | FULL_REPO_PREFLIGHT | PINNED_REVIEW_PREFLIGHT | UNKNOWN
 
+CONTINUATION_HANDOFF=                 # RECONSTRUCTED | MISSING | STALE | N/A
 ACTIVE_LANES=
 LANE_OWNERS=
 MUTATION_OWNERS=
+REMOTE_PR_PINS=                       # PR | HEAD_SHA | BRANCH per assigned item, or UNKNOWN
+HUMAN_GO_BOUNDARY=                    # frozen scope cited from durable evidence, or UNKNOWN
 READ_ONLY_AUDITORS=
 KNOWN_WORKSPACES=
 LOCAL_ONLY_CANDIDATES=
