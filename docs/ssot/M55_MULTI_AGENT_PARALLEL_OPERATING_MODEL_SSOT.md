@@ -1,8 +1,8 @@
 # M55 Multi-Agent Parallel Operating Model SSOT
 
-Status: **ACTIVE / HUMAN-APPROVED OPERATING MODEL**  
-Version: **1.1.1**  
-Human approval date: **2026-09-09**
+Status: **ACTIVE / HUMAN-APPROVED OPERATING MODEL**
+Version: **1.2.0**
+Human approval date: **2026-09-09** (Merge Manager batch authorization: **2026-12-05**)
 
 This file is the durable operating contract for running multiple AI agents, ChatGPT conversations, Cursor/Codex sessions, and Grok Bots in parallel without losing lane ownership, evidence provenance, or M55 Control Tower authority.
 
@@ -18,7 +18,7 @@ This operating model is subordinate to `AGENTS.md`, the Product Authority Pack, 
 
 ## A. Frozen operating principles
 
-`M55_MULTI_AGENT_METHOD_VERSION = 1.1.1`
+`M55_MULTI_AGENT_METHOD_VERSION = 1.2.0`
 
 `ONE_LANE_ONE_MUTATION_OWNER = TRUE`
 
@@ -108,6 +108,8 @@ An implementer must not self-certify an independent review when the lane contrac
 
 Grok Bot is primarily a **long-running read-only auditor / red-team / repository mapper**.
 
+By default it does **not** mutate repository or GitHub state. A **bounded Merge Manager** role exists only under explicit Human **batch authorization** frozen per §Q.
+
 Preferred uses:
 
 - repo-wide static audits
@@ -117,8 +119,11 @@ Preferred uses:
 - independent UIUX screenshot critique
 - post-push exact-diff / PR red-team
 - long-running evidence collection that does not require mutation
+- cross-PR integration monitoring, CI/conflict/dependency triage, and **Human-authorized** sequential merge execution per §Q
 
 Grok must **not** become a second implementation writer for the same lane merely because unused usage is available.
+
+Grok must **not** perform any PR close, Ready-for-review, merge, branch update, or other GitHub mutation outside a frozen Human batch authorization packet.
 
 ---
 
@@ -591,10 +596,17 @@ Recent approved addition:
 - `M55 Revenue Auditor` Grok Bot on the Windows/control side;
 - long-running read-only repository mapping, adversarial audit, benchmark/legal/tax review, state-drift review, and post-push red-team;
 - controlled by exactly one ChatGPT/lane owner per task.
+- **`M55 Merge Manager` (Grok Bot)** on the Windows/control side when Human batch authorization explicitly delegates PR operations per §Q; GPT remains overall command tower.
 
 Grok results remain supporting evidence until Control-Tower adjudication.
 
+Auditor findings do **not** by themselves authorize merge. Merge Manager execution requires a separate frozen Human batch packet per §Q.
+
 `GROK_BOT_IS_READ_ONLY_BY_DEFAULT = TRUE`
+
+`GROK_BOT_MERGE_MANAGER_IS_LIMITED_DELEGATION_ONLY = TRUE`
+
+`GROK_BOT_UNAPPROVED_MUTATION_PROHIBITED = TRUE`
 
 `GROK_BOT_IS_NOT_FINANCIAL_RUNTIME = TRUE`
 
@@ -701,4 +713,174 @@ Future automated operations should be exception-driven:
 - AI helps with anomaly/compliance triage and explanation;
 - uncertain/high-risk cases fail closed or escalate;
 - Human handles bounded exceptions rather than routine per-payout approval.
+
+---
+
+## Q. Grok Bot Merge Manager — batch authorization and continuous execution
+
+Status: **ACTIVE / HUMAN-APPROVED (2026-12-05)**
+
+Purpose: reduce per-PR Human relay while preserving Git-first safety, lane ownership, required reviews, Human visual/product judgment, host enforcement, and executable state authority.
+
+This section is **operating delegation only**. It does **not** change `docs/ssot/M55_EXECUTION_STATE.json` CURRENT/NEXT, reopen CLOSED GREEN, weaken `docs/ssot/M55_GIT_FIRST_HOST_ENFORCEMENT_SSOT.md`, or permit governance auto-merge.
+
+Coordination reference (non-authoritative): GitHub Issue `#263` on `lexsia228/m55-web`.
+
+### Q1. Role split
+
+| Role | Responsibility |
+|---|---|
+| GPT / Control Tower | overall command tower, adjudication, product/visual gates where required |
+| Cursor / Codex | existing bounded implementation and direct independent PR review |
+| Grok Merge Manager | read-only mapping/monitoring by default; **Human batch-authorized** PR/CI/conflict/dependency sequencing and merge execution only within a frozen packet |
+| Human | batch GO that freezes scope; merge of governance/operating-model PRs; exceptions and global STOP |
+
+`PARALLELISM_DOES_NOT_REORDER_ROADMAP = TRUE` — Merge Manager does not advance executable NEXT.
+
+### Q2. Frozen constants
+
+`GROK_MERGE_MANAGER_BATCH_AUTHORIZATION_REQUIRED = TRUE`
+
+`GROK_MERGE_MANAGER_CONTINUOUS_EXECUTION_WITHIN_BATCH_ONLY = TRUE`
+
+`GROK_MERGE_MANAGER_SEQUENTIAL_MAIN_MERGE_ONLY = TRUE`
+
+`GROK_MERGE_MANAGER_POST_MERGE_FRESH_VERIFICATION_REQUIRED = TRUE`
+
+`GROK_MERGE_MANAGER_SKIP_BLOCKED_CONTINUE_SAFE = TRUE`
+
+`GROK_MERGE_MANAGER_EXCEPTION_ONLY_HUMAN_REPORTING = TRUE`
+
+`GROK_MERGE_MANAGER_DELTA_ONLY_RECONFIRMATION = TRUE`
+
+`GROK_MERGE_MANAGER_DELTA_RECONFIRMATION_IS_NOT_MUTATION_AUTHORIZATION = TRUE`
+
+`GROK_MERGE_MANAGER_HEAD_DRIFT_SUSPENDS_ALL_ITEM_MUTATIONS = TRUE`
+
+`GROK_MERGE_MANAGER_SELF_REAPPROVAL_PROHIBITED = TRUE`
+
+`GROK_MERGE_MANAGER_ITEM_OPERATION_ALLOWLIST_REQUIRED = TRUE`
+
+`GROK_MERGE_MANAGER_COMPLETE_FIRST = TRUE`
+
+`AUTOMATED_GOVERNANCE_MERGE_PROHIBITED` remains **TRUE** per Host Enforcement SSOT.
+
+`AUTOMATED_PR_APPROVAL_PROHIBITED` remains **TRUE**.
+
+Merge Manager **never** bypasses branch protection, required checks (`verify-git-first-preflight`), enforcement-critical re-audit rules, or lane-required independent review.
+
+### Q3. Human batch authorization packet (required before PR mutation)
+
+Before Grok executes any GitHub PR mutation, Human must issue one batch GO that freezes at minimum:
+
+```text
+BATCH_ID=
+HUMAN_APPROVED_AT=
+CONTROLLING_CHATGPT_OR_LANE=
+GROK_BOT_INSTANCE=
+ALLOWED_OPERATIONS=                    # batch ceiling only; subset e.g. close | ready | update_branch | merge
+PINNED_ITEMS=                          # one line per item: PR_NUMBER | HEAD_SHA | BASE_SHA | BRANCH | ITEM_ALLOWED_OPERATIONS
+INTEGRATION_ORDER=                       # explicit merge sequence for dependent PRs
+ACCEPTANCE_PER_ITEM=                   # required CI, review state, checks, Human visual when applicable
+DEPENDENCIES=                          # item → prerequisite PR/SHA/gate
+STOP_CONDITIONS=                         # global STOP triggers for the batch
+EXPLICIT_EXCLUSIONS=                   # PRs/ops NOT in batch
+EXECUTION_STATE_MUTATION=NO            # must remain NO unless separate Human gate authorizes
+PROHIBITED=                            # force-push, main direct push, DB/Stripe/Clerk/Vercel prod, price/product contract
+```
+
+Absent or ambiguous fields → **STOP** (fail-closed).
+
+**Per-item operation allowlist:** `ALLOWED_OPERATIONS` is the batch-wide **ceiling**. Each `PINNED_ITEMS` line must declare `ITEM_ALLOWED_OPERATIONS` as a subset of that ceiling. The **effective** permission for an item is the intersection: an operation must appear in **both** `ALLOWED_OPERATIONS` and that item's `ITEM_ALLOWED_OPERATIONS`. Unlisted, ambiguous, mismatched, or ceiling-violating operations → **STOP** for that item. This applies to all PR mutations including `merge`, `ready`, `close`, and `update_branch`.
+
+A batch GO for operating-model documentation does **not** include merge of that documentation PR or closure/merge of unrelated open PRs unless each is explicitly listed in `PINNED_ITEMS` with matching `ITEM_ALLOWED_OPERATIONS`.
+
+### Q4. Continuous execution inside the batch
+
+Within an active frozen batch, Grok may:
+
+- run read-only investigations and monitoring without additional per-step Human approval;
+- at each **mutation boundary**, freshly confirm repo identity, exact pinned `HEAD_SHA`, the intended operation against batch ceiling **and** item `ITEM_ALLOWED_OPERATIONS`, diff delta, CI, dependencies, and lane ownership;
+- proceed to the next authorized operation without asking Human for routine success steps **only** while the item remains authorized under §Q3 and §Q7.
+
+Grok must **not** treat delta reconfirmation or review evidence as substituted Human authorization.
+
+Human reporting target inside the batch:
+
+- batch completion summary;
+- material judgment calls;
+- per-item BLOCKED retention;
+- global STOP.
+
+Routine per-PR success narration is **not** required.
+
+### Q5. Sequential safe merge to `main`
+
+For each item where `merge` is in the effective allowlist (§Q3):
+
+1. confirm observed PR `HEAD_SHA` **exactly equals** the pinned `HEAD_SHA` for that item; any drift → **suspend all mutations** for that item per §Q7 (do not merge on a new HEAD under the old pin);
+2. confirm required checks and owning-contract review gates for the pinned HEAD;
+3. perform **one** `merge` operation only if still within item effective allowlist;
+4. fetch fresh `origin/main` and record resulting merge SHA;
+5. re-validate downstream pinned items against new main (conflicts, required checks, stale HEAD);
+6. continue only with items still valid under the frozen batch packet and §Q7.
+
+If an authorized `update_branch` or other mutation changes a pinned item's HEAD, **all further mutations on that item suspend** until Human issues an amended batch packet with the new exact HEAD and `ITEM_ALLOWED_OPERATIONS`.
+
+Merge order is **sequential**, never parallel merges to `main`.
+
+Non-fast-forward or force-push → **STOP** for that item and dependents.
+
+### Q6. Skip blocked / continue safe
+
+When one pinned item becomes BLOCKED (CI failure, review failure, **HEAD drift / HEAD_SHA mismatch**, operation not in effective allowlist, conflict, missing approval, acceptance mismatch):
+
+- **retain** that item and any dependents that require it;
+- **continue** unrelated pinned items that remain valid and independent;
+- record BLOCKED reason with PR + HEAD observed.
+
+Global **STOP entire batch** when any of:
+
+- `main` abnormal or unexpected protection/check regression;
+- shared safety/governance plane contradiction;
+- Authority conflict among SSOT, execution state, or pinned acceptance;
+- common dependency graph becomes ambiguous;
+- attempted operation would violate `AUTOMATED_GOVERNANCE_MERGE_PROHIBITED` or enforcement-critical adoption rules.
+
+### Q7. Exact HEAD authorization and CLOSED GREEN
+
+`HEAD_CHANGE_INVALIDATES_ONLY_AFFECTED_REVIEW_DELTA = TRUE`
+
+`HEAD_DRIFT_SUSPENDS_ALL_ITEM_PR_MUTATIONS = TRUE`
+
+If a pinned item's observed `HEAD_SHA` differs from the frozen `PINNED_ITEMS` value **for any reason** (including an authorized `update_branch` that advanced the branch):
+
+- **suspend all mutation authorization** for that item: `merge`, `ready`, `close`, `update_branch`, and any other PR mutation;
+- **resume is prohibited** until Human approves an **amended batch packet** naming the new exact `HEAD_SHA` and explicit `ITEM_ALLOWED_OPERATIONS` (and amended `ALLOWED_OPERATIONS` ceiling when needed);
+- delta-only reconfirmation may inform Human re-approval but is **not** mutation authorization; Grok must **not** self-re-approve or restart mutations from review evidence alone;
+- unaffected independent items may continue when still valid under the unchanged batch packet.
+
+CLOSED GREEN areas are **not** reopened for full rerun; delta work supports re-approval judgment only on the changed HEAD/diff/dependency surface.
+
+### Q8. Prohibited even under batch GO
+
+- silent or implicit batch scope expansion;
+- any PR mutation without listed PR + exact pinned `HEAD_SHA` **and** effective per-item operation allowlist match;
+- mutations on a new HEAD under an old pin without amended Human batch packet;
+- Grok self-re-approval or treating delta reconfirmation / audit output as authorization;
+- operations absent from `ITEM_ALLOWED_OPERATIONS`, absent from batch ceiling, or ambiguous between the two;
+- weakening host rules or required checks;
+- auto-approving reviews;
+- mutating Production provider/DB/env/Stripe/Clerk/Vercel settings;
+- product/pricing/entitlement contract changes;
+- editing `docs/ssot/M55_EXECUTION_STATE.json` unless a **separate** Human executable-state gate authorizes it;
+- implementing source in lanes owned by another mutation owner.
+
+### Q9. Relationship to Draft-PR-first and Codex
+
+Draft-PR-first handoff remains the default implementation boundary (`docs/ssot/M55_DRAFT_PR_FIRST_REVIEW_MODEL_SSOT.md`).
+
+Ordinary Codex remains the primary **direct independent exact-diff reviewer**; Grok Merge Manager does not replace Codex review contracts.
+
+`ready`, `merge`, `close`, `update_branch`, and other PR mutations each require explicit listing in **both** batch `ALLOWED_OPERATIONS` (ceiling) and that item's `ITEM_ALLOWED_OPERATIONS`, plus exact `HEAD_SHA` match at the mutation boundary. Review evidence and delta reconfirmation do not replace Human amended batch authorization after HEAD drift.
 
