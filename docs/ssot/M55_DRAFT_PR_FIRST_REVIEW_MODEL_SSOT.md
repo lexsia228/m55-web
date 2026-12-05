@@ -318,6 +318,12 @@ DB・決済・認証・Security・Entitlement・Legal・provider・Production・
 
 COMPLETE → SELL → GROW → THEN DECIDE
 
+### J2. Grok Merge Manager — multi-PR batch (cross-reference)
+
+When multiple **already pushed** PRs are in scope, Human may freeze one **batch authorization packet** (pinned PR/HEAD, allowed operations, merge order, acceptance, dependencies, STOP conditions) and delegate continuous execution to Grok Bot Merge Manager per `docs/ssot/M55_MULTI_AGENT_PARALLEL_OPERATING_MODEL_SSOT.md` §Q.
+
+This extends J1's Human-interaction compression to pinned multi-PR packets. It does **not** authorize governance auto-merge, execution-state mutation, or operations on PRs omitted from the packet.
+
 ---
 
 ## K. Bot / agent reuse
