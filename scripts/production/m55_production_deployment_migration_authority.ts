@@ -2181,6 +2181,16 @@ export function buildPairMigrationRegistryFromFiles(root = process.cwd()): PairM
   });
 }
 
+export function computeAuthorityRegistrySha256ForBinding(
+  authority: ProductionDeploymentMigrationAuthority,
+  root = process.cwd(),
+): string {
+  if (productionDeploymentMigrationAuthorityIsPairP5Program(authority)) {
+    return computePairRegistrySha256(buildPairMigrationRegistryFromFiles(root));
+  }
+  return computeRegistrySha256(authority.approved_migration_registry);
+}
+
 export function computePairRegistrySha256(registry: readonly PairMigrationRegistryEntry[]): string {
   return createHash('sha256')
     .update(
@@ -3917,9 +3927,10 @@ export function pairProductionAmbiguousCommitAckBlocksExecutor(
   executionNonceHash: string,
   authorityJsonPath?: string | null,
   authorityMaterialSha256 = '0'.repeat(64),
+  latchRoot = process.cwd(),
 ): boolean {
   return pairProductionExecutionLatchBlocksCommand({
-    latch_root: process.cwd(),
+    latch_root: latchRoot,
     execution_nonce_hash: executionNonceHash,
     authority_material_sha256: authorityMaterialSha256,
     authority_json_path: authorityJsonPath,
@@ -4063,9 +4074,9 @@ export function issuePairProductionHumanExecutorAuthorityBinding(input: {
 
   const authority = input.authority;
   const materialSha = computeProductionDeploymentAuthorityMaterialSha256(authority);
-  const latchRoot = input.root ?? process.cwd();
+  const bindingRoot = input.root ?? process.cwd();
   const latch = pairProductionExecutionLatchBlocksCommand({
-    latch_root: latchRoot,
+    latch_root: bindingRoot,
     execution_nonce_hash: authority.execution_nonce_hash,
     authority_material_sha256: materialSha,
     authority_json_path: input.authority_json_path,
@@ -4076,6 +4087,7 @@ export function issuePairProductionHumanExecutorAuthorityBinding(input: {
   const observedCurrentDeployment = input.observed_current_production_deployment_commit;
   const validation = validateProductionDeploymentMigrationAuthority(authority, {
     now: input.now,
+    root: bindingRoot,
     observedFeatureHead: input.observed_feature_head,
     observedRegistrySha256: input.observed_registry_sha256,
     observedPreflightIdentity: input.observed_pair_preflight_identity,
@@ -4105,11 +4117,11 @@ export function issuePairProductionHumanExecutorAuthorityBinding(input: {
   if (authority.ca_pin_identity_or_exact_human_match_marker !== PAIR_CA_PIN_IDENTITY_MARKER) {
     failed.push('HOLD_PAIR_CA_PIN_MISMATCH');
   }
-  const registrySha = computeRegistrySha256(authority.approved_migration_registry);
+  const registrySha = computeAuthorityRegistrySha256ForBinding(authority, bindingRoot);
   if (registrySha !== input.observed_registry_sha256) {
     failed.push('HOLD_PAIR_REGISTRY_SHA_MISMATCH');
   }
-  const manifest = buildPairProductionObservationSqlManifest(input.root ?? process.cwd());
+  const manifest = buildPairProductionObservationSqlManifest(bindingRoot);
   if (
     manifest.preflight.sha256 !== input.manifest_preflight_sha256 ||
     manifest.postcheck.sha256 !== input.manifest_postcheck_sha256

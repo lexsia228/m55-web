@@ -323,8 +323,16 @@ Separate Human approval phrase required. Record approval hash only.
 ## M1 — Authority validator GREEN
 
 ```bash
-node --experimental-strip-types scripts/production/m55_pair_production_human_executor.ts validate-authority /path/to/authority.json
+node --experimental-strip-types scripts/production/m55_pair_production_human_executor.ts validate-authority /path/to/authority.json \
+  --observed-main-commit "<40-hex-approved-main>" \
+  --observed-production-deployment-commit "<40-hex-live-production-app-commit>" \
+  --observed-preflight-identity "<32-hex-from-live-preflight-or-authority>" \
+  --observed-schema-identity "<same-32-hex>" \
+  --observed-required-apply-versions "20261009000000,20261010000000,20261013110000,20261030180000,20261115175500" \
+  --approved-feature-head "$(git rev-parse HEAD)"
 ```
+
+Authority JSON must use gate title **`CATEGORY-1-M55-PAIR-P5-PRODUCTION-MIGRATION-EXECUTION`**, **32-hex** `approved_preflight_identity`, and the **five-entry Pair registry** (`sha256` fields must equal Pair `sha256_pin` values). Do not reuse legacy P1–P7 authority templates. Observed registry SHA for validate / observe / post-seal binding is **`computePairRegistrySha256(buildPairMigrationRegistryFromFiles())`** — not the legacy seven-version `computeRegistrySha256`.
 
 Pair P5 Production observation / one-version apply requires **`--authority-json`** on the signed Human authority document (not CLI flags alone). Use one **`--password-source macos-clipboard`** (or stdin once) per command — the executor reuses the cached config for plan / seal / apply within the same process. **`production_evidence_class`** in JSON output is `PRODUCTION_HUMAN_AUTHORITY` for live Human runs (never mix with synthetic proof).
 
@@ -365,7 +373,18 @@ node --experimental-strip-types scripts/production/m55_pair_production_human_exe
   --executor-session-id "<same-session-uuid>" \
   --approved-feature-head "$(git rev-parse HEAD)"
 
-# One version apply (traffic evidence file from assemble-traffic-evidence; ambiguous COMMIT ACK latches STOP — no retry without new Human approval)
+# Read-only reconciliation only (does NOT authorize apply or clear latch): pending / ambiguous ACK / COMMIT_ACK_CONFIRMED_UNVERIFIED
+# Requires Human acknowledgment; then issue fresh signed authority before any apply retry.
+node --experimental-strip-types scripts/production/m55_pair_production_human_executor.ts observe \
+  --human-production-read-only-session-authorized \
+  --human-pair-production-execution-recovery-approved \
+  --password-source macos-clipboard \
+  --authority-json /path/to/authority.json \
+  --observed-production-deployment-commit "<40-hex-live-production-app-commit>" \
+  --executor-session-id "<same-session-uuid>" \
+  --approved-feature-head "$(git rev-parse HEAD)"
+
+# One version apply (traffic evidence JSON is mandatory at the DDL boundary when the version window requires Stripe/Clerk holds — use assemble-traffic-evidence outputs, not hand-built JSON; ambiguous COMMIT ACK or postcheck FAIL leaves latch STOP / UNVERIFIED — no apply retry without new Human authority and reconciliation)
 node --experimental-strip-types scripts/production/m55_pair_production_human_executor.ts apply-one \
   --human-production-migration-apply-authorized \
   --password-source macos-clipboard \

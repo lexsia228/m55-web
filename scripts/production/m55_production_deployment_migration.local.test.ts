@@ -10,7 +10,15 @@ import { HISTORY_INSERT_SQL_METADATA } from '../../lib/m55/previewRemoteApply/ty
 import { spawnSync } from 'node:child_process';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmdirSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Client } from 'pg';
@@ -172,6 +180,7 @@ import {
   classifyPair3ObjectVerdict,
   computePairApplySetFromObservation,
   computePairRegistrySha256,
+  computeAuthorityRegistrySha256ForBinding,
   validateApplySetDependency,
   validateMigrationRegistry,
   validatePairApplySetDependency,
@@ -281,11 +290,20 @@ function pairFullValidationCtx(overrides: Record<string, unknown> = {}) {
   };
 }
 
-function cleanupPairProductionExecutionLatch(): void {
+function pairProductionIsolatedLatchRoot(): string {
+  return mkdtempSync(join(tmpdir(), 'm55-pair-latch-'));
+}
+
+function cleanupPairProductionExecutionLatchAt(latchRoot: string): void {
   try {
-    unlinkSync(pairProductionFixedExecutionLatchPath(ROOT));
+    unlinkSync(pairProductionFixedExecutionLatchPath(latchRoot));
   } catch {
     /* absent */
+  }
+  try {
+    rmdirSync(join(latchRoot, '.m55'));
+  } catch {
+    /* absent or not empty */
   }
 }
 
@@ -5087,41 +5105,57 @@ describe('pair p5 HTTP route reuse and cutover mechanism inventory', () => {
     const prodIdentity = verifyPairProductionAppIdentityAgainstMain(ROOT, 'origin/main');
     assert.equal(prodIdentity.ok, true);
 
-    cleanupPairProductionExecutionLatch();
+    const latchRoot136 = pairProductionIsolatedLatchRoot();
     try {
       latchPairProductionAmbiguousCommitAck({
         execution_nonce_hash: 'nonce-ambiguous-test',
         authority_material_sha256: 'a'.repeat(64),
         version: PAIR_CANONICAL_VERSIONS[0],
         commit_ack_class: 'COMMIT_ACK_AMBIGUOUS',
-        latch_root: ROOT,
+        latch_root: latchRoot136,
       });
-      assert.equal(pairProductionAmbiguousCommitAckBlocksExecutor('nonce-ambiguous-test'), true);
       assert.equal(
-        pairProductionAmbiguousCommitAckBlocksExecutor('other-nonce'),
+        pairProductionAmbiguousCommitAckBlocksExecutor(
+          'nonce-ambiguous-test',
+          null,
+          'a'.repeat(64),
+          latchRoot136,
+        ),
         true,
       );
+      assert.equal(
+        pairProductionAmbiguousCommitAckBlocksExecutor(
+          'other-nonce',
+          null,
+          'a'.repeat(64),
+          latchRoot136,
+        ),
+        true,
+      );
+      assert.equal(existsSync(pairProductionFixedExecutionLatchPath(ROOT)), false);
     } finally {
-      cleanupPairProductionExecutionLatch();
+      cleanupPairProductionExecutionLatchAt(latchRoot136);
     }
 
     assert.equal(PAIR_P5_ACCEPTED_OBSERVATION_PREFLIGHT_IDENTITY_PIN.length, 32);
   });
 
   it('136b. Pair fixed execution latch: corrupt JSON, renamed authority, unverified postcheck hold', async () => {
-    cleanupPairProductionExecutionLatch();
-    mkdirSync(join(ROOT, '.m55'), { recursive: true, mode: 0o700 });
-    writeFileSync(pairProductionFixedExecutionLatchPath(ROOT), '{not-json', 'utf8');
+    const latchRootCorrupt = pairProductionIsolatedLatchRoot();
+    mkdirSync(join(latchRootCorrupt, '.m55'), { recursive: true, mode: 0o700 });
+    writeFileSync(pairProductionFixedExecutionLatchPath(latchRootCorrupt), '{not-json', 'utf8');
     const corrupt = pairProductionExecutionLatchBlocksCommand({
-      latch_root: ROOT,
+      latch_root: latchRootCorrupt,
       execution_nonce_hash: 'x'.repeat(64),
       authority_material_sha256: 'b'.repeat(64),
       command: 'READ_ONLY',
     });
     assert.equal(corrupt.blocked, true);
     assert.match(corrupt.failed_flags.join(','), /HOLD_PAIR_EXECUTION_LATCH_CORRUPT/);
-    cleanupPairProductionExecutionLatch();
+    cleanupPairProductionExecutionLatchAt(latchRootCorrupt);
+    assert.equal(existsSync(pairProductionFixedExecutionLatchPath(ROOT)), false);
 
+    const latchRootRename = pairProductionIsolatedLatchRoot();
     const authorityA = pairP5FutureAuthority({
       execution_nonce_hash: hashApprovalPhrase('nonce-authority-a'),
     });
@@ -5138,7 +5172,7 @@ describe('pair p5 HTTP route reuse and cutover mechanism inventory', () => {
         authority_material_sha256: computeProductionDeploymentAuthorityMaterialSha256(authorityA),
         version: PAIR_CANONICAL_VERSIONS[0],
         commit_ack_class: 'COMMIT_ACK_AMBIGUOUS',
-        latch_root: ROOT,
+        latch_root: latchRootRename,
         authority_json_path: pathA,
       });
       const gateRenamed = issuePairProductionHumanExecutorAuthorityGate({
@@ -5147,14 +5181,14 @@ describe('pair p5 HTTP route reuse and cutover mechanism inventory', () => {
         observed_feature_head: PAIR_P5_REVIEW_BASELINE_FEATURE_HEAD_PIN,
         observed_current_production_deployment_commit: PAIR_P5_OBSERVED_PRODUCTION_DEPLOY,
         authority_json_path: pathB,
-        root: ROOT,
+        root: latchRootRename,
       });
       assert.equal(gateRenamed.ok, false);
       if (!gateRenamed.ok) {
         assert.match(gateRenamed.failed_flags.join(','), /HOLD_PAIR_AMBIGUOUS_COMMIT_NO_RETRY/);
       }
       const reconcile = pairProductionExecutionLatchBlocksCommand({
-        latch_root: ROOT,
+        latch_root: latchRootRename,
         execution_nonce_hash: authorityB.execution_nonce_hash,
         authority_material_sha256: computeProductionDeploymentAuthorityMaterialSha256(authorityB),
         authority_json_path: pathB,
@@ -5162,10 +5196,11 @@ describe('pair p5 HTTP route reuse and cutover mechanism inventory', () => {
         human_execution_recovery_approved: true,
       });
       assert.equal(reconcile.blocked, false);
+      assert.equal(existsSync(pairProductionFixedExecutionLatchPath(ROOT)), false);
     } finally {
       unlinkSync(pathA);
       unlinkSync(pathB);
-      cleanupPairProductionExecutionLatch();
+      cleanupPairProductionExecutionLatchAt(latchRootRename);
     }
 
     const identity = 'f'.repeat(32);
@@ -5305,7 +5340,7 @@ describe('pair p5 HTTP route reuse and cutover mechanism inventory', () => {
     };
     const latchNonce = hashApprovalPhrase('postcheck-fail-latch');
     const latchMaterial = 'd'.repeat(64);
-    cleanupPairProductionExecutionLatch();
+    const latchRootPost = pairProductionIsolatedLatchRoot();
     try {
       const failed = await runPairProductionLockedOneVersionApply({
         client: failPostClient,
@@ -5318,7 +5353,7 @@ describe('pair p5 HTTP route reuse and cutover mechanism inventory', () => {
         },
         root: ROOT,
         execution_latch: {
-          latch_root: ROOT,
+          latch_root: latchRootPost,
           authority_material_sha256: latchMaterial,
           execution_nonce_hash: latchNonce,
         },
@@ -5329,9 +5364,10 @@ describe('pair p5 HTTP route reuse and cutover mechanism inventory', () => {
         assert.equal(failed.commit_ack_class, 'DEFINITIVE_COMMIT_ACK');
         assert.equal(failed.post_commit_verification, 'FAIL');
       }
-      assert.equal(existsSync(pairProductionFixedExecutionLatchPath(ROOT)), true);
+      assert.equal(existsSync(pairProductionFixedExecutionLatchPath(latchRootPost)), true);
+      assert.equal(existsSync(pairProductionFixedExecutionLatchPath(ROOT)), false);
       const stillBlocked = pairProductionExecutionLatchBlocksCommand({
-        latch_root: ROOT,
+        latch_root: latchRootPost,
         execution_nonce_hash: latchNonce,
         authority_material_sha256: latchMaterial,
         command: 'APPLY_ONE',
@@ -5339,7 +5375,51 @@ describe('pair p5 HTTP route reuse and cutover mechanism inventory', () => {
       assert.equal(stillBlocked.blocked, true);
       assert.match(stillBlocked.failed_flags.join(','), /HOLD_PAIR_COMMIT_UNVERIFIED_NO_APPLY/);
     } finally {
-      cleanupPairProductionExecutionLatch();
+      cleanupPairProductionExecutionLatchAt(latchRootPost);
+    }
+  });
+
+  it('136c. Pair authority binding matches Pair registry SHA (offline, no Production socket)', () => {
+    const authority = pairP5FutureAuthority();
+    const manifest = buildPairProductionObservationSqlManifest(ROOT);
+    const pairSha = computePairRegistrySha256(buildPairMigrationRegistryFromFiles(ROOT));
+    const legacySha = computeRegistrySha256(authority.approved_migration_registry);
+    const authorityContractSha = computeAuthorityRegistrySha256ForBinding(authority, ROOT);
+    assert.equal(authorityContractSha, pairSha);
+    assert.notEqual(legacySha, pairSha);
+
+    const bindingBase = {
+      authority,
+      executor_session_id: 'sess-pair-bind-offline',
+      observed_feature_head: PAIR_P5_REVIEW_BASELINE_FEATURE_HEAD_PIN,
+      observed_main_commit: FUTURE_MAIN,
+      observed_current_production_deployment_commit: PAIR_P5_OBSERVED_PRODUCTION_DEPLOY,
+      observed_registry_sha256: pairSha,
+      observed_pair_preflight_identity: PAIR_P5_ACCEPTED_OBSERVATION_PREFLIGHT_IDENTITY_PIN,
+      observed_schema_identity: PAIR_P5_ACCEPTED_OBSERVATION_PREFLIGHT_IDENTITY_PIN,
+      observed_required_apply_versions: [...PAIR_CANONICAL_VERSIONS],
+      manifest_preflight_sha256: manifest.preflight.sha256,
+      manifest_postcheck_sha256: manifest.postcheck.sha256,
+      now: new Date(),
+      evidence_class: 'PRODUCTION_HUMAN_AUTHORITY' as const,
+      operation: 'READ_ONLY' as const,
+      root: ROOT,
+    };
+
+    const bound = issuePairProductionHumanExecutorAuthorityBinding(bindingBase);
+    assert.equal(bound.ok, true, !bound.ok ? bound.failed_flags.join(',') : '');
+    if (bound.ok) {
+      assert.equal(bound.binding.pair_registry_sha256, pairSha);
+      assert.equal(bound.binding.observation_evidence_bound, true);
+    }
+
+    const legacyMismatch = issuePairProductionHumanExecutorAuthorityBinding({
+      ...bindingBase,
+      observed_registry_sha256: legacySha,
+    });
+    assert.equal(legacyMismatch.ok, false);
+    if (!legacyMismatch.ok) {
+      assert.match(legacyMismatch.failed_flags.join(','), /HOLD_PAIR_REGISTRY_SHA_MISMATCH/);
     }
   });
 
