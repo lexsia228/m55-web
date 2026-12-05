@@ -323,6 +323,9 @@ Separate Human approval phrase required. Record approval hash only.
 ## M1 — Authority validator GREEN
 
 ```bash
+# Machine-readable Pair registry + observation pins (no approval hash / nonce — Human supplies those separately)
+node --experimental-strip-types scripts/production/m55_pair_production_human_executor.ts prepare-authority-fields
+
 node --experimental-strip-types scripts/production/m55_pair_production_human_executor.ts validate-authority /path/to/authority.json \
   --observed-main-commit "<40-hex-approved-main>" \
   --observed-production-deployment-commit "<40-hex-live-production-app-commit>" \
@@ -373,8 +376,7 @@ node --experimental-strip-types scripts/production/m55_pair_production_human_exe
   --executor-session-id "<same-session-uuid>" \
   --approved-feature-head "$(git rev-parse HEAD)"
 
-# Read-only reconciliation only (does NOT authorize apply or clear latch): pending / ambiguous ACK / COMMIT_ACK_CONFIRMED_UNVERIFIED
-# Requires Human acknowledgment; then issue fresh signed authority before any apply retry.
+# Read-only reconciliation only (does NOT authorize apply): pending / ambiguous ACK / COMMIT_ACK_CONFIRMED_UNVERIFIED
 node --experimental-strip-types scripts/production/m55_pair_production_human_executor.ts observe \
   --human-production-read-only-session-authorized \
   --human-pair-production-execution-recovery-approved \
@@ -384,7 +386,13 @@ node --experimental-strip-types scripts/production/m55_pair_production_human_exe
   --executor-session-id "<same-session-uuid>" \
   --approved-feature-head "$(git rev-parse HEAD)"
 
-# One version apply (traffic evidence JSON is mandatory at the DDL boundary when the version window requires Stripe/Clerk holds — use assemble-traffic-evidence outputs, not hand-built JSON; ambiguous COMMIT ACK or postcheck FAIL leaves latch STOP / UNVERIFIED — no apply retry without new Human authority and reconciliation)
+# Explicit latch release after Human reconciliation (NEW signed authority with NEW execution_nonce_hash required; does not authorize apply by itself)
+node --experimental-strip-types scripts/production/m55_pair_production_human_executor.ts reconcile-execution-latch \
+  --authority-json /path/to/new-authority.json \
+  --human-pair-production-execution-recovery-approved \
+  --human-pair-production-execution-latch-release-approved
+
+# One version apply (traffic evidence JSON validated again inside the locked transaction immediately before first DDL — stale/mismatched evidence rolls back with no migration statements; use assemble-traffic-evidence outputs; ambiguous COMMIT ACK or postcheck FAIL leaves latch STOP / UNVERIFIED until reconciliation + new authority)
 node --experimental-strip-types scripts/production/m55_pair_production_human_executor.ts apply-one \
   --human-production-migration-apply-authorized \
   --password-source macos-clipboard \

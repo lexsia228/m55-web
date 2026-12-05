@@ -12,8 +12,11 @@ import {
   acquireSecureStdinConnectionConfig,
   assertSecretSafeOutput,
   buildPairMigrationRegistryFromFiles,
+  buildPairP5HumanAuthorityPreparationFields,
   buildPairProductionObservationSqlManifest,
   computePairRegistrySha256,
+  computeProductionDeploymentAuthorityMaterialSha256,
+  releasePairProductionExecutionLatchAfterHumanReconciliation,
   decidePairProductionMigrationStep,
   executePairProductionOneVersionViaLiveTransport,
   issuePairProductionHumanExecutorAuthorityBinding,
@@ -387,6 +390,42 @@ export async function runPairProductionHumanExecutorCli(
     });
     process.stdout.write(`${serializeAuthorityValidationResult(result)}\n`);
     return result.ready ? 0 : 1;
+  }
+
+  if (command === 'prepare-authority-fields') {
+    const fields = buildPairP5HumanAuthorityPreparationFields(root);
+    process.stdout.write(`${JSON.stringify(fields, null, 2)}\n`);
+    return finish({ ok: true, command: 'prepare-authority-fields' });
+  }
+
+  if (command === 'reconcile-execution-latch') {
+    const authorityPath = flagString(flags, 'authority-json');
+    if (!authorityPath) {
+      return finish({ ok: false, failed_flags: ['HOLD_PAIR_AUTHORITY_PATH_MISSING'] });
+    }
+    let authority: ProductionDeploymentMigrationAuthority;
+    try {
+      const resolved = isAbsolute(authorityPath) ? authorityPath : join(root, authorityPath);
+      authority = JSON.parse(readFileSync(resolved, 'utf8')) as ProductionDeploymentMigrationAuthority;
+    } catch {
+      return finish({ ok: false, failed_flags: ['HOLD_PAIR_AUTHORITY_JSON_UNREADABLE'] });
+    }
+    const recoveryApproved = flagTrue(flags, 'human-pair-production-execution-recovery-approved');
+    const latchReleaseApproved = flagTrue(
+      flags,
+      'human-pair-production-execution-latch-release-approved',
+    );
+    const release = releasePairProductionExecutionLatchAfterHumanReconciliation({
+      latch_root: root,
+      human_execution_recovery_approved: recoveryApproved,
+      human_execution_latch_release_approved: latchReleaseApproved,
+      new_execution_nonce_hash: authority.execution_nonce_hash,
+      new_authority_material_sha256: computeProductionDeploymentAuthorityMaterialSha256(authority),
+      release_at_ms: deps.nowMs?.() ?? Date.now(),
+      authority_json_path: isAbsolute(authorityPath) ? authorityPath : join(root, authorityPath),
+    });
+  if (!release.ok) return finish({ ok: false, failed_flags: release.failed_flags });
+    return finish({ ok: true, command: 'reconcile-execution-latch' });
   }
 
   if (command === 'traffic-probe') {
@@ -989,6 +1028,8 @@ export async function runPairProductionHumanExecutorCli(
       pair_production_execution_latch: authorityAbsPathApply
         ? { latch_root: root, authority_json_path: authorityAbsPathApply }
         : { latch_root: root },
+      traffic_protection_evidence: trafficEvidence,
+      traffic_executor_session_id: sessionId,
       mutation_wall_clock_ms: mutationWallMsApply,
       createClient: deps.createClient,
       root,

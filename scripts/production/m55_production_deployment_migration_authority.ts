@@ -2211,6 +2211,99 @@ export function computePairRegistrySha256(registry: readonly PairMigrationRegist
     .digest('hex');
 }
 
+export function validatePairAuthorityApprovedMigrationRegistryExact(
+  registry: readonly MigrationRegistryEntry[] | null | undefined,
+): { ok: boolean; failed_flags: string[] } {
+  const failed: string[] = [];
+  if (!registry || registry.length === 0) {
+    failed.push('HOLD_PAIR_AUTHORITY_REGISTRY_EMPTY');
+    return { ok: false, failed_flags: failed };
+  }
+  if (registry.length !== PAIR_MIGRATION_REGISTRY_PATHS.length) {
+    failed.push('HOLD_PAIR_AUTHORITY_REGISTRY_COUNT_MISMATCH');
+    return { ok: false, failed_flags: failed };
+  }
+  const seen = new Set<string>();
+  for (let i = 0; i < PAIR_MIGRATION_REGISTRY_PATHS.length; i += 1) {
+    const authorityEntry = registry[i];
+    const pin = PAIR_MIGRATION_REGISTRY_PATHS[i];
+    if (authorityEntry.version !== pin.version) {
+      failed.push('HOLD_PAIR_AUTHORITY_REGISTRY_ORDER_MISMATCH');
+      break;
+    }
+    if (authorityEntry.sha256 !== pin.sha256_pin) {
+      failed.push('HOLD_PAIR_AUTHORITY_REGISTRY_SHA_MISMATCH');
+      break;
+    }
+    if (authorityEntry.path !== pin.path) {
+      failed.push('HOLD_PAIR_AUTHORITY_REGISTRY_PATH_MISMATCH');
+      break;
+    }
+    if (seen.has(authorityEntry.version)) {
+      failed.push('HOLD_PAIR_AUTHORITY_REGISTRY_DUPLICATE_VERSION');
+      break;
+    }
+    seen.add(authorityEntry.version);
+  }
+  for (const entry of registry) {
+    if (!PAIR_MIGRATION_REGISTRY_PATHS.some((pin) => pin.version === entry.version)) {
+      failed.push('HOLD_PAIR_AUTHORITY_REGISTRY_UNEXPECTED_VERSION');
+      break;
+    }
+  }
+  return { ok: failed.length === 0, failed_flags: [...new Set(failed)] };
+}
+
+export function buildPairP5HumanAuthorityPreparationFields(root = process.cwd()): {
+  readonly gate_title: typeof PAIR_P5_PRODUCTION_DEPLOYMENT_MIGRATION_GATE_TITLE;
+  readonly accepted_observation_preflight_identity_pin: typeof PAIR_P5_ACCEPTED_OBSERVATION_PREFLIGHT_IDENTITY_PIN;
+  readonly external_predecessor_version: typeof PAIR_P5_EXTERNAL_PREDECESSOR_VERSION;
+  readonly excluded_preview_ledger_version: typeof PAIR_P5_EXCLUDED_PREVIEW_LEDGER_VERSION;
+  readonly pair_canonical_versions: readonly string[];
+  readonly approved_migration_registry: readonly {
+    version: string;
+    path: string;
+    sha256: string;
+    git_blob_sha1: string;
+    predecessor: string;
+    ordinal: PairMigrationOrdinal;
+  }[];
+  readonly pair_registry_sha256: string;
+  readonly selected_rollout_order: typeof PAIR_P5_PROVISIONAL_ROLLOUT_ORDER;
+  readonly human_must_supply: readonly string[];
+} {
+  const registry = PAIR_MIGRATION_REGISTRY_PATHS.map((pin) => ({
+    version: pin.version,
+    path: pin.path,
+    sha256: pin.sha256_pin,
+    git_blob_sha1: pin.git_blob_sha1,
+    predecessor: pin.predecessor,
+    ordinal: pin.ordinal,
+  }));
+  return {
+    gate_title: PAIR_P5_PRODUCTION_DEPLOYMENT_MIGRATION_GATE_TITLE,
+    accepted_observation_preflight_identity_pin: PAIR_P5_ACCEPTED_OBSERVATION_PREFLIGHT_IDENTITY_PIN,
+    external_predecessor_version: PAIR_P5_EXTERNAL_PREDECESSOR_VERSION,
+    excluded_preview_ledger_version: PAIR_P5_EXCLUDED_PREVIEW_LEDGER_VERSION,
+    pair_canonical_versions: [...PAIR_CANONICAL_VERSIONS],
+    approved_migration_registry: registry,
+    pair_registry_sha256: computePairRegistrySha256(buildPairMigrationRegistryFromFiles(root)),
+    selected_rollout_order: PAIR_P5_PROVISIONAL_ROLLOUT_ORDER,
+    human_must_supply: [
+      'approved_main_commit',
+      'approved_feature_head',
+      'current_production_deployment_commit',
+      'approved_preflight_identity',
+      'current_schema_identity',
+      'approved_required_apply_versions',
+      'execution_nonce_hash',
+      'human_approval_phrase_hash',
+      'issued_at',
+      'expires_at',
+    ],
+  };
+}
+
 export function validatePairMigrationRegistry(root = process.cwd()): { ok: boolean; failed_flags: string[] } {
   const failed: string[] = [];
   if (PAIR_MIGRATION_REGISTRY_PATHS.length !== 5) failed.push('HOLD_PAIR_REGISTRY_NOT_EXACTLY_FIVE');
@@ -3882,6 +3975,62 @@ export function recordPairProductionCommitAckConfirmedUnverified(input: {
   persistPairProductionExecutionLatchRecord({ latch_root: input.latch_root, record });
 }
 
+export function releasePairProductionExecutionLatchAfterHumanReconciliation(input: {
+  latch_root: string;
+  human_execution_recovery_approved: boolean;
+  human_execution_latch_release_approved: boolean;
+  new_execution_nonce_hash: string;
+  new_authority_material_sha256: string;
+  release_at_ms: number;
+  authority_json_path?: string | null;
+}): { ok: true } | { ok: false; failed_flags: string[] } {
+  const failed: string[] = [];
+  if (input.human_execution_recovery_approved !== true) {
+    failed.push('HOLD_PAIR_EXECUTION_RECOVERY_NOT_APPROVED');
+  }
+  if (input.human_execution_latch_release_approved !== true) {
+    failed.push('HOLD_PAIR_EXECUTION_LATCH_RELEASE_NOT_APPROVED');
+  }
+  if (!input.new_execution_nonce_hash || input.new_execution_nonce_hash.length < 16) {
+    failed.push('HOLD_PAIR_EXECUTION_LATCH_RELEASE_NEW_NONCE_MISSING');
+  }
+  if (
+    !input.new_authority_material_sha256 ||
+    input.new_authority_material_sha256.length !== 64
+  ) {
+    failed.push('HOLD_PAIR_EXECUTION_LATCH_RELEASE_NEW_AUTHORITY_MATERIAL_MISSING');
+  }
+  const read = readPairProductionExecutionLatch({
+    latch_root: input.latch_root,
+    authority_json_path: input.authority_json_path,
+  });
+  if (read.status === 'absent') {
+    failed.push('HOLD_PAIR_EXECUTION_LATCH_RELEASE_NOTHING_TO_RELEASE');
+  } else if (read.status === 'corrupt') {
+    failed.push('HOLD_PAIR_EXECUTION_LATCH_CORRUPT');
+  } else if (!executionLatchAppliesToProductionTarget(read.record)) {
+    failed.push('HOLD_PAIR_EXECUTION_LATCH_RELEASE_TARGET_MISMATCH');
+  } else if (
+    read.record.state !== 'COMMIT_ACK_STOP' &&
+    read.record.state !== 'COMMIT_ACK_CONFIRMED_UNVERIFIED' &&
+    read.record.state !== 'COMMIT_ATTEMPT_PENDING'
+  ) {
+    failed.push('HOLD_PAIR_EXECUTION_LATCH_RELEASE_STATE_INVALID');
+  } else if (read.record.execution_nonce_hash === input.new_execution_nonce_hash) {
+    failed.push('HOLD_PAIR_EXECUTION_LATCH_RELEASE_REQUIRES_NEW_AUTHORITY_NONCE');
+  }
+  if (failed.length > 0) return { ok: false, failed_flags: [...new Set(failed)] };
+  if (read.status !== 'ok') {
+    return { ok: false, failed_flags: ['HOLD_PAIR_EXECUTION_LATCH_RELEASE_NOTHING_TO_RELEASE'] };
+  }
+  clearPairProductionExecutionLatch({
+    latch_root: input.latch_root,
+    execution_nonce_hash: read.record.execution_nonce_hash,
+    authority_json_path: input.authority_json_path,
+  });
+  return { ok: true };
+}
+
 export function clearPairProductionExecutionLatch(input: {
   latch_root: string;
   execution_nonce_hash: string;
@@ -5384,6 +5533,11 @@ export async function runPairProductionLockedOneVersionApply(input: {
     readonly authority_material_sha256: string;
     readonly execution_nonce_hash: string;
   };
+  ddl_boundary_traffic_protection?: {
+    readonly evidence: PairProductionTrafficProtectionEvidence | null;
+    readonly executor_session_id: string;
+    readonly apply_wall_clock_ms: number;
+  };
   mutation_wall_clock_ms?: number;
   root?: string;
 }): Promise<PairProductionOneVersionApplyResult> {
@@ -5445,6 +5599,20 @@ export async function runPairProductionLockedOneVersionApply(input: {
     }
     if (binding.exact_version !== applyPlan.version) {
       boundaryFailed.push('HOLD_PAIR_DECISION_VERSION_MISMATCH');
+    }
+    const trafficBinding = input.ddl_boundary_traffic_protection;
+    const trafficWallMs = trafficBinding?.apply_wall_clock_ms ?? input.mutation_wall_clock_ms;
+    if (!trafficBinding || trafficWallMs === undefined || typeof trafficWallMs !== 'number') {
+      boundaryFailed.push('HOLD_PAIR_DDL_BOUNDARY_TRAFFIC_BINDING_MISSING');
+    } else {
+      boundaryFailed.push(
+        ...validatePairProductionTrafficProtectionEvidence({
+          exact_version: applyPlan.version,
+          evidence: trafficBinding.evidence,
+          executor_session_id: trafficBinding.executor_session_id,
+          apply_wall_clock_ms: trafficWallMs,
+        }),
+      );
     }
     if (boundaryFailed.length > 0) {
       try {
@@ -5687,6 +5855,8 @@ export async function executePairProductionOneVersionViaLiveTransport(input: {
     readonly authority_json_path?: string | null;
   };
   mutation_wall_clock_ms?: number;
+  traffic_protection_evidence?: PairProductionTrafficProtectionEvidence | null;
+  traffic_executor_session_id?: string;
   createClient?: typeof createDefaultExecutionPgClient;
   root?: string;
 }): Promise<PairProductionOneVersionApplyResult> {
@@ -5734,6 +5904,7 @@ export async function executePairProductionOneVersionViaLiveTransport(input: {
       authorityBinding.execution_nonce_hash,
       input.pair_production_execution_latch?.authority_json_path,
       authorityBinding.authority_material_sha256,
+      input.pair_production_execution_latch?.latch_root ?? root,
     )
   ) {
     failed.push('HOLD_PAIR_AMBIGUOUS_COMMIT_NO_RETRY');
@@ -5770,6 +5941,17 @@ export async function executePairProductionOneVersionViaLiveTransport(input: {
   }
   if (!input.acquisition.ok) {
     failed.push('HOLD_PAIR_PRODUCTION_CREDENTIAL_ACQUISITION_FAILED');
+    return {
+      ok: false,
+      commit_ack_class: 'NOT_STARTED',
+      post_commit_verification: 'NOT_RUN',
+      failed_flags: [...new Set(failed)],
+      live_socket_opened: false,
+    };
+  }
+  if (!input.traffic_executor_session_id || !input.traffic_protection_evidence) {
+    failed.push('HOLD_PAIR_DDL_BOUNDARY_TRAFFIC_BINDING_MISSING');
+    input.acquisition.cleanup();
     return {
       ok: false,
       commit_ack_class: 'NOT_STARTED',
@@ -5821,6 +6003,10 @@ export async function executePairProductionOneVersionViaLiveTransport(input: {
             execution_nonce_hash: authorityBinding.execution_nonce_hash,
           }
         : undefined;
+    const trafficWallMs =
+      input.mutation_wall_clock_ms ??
+      input.traffic_protection_evidence?.evidence_assembled_at_ms ??
+      Date.now();
     const cycle = await runPairProductionLockedOneVersionApply({
       client,
       binding,
@@ -5831,6 +6017,14 @@ export async function executePairProductionOneVersionViaLiveTransport(input: {
         history_insert_sql: applyPlan.history_insert_sql,
       },
       execution_latch: executionLatch,
+      ddl_boundary_traffic_protection:
+        input.traffic_executor_session_id && input.traffic_protection_evidence
+          ? {
+              evidence: input.traffic_protection_evidence,
+              executor_session_id: input.traffic_executor_session_id,
+              apply_wall_clock_ms: trafficWallMs,
+            }
+          : undefined,
       mutation_wall_clock_ms: input.mutation_wall_clock_ms,
       root,
     });
@@ -6686,13 +6880,10 @@ export function validatePairProductionDeploymentMigrationAuthority(
   if (ctx.observedRegistrySha256 && ctx.observedRegistrySha256 !== expectedPairSha) {
     failed.push('HOLD_PAIR_REGISTRY_SHA_MISMATCH');
   }
-  for (const entry of authority.approved_migration_registry) {
-    const pin = PAIR_MIGRATION_REGISTRY_PATHS.find((row) => row.version === entry.version);
-    if (!pin || entry.sha256 !== pin.sha256_pin) {
-      failed.push('HOLD_PAIR_AUTHORITY_REGISTRY_MISMATCH');
-      break;
-    }
-  }
+  const authorityRegistryExact = validatePairAuthorityApprovedMigrationRegistryExact(
+    authority.approved_migration_registry,
+  );
+  if (!authorityRegistryExact.ok) failed.push(...authorityRegistryExact.failed_flags);
   if (!validatePairApplySetDependency(authority.approved_required_apply_versions)) {
     failed.push('HOLD_PAIR_REQUIRED_APPLY_SET_AMBIGUOUS');
   }

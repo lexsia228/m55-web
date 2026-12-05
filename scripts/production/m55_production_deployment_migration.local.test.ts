@@ -185,6 +185,12 @@ import {
   validateMigrationRegistry,
   validatePairApplySetDependency,
   validatePairMigrationRegistry,
+  validatePairAuthorityApprovedMigrationRegistryExact,
+  buildPairP5HumanAuthorityPreparationFields,
+  releasePairProductionExecutionLatchAfterHumanReconciliation,
+  PAIR_PRODUCTION_TRAFFIC_EVIDENCE_MAX_AGE_MS,
+  type PairProductionTrafficProtectionEvidence,
+  type PairProductionVercelDenyProbeEvidence,
   validatePairProductionApproval,
   validatePairVersionApprovedForExecution,
   validateProductionDeploymentMigrationAuthority,
@@ -292,6 +298,40 @@ function pairFullValidationCtx(overrides: Record<string, unknown> = {}) {
 
 function pairProductionIsolatedLatchRoot(): string {
   return mkdtempSync(join(tmpdir(), 'm55-pair-latch-'));
+}
+
+function pairTestTrafficEvidence(
+  version: string,
+  sessionId: string,
+  wallMs: number,
+  edgeProbe: PairProductionVercelDenyProbeEvidence | null = null,
+): PairProductionTrafficProtectionEvidence {
+  const req = pairProductionTrafficProtectionRequiredForVersion(version);
+  const stripeProbe = req.stripe_hold_required ? edgeProbe : null;
+  const clerkProbe = req.clerk_hold_required ? edgeProbe : null;
+  return {
+    mechanism: PAIR_SELECTED_CUTOVER_SOLUTION,
+    executor_session_id: sessionId,
+    evidence_assembled_at_ms: wallMs,
+    stripe_rule_name: PAIR_VERCEL_CUTOVER_STRIPE_RULE_NAME,
+    clerk_rule_name: PAIR_VERCEL_CUTOVER_CLERK_RULE_NAME,
+    stripe_webhook_url: PAIR_PRODUCTION_STRIPE_WEBHOOK_URL,
+    clerk_webhook_url: PAIR_PRODUCTION_CLERK_WEBHOOK_URL,
+    stripe_hold_required: req.stripe_hold_required,
+    clerk_hold_required: req.clerk_hold_required,
+    stripe_hold_active_attested: req.stripe_hold_required,
+    clerk_hold_active_attested: req.clerk_hold_required,
+    stripe_deny_probe: stripeProbe,
+    clerk_deny_probe: clerkProbe,
+    stripe_recent_delivery_count_zero_attested: req.stripe_hold_required,
+    stripe_in_flight_webhook_processing_quiesced_attested: req.stripe_hold_required,
+    stripe_unprocessed_events_preservation_acknowledged: req.stripe_hold_required,
+    failed_fulfillment_recovery_hold_acknowledged: req.stripe_hold_required,
+    clerk_recent_delivery_count_zero_attested: req.clerk_hold_required,
+    clerk_in_flight_webhook_processing_quiesced_attested: req.clerk_hold_required,
+    in_flight_checkout_sessions_zero_attested: req.stripe_hold_required,
+    no_provider_endpoint_disable_attested: true,
+  };
 }
 
 function cleanupPairProductionExecutionLatchAt(latchRoot: string): void {
@@ -4606,6 +4646,7 @@ describe('pair p5 production read-only connect plan', () => {
     );
     await client.connect();
 
+    const wallMsLocked = 1_700_000_000_100;
     const happy = await runPairProductionLockedOneVersionApply({
       client,
       binding,
@@ -4615,6 +4656,12 @@ describe('pair p5 production read-only connect plan', () => {
         statements: applyPlan.statements,
         history_insert_sql: applyPlan.history_insert_sql,
       },
+      ddl_boundary_traffic_protection: {
+        evidence: pairTestTrafficEvidence(PAIR_CANONICAL_VERSIONS[0], 'sess-locked-happy', wallMsLocked),
+        executor_session_id: 'sess-locked-happy',
+        apply_wall_clock_ms: wallMsLocked,
+      },
+      mutation_wall_clock_ms: wallMsLocked,
       root: ROOT,
     });
     assert.equal(happy.ok, true, happy.ok ? '' : happy.failed_flags.join(','));
@@ -4708,6 +4755,12 @@ describe('pair p5 production read-only connect plan', () => {
         statements: applyPlan.statements,
         history_insert_sql: applyPlan.history_insert_sql,
       },
+      ddl_boundary_traffic_protection: {
+        evidence: pairTestTrafficEvidence(PAIR_CANONICAL_VERSIONS[0], 'sess-locked-abnormal', wallMsLocked),
+        executor_session_id: 'sess-locked-abnormal',
+        apply_wall_clock_ms: wallMsLocked,
+      },
+      mutation_wall_clock_ms: wallMsLocked,
       root: ROOT,
     });
     assert.equal(abnormal.ok, false);
@@ -5357,6 +5410,11 @@ describe('pair p5 HTTP route reuse and cutover mechanism inventory', () => {
           authority_material_sha256: latchMaterial,
           execution_nonce_hash: latchNonce,
         },
+        ddl_boundary_traffic_protection: {
+          evidence: pairTestTrafficEvidence(PAIR_CANONICAL_VERSIONS[0], 'sess-postfail', 1_700_000_000_001),
+          executor_session_id: 'sess-postfail',
+          apply_wall_clock_ms: 1_700_000_000_001,
+        },
         mutation_wall_clock_ms: 1_700_000_000_001,
       });
       assert.equal(failed.ok, false);
@@ -5421,6 +5479,178 @@ describe('pair p5 HTTP route reuse and cutover mechanism inventory', () => {
     if (!legacyMismatch.ok) {
       assert.match(legacyMismatch.failed_flags.join(','), /HOLD_PAIR_REGISTRY_SHA_MISMATCH/);
     }
+  });
+
+  it('136d. exact Pair authority registry, DDL-boundary traffic STOP, latch reconciliation release', async () => {
+    const exact = validatePairAuthorityApprovedMigrationRegistryExact(
+      pairP5AuthorityMigrationRegistry(),
+    );
+    assert.equal(exact.ok, true);
+
+    const reordered = [...pairP5AuthorityMigrationRegistry()].reverse();
+    assert.equal(validatePairAuthorityApprovedMigrationRegistryExact(reordered).ok, false);
+    assert.match(
+      validatePairAuthorityApprovedMigrationRegistryExact(reordered).failed_flags.join(','),
+      /HOLD_PAIR_AUTHORITY_REGISTRY_ORDER_MISMATCH/,
+    );
+
+    const dup = [...pairP5AuthorityMigrationRegistry()];
+    dup[1] = { ...dup[0] };
+    assert.match(
+      validatePairAuthorityApprovedMigrationRegistryExact(dup).failed_flags.join(','),
+      /HOLD_PAIR_AUTHORITY_REGISTRY_ORDER_MISMATCH|HOLD_PAIR_AUTHORITY_REGISTRY_DUPLICATE_VERSION/,
+    );
+
+    assert.match(
+      validatePairAuthorityApprovedMigrationRegistryExact([]).failed_flags.join(','),
+      /HOLD_PAIR_AUTHORITY_REGISTRY_EMPTY/,
+    );
+
+    const prep = buildPairP5HumanAuthorityPreparationFields(ROOT);
+    assert.equal(prep.accepted_observation_preflight_identity_pin, PAIR_P5_ACCEPTED_OBSERVATION_PREFLIGHT_IDENTITY_PIN);
+    assert.equal(prep.external_predecessor_version, PAIR_P5_EXTERNAL_PREDECESSOR_VERSION);
+    assert.equal(prep.excluded_preview_ledger_version, PAIR_P5_EXCLUDED_PREVIEW_LEDGER_VERSION);
+    assert.equal(prep.approved_migration_registry.length, 5);
+    assert.equal(prep.human_must_supply.includes('human_approval_phrase_hash'), true);
+
+    const applyPlan = preparePairProductionOneVersionApplyPlan(PAIR_CANONICAL_VERSIONS[0], ROOT);
+    assert.equal(applyPlan.ok, true);
+    if (!applyPlan.ok) return;
+    const manifest = buildPairProductionObservationSqlManifest(ROOT);
+    const registrySha = computePairRegistrySha256(buildPairMigrationRegistryFromFiles(ROOT));
+    const preRow = {
+      pair_program_id: PAIR_P5_PRODUCTION_PROGRAM_ID,
+      pair_versions: [...PAIR_CANONICAL_VERSIONS],
+      pair_per_version_statuses: PAIR_CANONICAL_VERSIONS.map(() => 'REQUIRED_APPLY' as const),
+      pair_observed_preflight_identity: PAIR_P5_ACCEPTED_OBSERVATION_PREFLIGHT_IDENTITY_PIN,
+      pair_required_apply_versions: [...PAIR_CANONICAL_VERSIONS],
+      pair_history_object_contract_green: true,
+      pair_observation_preview_ledger_count: 0,
+      pair_observation_external_predecessor_count: 1,
+      pair_runtime_catalog_binding: 'UNWIRED',
+      pair_production_authorization: 'HOLD_RUNTIME_CATALOG_UNBOUND',
+      pair_catalog_observation_trust_class: 'SELECT_ONLY_UNVERIFIED',
+      pair_expected_production_project: PAIR_P5_PRODUCTION_PROJECT,
+    };
+    const binding = Object.freeze({
+      approved_preflight_identity: preRow.pair_observed_preflight_identity,
+      approved_required_apply_versions: [...PAIR_CANONICAL_VERSIONS],
+      registry_sha256: registrySha,
+      exact_version: PAIR_CANONICAL_VERSIONS[0],
+      seal_bundle_material_sha256: 'e'.repeat(64),
+      manifest_preflight_sha256: manifest.preflight.sha256,
+      manifest_postcheck_sha256: manifest.postcheck.sha256,
+      decision_material_sha256: computePairProductionDecisionMaterialSha256({
+        approved_preflight_identity: preRow.pair_observed_preflight_identity,
+        approved_required_apply_versions: [...PAIR_CANONICAL_VERSIONS],
+        registry_sha256: registrySha,
+        exact_version: PAIR_CANONICAL_VERSIONS[0],
+        seal_bundle_material_sha256: 'e'.repeat(64),
+        manifest_preflight_sha256: manifest.preflight.sha256,
+        manifest_postcheck_sha256: manifest.postcheck.sha256,
+      }),
+    });
+    const ddlClient = new FakeExecutionPgClient(
+      {
+        host: PAIR_PRODUCTION_SESSION_POOLER_HOST,
+        port: 5432,
+        database: 'postgres',
+        user: PAIR_PRODUCTION_CONNECTION_USER,
+        password: 'synthetic-not-a-live-secret',
+        sslmode: 'require',
+        tlsCaPem: pairProductionTestPinnedCaPem(),
+        tlsTrustProfile: TLS_TRUST_PROFILE,
+        tlsServerName: PAIR_PRODUCTION_SESSION_POOLER_HOST,
+        connectionTimeoutMillis: 1000,
+      },
+      {
+        queryHandler: (sql) => {
+          if (sql.includes('pg_advisory_xact_lock')) {
+            return { rows: [{ pg_advisory_xact_lock: true }], rowCount: 1 };
+          }
+          if (/^BEGIN\b/i.test(sql) || /^COMMIT\b/i.test(sql) || /^ROLLBACK\b/i.test(sql)) {
+            return { rows: [], rowCount: 0 };
+          }
+          if (/^SET TRANSACTION\b/i.test(sql) || sql.includes('set_config(') || /^SET LOCAL\b/i.test(sql)) {
+            return { rows: [], rowCount: 0 };
+          }
+          if (sql.includes('m55_production_migration_preflight.sql') || sql.includes('READ-ONLY — M55 Production migration preflight')) {
+            return { rows: [{ ...preRow }], rowCount: 1 };
+          }
+          if (
+            sql.includes('m55_production_migration_postcheck.sql') ||
+            sql.includes('migration integrated postcheck')
+          ) {
+            return { rows: [{ ...preRow }], rowCount: 1 };
+          }
+          return { rows: [], rowCount: 0 };
+        },
+      },
+    );
+    await ddlClient.connect();
+    const wallMs = Date.now();
+    const staleWall = wallMs;
+    const staleEvidence = pairTestTrafficEvidence(PAIR_CANONICAL_VERSIONS[0], 'sess-ddl-stale', wallMs - PAIR_PRODUCTION_TRAFFIC_EVIDENCE_MAX_AGE_MS - 1);
+    const staleResult = await runPairProductionLockedOneVersionApply({
+      client: ddlClient,
+      binding,
+      apply_plan: {
+        version: applyPlan.version,
+        migration_name: applyPlan.migration_name,
+        statements: applyPlan.statements,
+        history_insert_sql: applyPlan.history_insert_sql,
+      },
+      ddl_boundary_traffic_protection: {
+        evidence: staleEvidence,
+        executor_session_id: 'sess-ddl-stale',
+        apply_wall_clock_ms: staleWall,
+      },
+      mutation_wall_clock_ms: staleWall,
+      root: ROOT,
+    });
+    assert.equal(staleResult.ok, false);
+    assert.match(staleResult.failed_flags.join(','), /HOLD_PAIR_TRAFFIC_EVIDENCE_STALE/);
+    const ddlBody = applyPlan.statements[0] ?? '';
+    assert.equal(
+      ddlClient.queries.some((q) => ddlBody.length > 8 && q.sql.includes(ddlBody.slice(0, 24))),
+      false,
+    );
+
+    const latchRootRelease = pairProductionIsolatedLatchRoot();
+    const oldAuthority = pairP5FutureAuthority({
+      execution_nonce_hash: hashApprovalPhrase('latch-release-old'),
+    });
+    const newAuthority = pairP5FutureAuthority({
+      execution_nonce_hash: hashApprovalPhrase('latch-release-new'),
+    });
+    latchPairProductionAmbiguousCommitAck({
+      execution_nonce_hash: oldAuthority.execution_nonce_hash,
+      authority_material_sha256: computeProductionDeploymentAuthorityMaterialSha256(oldAuthority),
+      version: PAIR_CANONICAL_VERSIONS[0],
+      commit_ack_class: 'COMMIT_ACK_AMBIGUOUS',
+      latch_root: latchRootRelease,
+    });
+    const deniedRelease = releasePairProductionExecutionLatchAfterHumanReconciliation({
+      latch_root: latchRootRelease,
+      human_execution_recovery_approved: false,
+      human_execution_latch_release_approved: true,
+      new_execution_nonce_hash: newAuthority.execution_nonce_hash,
+      new_authority_material_sha256: computeProductionDeploymentAuthorityMaterialSha256(newAuthority),
+      release_at_ms: wallMs,
+    });
+    assert.equal(deniedRelease.ok, false);
+    const okRelease = releasePairProductionExecutionLatchAfterHumanReconciliation({
+      latch_root: latchRootRelease,
+      human_execution_recovery_approved: true,
+      human_execution_latch_release_approved: true,
+      new_execution_nonce_hash: newAuthority.execution_nonce_hash,
+      new_authority_material_sha256: computeProductionDeploymentAuthorityMaterialSha256(newAuthority),
+      release_at_ms: wallMs,
+    });
+    assert.equal(okRelease.ok, true);
+    assert.equal(existsSync(pairProductionFixedExecutionLatchPath(latchRootRelease)), false);
+    assert.equal(existsSync(pairProductionFixedExecutionLatchPath(ROOT)), false);
+    cleanupPairProductionExecutionLatchAt(latchRootRelease);
   });
 
   it('137. CLI apply-one synthetic path: observe→decide→one-version ACK/postcheck without Production trust', async () => {
