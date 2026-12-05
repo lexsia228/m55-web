@@ -12,12 +12,18 @@ import styles from './CoreExperience.module.css';
 type Props = {
   ownerId: string | null;
   onSaved: () => void;
+  /** When false, validated input is kept locally but not persisted (Clerk unresolved). */
+  canPersistProfile?: boolean;
 };
 
 /**
  * Inline /core profile gate — nickname + segmented DOB (no native date picker).
  */
-export default function CoreFreeProfileIntakeSection({ ownerId, onSaved }: Props) {
+export default function CoreFreeProfileIntakeSection({
+  ownerId,
+  onSaved,
+  canPersistProfile = true,
+}: Props) {
   const nickId = useId();
   const [nickname, setNickname] = useState('');
   const [nickError, setNickError] = useState<string | null>(null);
@@ -35,6 +41,7 @@ export default function CoreFreeProfileIntakeSection({ ownerId, onSaved }: Props
       return;
     }
     setNickError(null);
+    if (!canPersistProfile) return;
     ProfileRepository.save(ownerId, { nickname: nick, birthDate: birthDateIso });
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new Event('m55:profile_updated'));
@@ -91,6 +98,7 @@ export default function CoreFreeProfileIntakeSection({ ownerId, onSaved }: Props
           onValidSubmit={handleDobConfirmed}
           submitLabelJa={GUEST_PROFILE_INTAKE_COPY_V1.primaryActionJa}
           submitTestId="m55-core-start-intake"
+          submitDisabled={!canPersistProfile}
         />
 
         <p className={styles.freeGuidedTrustRow}>約1分・正解なし</p>

@@ -18,6 +18,19 @@ export const SELF_FUNNEL_SESSION_KEY = 'm55_self_funnel_v1' as const;
 export const FREE_ANSWERS_SESSION_KEY = 'm55_free_answers_v1' as const;
 export const PAID_ANSWERS_SESSION_KEY = 'm55_paid_answers_v1' as const;
 
+/** Owner-partitioned session keys (tab lifetime unchanged; not localStorage). */
+export function scopedSelfFunnelSessionKey(storageOwnerKey: string): string {
+  return `${SELF_FUNNEL_SESSION_KEY}__${storageOwnerKey}`;
+}
+
+export function scopedFreeAnswersSessionKey(storageOwnerKey: string): string {
+  return `${FREE_ANSWERS_SESSION_KEY}__${storageOwnerKey}`;
+}
+
+export function scopedPaidAnswersSessionKey(storageOwnerKey: string): string {
+  return `${PAID_ANSWERS_SESSION_KEY}__${storageOwnerKey}`;
+}
+
 export type SelfFunnelStage =
   | 'EMPTY'
   | 'BASIC_INFO_COMPLETE'
