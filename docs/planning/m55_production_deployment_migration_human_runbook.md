@@ -55,6 +55,75 @@ Per-version planning classifies each P1–P7 as exactly one of:
 - `OBJECT_STATE_PARTIAL`
 - `UNKNOWN`
 
+## Pair P5 production migration program (bounded appendix)
+
+Status: **planning-only / not an execution authorization**
+Program: `M55_PAIR_P5_PRODUCTION_MIGRATION_PROGRAM_v1` on branch `feat/m55-pair-p5-owned-state-identity-v1` (PR #251)
+Authority surface: `scripts/production/m55_production_deployment_migration_authority.ts` Pair validators only
+
+### Human-approved cutover sequence (does not inherit across gates)
+
+1. Keep **current Production app** on `origin/main` until compatibility and per-version migration evidence are complete.
+2. Run **read-only** preflight/postcheck; bind Human approval to exact `required_apply_versions` from live observation.
+3. From the **five-version canonical allowlist**, apply on Production (`m55-soul-core`) **only** versions that a **fresh** read-only preflight marks `REQUIRED_APPLY`, each **one version per transaction**, with definitive COMMIT ACK and fresh postcheck after each (never blind-apply all five):
+   - Allowlist order: `20261009000000` → `20261010000000` → `20261013110000` → `20261030180000` → `20261115175500`
+   - Human approval must bind to that preflight’s exact `required_apply_versions` (subset may be empty when all five are already `APPLIED_EXACT`).
+   - Exclude Preview-only `20261008200000` forever on Production.
+4. **Separate Human GO** required for PR #251 merge to `main`. **Fresh confirmation required:** whether merge triggers an automatic Vercel Production deploy is **not asserted here**—confirm current project settings before merge.
+5. **Separate Human GO** for post-merge Production deploy verification and bounded runtime smoke.
+6. Purchase, webhook replay, live checkout, and deletion smoke remain blocked until explicitly authorized elsewhere.
+
+### Provisional Pair P5 compatibility (static vs operational)
+
+| Field | Value | Meaning |
+|---|---|---|
+| `provisional_rollout_order` | `MIGRATE_THEN_DEPLOY` | Human-approved **direction** only |
+| `static_old_app_new_schema` | `CANDIDATE_UNPROVEN` | Catalog/signature alone never elevates operational GREEN |
+| `operational_old_app_new_schema` | from LOCAL disposable evidence via `assessPairOperationalCompatibilityFromEvidence` (`PROVEN` / `CANDIDATE_UNPROVEN` / `INCOMPATIBLE`) | Production app @ `96077400` path proof only; not Production apply auth |
+| `static_new_app_old_schema_incompatible` | negation of `pair_history_object_contract_green` (five `APPLIED_EXACT` **and** `ledger_count = 0` **and** `pred_count = 1`) | Static fail-closed signal; not operational GREEN |
+| `compatibility_classification` | `HOLD_COMPATIBILITY_UNPROVEN` until trusted Production binding + apply GO | No executable Production promotion from LOCAL synthetic alone |
+| `production_authorization` | `HOLD_RUNTIME_CATALOG_UNBOUND` | SQL preflight cannot authorize apply without trusted runtime binding |
+| `runtime_catalog_binding` | `UNWIRED` | Observation-to-approval wiring not complete in this lane |
+
+### Safety conditions called out in Pair authority
+
+- **P3 / P4** replace `m55_fulfill_compatibility_report_v1`; path-scoped control is `DRAIN_STRIPE_FULFILL_DURING_P3_P4_BODY_REPLACE_ONLY` (not blanket Stripe webhook disable when fulfill OLD_APP path is PROVEN_SAFE).
+- **P4→P5**: consult `thread_id` FK remains `ON DELETE RESTRICT` until P5; path-scoped control is `HOLD_CLERK_USER_DELETED_DURING_P4_P5_WINDOW_ONLY` (not default full Clerk disable when final deletion path is compatible).
+- **Proven-safe checkout / fulfill routes** do not require pause-new-checkout or full Stripe webhook disable.
+- **Draft PR app holds** cannot protect live Production @ `PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT`.
+- **Main merge** may trigger Vercel Production deployment depending on live project settings—**confirm fresh before merge**; **DB apply GO does not authorize merge** and **merge GO does not authorize DB apply**.
+
+### Pair P5 STOP (in addition to matrix below)
+
+- `HOLD_PAIR_RUNTIME_CATALOG_UNBOUND` or `HOLD_PAIR_RUNTIME_CATALOG_BINDING_UNPROVEN` or `HOLD_PAIR_RUNTIME_CATALOG_LOCAL_SYNTHETIC_ONLY`
+- `HOLD_PAIR_PRODUCTION_APPLY_NOT_HUMAN_AUTHORIZED` (trusted binding ≠ migration apply GO)
+- `HOLD_PAIR_STALE_PREFLIGHT` / `HOLD_PAIR_SQL_IDENTITY_MISMATCH`
+- `HOLD_PAIR_PREVIEW_LEDGER_INCLUDED`
+- Any fabricated approval object without matching SQL preflight identity
+- Claiming `TRUSTED_PRODUCTION_BOUND` without a separately authorized binding gate
+
+Pair P5 SQL outputs are **SELECT-only**; they document readiness labels only. **This appendix does not authorize Production apply.**
+
+### Pair P5 Production observation SQL (byte-bound @ feature HEAD)
+
+| Role | Path | SHA256 (bind at Human approval) | Bytes |
+|---|---|---|---|
+| Read-only preflight | `scripts/sql/production/m55_production_migration_preflight.sql` | `b3700aaabf434347eb10457938311c38ba3c524e3d15ed9ed895c81b1f17a5bb` | 73998 |
+| Read-only postcheck | `scripts/sql/production/m55_production_migration_postcheck.sql` | `a6ca1aa77c1de50e54e1b2f2c9300ba1c9781ad1158fbf8a2ac4734df0525fa4` | 65635 |
+
+Machine manifest: `buildPairProductionObservationSqlManifest()` in `m55_production_deployment_migration_authority.ts`. Session prefix: `PAIR_PRODUCTION_OBSERVATION_SESSION_SQL` (Human GUC labels + disposable PG planner guards). **Independent identities:** `observed_production_app_commit` (current Vercel Production runtime @ review baseline `PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT` = `96077400756aa13dd1d910cad761aaa6bf4e93cb`) and `approved_feature_head` / `observed_feature_head` (Pair migration feature SHA — e.g. PR #251 HEAD). CSV offline path: `serializePairProductionObservationCsvV1` / `reconcilePairObservationCsvOffline`.
+
+### Runtime catalog binding evidence (evaluator-owned)
+
+Caller **`claimed_runtime_catalog_binding`** is ignored; use `runtime_catalog_binding_evidence` only.
+
+| Provenance | `derived_runtime_catalog_binding` | Production apply |
+|---|---|---|
+| `LOCAL_DISPOSABLE_SYNTHETIC` | `UNWIRED` (`HOLD_PAIR_RUNTIME_CATALOG_LOCAL_SYNTHETIC_ONLY`) | **Forbidden** |
+| `PRODUCTION_HUMAN_READ_ONLY_SESSION` + full evidence checks | `TRUSTED_PRODUCTION_BOUND` when evaluator flags empty | Still **`HOLD_PAIR_PRODUCTION_APPLY_NOT_HUMAN_AUTHORIZED`** until explicit `human_production_migration_apply_authorized` |
+
+Required for `PRODUCTION_HUMAN_READ_ONLY_SESSION`: exact UI identity (`observed_ui_identity_exact=true`), org/project/environment labels, shaped `observed_production_app_commit` **and** matching Pair `approved_feature_head`/`observed_feature_head` (need not equal each other), a session-executed `observation_acquisition_bundle` (`LOCAL_DISPOSABLE_SESSION_SQL` is not Production trust; `CALLER_SUPPLIED` / CSV cannot elevate; `PRODUCTION_READ_ONLY_SESSION_SQL` is not minted by this module — `HOLD_PAIR_PRODUCTION_SESSION_SEAL_NOT_ISSUED_BY_EXECUTOR`), approved connection mechanism, `PAIR_CA_PIN_IDENTITY_MARKER`, registry SHA, SQL/TS reconciliation (validator), definitive/non-ambiguous commit ACK class for apply phases. Checkout / fulfillment / deletion route holds apply only **after** `pair_history_object_contract_green` (`POST_COMPLETE`). They are not pre-migration start conditions. LOCAL synthetic apply uses `human_local_synthetic_migration_apply_authorized` and `decidePairLocalSyntheticMigrationStep`; that flag never sets Production `ok`. Production Session pooler pin: project ref `hsdxixvoijuujhpyxgdo` (`m55-soul-core`), host `PAIR_PRODUCTION_SESSION_POOLER_HOST`, user `postgres.hsdxixvoijuujhpyxgdo`, host fingerprint + CA `PAIR_CA_PIN_IDENTITY_MARKER`. Preview `sbogwyzldjxxouhqtpnq` and loopback are rejected. Live path (implemented, not opened in this lane): `planPairProductionReadOnlyConnect` → `sealPairProductionObservationViaLiveTransport` (`createDefaultExecutionPgClient` + observation SQL rows only) → `decidePairProductionMigrationStep` → `executePairProductionOneVersionViaLiveTransport` (registry migration statements + `schema_migrations` history insert in one transaction, then postcheck). Mock seals and caller callbacks cannot elevate Production trust. `PAIR_PRODUCTION_LIVE_CONNECT_PERMITTED` remains false until a separate Human GO — that is the only wait; LIVE code is not a stub. Protected cutover: Draft PR holds cannot protect live Production @ `PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT`. Webhook disable alone is insufficient. Path-scoped controls from `derivePairProtectedCutoverControls`: when OLD_APP paths are PROVEN_SAFE, require only `DRAIN_STRIPE_FULFILL_DURING_P3_P4_BODY_REPLACE_ONLY`, `HOLD_CLERK_USER_DELETED_DURING_P4_P5_WINDOW_ONLY`, and failed-fulfillment recovery hold—not blanket Stripe/Clerk disable or checkout pause.
+
 ## Conditional rollout order (compatibility-bound)
 
 Rollout order is selected only after compatibility audit GREEN. Deploy-before-compatibility-audit is forbidden.
@@ -147,6 +216,8 @@ Between deployment READY and `PRODUCTION_CHAIN_GREEN`:
 - New schema routes (`/api/clerk/webhook`, deletion RPC paths) must receive **no real traffic** until postcheck GREEN
 
 Policy class: **B — no real traffic path invokes new schema before migration GREEN**
+
+Protected cutover is **path-scoped** via `derivePairProtectedCutoverControls`. Live Production has **no in-app gates** for the three remaining controls; selected solution `VERCEL_PRODUCTION_CUSTOM_RULES_V1` (`M55-Pair-P5-Stripe-Hold` Deny POST `https://m55-webv2.vercel.app/api/stripe/webhook`; `M55-Pair-P5-Clerk-Hold` Deny POST `https://m-55.jp/api/clerk/webhook`; Stripe/Clerk endpoints remain enabled at providers). Clerk hold before P4 apply through P5 postcheck; Stripe hold during P3/P4 apply windows. Executor requires traffic-evidence JSON with edge deny proof (headers + body shape; status alone insufficient). `traffic_controls_confirmed_usable=false` until rules are active and machine-verified (Human attestation alone ≠ GREEN). Draft PR cannot protect live Production.
 
 ## Required Production env key names (values forbidden in evidence)
 
@@ -252,8 +323,130 @@ Separate Human approval phrase required. Record approval hash only.
 ## M1 — Authority validator GREEN
 
 ```bash
-node --experimental-strip-types scripts/production/m55_production_deployment_migration_authority.ts --validate-authority /path/to/authority.json
+# Machine-readable Pair registry + validator-shaped authority_draft (deterministic fields from live PairApplyObservation JSON only).
+# Requires --pair-apply-observation-json (read-only preflight observation material — not historical pins). Missing observation => HOLD.
+# JSON output: preparation_ready, failed_flags, pair_apply_plan, pair_registry_sha256, human_must_supply, authority_draft (per-version plan, required/already-applied/blocked from observation).
+# Authority preparation input: m55_pair_apply_observation_envelope_v1 JSON from observe (read-only SQL + catalog acquisition). Bare PairApplyObservation JSON is rejected.
+# Production path: signed authority + live read-only observe → envelope with acquisition_evidence_class PRODUCTION_HUMAN_AUTHORITY.
+node --experimental-strip-types scripts/production/m55_pair_production_human_executor.ts observe \
+  --human-production-read-only-session-authorized \
+  --password-source macos-clipboard \
+  --authority-json /path/to/authority.json \
+  --observed-production-deployment-commit "<40-hex-live-production-app-commit>" \
+  --executor-session-id "<session-uuid>" \
+  --approved-feature-head "$(git rev-parse HEAD)" \
+  --pair-apply-observation-output /tmp/m55-pair-p5-pair-apply-observation-envelope.json
+
+# Local synthetic harness only (not Production trust):
+node --experimental-strip-types scripts/production/m55_pair_production_human_executor.ts observe \
+  --emit-pair-apply-observation-only \
+  --human-production-read-only-session-authorized \
+  --approved-feature-head "$(git rev-parse HEAD)" \
+  --pair-apply-observation-output /tmp/m55-pair-p5-pair-apply-observation-envelope.json
+
+node --experimental-strip-types scripts/production/m55_pair_production_human_executor.ts prepare-authority-fields \
+  --pair-apply-observation-json /tmp/m55-pair-p5-pair-apply-observation-envelope.json \
+  --output /tmp/m55-pair-p5-authority-prep.json \
+  --observed-main-commit "<40-hex-approved-main>" \
+  --observed-production-deployment-commit "<40-hex-live-production-app-commit>" \
+  --observed-preflight-identity "<32-hex-must-match-computed-observation-preflight>"
+
+node --experimental-strip-types scripts/production/m55_pair_production_human_executor.ts validate-authority /path/to/authority.json \
+  --observed-main-commit "<40-hex-approved-main>" \
+  --observed-production-deployment-commit "<40-hex-live-production-app-commit>" \
+  --observed-preflight-identity "<32-hex-from-live-preflight-or-authority>" \
+  --observed-schema-identity "<same-32-hex>" \
+  --observed-required-apply-versions "20261009000000,20261010000000,20261013110000,20261030180000,20261115175500" \
+  --approved-feature-head "$(git rev-parse HEAD)"
 ```
+
+Authority JSON must use gate title **`CATEGORY-1-M55-PAIR-P5-PRODUCTION-MIGRATION-EXECUTION`**, **32-hex** `approved_preflight_identity`, and the **five-entry Pair registry** (`sha256` fields must equal Pair `sha256_pin` values). Do not reuse legacy P1–P7 authority templates. Observed registry SHA for validate / observe / post-seal binding is **`computePairRegistrySha256(buildPairMigrationRegistryFromFiles())`** — not the legacy seven-version `computeRegistrySha256`.
+
+Pair P5 Production observation / one-version apply requires **`--authority-json`** on the signed Human authority document (not CLI flags alone). Use one **`--password-source macos-clipboard`** (or stdin once) per command — the executor reuses the cached config for plan / seal / apply within the same process. **`production_evidence_class`** in JSON output is `PRODUCTION_HUMAN_AUTHORITY` for live Human runs (never mix with synthetic proof).
+
+Production runs use a **pre-seal authority gate** (signed material + Human-supplied live deployment SHA only), then **re-bind** Human authority against the **live sealed observation bundle**, **`--observed-production-deployment-commit`** (must match authority `current_production_deployment_commit`; **not** the static review baseline `96077400…`), and **independently observed** `verifyPairProductionAppIdentityAgainstMain` main commit before decide/apply. Pair authority gate title is **`CATEGORY-1-M55-PAIR-P5-PRODUCTION-MIGRATION-EXECUTION`** with **32-hex** preflight identity and the **five-version Pair registry**; `validate-authority` must pass the same observed fields as observe (no empty `{}` ctx). **Execution latch v2** durably persists at **`.m55/pair_production_execution_latch_v2.json`** under the repo root (mode `0600`, atomic write), keyed by **production target fingerprint** (Vercel + Supabase + pooler + program id)—independent of authority filename or nonce. `COMMIT_ATTEMPT_PENDING` is written **before** COMMIT; definitive COMMIT ACK becomes **`COMMIT_ACK_CONFIRMED_UNVERIFIED`** until **postcheck PASS** (latch is **not** cleared on ACK alone); ambiguous outcomes become `COMMIT_ACK_STOP`. Legacy authority-adjacent sidecar is read only when the fixed record is absent. Corrupt/unreadable latch JSON is fail-closed (`HOLD_PAIR_EXECUTION_LATCH_CORRUPT`). Read-only reconciliation of pending/ambiguous/unverified states requires `--human-pair-production-execution-recovery-approved` (apply remains blocked until new Human authority and required reconciliation).
+
+```bash
+# Acquire Vercel Firewall deny probes (POST, exact URL; affirmative firewall headers required)
+node --experimental-strip-types scripts/production/m55_pair_production_human_executor.ts traffic-probe \
+  --executor-session-id "<same-session-uuid>" \
+  --target stripe \
+  --output /tmp/m55-pair-p5-traffic-stripe-probe.json
+node --experimental-strip-types scripts/production/m55_pair_production_human_executor.ts traffic-probe \
+  --executor-session-id "<same-session-uuid>" \
+  --target clerk \
+  --output /tmp/m55-pair-p5-traffic-clerk-probe.json
+
+# Assemble traffic evidence JSON from probe outputs + attest flags (no hand-built JSON)
+node --experimental-strip-types scripts/production/m55_pair_production_human_executor.ts assemble-traffic-evidence \
+  --executor-session-id "<same-session-uuid>" \
+  --traffic-exact-version "<next-canonical-version-from-observation>" \
+  --stripe-probe-json /tmp/m55-pair-p5-traffic-stripe-probe.json \
+  --clerk-probe-json /tmp/m55-pair-p5-traffic-clerk-probe.json \
+  --no-provider-endpoint-disable-attested \
+  --stripe-hold-active-attested \
+  --stripe-recent-delivery-count-zero-attested \
+  --stripe-in-flight-webhook-processing-quiesced-attested \
+  --stripe-unprocessed-events-preservation-acknowledged \
+  --failed-fulfillment-recovery-hold-acknowledged \
+  --in-flight-checkout-sessions-zero-attested \
+  --clerk-in-flight-webhook-processing-quiesced-attested \
+  --output /tmp/m55-pair-p5-traffic-evidence.json
+
+# Read-only observation (`--approved-feature-head` required; must equal `git rev-parse HEAD`)
+node --experimental-strip-types scripts/production/m55_pair_production_human_executor.ts observe \
+  --human-production-read-only-session-authorized \
+  --password-source macos-clipboard \
+  --authority-json /path/to/authority.json \
+  --observed-production-deployment-commit "<40-hex-live-production-app-commit>" \
+  --executor-session-id "<same-session-uuid>" \
+  --approved-feature-head "$(git rev-parse HEAD)"
+
+# Read-only reconciliation only (does NOT authorize apply): pending / ambiguous ACK / COMMIT_ACK_CONFIRMED_UNVERIFIED
+node --experimental-strip-types scripts/production/m55_pair_production_human_executor.ts observe \
+  --human-production-read-only-session-authorized \
+  --human-pair-production-execution-recovery-approved \
+  --password-source macos-clipboard \
+  --authority-json /path/to/authority.json \
+  --observed-production-deployment-commit "<40-hex-live-production-app-commit>" \
+  --executor-session-id "<same-session-uuid>" \
+  --approved-feature-head "$(git rev-parse HEAD)"
+
+# Latch release after unresolved commit recovery: command validates reconciliation inputs but remains FAIL-CLOSED (HOLD_PAIR_EXECUTION_LATCH_RECONCILE_RELEASE_FAIL_CLOSED) until full evidence-bound recovery exists — pending/ambiguous/unverified latch = STOP for separate Human reconciliation.
+node --experimental-strip-types scripts/production/m55_pair_production_human_executor.ts reconcile-execution-latch \
+  --authority-json /path/to/new-authority.json \
+  --human-pair-production-execution-recovery-approved \
+  --human-pair-production-execution-latch-release-approved \
+  --reconciliation-preflight-identity "<32-hex-from-read-only-reconcile-preflight>" \
+  --reconciliation-observed-at-ms "<epoch-ms-when-reconcile-observation-was-taken>" \
+  --reconciliation-latch-version "<latched-version>" \
+  --reconciliation-latch-state "COMMIT_ACK_STOP|COMMIT_ACK_CONFIRMED_UNVERIFIED|COMMIT_ATTEMPT_PENDING" \
+  --reconciliation-latch-material-sha256 "<64-hex-old-authority-material>" \
+  --reconciliation-latch-execution-nonce-hash "<old-authority-execution-nonce-hash>" \
+  --reconciliation-commit-disposition "COMMIT_ACK_AMBIGUOUS|COMMIT_ACK_CONFIRMED_UNVERIFIED|COMMIT_ATTEMPT_PENDING"
+
+# One version apply (apply-one reads --traffic-evidence-json as assembled by assemble-traffic-evidence — no re-merge of session, timestamps, or attestations; CLI attest flags only cross-check the file). DDL validation uses wall clock AFTER advisory lock immediately before first DDL; ambiguous COMMIT ACK or postcheck FAIL leaves latch STOP / UNVERIFIED.
+node --experimental-strip-types scripts/production/m55_pair_production_human_executor.ts apply-one \
+  --human-production-migration-apply-authorized \
+  --password-source macos-clipboard \
+  --authority-json /path/to/authority.json \
+  --observed-production-deployment-commit "<40-hex-live-production-app-commit>" \
+  --executor-session-id "<same-session-uuid>" \
+  --approved-feature-head "$(git rev-parse HEAD)" \
+  --approved-preflight-identity "<32-hex-from-observe>" \
+  --approved-required-apply-versions "20261009000000,20261010000000,20261013110000,20261030180000,20261115175500" \
+  --traffic-evidence-json /tmp/m55-pair-p5-traffic-evidence.json \
+  --no-provider-endpoint-disable-attested \
+  --stripe-hold-active-attested \
+  --stripe-recent-delivery-count-zero-attested \
+  --stripe-in-flight-webhook-processing-quiesced-attested \
+  --stripe-unprocessed-events-preservation-acknowledged \
+  --failed-fulfillment-recovery-hold-acknowledged \
+  --in-flight-checkout-sessions-zero-attested \
+  --clerk-in-flight-webhook-processing-quiesced-attested
+```
+
+Traffic evidence freshness is evaluated at **mutation decision** and again immediately before **one-version apply** (not at CLI start). Stripe delivery count zero alone is not in-flight processing proof; quiescence and event-preservation / failed-fulfillment recovery holds must be explicitly attested.
 
 STOP if `ready=false`.
 
@@ -334,6 +527,10 @@ ACK classes:
 - `COMMIT_ACK_AMBIGUOUS`
 - `UNKNOWN`
 
+`COMMIT_ACK` and post-commit verification are independent. A definitive COMMIT followed by postcheck failure is **not** reclassified as uncommitted/ambiguous. Ambiguous ACK forbids retry.
+
+One-version apply holds `pg_advisory_xact_lock` from fresh preflight through COMMIT. Pre-COMMIT requires history row **and** schema/object contract `APPLIED_EXACT`. Post-COMMIT requires `APPLIED_EXACT`, `stop=false`, exact history prefix, and exact remaining apply set (removal from required alone is not PASS). Issued decision bindings freeze seal identity, registry, and exact version.
+
 ## M13 — Close connection
 
 Retire mutation connection before read-only verification.
@@ -344,7 +541,7 @@ New read-only connection for post-version verification.
 
 ## M15 — Read-only version postcheck
 
-Fresh read-only checks for applied version only.
+Fresh read-only checks for applied version only. Classify as `post_commit_verification` (`PASS`/`FAIL`/`NOT_RUN`) separately from COMMIT ACK.
 
 ## M16 — STOP for Human review
 
