@@ -14,6 +14,22 @@ export function isOwnerFunnelBound(
   return hydrated && boundOwnerKey !== null && boundOwnerKey === currentOwnerKey;
 }
 
+export type ProfileIntakeSaveOperation = {
+  ownerKey: string;
+  ownerTransitionEpoch: number;
+};
+
+export type ProfileIntakeSaveGateSnapshot = {
+  authLoaded: boolean;
+  hydrated: boolean;
+  ownerRebinding: boolean;
+  ownerFunnelBound: boolean;
+  boundOwnerKey: string | null;
+  ownerKey: string;
+  ownerTransitionEpoch: number;
+  ownerId: string | null;
+};
+
 /** Profile intake persistence matches resolved Clerk owner partition. */
 export function isProfileIntakeSaveAuthorized(input: {
   authLoaded: boolean;
@@ -24,6 +40,19 @@ export function isProfileIntakeSaveAuthorized(input: {
 }): boolean {
   if (!input.authLoaded || !input.hydrated || input.ownerRebinding) return false;
   return input.boundOwnerKey === input.ownerKey;
+}
+
+/** Immutable profile save operation — commit must compare frozen op vs current gate, not stale booleans. */
+export function isProfileIntakeSaveOperationAuthorized(
+  operation: ProfileIntakeSaveOperation,
+  current: ProfileIntakeSaveGateSnapshot,
+): boolean {
+  if (!isProfileIntakeSaveAuthorized(current)) return false;
+  if (!current.ownerFunnelBound) return false;
+  return (
+    operation.ownerKey === current.ownerKey &&
+    operation.ownerTransitionEpoch === current.ownerTransitionEpoch
+  );
 }
 
 export function isOwnerRebinding(

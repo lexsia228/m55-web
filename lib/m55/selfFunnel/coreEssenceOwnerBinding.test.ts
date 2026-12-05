@@ -6,6 +6,7 @@ import {
   isOwnerRebinding,
   isOwnerRevealOperationAuthorized,
   isProfileIntakeSaveAuthorized,
+  isProfileIntakeSaveOperationAuthorized,
   mayBuildPersonalComposition,
   resolveOwnerBoundSnapshot,
   type OwnerBoundSnapshot,
@@ -82,6 +83,36 @@ describe('coreEssenceOwnerBinding', () => {
         boundOwnerKey: 'owner-b',
         ownerKey: 'owner-b',
         ownerTransitionEpoch: 1,
+      }),
+      false,
+    );
+  });
+
+  it('stale profile intake operation is rejected against current gate', () => {
+    const staleOp = { ownerKey: 'guest-key', ownerTransitionEpoch: 0 };
+    const currentGate = {
+      authLoaded: true,
+      hydrated: true,
+      ownerRebinding: false,
+      ownerFunnelBound: true,
+      boundOwnerKey: 'guest-key',
+      ownerKey: 'guest-key',
+      ownerTransitionEpoch: 1,
+      ownerId: 'device-1',
+    };
+    assert.equal(isProfileIntakeSaveOperationAuthorized(staleOp, currentGate), false);
+    assert.equal(
+      isProfileIntakeSaveOperationAuthorized(
+        { ownerKey: 'guest-key', ownerTransitionEpoch: 1 },
+        currentGate,
+      ),
+      true,
+    );
+    assert.equal(
+      isProfileIntakeSaveOperationAuthorized(staleOp, {
+        ...currentGate,
+        ownerKey: 'clerk-b',
+        boundOwnerKey: 'clerk-b',
       }),
       false,
     );

@@ -61,8 +61,11 @@ import {
   isOwnerRebinding,
   isOwnerRevealOperationAuthorized,
   isProfileIntakeSaveAuthorized,
+  isProfileIntakeSaveOperationAuthorized,
   mayBuildPersonalComposition,
   type OwnerRevealOperation,
+  type ProfileIntakeSaveGateSnapshot,
+  type ProfileIntakeSaveOperation,
 } from '../../lib/m55/selfFunnel/coreEssenceOwnerBinding';
 import {
   commitFreeResult,
@@ -126,6 +129,8 @@ export function CoreEssencePanelBody({ isLoaded, userId: ownerId }: CoreEssenceC
   const [boundOwnerKey, setBoundOwnerKey] = useState<string | null>(null);
   const [uxPhase, setUxPhase] = useState<FreeRevealUxPhase>('QUESTIONNAIRE');
   const [profileEditOpen, setProfileEditOpen] = useState(false);
+  const [profileEditSaveOperation, setProfileEditSaveOperation] =
+    useState<ProfileIntakeSaveOperation | null>(null);
   const [questionnaireFlowKey, setQuestionnaireFlowKey] = useState(0);
   const [questionIndex, setQuestionIndex] = useState(0);
   const [draftAnswers, setDraftAnswers] = useState<Record<string, string>>({});
@@ -137,6 +142,17 @@ export function CoreEssencePanelBody({ isLoaded, userId: ownerId }: CoreEssenceC
   const [generationCount, setGenerationCount] = useState(0);
   const generationFlightRef = useRef(false);
   const ownerTransitionEpochRef = useRef(0);
+  const [ownerTransitionEpoch, setOwnerTransitionEpoch] = useState(0);
+  const profileSaveGateRef = useRef<ProfileIntakeSaveGateSnapshot>({
+    authLoaded: false,
+    hydrated: false,
+    ownerRebinding: false,
+    ownerFunnelBound: false,
+    boundOwnerKey: null,
+    ownerKey: '',
+    ownerTransitionEpoch: 0,
+    ownerId: null,
+  });
   const [revealOperation, setRevealOperation] = useState<OwnerRevealOperation | null>(null);
   const analyticsCompletionRef = useRef(0);
   const previousProfileRef = useRef<ReturnType<typeof ProfileRepository.get>>(null);
@@ -182,7 +198,10 @@ export function CoreEssencePanelBody({ isLoaded, userId: ownerId }: CoreEssenceC
       sealDtrDraftAuthOwner({ kind: 'RESOLVED_AUTHENTICATED', ownerId });
     }
     ownerTransitionEpochRef.current += 1;
+    setOwnerTransitionEpoch(ownerTransitionEpochRef.current);
     setRevealOperation(null);
+    setProfileEditOpen(false);
+    setProfileEditSaveOperation(null);
     const snap = hydrateCoreEssenceFromStore(ownerId);
     setUxPhase(snap.uxPhase);
     setDraftAnswers(snap.draftAnswers);
@@ -197,6 +216,63 @@ export function CoreEssencePanelBody({ isLoaded, userId: ownerId }: CoreEssenceC
     generationFlightRef.current = false;
     previousProfileRef.current = ProfileRepository.get(ownerId);
   }, [isLoaded, ownerId, profileEpoch, ownerKey]);
+
+  useLayoutEffect(() => {
+    profileSaveGateRef.current = {
+      authLoaded: isLoaded,
+      hydrated,
+      ownerRebinding,
+      ownerFunnelBound,
+      boundOwnerKey,
+      ownerKey,
+      ownerTransitionEpoch: ownerTransitionEpochRef.current,
+      ownerId,
+    };
+  }, [
+    isLoaded,
+    hydrated,
+    ownerRebinding,
+    ownerFunnelBound,
+    boundOwnerKey,
+    ownerKey,
+    ownerId,
+    ownerTransitionEpoch,
+  ]);
+
+  const tryCommitProfileStorage = useCallback(
+    (operation: ProfileIntakeSaveOperation, nextProfile: { nickname: string; birthDate: string }) => {
+      if (!isProfileIntakeSaveOperationAuthorized(operation, profileSaveGateRef.current)) {
+        return false;
+      }
+      ProfileRepository.save(profileSaveGateRef.current.ownerId, nextProfile);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('m55:profile_updated'));
+      }
+      return true;
+    },
+    [],
+  );
+
+  const tryCommitProfileIntake = useCallback(
+    (operation: ProfileIntakeSaveOperation, nextProfile: { nickname: string; birthDate: string }) => {
+      if (!tryCommitProfileStorage(operation, nextProfile)) return false;
+      setProfileEpoch((n) => n + 1);
+      setUxPhase('QUESTIONNAIRE');
+      setQuestionIndex(0);
+      setDraftAnswers({});
+      setCommittedAnswers({});
+      return true;
+    },
+    [tryCommitProfileStorage],
+  );
+
+  const profileIntakeSaveOperation = useMemo(
+    (): ProfileIntakeSaveOperation => ({
+      ownerKey,
+      ownerTransitionEpoch,
+    }),
+    [ownerKey, ownerTransitionEpoch],
+  );
 
   const sealed: SealedState = useMemo(() => {
     if (!hydrated || ownerRebinding || !isLoaded) return { kind: 'loading' };
@@ -355,16 +431,11 @@ export function CoreEssencePanelBody({ isLoaded, userId: ownerId }: CoreEssenceC
     return (
       <div className={CoreExperienceStyles.page}>
         <CoreFreeProfileIntakeSection
+          key={`profile-intake:${ownerKey}:${ownerTransitionEpoch}`}
           ownerId={ownerId}
-          canPersistProfile={profileIntakeSaveAuthorized}
-          onSaved={() => {
-            if (!profileIntakeSaveAuthorized) return;
-            setProfileEpoch((n) => n + 1);
-            setUxPhase('QUESTIONNAIRE');
-            setQuestionIndex(0);
-            setDraftAnswers({});
-            setCommittedAnswers({});
-          }}
+          profileSaveOperation={profileIntakeSaveOperation}
+          profileIntakeEnabled={profileIntakeSaveAuthorized}
+          onTryCommitProfile={tryCommitProfileIntake}
         />
       </div>
     );
@@ -404,6 +475,10 @@ export function CoreEssencePanelBody({ isLoaded, userId: ownerId }: CoreEssenceC
   function handleRequestProfileEdit() {
     if (!profileIntakeSaveAuthorized) return;
     previousProfileRef.current = ProfileRepository.get(ownerId);
+    setProfileEditSaveOperation({
+      ownerKey,
+      ownerTransitionEpoch: ownerTransitionEpochRef.current,
+    });
     setProfileEditOpen(true);
   }
 
@@ -568,12 +643,22 @@ export function CoreEssencePanelBody({ isLoaded, userId: ownerId }: CoreEssenceC
       <CoreScrollReveal />
 
       <BirthProfileIntakeLayer
+        key={
+          profileEditSaveOperation
+            ? `profile-edit:${profileEditSaveOperation.ownerKey}:${profileEditSaveOperation.ownerTransitionEpoch}`
+            : 'profile-edit:closed'
+        }
         open={profileEditOpen && profileIntakeSaveAuthorized}
         ownerId={ownerId}
         nicknameHint={profile.nickname}
-        onClose={() => setProfileEditOpen(false)}
+        onClose={() => {
+          setProfileEditOpen(false);
+          setProfileEditSaveOperation(null);
+        }}
         onSaved={handleProfileSaved}
         dataTestId="m55-core-profile-edit-layer"
+        profileSaveOperation={profileEditSaveOperation ?? undefined}
+        onTryCommitProfile={profileEditSaveOperation ? tryCommitProfileStorage : undefined}
       />
 
       {uxPhase === 'RESULT' ? (

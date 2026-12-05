@@ -65,6 +65,8 @@ declare global {
     };
     __m55HarnessCaptureRevealTimers?: boolean;
     __m55HarnessPendingRevealCallbacks?: Array<() => void>;
+    __m55StaleProfileOnValidSubmit?: () => void;
+    __m55StaleProfileEditSave?: () => void;
   }
 }
 
@@ -192,6 +194,77 @@ async function submitGuestProfileIntake(
   await page.locator('input[aria-label="月"]').fill(month);
   await page.locator('input[aria-label="日"]').fill(day);
   await page.getByTestId('m55-core-start-intake').click();
+}
+
+/** Capture real CoreFreeSegmentedDobFields onValidSubmit (stale React closure) while guest intake is mounted. */
+async function captureStaleProfileOnValidSubmit(page: Page, birthDateIso: string): Promise<void> {
+  await page.evaluate(
+    `(iso) => {
+      function fiberFromDom(node) {
+        if (!node) return null;
+        const key = Object.keys(node).find((k) => k.startsWith('__reactFiber$'));
+        return key ? node[key] : null;
+      }
+      function walkFiberReturn(fiber, name) {
+        let cur = fiber;
+        while (cur) {
+          if (cur.type && cur.type.name === name) return cur;
+          cur = cur.return;
+        }
+        return null;
+      }
+      function findChildFiber(fiber, name) {
+        const stack = fiber && fiber.child ? [fiber.child] : [];
+        while (stack.length > 0) {
+          const cur = stack.pop();
+          if (cur.type && cur.type.name === name) return cur;
+          if (cur.sibling) stack.push(cur.sibling);
+          if (cur.child) stack.push(cur.child);
+        }
+        return null;
+      }
+      const form = document.querySelector('[data-testid="m55-core-start-intake"]')?.closest('form');
+      if (!form) throw new Error('profile intake form missing');
+      const formFiber = fiberFromDom(form);
+      const intakeFiber = walkFiberReturn(formFiber, 'CoreFreeProfileIntakeSection');
+      if (!intakeFiber) throw new Error('CoreFreeProfileIntakeSection fiber missing');
+      const dobFiber = findChildFiber(intakeFiber, 'CoreFreeSegmentedDobFields');
+      const onValidSubmit = dobFiber && dobFiber.memoizedProps && dobFiber.memoizedProps.onValidSubmit;
+      if (!onValidSubmit) throw new Error('onValidSubmit missing');
+      window.__m55StaleProfileOnValidSubmit = () => onValidSubmit(iso);
+    }`,
+    birthDateIso,
+  );
+}
+
+async function invokeStaleProfileOnValidSubmit(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    window.__m55StaleProfileOnValidSubmit?.();
+  });
+}
+
+async function captureStaleProfileEditSave(page: Page): Promise<void> {
+  await page.evaluate(
+    `() => {
+      function fiberFromDom(node) {
+        if (!node) return null;
+        const key = Object.keys(node).find((k) => k.startsWith('__reactFiber$'));
+        return key ? node[key] : null;
+      }
+      const btn = document.querySelector('[data-testid="m55-birth-intake-start"]');
+      if (!btn) throw new Error('birth intake start missing');
+      const btnFiber = fiberFromDom(btn);
+      const onClick = btnFiber && btnFiber.memoizedProps && btnFiber.memoizedProps.onClick;
+      if (!onClick) throw new Error('edit save onClick missing');
+      window.__m55StaleProfileEditSave = onClick;
+    }`,
+  );
+}
+
+async function invokeStaleProfileEditSave(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    window.__m55StaleProfileEditSave?.();
+  });
 }
 
 async function answerAllFreeQuestions(page: Page): Promise<void> {
@@ -761,6 +834,179 @@ describe('CoreEssencePanel owner transition — real React harness', () => {
       CLERK_A,
     );
     assert.ok(clerkProfile?.includes('clerk-a'));
+    await page.close();
+  });
+
+  it('Profile E: held stale profile onValidSubmit after UNRESOLVED does not persist or transition', async () => {
+    const page = await browser.newPage();
+    let draftPosts = 0;
+    await page.route('**/api/dtr/draft**', async (route) => {
+      if (route.request().method() === 'POST') draftPosts += 1;
+      await route.fulfill({ status: 200, body: JSON.stringify({ ok: true }) });
+    });
+    await page.addInitScript(({ deviceId }) => {
+      localStorage.setItem('m55_device_id_v1', deviceId);
+    }, { deviceId: DEVICE_ID });
+    await openHarness(page);
+    await setClerk(page, { isLoaded: true, userId: null });
+    await page.waitForSelector('[data-testid="m55-core-profile-intake"]', { timeout: 8000 });
+    await page.getByTestId('m55-free-profile-nickname').fill('stale-guest');
+    await page.locator('input[aria-label="年"]').fill('1992');
+    await page.locator('input[aria-label="月"]').fill('12');
+    await page.locator('input[aria-label="日"]').fill('19');
+    await captureStaleProfileOnValidSubmit(page, '1992-12-19');
+
+    await setClerk(page, { isLoaded: false, userId: CLERK_B });
+    await page.waitForTimeout(300);
+    assert.equal(
+      await page.getByTestId('m55-core-profile-intake').isVisible().catch(() => false),
+      false,
+    );
+
+    const draftPostsBeforeReplay = draftPosts;
+    await invokeStaleProfileOnValidSubmit(page);
+    await page.waitForTimeout(200);
+
+    await setClerk(page, { isLoaded: true, userId: CLERK_B });
+    await page.waitForSelector('[data-testid="m55-core-profile-intake"]', { timeout: 8000 });
+
+    const guestLeak = await page.evaluate(
+      (deviceId) => localStorage.getItem(`m55_profile_v1_${deviceId}`),
+      DEVICE_ID,
+    );
+    assert.equal(guestLeak, null);
+    assert.doesNotMatch(guestLeak ?? '', /stale-guest/);
+    const clerkBeforeBoundSave = await page.evaluate(
+      (clerkId) => localStorage.getItem(`m55_profile_v1_${clerkId}`),
+      CLERK_B,
+    );
+    assert.equal(clerkBeforeBoundSave, null);
+    assert.equal(
+      await page.getByTestId('m55-free-journey-task').isVisible().catch(() => false),
+      false,
+    );
+    assert.equal(draftPosts, draftPostsBeforeReplay);
+    await page.close();
+  });
+
+  it('Profile E2: A→B→A does not revive stale guest profile save operation', async () => {
+    const page = await browser.newPage();
+    await page.addInitScript(({ deviceId }) => {
+      localStorage.setItem('m55_device_id_v1', deviceId);
+    }, { deviceId: DEVICE_ID });
+    await openHarness(page);
+    await setClerk(page, { isLoaded: true, userId: null });
+    await page.waitForSelector('[data-testid="m55-core-profile-intake"]', { timeout: 8000 });
+    await page.getByTestId('m55-free-profile-nickname').fill('stale-guest');
+    await page.locator('input[aria-label="年"]').fill('1992');
+    await page.locator('input[aria-label="月"]').fill('12');
+    await page.locator('input[aria-label="日"]').fill('19');
+    await captureStaleProfileOnValidSubmit(page, '1992-12-19');
+
+    await setClerk(page, { isLoaded: false, userId: CLERK_B });
+    await setClerk(page, { isLoaded: true, userId: CLERK_B });
+    await page.waitForSelector('[data-testid="m55-core-profile-intake"]', { timeout: 8000 });
+    await invokeStaleProfileOnValidSubmit(page);
+    await page.waitForTimeout(150);
+
+    await setClerk(page, { isLoaded: false, userId: null });
+    await setClerk(page, { isLoaded: true, userId: null });
+    await page.waitForSelector('[data-testid="m55-core-profile-intake"]', { timeout: 8000 });
+    await invokeStaleProfileOnValidSubmit(page);
+    await page.waitForTimeout(150);
+
+    const guestLeak = await page.evaluate(
+      (deviceId) => localStorage.getItem(`m55_profile_v1_${deviceId}`),
+      DEVICE_ID,
+    );
+    assert.equal(guestLeak, null);
+
+    await submitGuestProfileIntake(page, 'fresh-guest', '1992', '12', '19');
+    await page.waitForSelector('[data-testid="m55-free-journey-task"]', { timeout: 8000 });
+    const guestSaved = await page.evaluate(
+      (deviceId) => localStorage.getItem(`m55_profile_v1_${deviceId}`),
+      DEVICE_ID,
+    );
+    assert.ok(guestSaved?.includes('fresh-guest'));
+    await page.close();
+  });
+
+  it('Profile F: held stale profile edit save after UNRESOLVED does not persist or transition', async () => {
+    const page = await browser.newPage();
+    const staleDraftBodies: string[] = [];
+    await page.route('**/api/dtr/draft**', async (route) => {
+      if (route.request().method() === 'POST') {
+        const body = route.request().postData() ?? '';
+        if (body.includes('stale-edit')) staleDraftBodies.push(body);
+      }
+      await route.fulfill({ status: 200, body: JSON.stringify({ ok: true }) });
+    });
+    await page.addInitScript(({ deviceId }) => {
+      localStorage.setItem('m55_device_id_v1', deviceId);
+    }, { deviceId: DEVICE_ID });
+    await openHarness(page);
+    await setClerk(page, { isLoaded: true, userId: null });
+    await page.waitForSelector('[data-testid="m55-core-profile-intake"]', { timeout: 8000 });
+    await submitGuestProfileIntake(page, 'edit-base', '1992', '12', '19');
+    await page.waitForSelector('[data-testid="m55-free-journey-task"]', { timeout: 8000 });
+    await page.getByTestId('m55-free-profile-edit').click();
+    await page.waitForSelector('[data-testid="m55-core-profile-edit-layer"]', { timeout: 8000 });
+    await page.getByTestId('m55-core-profile-edit-layer').locator('input[name="nickname"]').fill('stale-edit');
+    await captureStaleProfileEditSave(page);
+
+    await setClerk(page, { isLoaded: false, userId: CLERK_B });
+    await page.waitForFunction(
+      () => document.querySelector('[data-testid="m55-core-profile-edit-layer"]') === null,
+      { timeout: 8000 },
+    );
+    await page.waitForFunction(
+      () => document.body.textContent?.includes('読み込み中') === true,
+      { timeout: 8000 },
+    );
+    await invokeStaleProfileEditSave(page);
+    await page.waitForTimeout(200);
+    const guestAfterStale = await page.evaluate(
+      (deviceId) => localStorage.getItem(`m55_profile_v1_${deviceId}`),
+      DEVICE_ID,
+    );
+    assert.doesNotMatch(guestAfterStale ?? '', /stale-edit/);
+    assert.equal(staleDraftBodies.length, 0);
+
+    await setClerk(page, { isLoaded: true, userId: CLERK_B });
+    await page.waitForTimeout(400);
+    const guestProfile = await page.evaluate(
+      (deviceId) => localStorage.getItem(`m55_profile_v1_${deviceId}`),
+      DEVICE_ID,
+    );
+    assert.doesNotMatch(guestProfile ?? '', /stale-edit/);
+    const clerkProfile = await page.evaluate(
+      (clerkId) => localStorage.getItem(`m55_profile_v1_${clerkId}`),
+      CLERK_B,
+    );
+    assert.doesNotMatch(clerkProfile ?? '', /stale-edit/);
+    await page.close();
+  });
+
+  it('Profile G-edit: current owner profile edit save still persists', async () => {
+    const page = await browser.newPage();
+    await page.addInitScript(({ deviceId }) => {
+      localStorage.setItem('m55_device_id_v1', deviceId);
+    }, { deviceId: DEVICE_ID });
+    await openHarness(page);
+    await setClerk(page, { isLoaded: true, userId: null });
+    await page.waitForSelector('[data-testid="m55-core-profile-intake"]', { timeout: 8000 });
+    await submitGuestProfileIntake(page, 'edit-base', '1992', '12', '19');
+    await page.waitForSelector('[data-testid="m55-free-journey-task"]', { timeout: 8000 });
+    await page.getByTestId('m55-free-profile-edit').click();
+    await page.waitForSelector('[data-testid="m55-core-profile-edit-layer"]', { timeout: 8000 });
+    await page.getByTestId('m55-core-profile-edit-layer').locator('input[name="nickname"]').fill('edit-ok');
+    await page.getByTestId('m55-birth-intake-start').click();
+    await page.waitForSelector('[data-testid="m55-free-journey-task"]', { timeout: 8000 });
+    const guestProfile = await page.evaluate(
+      (deviceId) => localStorage.getItem(`m55_profile_v1_${deviceId}`),
+      DEVICE_ID,
+    );
+    assert.ok(guestProfile?.includes('edit-ok'));
     await page.close();
   });
 

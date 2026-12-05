@@ -4,6 +4,7 @@
     "next-env.d.ts",
     "components/PurchaseButton.tsx",
     "components/core/CoreEssencePanel.tsx",
+    "components/profile/BirthProfileIntakeLayer.tsx",
     "components/dtr/DraftClaimOnLogin.tsx",
     "components/dtr/DtrLpPremiumContinuityIntro.tsx",
     "components/dtr/DtrPaidPurchasePrep.tsx",
