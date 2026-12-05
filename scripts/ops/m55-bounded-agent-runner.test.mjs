@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdtemp, mkdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, mkdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import path from 'node:path';
 import test from 'node:test';
 import {
-  applyReviewedPatch, includedAllowance, repositoryPatch, scopedPacket,
+  accountNativeInvocation, applyReviewedPatch, includedAllowance, repositoryPatch, scopedPacket,
   codexInvocation, createCodexTransport, parseCodexResult, runApprovedSynthetic, runBounded, runProcess, runSeatbelt, syntheticBaselineDigest,
 } from './m55-bounded-agent-runner.mjs';
 
@@ -477,31 +477,104 @@ test('repository approval packet binds the dedicated ref and rejects hard-trigge
   assert.throws(() => scopedPacket(packet, manifest), { code: 'DEDICATED_WORKTREE_REQUIRED' });
 });
 
-test('repository full-index diff preserves Git blob IDs, mode and exact approved paths', async (t) => {
+test('repository full-index diff requires matching complete blob IDs for every path', async (t) => {
   const root = await mkdtemp('/private/tmp/m55-full-index-');
   t.after(() => rm(root, { force: true, recursive: true }));
   const before = path.join(root, 'before');
   const after = path.join(root, 'after');
   await mkdir(before);
   await mkdir(after);
-  await writeFile(path.join(before, 'first.md'), 'old\n', { mode: 0o644 });
-  await writeFile(path.join(after, 'first.md'), 'new\n', { mode: 0o755 });
-  await writeFile(path.join(before, 'second.md'), 'start\n', { mode: 0o644 });
-  await writeFile(path.join(after, 'second.md'), 'finish\n', { mode: 0o644 });
+  const git = (args) => runProcess({ executable: '/usr/bin/git', cwd: root, timeoutMs: 2000, args });
+  const confirmedBlob = async (file) => {
+    const result = await git(['hash-object', '--no-filters', file]);
+    assert.equal(result.exitCode, 0);
+    return result.stdout.trim();
+  };
+  async function change(name, oldText, newText, beforeMode, afterMode) {
+    const oldFile = path.join(before, name);
+    const newFile = path.join(after, name);
+    await writeFile(oldFile, oldText);
+    await writeFile(newFile, newText);
+    await chmod(oldFile, beforeMode);
+    await chmod(newFile, afterMode);
+    return { path: name, before: { mode: beforeMode }, after: { mode: afterMode },
+      beforeBlob: await confirmedBlob(oldFile), afterBlob: await confirmedBlob(newFile) };
+  }
+  const rawDiff = async () => {
+    const result = await git(['diff', '--no-index', '--full-index', '--no-renames', '--', before, after]);
+    assert.equal(result.exitCode, 1);
+    return result.stdout;
+  };
 
-  const result = await runProcess({ executable: '/usr/bin/git', cwd: root, timeoutMs: 2000,
-    args: ['diff', '--no-index', '--full-index', '--no-renames', '--', before, after] });
-  assert.equal(result.exitCode, 1);
-  const changes = [{ path: 'first.md' }, { path: 'second.md' }];
-  const patch = repositoryPatch(result.stdout, before, after, changes);
+  const first = await change('first.md', 'old\n', 'new\n', 0o644, 0o644);
+  const second = await change('second.md', 'start\n', 'finish\n', 0o755, 0o755);
+  const changes = [first, second];
+  const raw = await rawDiff();
+  const patch = repositoryPatch(raw, before, after, changes);
   assert.match(patch, /^diff --git a\/first\.md b\/first\.md$/m);
   assert.match(patch, /^diff --git a\/second\.md b\/second\.md$/m);
-  assert.match(patch, /^old mode 100644\nnew mode 100755$/m);
-  assert.equal(patch.match(/^index [a-f0-9]{40}\.\.[a-f0-9]{40}/mg).length, 2);
+  assert.ok(patch.includes('index ' + first.beforeBlob + '..' + first.afterBlob + ' 100644'));
+  assert.ok(patch.includes('index ' + second.beforeBlob + '..' + second.afterBlob + ' 100755'));
   assert.equal(patch.includes(root), false);
-  assert.throws(() => repositoryPatch(result.stdout, before, after, [changes[0]]), { code: 'PATCH_SCOPE_MISMATCH' });
-  assert.throws(() => repositoryPatch(result.stdout.replace(/index ([a-f0-9]{7})[a-f0-9]{33}/, 'index $1'),
-    before, after, changes), { code: 'FULL_INDEX_REQUIRED' });
+
+  const firstIndex = 'index ' + first.beforeBlob + '..' + first.afterBlob + ' 100644';
+  for (const modified of [raw.replace(firstIndex + '\n', ''),
+    raw.replace(first.beforeBlob, first.beforeBlob.slice(0, 7)),
+    raw.replace(firstIndex, firstIndex + '\n' + firstIndex)]) {
+    assert.throws(() => repositoryPatch(modified, before, after, changes), { code: 'FULL_INDEX_REQUIRED' });
+  }
+  for (const blob of [first.beforeBlob, first.afterBlob]) {
+    assert.throws(() => repositoryPatch(raw.replace(blob, '0'.repeat(40)), before, after, changes),
+      { code: 'FULL_INDEX_BLOB_MISMATCH' });
+  }
+  assert.throws(() => repositoryPatch(raw, before, after, [first]), { code: 'PATCH_SCOPE_MISMATCH' });
+
+  for (const nextText of ['old\n', 'modified\n']) {
+    const modeChange = await change('first.md', 'old\n', nextText, 0o644, 0o755);
+    const withMode = await rawDiff();
+    assert.match(withMode, /^old mode 100644\nnew mode 100755$/m);
+    assert.throws(() => repositoryPatch(withMode, before, after, [modeChange, second]),
+      { code: 'REPOSITORY_MODE_CHANGE_PROHIBITED' });
+    assert.throws(() => repositoryPatch(withMode, before, after, [first, second]),
+      { code: 'REPOSITORY_MODE_CHANGE_PROHIBITED' });
+  }
+});
+
+test('native accounting separates allowance refusal, CLI spawn and confirmed model usage', async (t) => {
+  const { root } = await fixture(t);
+  const counts = {
+    cliLaunches: { implementation: 0, review: 0 },
+    modelCalls: { implementation: 0, review: 0 },
+  };
+  await assert.rejects(accountNativeInvocation('implementation', counts, {
+    checkAllowance: async () => false,
+    launch: () => assert.fail('allowance refusal must prevent a spawn'),
+  }), { code: 'ALLOWANCE_UNVERIFIED' });
+  assert.deepEqual(counts, {
+    cliLaunches: { implementation: 0, review: 0 },
+    modelCalls: { implementation: 0, review: 0 },
+  });
+
+  const run = (role, executable, args) => accountNativeInvocation(role, counts, {
+    checkAllowance: async () => true,
+    launch: (onSpawn) => runProcess({ executable, args, cwd: root, onSpawn, timeoutMs: 2000 }),
+  });
+  await assert.rejects(run('implementation', root + '/missing', []), { code: 'PROCESS_START_FAILED' });
+  assert.equal(counts.cliLaunches.implementation, 0);
+
+  const failed = await run('implementation', '/bin/bash', bash('exit 2'));
+  assert.equal(failed.exitCode, 2);
+  assert.equal(counts.cliLaunches.implementation, 1);
+  assert.equal(counts.modelCalls.implementation, 0);
+
+  const usage = JSON.stringify({ type: 'turn.completed', usage: { input_tokens: 2, output_tokens: 1 } });
+  const zero = JSON.stringify({ type: 'turn.completed', usage: { input_tokens: 0, output_tokens: 0 } });
+  await run('implementation', '/bin/bash', bash('printf "%s\n" "$1"', zero));
+  await run('review', '/bin/bash', bash('printf "%s\n" "$1"', usage));
+  assert.deepEqual(counts, {
+    cliLaunches: { implementation: 2, review: 1 },
+    modelCalls: { implementation: 0, review: 1 },
+  });
 });
 
 test('repository LOCAL status stays precise when check, apply or verification fails', async () => {
@@ -535,6 +608,7 @@ test('repository CLI malformed approval exits non-success with no LOCAL mutation
   assert.equal(result.exitCode, 1);
   assert.deepEqual(JSON.parse(result.stdout), {
     kind: 'codex', outcome: 'HOLD', localMutation: 'NONE', calls: { implementation: 0, review: 0 },
+    cliLaunches: { implementation: 0, review: 0 }, modelCalls: { implementation: 0, review: 0 },
     reason: 'INVALID_REPOSITORY_PACKET', elapsedMs: JSON.parse(result.stdout).elapsedMs,
   });
 });
