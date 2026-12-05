@@ -323,8 +323,14 @@ Separate Human approval phrase required. Record approval hash only.
 ## M1 — Authority validator GREEN
 
 ```bash
-# Machine-readable Pair registry + observation pins (no approval hash / nonce — Human supplies those separately)
-node --experimental-strip-types scripts/production/m55_pair_production_human_executor.ts prepare-authority-fields
+# Machine-readable Pair registry + validator-shaped authority_draft (deterministic fields only).
+# JSON output includes: pair_registry_sha256, observation_pins, human_must_supply (RC, deletion smoke, approval hash, nonce, timestamps, parents, deployment identity, clerk), authority_draft.
+# validate-authority on authority_draft alone must HOLD until Human fills every human_must_supply field — never invent RC / deletion smoke / approval / signature.
+node --experimental-strip-types scripts/production/m55_pair_production_human_executor.ts prepare-authority-fields \
+  --observed-main-commit "<40-hex-approved-main>" \
+  --observed-production-deployment-commit "<40-hex-live-production-app-commit>" \
+  --observed-preflight-identity "<32-hex-from-live-preflight>" \
+  --observed-required-apply-versions "20261009000000,20261010000000,20261013110000,20261030180000,20261115175500"
 
 node --experimental-strip-types scripts/production/m55_pair_production_human_executor.ts validate-authority /path/to/authority.json \
   --observed-main-commit "<40-hex-approved-main>" \
@@ -386,13 +392,21 @@ node --experimental-strip-types scripts/production/m55_pair_production_human_exe
   --executor-session-id "<same-session-uuid>" \
   --approved-feature-head "$(git rev-parse HEAD)"
 
-# Explicit latch release after Human reconciliation (NEW signed authority with NEW execution_nonce_hash required; does not authorize apply by itself)
+# Explicit latch release after Human reconciliation (NEW signed authority with NEW execution_nonce_hash required; does not authorize apply by itself).
+# Binds read-only reconciliation evidence to the on-disk latch (version/state/material/nonce), commit disposition, validated new authority, and Human release flags — mismatch or stale reconciliation_observed_at retains latch.
 node --experimental-strip-types scripts/production/m55_pair_production_human_executor.ts reconcile-execution-latch \
   --authority-json /path/to/new-authority.json \
   --human-pair-production-execution-recovery-approved \
-  --human-pair-production-execution-latch-release-approved
+  --human-pair-production-execution-latch-release-approved \
+  --reconciliation-preflight-identity "<32-hex-from-read-only-reconcile-preflight>" \
+  --reconciliation-observed-at-ms "<epoch-ms-when-reconcile-observation-was-taken>" \
+  --reconciliation-latch-version "<latched-version>" \
+  --reconciliation-latch-state "COMMIT_ACK_STOP|COMMIT_ACK_CONFIRMED_UNVERIFIED|COMMIT_ATTEMPT_PENDING" \
+  --reconciliation-latch-material-sha256 "<64-hex-old-authority-material>" \
+  --reconciliation-latch-execution-nonce-hash "<old-authority-execution-nonce-hash>" \
+  --reconciliation-commit-disposition "COMMIT_ACK_AMBIGUOUS|COMMIT_ACK_CONFIRMED_UNVERIFIED|COMMIT_ATTEMPT_PENDING"
 
-# One version apply (traffic evidence JSON validated again inside the locked transaction immediately before first DDL — stale/mismatched evidence rolls back with no migration statements; use assemble-traffic-evidence outputs; ambiguous COMMIT ACK or postcheck FAIL leaves latch STOP / UNVERIFIED until reconciliation + new authority)
+# One version apply (traffic evidence timestamps are NOT mutated; the locked path reads wall clock AFTER advisory lock + fresh observation, immediately before first DDL — evidence fresh at command entry but expired during lock/preflight rolls back with no migration statements; never use evidence_assembled_at_ms as “now”; use assemble-traffic-evidence outputs; ambiguous COMMIT ACK or postcheck FAIL leaves latch STOP / UNVERIFIED until reconciliation + new authority)
 node --experimental-strip-types scripts/production/m55_pair_production_human_executor.ts apply-one \
   --human-production-migration-apply-authorized \
   --password-source macos-clipboard \

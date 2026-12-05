@@ -12,7 +12,8 @@ import {
   acquireSecureStdinConnectionConfig,
   assertSecretSafeOutput,
   buildPairMigrationRegistryFromFiles,
-  buildPairP5HumanAuthorityPreparationFields,
+  buildPairP5HumanAuthorityPreparationDraft,
+  type PairProductionExecutionLatchReconciliationEvidence,
   buildPairProductionObservationSqlManifest,
   computePairRegistrySha256,
   computeProductionDeploymentAuthorityMaterialSha256,
@@ -393,8 +394,23 @@ export async function runPairProductionHumanExecutorCli(
   }
 
   if (command === 'prepare-authority-fields') {
-    const fields = buildPairP5HumanAuthorityPreparationFields(root);
-    process.stdout.write(`${JSON.stringify(fields, null, 2)}\n`);
+    const observedApplyRaw = flagString(flags, 'observed-required-apply-versions');
+    const observedApply = observedApplyRaw
+      ? observedApplyRaw.split(',').map((v) => v.trim()).filter(Boolean)
+      : undefined;
+    const prep = buildPairP5HumanAuthorityPreparationDraft({
+      root,
+      observedMainCommit: flagString(flags, 'observed-main-commit') ?? undefined,
+      observedFeatureHead: flagString(flags, 'approved-feature-head') ?? undefined,
+      observedProductionDeploymentCommit:
+        flagString(flags, 'observed-production-deployment-commit') ?? undefined,
+      observedPreflightIdentity:
+        flagString(flags, 'observed-preflight-identity') ??
+        flagString(flags, 'observed-schema-identity') ??
+        undefined,
+      observedRequiredApplyVersions: observedApply,
+    });
+    process.stdout.write(`${JSON.stringify(prep, null, 2)}\n`);
     return finish({ ok: true, command: 'prepare-authority-fields' });
   }
 
@@ -404,9 +420,9 @@ export async function runPairProductionHumanExecutorCli(
       return finish({ ok: false, failed_flags: ['HOLD_PAIR_AUTHORITY_PATH_MISSING'] });
     }
     let authority: ProductionDeploymentMigrationAuthority;
+    const resolvedAuthorityPath = isAbsolute(authorityPath) ? authorityPath : join(root, authorityPath);
     try {
-      const resolved = isAbsolute(authorityPath) ? authorityPath : join(root, authorityPath);
-      authority = JSON.parse(readFileSync(resolved, 'utf8')) as ProductionDeploymentMigrationAuthority;
+      authority = JSON.parse(readFileSync(resolvedAuthorityPath, 'utf8')) as ProductionDeploymentMigrationAuthority;
     } catch {
       return finish({ ok: false, failed_flags: ['HOLD_PAIR_AUTHORITY_JSON_UNREADABLE'] });
     }
@@ -415,16 +431,73 @@ export async function runPairProductionHumanExecutorCli(
       flags,
       'human-pair-production-execution-latch-release-approved',
     );
+    const reconcilePreflight = flagString(flags, 'reconciliation-preflight-identity');
+    const reconcileObservedRaw = flagString(flags, 'reconciliation-observed-at-ms');
+    const reconcileVersion = flagString(flags, 'reconciliation-latch-version');
+    const reconcileState = flagString(flags, 'reconciliation-latch-state');
+    const reconcileMaterial = flagString(flags, 'reconciliation-latch-material-sha256');
+    const reconcileNonce = flagString(flags, 'reconciliation-latch-execution-nonce-hash');
+    const reconcileDisposition = flagString(flags, 'reconciliation-commit-disposition');
+    if (
+      !reconcilePreflight ||
+      !reconcileObservedRaw ||
+      !reconcileVersion ||
+      !reconcileState ||
+      !reconcileMaterial ||
+      !reconcileNonce ||
+      (reconcileDisposition !== 'COMMIT_ACK_AMBIGUOUS' &&
+        reconcileDisposition !== 'COMMIT_ACK_CONFIRMED_UNVERIFIED' &&
+        reconcileDisposition !== 'COMMIT_ATTEMPT_PENDING')
+    ) {
+      return finish({ ok: false, failed_flags: ['HOLD_PAIR_EXECUTION_LATCH_RECONCILE_EVIDENCE_MISSING'] });
+    }
+    const reconcileObservedMs = Number(reconcileObservedRaw);
+    const releaseAtMs = deps.nowMs?.() ?? Date.now();
+    const observedApplyRaw = flagString(flags, 'observed-required-apply-versions');
+    const observedApply = observedApplyRaw
+      ? observedApplyRaw.split(',').map((v) => v.trim()).filter(Boolean)
+      : undefined;
+    const authorityValidation = validateProductionDeploymentMigrationAuthority(authority, {
+      now: new Date(releaseAtMs),
+      root,
+      observedMainCommit: flagString(flags, 'observed-main-commit') ?? undefined,
+      observedFeatureHead: flagString(flags, 'approved-feature-head') ?? authority.approved_feature_head,
+      observedRegistrySha256:
+        flagString(flags, 'observed-registry-sha256') ??
+        computePairRegistrySha256(buildPairMigrationRegistryFromFiles(root)),
+      observedPreflightIdentity: reconcilePreflight,
+      observedRequiredApplyVersions: observedApply ?? [...authority.approved_required_apply_versions],
+      observedProductionDeploymentCommit:
+        flagString(flags, 'observed-production-deployment-commit') ??
+        authority.current_production_deployment_commit,
+      observedSchemaIdentity: reconcilePreflight,
+    });
+    const reconciliation: PairProductionExecutionLatchReconciliationEvidence = {
+      reconciliation_read_only_preflight_identity: reconcilePreflight,
+      reconciled_latch_version: reconcileVersion,
+      reconciled_latch_state: reconcileState as PairProductionExecutionLatchReconciliationEvidence['reconciled_latch_state'],
+      reconciled_latch_authority_material_sha256: reconcileMaterial,
+      reconciled_latch_execution_nonce_hash: reconcileNonce,
+      commit_disposition: reconcileDisposition,
+      reconciliation_observed_at_ms: reconcileObservedMs,
+    };
+    const latchRootFlag = flagString(flags, 'latch-root');
+    const latchRoot = latchRootFlag
+      ? isAbsolute(latchRootFlag)
+        ? latchRootFlag
+        : join(root, latchRootFlag)
+      : root;
     const release = releasePairProductionExecutionLatchAfterHumanReconciliation({
-      latch_root: root,
+      latch_root: latchRoot,
       human_execution_recovery_approved: recoveryApproved,
       human_execution_latch_release_approved: latchReleaseApproved,
-      new_execution_nonce_hash: authority.execution_nonce_hash,
-      new_authority_material_sha256: computeProductionDeploymentAuthorityMaterialSha256(authority),
-      release_at_ms: deps.nowMs?.() ?? Date.now(),
-      authority_json_path: isAbsolute(authorityPath) ? authorityPath : join(root, authorityPath),
+      new_authority: authority,
+      reconciliation,
+      authority_validation: authorityValidation,
+      release_at_ms: releaseAtMs,
+      authority_json_path: resolvedAuthorityPath,
     });
-  if (!release.ok) return finish({ ok: false, failed_flags: release.failed_flags });
+    if (!release.ok) return finish({ ok: false, failed_flags: release.failed_flags });
     return finish({ ok: true, command: 'reconcile-execution-latch' });
   }
 
@@ -1030,6 +1103,7 @@ export async function runPairProductionHumanExecutorCli(
         : { latch_root: root },
       traffic_protection_evidence: trafficEvidence,
       traffic_executor_session_id: sessionId,
+      nowMs: deps.nowMs,
       mutation_wall_clock_ms: mutationWallMsApply,
       createClient: deps.createClient,
       root,
