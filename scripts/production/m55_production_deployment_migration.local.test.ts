@@ -6173,6 +6173,107 @@ describe('pair p5 HTTP route reuse and cutover mechanism inventory', () => {
     }
   });
 
+  it('139. initial read-only bootstrap exports evidence and cannot apply', async () => {
+    const featureHead = PAIR_P5_REVIEW_BASELINE_FEATURE_HEAD_PIN;
+    const sessionId = 'sess-cli-producer-consumer-138';
+    const wallMs = 1_700_000_100_000;
+    const p1 = pairP5SyntheticObservationSqlFixtures('p1_initial');
+    const client = new FakeExecutionPgClient(
+      {
+        host: PAIR_PRODUCTION_SESSION_POOLER_HOST,
+        port: 5432,
+        database: 'postgres',
+        user: PAIR_PRODUCTION_CONNECTION_USER,
+        password: 'synthetic-not-a-live-secret',
+        sslmode: 'require',
+        tlsCaPem: pairProductionTestPinnedCaPem(),
+        tlsTrustProfile: TLS_TRUST_PROFILE,
+        tlsServerName: PAIR_PRODUCTION_SESSION_POOLER_HOST,
+        connectionTimeoutMillis: 1000,
+      },
+      { queryHandler: pairP5SyntheticCliObservationQueryHandler(p1) },
+    );
+    await client.connect();
+    const { readFileSync, rmSync, writeFileSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const obsPath = join(tmpdir(), `m55-obs-${randomUUID()}.json`);
+    const { runPairProductionHumanExecutorCli } = await import('./m55_pair_production_human_executor.ts');
+    try {
+      const observeCode = await runPairProductionHumanExecutorCli(
+        [
+          'observe',
+          '--initial-read-only-observation',
+          '--human-production-read-only-session-authorized',
+          '--approved-feature-head',
+          featureHead,
+          '--observed-production-deployment-commit',
+          PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT,
+          '--executor-session-id',
+          sessionId,
+          '--pair-apply-observation-output',
+          obsPath,
+        ],
+        {
+          gitHead: () => featureHead,
+          nowMs: () => wallMs,
+          synthetic_local_proof: true,
+          createClient: () => client,
+          acquireCredentials: async () =>
+            acquireSecureStdinConnectionConfig({
+              readBytes: () =>
+                pairProductionTestStdinConfig(
+                  PAIR_PRODUCTION_SESSION_POOLER_HOST,
+                  PAIR_PRODUCTION_CONNECTION_USER,
+                ),
+            }),
+        },
+      );
+      assert.equal(observeCode, 0);
+      const emittedEnvelope = parsePairApplyObservationEnvelopeForPreparation(
+        JSON.parse(readFileSync(obsPath, 'utf8')),
+      );
+      assert.equal(emittedEnvelope.ok, true);
+      if (!emittedEnvelope.ok) return;
+      assert.equal(emittedEnvelope.envelope.acquisition_evidence_class, 'LOCAL_SYNTHETIC_PROOF');
+      assert.equal(emittedEnvelope.envelope.emit_pair_apply_observation_only, undefined);
+      assert.equal(emittedEnvelope.envelope.observed_feature_head, featureHead);
+      assert.equal(emittedEnvelope.envelope.observed_production_deployment_commit, 'SYNTHETIC_LOCAL_PROOF');
+      assert.equal(validatePairApplyObservationEnvelopeForAuthorityPreparation(emittedEnvelope.envelope).ok, true);
+      assert.equal(await runPairProductionHumanExecutorCli(
+        ['apply-one', '--initial-read-only-observation', '--human-production-migration-apply-authorized',
+          '--approved-feature-head', featureHead],
+        { gitHead: () => featureHead },
+      ), 1);
+      const draftPath = `${obsPath}.draft.json`;
+      try {
+        assert.equal(await runPairProductionHumanExecutorCli(
+          ['prepare-authority-fields', '--pair-apply-observation-json', obsPath,
+            '--observed-main-commit', FUTURE_MAIN, '--approved-feature-head', featureHead,
+            '--observed-production-deployment-commit', PAIR_P5_OBSERVED_PRODUCTION_DEPLOY,
+            '--output', draftPath],
+          { gitHead: () => featureHead },
+        ), 0);
+        const draft = JSON.parse(readFileSync(draftPath, 'utf8'));
+        writeFileSync(draftPath, JSON.stringify(draft.authority_draft), { mode: 0o600 });
+        assert.equal(await runPairProductionHumanExecutorCli(
+          ['validate-authority', draftPath, '--observed-main-commit', FUTURE_MAIN,
+            '--approved-feature-head', featureHead,
+            '--observed-production-deployment-commit', PAIR_P5_OBSERVED_PRODUCTION_DEPLOY,
+            '--observed-preflight-identity', draft.authority_draft.approved_preflight_identity,
+            '--observed-required-apply-versions', PAIR_CANONICAL_VERSIONS.join(',')],
+          { gitHead: () => featureHead },
+        ), 1);
+        assert.equal(draft.preparation_ready, true);
+        assert.equal(draft.authority_draft.human_approval_phrase_hash, '');
+        assert.deepEqual(draft.authority_draft.approved_required_apply_versions, PAIR_CANONICAL_VERSIONS);
+      } finally {
+        rmSync(draftPath, { force: true });
+      }
+    } finally {
+      rmSync(obsPath, { force: true });
+    }
+  });
+
   it('137. CLI apply-one synthetic path: observe→decide→one-version ACK/postcheck without Production trust', async () => {
     const sessionId = 'sess-synthetic-cli-137';
     const featureHead = PAIR_P5_REVIEW_BASELINE_FEATURE_HEAD_PIN;

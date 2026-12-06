@@ -27,6 +27,7 @@ import {
   issuePairProductionHumanExecutorLiveConnectSession,
   latchPairProductionAmbiguousCommitAck,
   pairProductionAmbiguousCommitAckBlocksExecutor,
+  pairProductionExecutionLatchBlocksCommand,
   pairProductionVercelDenyProbeIndicatesEdgeFirewallDeny,
   PAIR_PRODUCTION_CLERK_WEBHOOK_URL,
   PAIR_PRODUCTION_CONNECTION_USER,
@@ -170,6 +171,7 @@ function issueSession(
     authority_material_sha256?: string;
     read_only_observation_authorized: boolean;
     one_version_apply_authorized: boolean;
+    initial_read_only_observation?: boolean;
   },
 ): PairProductionHumanExecutorLiveConnectSession | number {
   const issued = issuePairProductionHumanExecutorLiveConnectSession(
@@ -681,8 +683,8 @@ export async function runPairProductionHumanExecutorCli(
   const passwordSource = flagString(flags, 'password-source') ?? 'stdin';
   const syntheticProof = deps.synthetic_local_proof === true;
   const authorityPath = flagString(flags, 'authority-json');
-  const credentialCache =
-    passwordSource === 'macos-clipboard' ? buildCredentialCache(deps, root, passwordSource) : null;
+  let credentialCache =
+    command !== 'observe' && passwordSource === 'macos-clipboard' ? buildCredentialCache(deps, root, passwordSource) : null;
   if (credentialCache && 'error' in credentialCache) {
     return finish({ ok: false, failed_flags: [credentialCache.error] });
   }
@@ -739,7 +741,13 @@ export async function runPairProductionHumanExecutorCli(
     if (!flagTrue(flags, 'human-production-read-only-session-authorized')) {
       return finish({ ok: false, failed_flags: ['HOLD_PAIR_PRODUCTION_READ_ONLY_AUTH_MISSING'] });
     }
-    if (!syntheticProof && !authorityPath && !emitPairApplyObservationOnly) {
+    const initialObservation = flagTrue(flags, 'initial-read-only-observation');
+    if (initialObservation && (authorityPath || !pairApplyObservationOutput ||
+        emitPairApplyObservationOnly || humanExecutionRecoveryApproved ||
+        flagTrue(flags, 'human-production-migration-apply-authorized'))) {
+      return finish({ ok: false, failed_flags: ['HOLD_PAIR_INITIAL_OBSERVATION_SCOPE'] });
+    }
+    if (!syntheticProof && !authorityPath && !initialObservation) {
       return finish({ ok: false, failed_flags: ['HOLD_PAIR_AUTHORITY_PATH_MISSING'] });
     }
     if (emitPairApplyObservationOnly && !syntheticProof) {
@@ -757,12 +765,24 @@ export async function runPairProductionHumanExecutorCli(
     }
     const identity = assertProductionAppIdentity();
     if (!identity.ok) return identity.exit;
+    if (initialObservation) {
+      if (!syntheticProof && observedProductionDeploymentCommit !== identity.observed_main_commit) {
+        return finish({ ok: false, failed_flags: ['HOLD_PAIR_INITIAL_OBSERVATION_PRODUCTION_MAIN_MISMATCH'] });
+      }
+      const latch = pairProductionExecutionLatchBlocksCommand({
+        latch_root: root,
+        execution_nonce_hash: '',
+        authority_material_sha256: '',
+        command: 'READ_ONLY',
+      });
+      if (latch.blocked) return finish({ ok: false, failed_flags: latch.failed_flags });
+    }
     const manifestObserve = buildPairProductionObservationSqlManifest(root);
     const registryShaObserve = computePairRegistrySha256(buildPairMigrationRegistryFromFiles(root));
     const authorityAbsPath = authorityPath ? resolveAuthorityAbsPath(authorityPath) : null;
     let authorityDoc: ProductionDeploymentMigrationAuthority | null = null;
-    let authorityBinding: PairProductionHumanExecutorAuthorityBinding;
-    if (emitPairApplyObservationOnly) {
+    let authorityBinding: PairProductionHumanExecutorAuthorityBinding | null = null;
+    if (!initialObservation && emitPairApplyObservationOnly) {
       const bindingIssued = issuePairProductionHumanExecutorAuthorityBinding({
         authority: {
           schema_version: 'm55_production_deployment_migration_authority_v1',
@@ -794,7 +814,7 @@ export async function runPairProductionHumanExecutorCli(
         return finish({ ok: false, failed_flags: bindingIssued.failed_flags });
       }
       authorityBinding = bindingIssued.binding;
-    } else if (!syntheticProof) {
+    } else if (!initialObservation && !syntheticProof) {
       const loaded = loadAuthorityJson(root, authorityPath);
       if ('error' in loaded) return finish({ ok: false, failed_flags: [loaded.error] });
       authorityDoc = loaded;
@@ -809,7 +829,7 @@ export async function runPairProductionHumanExecutorCli(
       });
       if (!gate.ok) return finish({ ok: false, failed_flags: gate.failed_flags });
       authorityBinding = gate.binding;
-    } else {
+    } else if (!initialObservation) {
       const bindingIssued = issuePairProductionHumanExecutorAuthorityBinding({
         authority: {
           schema_version: 'm55_production_deployment_migration_authority_v1',
@@ -845,11 +865,17 @@ export async function runPairProductionHumanExecutorCli(
     const liveSession = issueSession({
       executor_session_id: sessionId,
       approved_feature_head: approvedFeatureHead,
-      authority_material_sha256: authorityBinding.authority_material_sha256,
+      authority_material_sha256: authorityBinding?.authority_material_sha256,
+      initial_read_only_observation: initialObservation,
       read_only_observation_authorized: true,
       one_version_apply_authorized: false,
     });
     if (typeof liveSession === 'number') return liveSession;
+
+    if (passwordSource === 'macos-clipboard') {
+      credentialCache = buildCredentialCache(deps, root, passwordSource);
+      if ('error' in credentialCache) return finish({ ok: false, failed_flags: [credentialCache.error] });
+    }
 
     const acquisitionA = await acquireProductionCredentials(
       deps,
@@ -889,6 +915,7 @@ export async function runPairProductionHumanExecutorCli(
     }
     const pairApplyObservation = sealed.session.pair_apply_observation;
     const pairApplyObservationFailedFlags = sealed.session.pair_apply_observation_failed_flags ?? [];
+    let observationExported = false;
     if (pairApplyObservationOutput && pairApplyObservation) {
       const resolvedObsOut = isAbsolute(pairApplyObservationOutput)
         ? pairApplyObservationOutput
@@ -914,10 +941,34 @@ export async function runPairProductionHumanExecutorCli(
       if (emitPairApplyObservationOnly || validatePairApplyObservationEnvelopeForAuthorityPreparation(envelope).ok) {
         try {
           writeFileSync(resolvedObsOut, `${JSON.stringify(envelope, null, 2)}\n`, { flag: 'wx', mode: 0o600 });
+          observationExported = true;
         } catch {
           return finish({ ok: false, failed_flags: ['HOLD_PAIR_APPLY_OBSERVATION_EXPORT_FAILED'] });
         }
       }
+    }
+    if (initialObservation) {
+      if (!observationExported) {
+        return finish({
+          ok: false,
+          failed_flags: ['HOLD_PAIR_INITIAL_OBSERVATION_EXPORT_REQUIRED', ...pairApplyObservationFailedFlags],
+        });
+      }
+      return finish({
+        ok: true,
+        command: 'observe',
+        initial_read_only_observation: true,
+        production_evidence_class: productionEvidenceClass,
+        observed_feature_head: featureHeadObserved,
+        observed_production_app_commit: observedProductionDeploymentCommit,
+        observed_main_commit: identity.observed_main_commit,
+        pair_registry_sha256: registryShaObserve,
+        pair_observed_preflight_identity:
+          sealed.session.acquisition_bundle.preflight_sql_row.pair_observed_preflight_identity,
+        pair_required_apply_versions:
+          sealed.session.acquisition_bundle.preflight_sql_row.pair_required_apply_versions,
+        pair_apply_observation_output: pairApplyObservationOutput,
+      });
     }
     if (authorityDoc && authorityAbsPath) {
       const observedPreflight =
@@ -991,6 +1042,9 @@ export async function runPairProductionHumanExecutorCli(
   }
 
   if (command === 'apply-one') {
+    if (flagTrue(flags, 'initial-read-only-observation')) {
+      return finish({ ok: false, failed_flags: ['HOLD_PAIR_INITIAL_OBSERVATION_SCOPE'] });
+    }
     if (!flagTrue(flags, 'human-production-migration-apply-authorized')) {
       return finish({ ok: false, failed_flags: ['HOLD_PAIR_PRODUCTION_APPLY_NOT_HUMAN_AUTHORIZED'] });
     }

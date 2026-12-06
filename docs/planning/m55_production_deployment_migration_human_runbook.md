@@ -329,6 +329,18 @@ Separate Human approval phrase required. Record approval hash only.
 # Authority preparation input: m55_pair_apply_observation_envelope_v1 JSON from observe (read-only SQL + catalog acquisition). Bare PairApplyObservation JSON is rejected.
 # prepare-authority-fields rejects envelopes with emit_pair_apply_observation_only, preparation_ready=false, nonempty acquisition failed_flags, or preflight identity mismatch vs computed observation.
 # Supply current feature HEAD and the independently observed Production deployment commit. Both must match the Production envelope. Supply the observed main commit separately.
+# First authorized observation, when no execution authority document exists.
+# Confirm the live Production commit matches fresh origin/main and use a new private output path.
+# This read-only session cannot authorize apply-one.
+node --experimental-strip-types scripts/production/m55_pair_production_human_executor.ts observe \
+  --initial-read-only-observation \
+  --human-production-read-only-session-authorized \
+  --password-source macos-clipboard \
+  --observed-production-deployment-commit "<40-hex-live-production-app-commit>" \
+  --approved-feature-head "$(git rev-parse HEAD)" \
+  --pair-apply-observation-output /private/path/to/new-observation-envelope.json
+
+# Subsequent observation with existing execution authority.
 # Production observe writes validated read-only evidence to a new file before re-binding execution authority.
 # A failed re-bind returns HOLD. The retained envelope can be used for Human review and replacement authority preparation.
 node --experimental-strip-types scripts/production/m55_pair_production_human_executor.ts observe \
@@ -366,7 +378,7 @@ node --experimental-strip-types scripts/production/m55_pair_production_human_exe
 
 Authority JSON must use gate title **`CATEGORY-1-M55-PAIR-P5-PRODUCTION-MIGRATION-EXECUTION`**, **32-hex** `approved_preflight_identity`, and the **five-entry Pair registry** (`sha256` fields must equal Pair `sha256_pin` values). Do not reuse legacy P1–P7 authority templates. Observed registry SHA for validate / observe / post-seal binding is **`computePairRegistrySha256(buildPairMigrationRegistryFromFiles())`** — not the legacy seven-version `computeRegistrySha256`.
 
-Pair P5 Production observation / one-version apply requires **`--authority-json`** on the signed Human authority document (not CLI flags alone). Use one **`--password-source macos-clipboard`** (or stdin once) per command — the executor reuses the cached config for plan / seal / apply within the same process. **`production_evidence_class`** in JSON output is `PRODUCTION_HUMAN_AUTHORITY` for live Human runs (never mix with synthetic proof).
+Pair P5 Production observation with re-binding and one-version apply require **`--authority-json`** on the signed Human authority document (not CLI flags alone). Use one **`--password-source macos-clipboard`** (or stdin once) per command — the executor reuses the cached config for plan / seal / apply within the same process. **`production_evidence_class`** in JSON output is `PRODUCTION_HUMAN_AUTHORITY` for live Human runs (never mix with synthetic proof).
 
 Production runs use a **pre-seal authority gate** (signed material + Human-supplied live deployment SHA only), then **re-bind** Human authority against the **live sealed observation bundle**, **`--observed-production-deployment-commit`** (must match authority `current_production_deployment_commit`; **not** the static review baseline `96077400…`), and **independently observed** `verifyPairProductionAppIdentityAgainstMain` main commit before decide/apply. Pair authority gate title is **`CATEGORY-1-M55-PAIR-P5-PRODUCTION-MIGRATION-EXECUTION`** with **32-hex** preflight identity and the **five-version Pair registry**; `validate-authority` must pass the same observed fields as observe (no empty `{}` ctx). **Execution latch v2** durably persists at **`.m55/pair_production_execution_latch_v2.json`** under the repo root (mode `0600`, atomic write), keyed by **production target fingerprint** (Vercel + Supabase + pooler + program id)—independent of authority filename or nonce. `COMMIT_ATTEMPT_PENDING` is written **before** COMMIT; definitive COMMIT ACK becomes **`COMMIT_ACK_CONFIRMED_UNVERIFIED`** until **postcheck PASS** (latch is **not** cleared on ACK alone); ambiguous outcomes become `COMMIT_ACK_STOP`. Legacy authority-adjacent sidecar is read only when the fixed record is absent. Corrupt/unreadable latch JSON is fail-closed (`HOLD_PAIR_EXECUTION_LATCH_CORRUPT`). Read-only reconciliation of pending/ambiguous/unverified states requires `--human-pair-production-execution-recovery-approved` (apply remains blocked until new Human authority and required reconciliation).
 

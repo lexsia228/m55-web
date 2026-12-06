@@ -3842,6 +3842,7 @@ export type PairProductionHumanExecutorLiveConnectSession = {
   readonly authority_material_sha256?: string;
   readonly read_only_observation_authorized: boolean;
   readonly one_version_apply_authorized: boolean;
+  readonly initial_read_only_observation?: boolean;
 };
 
 const PAIR_PRODUCTION_HUMAN_EXECUTOR_LIVE_CONNECT_SESSIONS =
@@ -4821,6 +4822,7 @@ export function issuePairProductionHumanExecutorLiveConnectSession(
     authority_material_sha256?: string;
     read_only_observation_authorized: boolean;
     one_version_apply_authorized: boolean;
+    initial_read_only_observation?: boolean;
   },
 ): PairProductionHumanExecutorLiveConnectSession | { ok: false; failed_flags: string[] } {
   const failed: string[] = [];
@@ -4836,6 +4838,10 @@ export function issuePairProductionHumanExecutorLiveConnectSession(
   if (!input.read_only_observation_authorized && !input.one_version_apply_authorized) {
     failed.push('HOLD_PAIR_EXECUTOR_SESSION_NO_AUTHORIZATION');
   }
+  if (input.initial_read_only_observation &&
+      (!input.read_only_observation_authorized || input.one_version_apply_authorized || input.authority_material_sha256)) {
+    failed.push('HOLD_PAIR_INITIAL_OBSERVATION_SCOPE');
+  }
   if (failed.length > 0) return { ok: false, failed_flags: [...new Set(failed)] };
   const session: PairProductionHumanExecutorLiveConnectSession = Object.freeze({
     executor_session_id: input.executor_session_id,
@@ -4846,6 +4852,7 @@ export function issuePairProductionHumanExecutorLiveConnectSession(
       : {}),
     read_only_observation_authorized: input.read_only_observation_authorized === true,
     one_version_apply_authorized: input.one_version_apply_authorized === true,
+    initial_read_only_observation: input.initial_read_only_observation === true,
   });
   PAIR_PRODUCTION_HUMAN_EXECUTOR_LIVE_CONNECT_SESSIONS.add(session);
   return session;
@@ -5344,7 +5351,18 @@ export async function sealPairProductionObservationViaLiveTransport(input: {
   const createClient = input.createClient ?? createDefaultExecutionPgClient;
   const usingDefaultLiveClient = createClient === createDefaultExecutionPgClient;
   const syntheticProof = input.human_executor_synthetic_local_proof === true;
-  if (syntheticProof) {
+  const initialObservation = session?.initial_read_only_observation === true &&
+    pairProductionRuntimeLiveConnectPermitted(session, 'READ_ONLY');
+  if (initialObservation) {
+    const latch = pairProductionExecutionLatchBlocksCommand({
+      latch_root: root,
+      execution_nonce_hash: '',
+      authority_material_sha256: '',
+      command: 'READ_ONLY',
+    });
+    failed.push(...latch.failed_flags);
+    if (authorityBinding) failed.push('HOLD_PAIR_INITIAL_OBSERVATION_SCOPE');
+  } else if (syntheticProof) {
     if (
       !authorityBinding ||
       authorityBinding.evidence_class !== 'LOCAL_SYNTHETIC_PROOF' ||
@@ -5430,10 +5448,10 @@ export async function sealPairProductionObservationViaLiveTransport(input: {
       postcheck_pair_history_object_contract_green: observed.postcheck_green,
     };
     draft.bundle_material_sha256 = computePairObservationBundleMaterialSha256(draft);
-    if (!syntheticProof && usingDefaultLiveClient) {
+    if (!initialObservation && !syntheticProof && usingDefaultLiveClient) {
       PAIR_PRODUCTION_ISSUED_OBSERVATION_SEALS.add(draft);
     }
-    input.connect_plan.production_query_seal_issued = true;
+    input.connect_plan.production_query_seal_issued = !initialObservation;
     const sealedSession: PairProductionSealedSession = {
       connect_plan: input.connect_plan,
       acquisition_bundle: draft,
