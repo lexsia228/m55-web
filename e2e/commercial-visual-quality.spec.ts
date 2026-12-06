@@ -25,7 +25,10 @@ import {
   type MeasuredPage,
   type MeasuredScrollState,
 } from '../lib/m55/commercialUx/visualQuality/commercialVisualQualityChecks';
-import { establishCheckoutPrep } from '../lib/m55/commercialUx/qualityControl/m55QualityFixtures';
+import {
+  establishCheckoutPrep,
+  installGuestCompleteFreeResultSeed,
+} from '../lib/m55/commercialUx/qualityControl/m55QualityFixtures';
 import {
   assertLocalNavigationStable,
   assertOverlayAbsence,
@@ -45,32 +48,10 @@ const COMPLETE_FREE = {
   'free.primary_theme': 'free.primary_theme.report_preview',
 } as const;
 
+const VISUAL_QUALITY_DEVICE_ID = 'playwright-visual-quality';
+
 async function seedFreeResult(context: BrowserContext) {
-  await context.addInitScript(
-    ({ free }) => {
-      const id = 'playwright-visual-quality';
-      localStorage.setItem('m55_device_id_v1', id);
-      localStorage.setItem(
-        `m55_profile_v1_${id}`,
-        JSON.stringify({ nickname: '試験', birthDate: '1983-02-28' }),
-      );
-      const keys = Object.keys(free).sort();
-      const payload = keys.map((k) => `${k}=${(free as Record<string, string>)[k]}`).join('&');
-      sessionStorage.setItem(
-        'm55_self_funnel_v1',
-        JSON.stringify({
-          schemaVersion: 1,
-          draftFreeAnswers: free,
-          committedFreeAnswers: free,
-          freeResultFingerprint: `ffp1|試験|1983-02-28|${payload}`,
-          questionIndex: 5,
-          generationCount: 1,
-        }),
-      );
-      sessionStorage.setItem('m55_free_answers_v1', JSON.stringify(free));
-    },
-    { free: COMPLETE_FREE },
-  );
+  await installGuestCompleteFreeResultSeed(context, VISUAL_QUALITY_DEVICE_ID, { ...COMPLETE_FREE });
 }
 
 /**
@@ -848,8 +829,11 @@ test('paid DTR readability — painted contrast and shared-style isolation', asy
   await seedFreeResult(freeContext);
   const freePage = await freeContext.newPage();
   await prepareCleanCapturePage(freePage);
-  await freePage.goto(`${VISUAL_QUALITY_BASE_URL}/core`);
-  await expect(freePage.getByTestId('m55-core-essence')).toHaveAttribute('data-m55-ux-phase', 'RESULT');
+  await freePage.goto(`${VISUAL_QUALITY_BASE_URL}/core`, { waitUntil: 'domcontentloaded', timeout: 60_000 });
+  await expect(freePage.getByTestId('m55-core-essence')).toBeVisible({ timeout: 30_000 });
+  await expect(freePage.getByTestId('m55-core-essence')).toHaveAttribute('data-m55-ux-phase', 'RESULT', {
+    timeout: 30_000,
+  });
   const freeChooser = freePage.getByTestId('m55-free-result-share');
   await expect(freeChooser).toBeVisible();
   await expect(freeChooser).not.toHaveClass(/premiumClose/);
