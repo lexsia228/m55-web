@@ -2351,13 +2351,16 @@ export function buildPairP5HumanAuthorityPreparationDraft(input: {
   const preparationFailed: string[] = [];
   const acceptedEvidence = pairP5AcceptedHumanAuthorityPreparationEvidence();
   const mainCommit = input.observedMainCommit ?? '';
-  const featureHead =
-    input.observedFeatureHead ?? acceptedEvidence.review_baseline_feature_head_pin;
-  const deploymentCommit =
-    input.observedProductionDeploymentCommit ??
-    acceptedEvidence.review_baseline_production_app_commit;
-  if (!mainCommit) {
+  const featureHead = input.observedFeatureHead ?? '';
+  const deploymentCommit = input.observedProductionDeploymentCommit ?? '';
+  if (!/^[0-9a-f]{40}$/.test(mainCommit)) {
     preparationFailed.push('HOLD_PAIR_AUTHORITY_PREPARATION_MAIN_COMMIT_MISSING');
+  }
+  if (!/^[0-9a-f]{40}$/.test(featureHead)) {
+    preparationFailed.push('HOLD_PAIR_AUTHORITY_PREPARATION_FEATURE_HEAD_REQUIRED');
+  }
+  if (!/^[0-9a-f]{40}$/.test(deploymentCommit)) {
+    preparationFailed.push('HOLD_PAIR_AUTHORITY_PREPARATION_PRODUCTION_COMMIT_REQUIRED');
   }
   if (!input.pair_apply_observation) {
     preparationFailed.push('HOLD_PAIR_AUTHORITY_PREPARATION_OBSERVATION_MISSING');
@@ -6934,13 +6937,15 @@ export const PAIR_PRODUCTION_TRAFFIC_GATE_PATHS = [
   'lib/m55/compatibility/compatibilityCheckoutFulfillment.ts',
 ] as const;
 
-/** Observed main→baseline delta: governance docs only; Production runtime blobs unchanged. */
+/** Reviewed baseline delta: governance docs and local operator tooling. */
 export const PAIR_P5_MAIN_PRODUCTION_RUNTIME_PRESERVATION_PATHS = [
   'AGENTS.md',
   'docs/ssot/M55_CONTROL_TOWER_OPERATIONS_MAP.md',
   'docs/ssot/M55_DRAFT_PR_FIRST_REVIEW_MODEL_SSOT.md',
   'docs/ssot/M55_MULTI_AGENT_PARALLEL_OPERATING_MODEL_SSOT.md',
   'docs/ssot/README.md',
+  'scripts/ops/m55-bounded-agent-runner.mjs',
+  'scripts/ops/m55-bounded-agent-runner.test.mjs',
 ] as const;
 
 export function verifyPairProductionAppIdentityAgainstMain(
@@ -8023,6 +8028,8 @@ export type PairApplyObservationEnvelope = {
   readonly manifest_preflight_sha256: string;
   readonly manifest_postcheck_sha256: string;
   readonly executor_session_id: string;
+  readonly observed_feature_head?: string;
+  readonly observed_production_deployment_commit?: string;
   readonly emit_pair_apply_observation_only?: boolean;
 };
 
@@ -8041,6 +8048,8 @@ export function buildPairApplyObservationEnvelope(input: {
   manifest_preflight_sha256: string;
   manifest_postcheck_sha256: string;
   executor_session_id: string;
+  observed_feature_head?: string;
+  observed_production_deployment_commit?: string;
   emit_pair_apply_observation_only?: boolean;
 }): PairApplyObservationEnvelope {
   return {
@@ -8053,6 +8062,8 @@ export function buildPairApplyObservationEnvelope(input: {
     manifest_preflight_sha256: input.manifest_preflight_sha256,
     manifest_postcheck_sha256: input.manifest_postcheck_sha256,
     executor_session_id: input.executor_session_id,
+    observed_feature_head: input.observed_feature_head,
+    observed_production_deployment_commit: input.observed_production_deployment_commit,
     ...(input.emit_pair_apply_observation_only ? { emit_pair_apply_observation_only: true } : {}),
   };
 }
@@ -8101,6 +8112,9 @@ export function parsePairApplyObservationEnvelopeForPreparation(
     manifest_preflight_sha256: o.manifest_preflight_sha256,
     manifest_postcheck_sha256: o.manifest_postcheck_sha256,
     executor_session_id: o.executor_session_id,
+    observed_feature_head: typeof o.observed_feature_head === 'string' ? o.observed_feature_head : undefined,
+    observed_production_deployment_commit: typeof o.observed_production_deployment_commit === 'string'
+      ? o.observed_production_deployment_commit : undefined,
     ...(o.emit_pair_apply_observation_only === true ? { emit_pair_apply_observation_only: true } : {}),
   };
   return { ok: true, envelope };

@@ -5540,6 +5540,12 @@ describe('pair p5 HTTP route reuse and cutover mechanism inventory', () => {
     assert.equal(hold.preparation_ready, false);
     assert.match(hold.failed_flags.join(','), /HOLD_PAIR_AUTHORITY_PREPARATION_OBSERVATION_MISSING/);
 
+    const missingIdentities = buildPairP5HumanAuthorityPreparationDraft({ root: ROOT });
+    assert.equal(missingIdentities.authority_draft.approved_feature_head, '');
+    assert.equal(missingIdentities.authority_draft.current_production_deployment_commit, '');
+    assert.ok(missingIdentities.failed_flags.includes('HOLD_PAIR_AUTHORITY_PREPARATION_FEATURE_HEAD_REQUIRED'));
+    assert.ok(missingIdentities.failed_flags.includes('HOLD_PAIR_AUTHORITY_PREPARATION_PRODUCTION_COMMIT_REQUIRED'));
+
     const absentObjects = Object.fromEntries(
       PAIR_CANONICAL_VERSIONS.map((v) => [v, 'ABSENT' as const]),
     );
@@ -5996,7 +6002,9 @@ describe('pair p5 HTTP route reuse and cutover mechanism inventory', () => {
         prepObsPath,
         `${JSON.stringify(
           buildPairApplyObservationEnvelope({
-            acquisition_evidence_class: 'LOCAL_SYNTHETIC_PROOF',
+            acquisition_evidence_class: 'PRODUCTION_HUMAN_AUTHORITY',
+            observed_feature_head: featureHead,
+            observed_production_deployment_commit: PAIR_P5_OBSERVED_PRODUCTION_DEPLOY,
             pair_apply_observation: emittedObs,
             pair_apply_observation_preparation_ready:
               emittedEnvelope.envelope.pair_apply_observation_preparation_ready,
@@ -6013,6 +6021,16 @@ describe('pair p5 HTTP route reuse and cutover mechanism inventory', () => {
         )}\n`,
         'utf8',
       );
+      const mismatchedProduction = await runPairProductionHumanExecutorCli(
+        [
+          'prepare-authority-fields',
+          '--pair-apply-observation-json', prepObsPath,
+          '--approved-feature-head', featureHead,
+          '--observed-production-deployment-commit', '0'.repeat(40),
+        ],
+        { gitHead: () => featureHead },
+      );
+      assert.equal(mismatchedProduction, 1);
       const prepPath = join(tmpdir(), `m55-prep-${randomUUID()}.json`);
       const prepCode = await runPairProductionHumanExecutorCli(
         [
@@ -6104,6 +6122,10 @@ describe('pair p5 HTTP route reuse and cutover mechanism inventory', () => {
           afterPrepPath,
           '--observed-main-commit',
           FUTURE_MAIN,
+          '--approved-feature-head',
+          featureHead,
+          '--observed-production-deployment-commit',
+          PAIR_P5_OBSERVED_PRODUCTION_DEPLOY,
           '--observed-preflight-identity',
           afterP1.preflightRow.pair_observed_preflight_identity as string,
         ],

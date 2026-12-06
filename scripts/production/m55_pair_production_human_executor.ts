@@ -14,7 +14,6 @@ import {
   buildPairMigrationRegistryFromFiles,
   buildPairApplyObservationEnvelope,
   buildPairP5HumanAuthorityPreparationDraft,
-  pairP5AcceptedHumanAuthorityPreparationEvidence,
   validatePairApplyObservationEnvelopeForAuthorityPreparation,
   type PairProductionExecutionLatchReconciliationEvidence,
   buildPairProductionObservationSqlManifest,
@@ -401,6 +400,11 @@ export async function runPairProductionHumanExecutorCli(
 
   if (command === 'prepare-authority-fields') {
     const observationPath = flagString(flags, 'pair-apply-observation-json');
+    const featureHead = flagString(flags, 'approved-feature-head');
+    const productionCommit = flagString(flags, 'observed-production-deployment-commit');
+    if (featureHead && featureHead !== (deps.gitHead ?? (() => gitHeadDefault(root)))()) {
+      return finish({ ok: false, failed_flags: ['HOLD_PAIR_FEATURE_HEAD_MISMATCH'] });
+    }
     let pairApplyObservation: PairApplyObservation | undefined;
     let observedPreflightFromEnvelope: string | undefined;
     if (observationPath) {
@@ -426,6 +430,13 @@ export async function runPairProductionHumanExecutorCli(
       ) {
         return finish({ ok: false, failed_flags: ['HOLD_PAIR_APPLY_OBSERVATION_ENVELOPE_MANIFEST_MISMATCH'] });
       }
+      if (
+        envelopeParsed.envelope.acquisition_evidence_class === 'PRODUCTION_HUMAN_AUTHORITY' &&
+        (envelopeParsed.envelope.observed_feature_head !== featureHead ||
+          envelopeParsed.envelope.observed_production_deployment_commit !== productionCommit)
+      ) {
+        return finish({ ok: false, failed_flags: ['HOLD_PAIR_AUTHORITY_PREPARATION_OBSERVATION_COMMIT_MISMATCH'] });
+      }
       const envelopePreflightIdentity = envelopeParsed.envelope.pair_observed_preflight_identity;
       const observedPreflightFlag =
         flagString(flags, 'observed-preflight-identity') ??
@@ -437,15 +448,12 @@ export async function runPairProductionHumanExecutorCli(
       pairApplyObservation = envelopeParsed.envelope.pair_apply_observation;
       observedPreflightFromEnvelope = envelopePreflightIdentity;
     }
-    const acceptedInputs = pairP5AcceptedHumanAuthorityPreparationEvidence();
     const prep = buildPairP5HumanAuthorityPreparationDraft({
       root,
       pair_apply_observation: pairApplyObservation,
       observedMainCommit: flagString(flags, 'observed-main-commit') ?? undefined,
-      observedFeatureHead: flagString(flags, 'approved-feature-head') ?? acceptedInputs.review_baseline_feature_head_pin,
-      observedProductionDeploymentCommit:
-        flagString(flags, 'observed-production-deployment-commit') ??
-        acceptedInputs.review_baseline_production_app_commit,
+      observedFeatureHead: featureHead ?? undefined,
+      observedProductionDeploymentCommit: productionCommit ?? undefined,
       observedPreflightIdentity:
         flagString(flags, 'observed-preflight-identity') ??
         flagString(flags, 'observed-schema-identity') ??
@@ -879,6 +887,38 @@ export async function runPairProductionHumanExecutorCli(
         live_socket_opened: sealed.live_socket_opened,
       });
     }
+    const pairApplyObservation = sealed.session.pair_apply_observation;
+    const pairApplyObservationFailedFlags = sealed.session.pair_apply_observation_failed_flags ?? [];
+    if (pairApplyObservationOutput && pairApplyObservation) {
+      const resolvedObsOut = isAbsolute(pairApplyObservationOutput)
+        ? pairApplyObservationOutput
+        : join(root, pairApplyObservationOutput);
+      const envelope = buildPairApplyObservationEnvelope({
+        acquisition_evidence_class: emitPairApplyObservationOnly
+          ? 'LOCAL_SYNTHETIC_PROOF'
+          : productionEvidenceClass === 'PRODUCTION_HUMAN_AUTHORITY'
+            ? 'PRODUCTION_HUMAN_AUTHORITY'
+            : 'LOCAL_SYNTHETIC_PROOF',
+        pair_apply_observation: pairApplyObservation,
+        pair_apply_observation_preparation_ready: sealed.session.pair_apply_observation_preparation_ready === true,
+        pair_apply_observation_failed_flags: pairApplyObservationFailedFlags,
+        pair_observed_preflight_identity:
+          sealed.session.acquisition_bundle.preflight_sql_row.pair_observed_preflight_identity,
+        manifest_preflight_sha256: sealed.session.acquisition_bundle.manifest_preflight_sha256,
+        manifest_postcheck_sha256: sealed.session.acquisition_bundle.manifest_postcheck_sha256,
+        executor_session_id: sessionId,
+        observed_feature_head: featureHeadObserved,
+        observed_production_deployment_commit: observedProductionDeploymentCommit,
+        emit_pair_apply_observation_only: emitPairApplyObservationOnly ? true : undefined,
+      });
+      if (emitPairApplyObservationOnly || validatePairApplyObservationEnvelopeForAuthorityPreparation(envelope).ok) {
+        try {
+          writeFileSync(resolvedObsOut, `${JSON.stringify(envelope, null, 2)}\n`, { flag: 'wx', mode: 0o600 });
+        } catch {
+          return finish({ ok: false, failed_flags: ['HOLD_PAIR_APPLY_OBSERVATION_EXPORT_FAILED'] });
+        }
+      }
+    }
     if (authorityDoc && authorityAbsPath) {
       const observedPreflight =
         sealed.session.acquisition_bundle.preflight_sql_row.pair_observed_preflight_identity;
@@ -907,30 +947,6 @@ export async function runPairProductionHumanExecutorCli(
         return finish({ ok: false, failed_flags: rebound.failed_flags });
       }
       authorityBinding = rebound.binding;
-    }
-    const pairApplyObservation = sealed.session.pair_apply_observation;
-  const pairApplyObservationFailedFlags = sealed.session.pair_apply_observation_failed_flags ?? [];
-    if (pairApplyObservationOutput && pairApplyObservation) {
-      const resolvedObsOut = isAbsolute(pairApplyObservationOutput)
-        ? pairApplyObservationOutput
-        : join(root, pairApplyObservationOutput);
-      const envelope = buildPairApplyObservationEnvelope({
-        acquisition_evidence_class: emitPairApplyObservationOnly
-          ? 'LOCAL_SYNTHETIC_PROOF'
-          : productionEvidenceClass === 'PRODUCTION_HUMAN_AUTHORITY'
-            ? 'PRODUCTION_HUMAN_AUTHORITY'
-            : 'LOCAL_SYNTHETIC_PROOF',
-        pair_apply_observation: pairApplyObservation,
-        pair_apply_observation_preparation_ready: sealed.session.pair_apply_observation_preparation_ready === true,
-        pair_apply_observation_failed_flags: pairApplyObservationFailedFlags,
-        pair_observed_preflight_identity:
-          sealed.session.acquisition_bundle.preflight_sql_row.pair_observed_preflight_identity,
-        manifest_preflight_sha256: sealed.session.acquisition_bundle.manifest_preflight_sha256,
-        manifest_postcheck_sha256: sealed.session.acquisition_bundle.manifest_postcheck_sha256,
-        executor_session_id: sessionId,
-        emit_pair_apply_observation_only: emitPairApplyObservationOnly ? true : undefined,
-      });
-      writeFileSync(resolvedObsOut, `${JSON.stringify(envelope, null, 2)}\n`, 'utf8');
     }
     if (emitPairApplyObservationOnly) {
       return finish({
