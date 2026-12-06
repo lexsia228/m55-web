@@ -5383,6 +5383,7 @@ export async function sealPairProductionObservationViaLiveTransport(input: {
   }
   let client: ExecutionPgClient | null = null;
   let live_socket_opened = false;
+  let initialTransactionOpen = false;
   if (syntheticProof && usingDefaultLiveClient) {
     failed.push('HOLD_PAIR_SYNTHETIC_PROOF_REQUIRES_INJECTED_CLIENT');
     return { ok: false, session: null, failed_flags: [...new Set(failed)], live_socket_opened: false };
@@ -5411,7 +5412,14 @@ export async function sealPairProductionObservationViaLiveTransport(input: {
     await client.connect();
     live_socket_opened = true;
     input.connect_plan.live_connect_invoked = true;
-    const observed = await runPairProductionObservationSqlOnClient(client, root);
+    if (initialObservation) {
+      await client.begin();
+      initialTransactionOpen = true;
+      await client.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY');
+    }
+    const observed = await runPairProductionObservationSqlOnClient(
+      client, root, initialObservation ? 'within_transaction' : 'standalone_read_only',
+    );
     if (!observed.ok) {
       return {
         ok: false,
@@ -5437,6 +5445,26 @@ export async function sealPairProductionObservationViaLiveTransport(input: {
       root,
       preflight_sql_row: observed.preflight,
     });
+    if (initialObservation) {
+      if (!pairApplyObservationAcquisition.preparation_ready) {
+        return {
+          ok: false,
+          session: null,
+          failed_flags: [...pairApplyObservationAcquisition.failed_flags],
+          live_socket_opened,
+        };
+      }
+      const commit = await client.commit();
+      if (commit.responseClass !== 'DEFINITIVE_COMMIT_ACK') {
+        return {
+          ok: false,
+          session: null,
+          failed_flags: ['HOLD_PAIR_INITIAL_OBSERVATION_COMMIT_UNCONFIRMED'],
+          live_socket_opened,
+        };
+      }
+      initialTransactionOpen = false;
+    }
     const registrySha = computePairRegistrySha256(buildPairMigrationRegistryFromFiles(root));
     const draft: PairObservationAcquisitionBundle = {
       acquisition_channel: 'PRODUCTION_READ_ONLY_SESSION_SQL',
@@ -5476,6 +5504,11 @@ export async function sealPairProductionObservationViaLiveTransport(input: {
   } finally {
     input.acquisition.cleanup();
     if (client) {
+      try {
+        if (initialTransactionOpen) await client.rollback();
+      } catch {
+        /* Connection cleanup still runs. */
+      }
       try {
         await client.close();
       } catch {

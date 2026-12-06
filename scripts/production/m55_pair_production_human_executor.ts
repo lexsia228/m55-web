@@ -958,6 +958,10 @@ export async function runPairProductionHumanExecutorCli(
         ok: true,
         command: 'observe',
         initial_read_only_observation: true,
+        production_query_seal_issued: sealed.session.connect_plan.production_query_seal_issued,
+        production_observation_trust_issued: pairProductionObservationSealTrustIssued(
+          sealed.session.acquisition_bundle,
+        ),
         production_evidence_class: productionEvidenceClass,
         observed_feature_head: featureHeadObserved,
         observed_production_app_commit: observedProductionDeploymentCommit,

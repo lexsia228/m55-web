@@ -6173,9 +6173,9 @@ describe('pair p5 HTTP route reuse and cutover mechanism inventory', () => {
     }
   });
 
-  it('139. initial read-only bootstrap exports evidence and cannot apply', async () => {
+  it('139. initial read-only bootstrap exports evidence and cannot apply', async (t) => {
     const featureHead = PAIR_P5_REVIEW_BASELINE_FEATURE_HEAD_PIN;
-    const sessionId = 'sess-cli-producer-consumer-138';
+    const sessionId = 'sess-cli-bootstrap-139';
     const wallMs = 1_700_000_100_000;
     const p1 = pairP5SyntheticObservationSqlFixtures('p1_initial');
     const client = new FakeExecutionPgClient(
@@ -6193,42 +6193,120 @@ describe('pair p5 HTTP route reuse and cutover mechanism inventory', () => {
       },
       { queryHandler: pairP5SyntheticCliObservationQueryHandler(p1) },
     );
-    await client.connect();
     const { readFileSync, rmSync, writeFileSync } = await import('node:fs');
     const { tmpdir } = await import('node:os');
     const obsPath = join(tmpdir(), `m55-obs-${randomUUID()}.json`);
     const { runPairProductionHumanExecutorCli } = await import('./m55_pair_production_human_executor.ts');
+    const observeArgs = ['observe', '--initial-read-only-observation', '--approved-feature-head',
+      featureHead, '--observed-production-deployment-commit', PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT];
+    const readOnly = '--human-production-read-only-session-authorized';
+    const output = ['--pair-apply-observation-output', obsPath];
+    const gitHead = () => featureHead;
+    const acquire = () => acquireSecureStdinConnectionConfig({
+      readBytes: () => pairProductionTestStdinConfig(
+        PAIR_PRODUCTION_SESSION_POOLER_HOST, PAIR_PRODUCTION_CONNECTION_USER,
+      ),
+    });
+    const run = async (args: readonly string[], deps: Parameters<typeof runPairProductionHumanExecutorCli>[1]) => {
+      const chunks: string[] = [];
+      const stdout = t.mock.method(process.stdout, 'write', (chunk: string) => {
+        chunks.push(chunk);
+        return true;
+      });
+      try {
+        const code = await runPairProductionHumanExecutorCli(args, deps);
+        return { code, result: JSON.parse(chunks[chunks.length - 1]) };
+      } finally {
+        stdout.mock.restore();
+      }
+    };
+    const preConnectionDeps = {
+      gitHead,
+      verifyProductionAppIdentity: () => ({ ok: true as const, main_commit: FUTURE_MAIN }),
+      acquireCredentials: async () => { assert.fail('Rejected invocation accessed credentials'); },
+    };
+    const offlineDeps = {
+      gitHead, nowMs: () => wallMs, synthetic_local_proof: true,
+      createClient: () => client, acquireCredentials: acquire,
+    };
     try {
-      const observeCode = await runPairProductionHumanExecutorCli(
-        [
-          'observe',
-          '--initial-read-only-observation',
-          '--human-production-read-only-session-authorized',
-          '--approved-feature-head',
-          featureHead,
-          '--observed-production-deployment-commit',
-          PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT,
-          '--executor-session-id',
-          sessionId,
-          '--pair-apply-observation-output',
-          obsPath,
-        ],
-        {
-          gitHead: () => featureHead,
-          nowMs: () => wallMs,
-          synthetic_local_proof: true,
-          createClient: () => client,
-          acquireCredentials: async () =>
-            acquireSecureStdinConnectionConfig({
-              readBytes: () =>
-                pairProductionTestStdinConfig(
-                  PAIR_PRODUCTION_SESSION_POOLER_HOST,
-                  PAIR_PRODUCTION_CONNECTION_USER,
-                ),
-            }),
-        },
+      const cases = [
+        [[...observeArgs, ...output], 'HOLD_PAIR_PRODUCTION_READ_ONLY_AUTH_MISSING'],
+        [[...observeArgs, readOnly], 'HOLD_PAIR_INITIAL_OBSERVATION_SCOPE'],
+        [[...observeArgs, readOnly, ...output], 'HOLD_PAIR_INITIAL_OBSERVATION_PRODUCTION_MAIN_MISMATCH'],
+        ...[
+          ['--authority-json', 'unused.json'],
+          ['--human-pair-production-execution-recovery-approved'],
+          ['--human-production-migration-apply-authorized'],
+          ['--emit-pair-apply-observation-only'],
+        ].map(flags => [[...observeArgs, readOnly, ...output, ...flags], 'HOLD_PAIR_INITIAL_OBSERVATION_SCOPE'] as const),
+      ] as const;
+      for (const [args, flag] of cases) {
+        const rejected = await run(args, preConnectionDeps);
+        assert.equal(rejected.code, 1);
+        assert.deepEqual(rejected.result.failed_flags, [flag]);
+      }
+
+      const session = issuePairProductionHumanExecutorLiveConnectSession(PAIR_PRODUCTION_HUMAN_EXECUTOR_MODULE_ID, {
+        executor_session_id: sessionId, approved_feature_head: featureHead,
+        read_only_observation_authorized: true, one_version_apply_authorized: false,
+        initial_read_only_observation: true,
+      });
+      assert.ok('executor_session_id' in session);
+      assert.equal(pairProductionRuntimeLiveConnectPermitted(session, 'APPLY'), false);
+      const latchRoot = pairProductionIsolatedLatchRoot();
+      try {
+        latchPairProductionAmbiguousCommitAck({
+          execution_nonce_hash: 'offline-bootstrap-latch', authority_material_sha256: 'a'.repeat(64),
+          version: PAIR_CANONICAL_VERSIONS[0], commit_ack_class: 'COMMIT_ACK_AMBIGUOUS', latch_root: latchRoot,
+        });
+        const blocked = await sealPairProductionObservationViaLiveTransport({
+          connect_plan: planPairProductionReadOnlyConnect(await acquire(), true, session),
+          acquisition: await acquire(), human_production_live_session_authorized: true,
+          live_connect_session: session, human_executor_synthetic_local_proof: true,
+          createClient: () => { assert.fail('Latch permitted connection'); }, root: latchRoot,
+        });
+        assert.equal(blocked.ok, false);
+        if (blocked.ok) assert.fail('Latch accepted observation');
+        assert.deepEqual(blocked.failed_flags, ['HOLD_PAIR_AMBIGUOUS_COMMIT_NO_RETRY']);
+        assert.equal(blocked.live_socket_opened, false);
+      } finally {
+        cleanupPairProductionExecutionLatchAt(latchRoot);
+      }
+
+      const args = [...observeArgs, readOnly, ...output, '--executor-session-id', sessionId];
+      const fixtureQuery = pairP5SyntheticCliObservationQueryHandler(p1);
+      const incomplete = new FakeExecutionPgClient(client.config, {
+        queryHandler: sql => sql.includes('pair_object_verdict_o1')
+          ? { rows: [], rowCount: 0 } : fixtureQuery(sql),
+      });
+      const failed = await run(args, { ...offlineDeps, createClient: () => incomplete });
+      assert.equal(failed.code, 1);
+      assert.deepEqual(failed.result.failed_flags, ['HOLD_PAIR_APPLY_OBSERVATION_PROOF_QUERY_EMPTY']);
+      assert.equal(existsSync(obsPath), false);
+      assert.deepEqual(incomplete.calls.slice(-2), ['rollback', 'close']);
+      assert.equal(incomplete.calls.includes('commit'), false);
+
+      const unconfirmed = new FakeExecutionPgClient(client.config, {
+        queryHandler: fixtureQuery,
+        commitResponseClass: 'ACK_UNCERTAIN_OR_MISSING',
+      });
+      const commitHold = await run(args, { ...offlineDeps, createClient: () => unconfirmed });
+      assert.equal(commitHold.code, 1);
+      assert.deepEqual(commitHold.result.failed_flags, ['HOLD_PAIR_INITIAL_OBSERVATION_COMMIT_UNCONFIRMED']);
+      assert.equal(existsSync(obsPath), false);
+      assert.deepEqual(unconfirmed.calls.slice(-3), ['commit', 'rollback', 'close']);
+
+      const observe = await run(args, offlineDeps);
+      assert.equal(observe.code, 0);
+      assert.equal(observe.result.production_observation_trust_issued, false);
+      assert.equal(observe.result.production_query_seal_issued, false);
+      assert.deepEqual(client.calls, ['connect', 'begin', ...client.queries.map(() => 'query'), 'commit', 'close']);
+      assert.equal(client.queries[0]?.sql, 'SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY');
+      const evidenceQueries = client.queries.map(({ sql }) => sql).filter(sql =>
+        /migration preflight|migration integrated postcheck|history_versions.*fulfill_prosrc_md5|pair_object_verdict_o1/is.test(sql),
       );
-      assert.equal(observeCode, 0);
+      assert.equal(evidenceQueries.length, 4);
       const emittedEnvelope = parsePairApplyObservationEnvelopeForPreparation(
         JSON.parse(readFileSync(obsPath, 'utf8')),
       );
@@ -6239,11 +6317,12 @@ describe('pair p5 HTTP route reuse and cutover mechanism inventory', () => {
       assert.equal(emittedEnvelope.envelope.observed_feature_head, featureHead);
       assert.equal(emittedEnvelope.envelope.observed_production_deployment_commit, 'SYNTHETIC_LOCAL_PROOF');
       assert.equal(validatePairApplyObservationEnvelopeForAuthorityPreparation(emittedEnvelope.envelope).ok, true);
-      assert.equal(await runPairProductionHumanExecutorCli(
+      const apply = await run(
         ['apply-one', '--initial-read-only-observation', '--human-production-migration-apply-authorized',
-          '--approved-feature-head', featureHead],
-        { gitHead: () => featureHead },
-      ), 1);
+          '--approved-feature-head', featureHead], preConnectionDeps,
+      );
+      assert.equal(apply.code, 1);
+      assert.deepEqual(apply.result.failed_flags, ['HOLD_PAIR_INITIAL_OBSERVATION_SCOPE']);
       const draftPath = `${obsPath}.draft.json`;
       try {
         assert.equal(await runPairProductionHumanExecutorCli(
@@ -6255,14 +6334,16 @@ describe('pair p5 HTTP route reuse and cutover mechanism inventory', () => {
         ), 0);
         const draft = JSON.parse(readFileSync(draftPath, 'utf8'));
         writeFileSync(draftPath, JSON.stringify(draft.authority_draft), { mode: 0o600 });
-        assert.equal(await runPairProductionHumanExecutorCli(
+        const unsigned = await run(
           ['validate-authority', draftPath, '--observed-main-commit', FUTURE_MAIN,
             '--approved-feature-head', featureHead,
             '--observed-production-deployment-commit', PAIR_P5_OBSERVED_PRODUCTION_DEPLOY,
             '--observed-preflight-identity', draft.authority_draft.approved_preflight_identity,
             '--observed-required-apply-versions', PAIR_CANONICAL_VERSIONS.join(',')],
           { gitHead: () => featureHead },
-        ), 1);
+        );
+        assert.equal(unsigned.code, 1);
+        assert.ok(unsigned.result.failed_flags.includes('HOLD_APPROVAL_HASH_MISSING'));
         assert.equal(draft.preparation_ready, true);
         assert.equal(draft.authority_draft.human_approval_phrase_hash, '');
         assert.deepEqual(draft.authority_draft.approved_required_apply_versions, PAIR_CANONICAL_VERSIONS);
