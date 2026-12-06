@@ -1,6 +1,6 @@
 {
-  "generated_at_utc": "2026-09-10T23:09:14.352522+00:00",
-  "count": 713,
+  "generated_at_utc": "2026-12-06T02:18:53.500721+00:00",
+  "count": 726,
   "records": [
     {
       "path": "docs/ssot/CHECKPOINT_2026-03-02.md",
@@ -25,7 +25,7 @@
     {
       "path": "docs/ssot/M55_ASSET_FIRST_COMMERCIAL_SSOT_v1.md",
       "category": "ssot",
-      "bytes": 2203
+      "bytes": 6447
     },
     {
       "path": "docs/ssot/M55_AUTH_NAMESPACE_FRESH_CHECKOUT_CANARY_FREEZE_R_2026-05-23.md",
@@ -75,7 +75,7 @@
     {
       "path": "docs/ssot/M55_COMMERCIAL_FUNNEL_SSOT.md",
       "category": "ssot",
-      "bytes": 1831
+      "bytes": 18794
     },
     {
       "path": "docs/ssot/M55_COMMERCIAL_QUALITY_CONTRACT.md",
@@ -85,37 +85,42 @@
     {
       "path": "docs/ssot/M55_CONTROL_TOWER_OPERATIONS_MAP.md",
       "category": "ssot",
-      "bytes": 6577
+      "bytes": 23439
     },
     {
       "path": "docs/ssot/M55_COPY_AND_CLAIMS.md",
       "category": "ssot",
-      "bytes": 2471
+      "bytes": 4617
     },
     {
       "path": "docs/ssot/M55_CREATOR_AFFILIATE_BENCHMARK_TARGET_ARCHITECTURE_SSOT.md",
       "category": "ssot",
-      "bytes": 30879
+      "bytes": 32530
+    },
+    {
+      "path": "docs/ssot/M55_CREATOR_AFFILIATE_OPERATING_MODEL_SSOT.md",
+      "category": "ssot",
+      "bytes": 61481
     },
     {
       "path": "docs/ssot/M55_CREATOR_AFFILIATE_STRIPE_TAX_LEGAL_SSOT.md",
       "category": "ssot",
-      "bytes": 35272
+      "bytes": 44226
     },
     {
       "path": "docs/ssot/M55_CREATOR_COMPLIANCE_AND_PAYOUT_AUTOMATION_SSOT.md",
       "category": "ssot",
-      "bytes": 50136
+      "bytes": 64856
     },
     {
       "path": "docs/ssot/M55_CREATOR_REVENUE_E2C2E_SSOT.md",
       "category": "ssot",
-      "bytes": 45734
+      "bytes": 84367
     },
     {
       "path": "docs/ssot/M55_CURRENT_STATE.md",
       "category": "ssot",
-      "bytes": 105300
+      "bytes": 120256
     },
     {
       "path": "docs/ssot/M55_DAILY_DIGEST_AND_HABIT_LOOP_SSOT_v1_2026-03-07.md",
@@ -125,7 +130,7 @@
     {
       "path": "docs/ssot/M55_DECISION_LOG.md",
       "category": "ssot",
-      "bytes": 100097
+      "bytes": 108172
     },
     {
       "path": "docs/ssot/M55_DEPRECATION_MAP_20260330.md",
@@ -136,6 +141,11 @@
       "path": "docs/ssot/M55_DIVINATION_RESULT_PARITY_P0_CLOSEOUT_2026-05-26.md",
       "category": "ssot",
       "bytes": 8508
+    },
+    {
+      "path": "docs/ssot/M55_DRAFT_PR_FIRST_REVIEW_MODEL_SSOT.md",
+      "category": "ssot",
+      "bytes": 14162
     },
     {
       "path": "docs/ssot/M55_DTR_BASE_PREVIEW_GREEN_CHECKPOINT_2026-05-12.md",
@@ -225,7 +235,7 @@
     {
       "path": "docs/ssot/M55_EXECUTION_STATE.json",
       "category": "ssot",
-      "bytes": 37474
+      "bytes": 59103
     },
     {
       "path": "docs/ssot/M55_FRESH_ADDITIONAL_REPLY_500_PAYMENT_SMOKE_R_2026-05-25.md",
@@ -248,9 +258,49 @@
       "bytes": 5550
     },
     {
+      "path": "docs/ssot/M55_GIT_FIRST_ADOPTION_CLOSURE_SSOT.md",
+      "category": "ssot",
+      "bytes": 8008
+    },
+    {
+      "path": "docs/ssot/M55_GIT_FIRST_ENTRYPOINT.md",
+      "category": "ssot",
+      "bytes": 8455
+    },
+    {
+      "path": "docs/ssot/M55_GIT_FIRST_EXTERNAL_RED_TEAM_ACCEPTANCE_SSOT.md",
+      "category": "ssot",
+      "bytes": 15026
+    },
+    {
+      "path": "docs/ssot/M55_GIT_FIRST_HARDENING_SSOT.md",
+      "category": "ssot",
+      "bytes": 9860
+    },
+    {
+      "path": "docs/ssot/M55_GIT_FIRST_HOST_ENFORCEMENT_SSOT.md",
+      "category": "ssot",
+      "bytes": 7464
+    },
+    {
+      "path": "docs/ssot/M55_GIT_FIRST_MINDMAP.md",
+      "category": "ssot",
+      "bytes": 5864
+    },
+    {
+      "path": "docs/ssot/M55_GIT_FIRST_OPERATIONAL_FIXTURES.md",
+      "category": "ssot",
+      "bytes": 6668
+    },
+    {
+      "path": "docs/ssot/M55_GIT_PREFLIGHT_MANIFEST.json",
+      "category": "ssot",
+      "bytes": 7326
+    },
+    {
       "path": "docs/ssot/M55_GPT_COLD_START_ACCEPTANCE.md",
       "category": "ssot",
-      "bytes": 14320
+      "bytes": 16653
     },
     {
       "path": "docs/ssot/M55_HEADER_VISUAL_FREEZE_v1.md",
@@ -260,7 +310,7 @@
     {
       "path": "docs/ssot/M55_HIGH_COST_EVIDENCE_LEDGER.md",
       "category": "ssot",
-      "bytes": 12942
+      "bytes": 14087
     },
     {
       "path": "docs/ssot/M55_HOME_CLUSTER_SSOT_FREEZE_v2.md",
@@ -290,7 +340,7 @@
     {
       "path": "docs/ssot/M55_METHOD_AND_AUTHORITY_SSOT_v1.md",
       "category": "ssot",
-      "bytes": 7269
+      "bytes": 10600
     },
     {
       "path": "docs/ssot/M55_MONETIZATION_IMPLEMENTATION_PLAN_WEB_v1.md",
@@ -305,7 +355,12 @@
     {
       "path": "docs/ssot/M55_MULTI_AGENT_PARALLEL_OPERATING_MODEL_SSOT.md",
       "category": "ssot",
-      "bytes": 22076
+      "bytes": 36101
+    },
+    {
+      "path": "docs/ssot/M55_OPERATOR_BUSINESS_STATUS_SSOT.md",
+      "category": "ssot",
+      "bytes": 15250
     },
     {
       "path": "docs/ssot/M55_PAID_DTR_PRODUCT_COPY_MASTER_v1.md",
@@ -315,7 +370,12 @@
     {
       "path": "docs/ssot/M55_PAIR_FUNNEL_CONTRACT.md",
       "category": "ssot",
-      "bytes": 2953
+      "bytes": 7061
+    },
+    {
+      "path": "docs/ssot/M55_PAIR_P5_PRODUCTION_PAYMENT_E2E_CLOSEOUT_2026-10-07.md",
+      "category": "ssot",
+      "bytes": 11286
     },
     {
       "path": "docs/ssot/M55_PHASE2_INTEGRATED_DEVELOPMENT_SSOT_2026-03-03.md",
@@ -3085,7 +3145,7 @@
     {
       "path": "docs/ssot/M55_ROADMAP.md",
       "category": "ssot",
-      "bytes": 45831
+      "bytes": 58499
     },
     {
       "path": "docs/ssot/M55_SAFARI_MCP_AI_BROWSER_QUALITY_SSOT.md",
@@ -3093,9 +3153,14 @@
       "bytes": 9096
     },
     {
+      "path": "docs/ssot/M55_SCOPE_AWARE_REPO_PREFLIGHT_SSOT.md",
+      "category": "ssot",
+      "bytes": 12097
+    },
+    {
       "path": "docs/ssot/M55_SELF_FUNNEL_CONTRACT.md",
       "category": "ssot",
-      "bytes": 4516
+      "bytes": 7754
     },
     {
       "path": "docs/ssot/M55_STRIPE_ADDITIONAL_REPLY_PRICE_ENV_CORRECTION_PLANNING_2026-05-24.md",
@@ -3125,7 +3190,7 @@
     {
       "path": "docs/ssot/M55_UX_BENCHMARK_STACK.md",
       "category": "ssot",
-      "bytes": 13228
+      "bytes": 14996
     },
     {
       "path": "docs/ssot/M55_VERCEL_SUPABASE_ADMIN_ENV_CORRECTION_EXEC_2026-05-24.md",
@@ -3175,7 +3240,7 @@
     {
       "path": "docs/ssot/M55_WORKTREE_REGISTRY.md",
       "category": "ssot",
-      "bytes": 133710
+      "bytes": 139143
     },
     {
       "path": "docs/ssot/PAYMENT_FULFILLMENT_SSOT_CANDIDATE_v1_2026-03-08.md",
@@ -3200,7 +3265,7 @@
     {
       "path": "docs/ssot/README.md",
       "category": "ssot",
-      "bytes": 4738
+      "bytes": 10085
     },
     {
       "path": "docs/ssot/SOURCES_USED__PROJECT_B_v8.md",
@@ -3385,12 +3450,12 @@
     {
       "path": "docs/audit/M55_REPO_ASSET_INDEX.json",
       "category": "audit",
-      "bytes": 112294
+      "bytes": 112425
     },
     {
       "path": "docs/audit/M55_REPO_ASSET_INDEX.md",
       "category": "audit",
-      "bytes": 75263
+      "bytes": 75342
     },
     {
       "path": "docs/audit/M55_STEP1_STEP2_CONSTITUTION_AND_ENTITY_AUDIT_2026_03_15.md",
