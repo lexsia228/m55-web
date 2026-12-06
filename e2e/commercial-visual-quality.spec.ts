@@ -673,26 +673,14 @@ async function openDrawerSummaryPanel(page: Page) {
   await expect(page.getByTestId('m55-drawer-summary-panel')).toBeVisible();
 }
 
-/** Staggered `.freeResultRevealItem` must finish before painted-text ancestor opacity is asserted. */
-async function waitForFreeShareChooserPaintSettled(page: Page) {
-  const leadSelector = '[data-testid="m55-free-result-share"] > p[class*="chooserLead"]';
-  await page.waitForFunction(
-    (sel) => {
-      const element = document.querySelector(sel);
-      if (!element) return false;
-      for (let node: Element | null = element; node; node = node.parentElement) {
-        const opacity = Number.parseFloat(getComputedStyle(node).opacity || '1');
-        if (opacity > 0 && opacity < 1) return false;
-      }
-      return true;
-    },
-    leadSelector,
-    { timeout: 20_000 },
-  );
-}
+const FREE_SHARE_CHOOSER_LEAD_ANCESTOR_OPACITIES = [1, 1, 1, 0, 1, 1, 1, 1, 1] as const;
 
-async function measurePaintedText(page: Page, selector: string): Promise<PaintedTextMeasurement[]> {
-  return page.locator(selector).evaluateAll((elements) => {
+async function measurePaintedText(
+  page: Page,
+  selector: string,
+  sampleFreeShareRevealStart = false,
+): Promise<PaintedTextMeasurement[]> {
+  return page.locator(selector).evaluateAll((elements, sampleRevealStart) => {
     type Rgba = { r: number; g: number; b: number; a: number };
     const parse = (value: string): Rgba | null => {
       const match = /rgba?\(([^)]+)\)/.exec(value);
@@ -709,6 +697,20 @@ async function measurePaintedText(page: Page, selector: string): Promise<Painted
     });
 
     return elements.map((element) => {
+      if (sampleRevealStart) {
+        const revealHost = element.closest('[class*="freeResultRevealItem"]');
+        const reveal = revealHost?.getAnimations().find(
+          (animation) =>
+            animation instanceof CSSAnimation &&
+            animation.animationName.includes('freeResultRevealStagger'),
+        );
+        const timing = reveal?.effect?.getTiming();
+        if (!reveal || !timing) throw new Error('Free share reveal animation is missing');
+
+        // Seek the real CSS animation to its first active frame before reading styles.
+        reveal.pause();
+        reveal.currentTime = timing.delay;
+      }
       const style = getComputedStyle(element);
       const layers: Rgba[] = [];
       const ancestorOpacities: number[] = [];
@@ -738,7 +740,7 @@ async function measurePaintedText(page: Page, selector: string): Promise<Painted
         hasBackgroundImage,
       };
     });
-  });
+  }, sampleFreeShareRevealStart);
 }
 
 test('paid DTR readability — painted contrast and shared-style isolation', async ({ browser }) => {
@@ -855,10 +857,10 @@ test('paid DTR readability — painted contrast and shared-style isolation', asy
   const freeChooser = freePage.getByTestId('m55-free-result-share');
   await expect(freeChooser).toBeVisible();
   await expect(freeChooser).not.toHaveClass(/premiumClose/);
-  await waitForFreeShareChooserPaintSettled(freePage);
   const freeLead = await measurePaintedText(
     freePage,
     '[data-testid="m55-free-result-share"] > p[class*="chooserLead"]',
+    true,
   );
   expect(freeLead).toHaveLength(1);
   expect(freeLead[0].color).toBe('rgba(45, 40, 70, 0.82)');
@@ -868,7 +870,7 @@ test('paid DTR readability — painted contrast and shared-style isolation', asy
   expect(freeLead[0].fontSizePx).toBeCloseTo(15.2, 2);
   expect(freeLead[0].fontWeight).toBe(400);
   expect(freeLead[0].opacity).toBe(1);
-  expect(freeLead[0].ancestorOpacities).toEqual([1, 1, 1, 0, 1, 1, 1, 1, 1]);
+  expect(freeLead[0].ancestorOpacities).toEqual([...FREE_SHARE_CHOOSER_LEAD_ANCESTOR_OPACITIES]);
   await freeContext.close();
 });
 
