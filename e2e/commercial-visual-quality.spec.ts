@@ -673,6 +673,24 @@ async function openDrawerSummaryPanel(page: Page) {
   await expect(page.getByTestId('m55-drawer-summary-panel')).toBeVisible();
 }
 
+/** Staggered `.freeResultRevealItem` must finish before painted-text ancestor opacity is asserted. */
+async function waitForFreeShareChooserPaintSettled(page: Page) {
+  const leadSelector = '[data-testid="m55-free-result-share"] > p[class*="chooserLead"]';
+  await page.waitForFunction(
+    (sel) => {
+      const element = document.querySelector(sel);
+      if (!element) return false;
+      for (let node: Element | null = element; node; node = node.parentElement) {
+        const opacity = Number.parseFloat(getComputedStyle(node).opacity || '1');
+        if (opacity > 0 && opacity < 1) return false;
+      }
+      return true;
+    },
+    leadSelector,
+    { timeout: 20_000 },
+  );
+}
+
 async function measurePaintedText(page: Page, selector: string): Promise<PaintedTextMeasurement[]> {
   return page.locator(selector).evaluateAll((elements) => {
     type Rgba = { r: number; g: number; b: number; a: number };
@@ -837,6 +855,7 @@ test('paid DTR readability — painted contrast and shared-style isolation', asy
   const freeChooser = freePage.getByTestId('m55-free-result-share');
   await expect(freeChooser).toBeVisible();
   await expect(freeChooser).not.toHaveClass(/premiumClose/);
+  await waitForFreeShareChooserPaintSettled(freePage);
   const freeLead = await measurePaintedText(
     freePage,
     '[data-testid="m55-free-result-share"] > p[class*="chooserLead"]',
