@@ -188,7 +188,9 @@ import {
   validatePairAuthorityApprovedMigrationRegistryExact,
   buildPairApplyObservationEnvelope,
   buildPairP5HumanAuthorityPreparationDraft,
+  pairP5AcceptedHumanAuthorityPreparationEvidence,
   parsePairApplyObservationEnvelopeForPreparation,
+  validatePairApplyObservationEnvelopeForAuthorityPreparation,
   buildPairP5HumanAuthorityPreparationFields,
   releasePairProductionExecutionLatchAfterHumanReconciliation,
   validatePairProductionDeploymentMigrationAuthority,
@@ -5581,6 +5583,11 @@ describe('pair p5 HTTP route reuse and cutover mechanism inventory', () => {
       observedProductionDeploymentCommit: PAIR_P5_OBSERVED_PRODUCTION_DEPLOY,
       observedPreflightIdentity: p1InitialPlan.preflight_identity,
     });
+    const acceptedInputs = pairP5AcceptedHumanAuthorityPreparationEvidence();
+    assert.equal(
+      p1Initial.accepted_evidence_inputs.review_baseline_production_app_commit,
+      acceptedInputs.review_baseline_production_app_commit,
+    );
     assert.equal(p1Initial.preparation_ready, true);
     assert.equal(p1Initial.authority_draft.approved_per_version_plan[0]?.status, 'REQUIRED_APPLY');
     assert.equal(p1Initial.authority_draft.approved_per_version_plan[0]?.ordinal, 'P1');
@@ -5836,37 +5843,59 @@ describe('pair p5 HTTP route reuse and cutover mechanism inventory', () => {
     catalogRow: Record<string, unknown>;
     proofRow: Record<string, unknown>;
     postRow?: Record<string, unknown>;
+    postCatalogRow?: Record<string, unknown>;
+    postProofRow?: Record<string, unknown>;
     observationPhaseRef?: { current: 'fresh' | 'precommit' | 'postcommit' };
     applyPlan?: { migration_name: string };
   }) {
-    const catalogForPhase = () =>
-      input.observationPhaseRef?.current === 'postcommit' && input.postRow
-        ? input.postRow
-        : input.preflightRow;
+    const observationPhase = () => input.observationPhaseRef?.current ?? 'fresh';
+    const sqlPreflightRowForPhase = () => {
+      const phase = observationPhase();
+      if (phase !== 'fresh' && input.postRow) return input.postRow;
+      return input.preflightRow;
+    };
+    const catalogRowForPhase = () => {
+      const phase = observationPhase();
+      if (phase !== 'fresh' && input.postCatalogRow) return input.postCatalogRow;
+      if (phase !== 'fresh' && input.postRow) return input.postRow;
+      return input.catalogRow;
+    };
+    const proofRowForPhase = () => {
+      const phase = observationPhase();
+      if (phase !== 'fresh' && input.postProofRow) return input.postProofRow;
+      if (phase !== 'fresh' && input.postRow) return input.postRow;
+      return input.proofRow;
+    };
     return (sql: string) => {
       if (sql.includes('pg_advisory_xact_lock')) {
         return { rows: [{ pg_advisory_xact_lock: true }], rowCount: 1 };
       }
-      if (/^BEGIN\b/i.test(sql) || /^COMMIT\b/i.test(sql) || /^ROLLBACK\b/i.test(sql)) {
+      if (/^COMMIT\b/i.test(sql)) {
+        if (input.observationPhaseRef?.current === 'precommit') {
+          input.observationPhaseRef.current = 'postcommit';
+        }
+        return { rows: [], rowCount: 0 };
+      }
+      if (/^BEGIN\b/i.test(sql) || /^ROLLBACK\b/i.test(sql)) {
         return { rows: [], rowCount: 0 };
       }
       if (/^SET TRANSACTION\b/i.test(sql) || sql.includes('set_config(') || /^SET LOCAL\b/i.test(sql)) {
         return { rows: [], rowCount: 0 };
       }
       if (sql.includes('history_versions') && sql.includes('fulfill_prosrc_md5')) {
-        return { rows: [{ ...input.catalogRow }], rowCount: 1 };
+        return { rows: [{ ...catalogRowForPhase() }], rowCount: 1 };
       }
       if (sql.includes('pair_object_verdict_o1')) {
-        return { rows: [{ ...input.proofRow }], rowCount: 1 };
+        return { rows: [{ ...proofRowForPhase() }], rowCount: 1 };
       }
       if (sql.includes('m55_production_migration_preflight.sql') || sql.includes('READ-ONLY — M55 Production migration preflight')) {
-        return { rows: [{ ...catalogForPhase() }], rowCount: 1 };
+        return { rows: [{ ...sqlPreflightRowForPhase() }], rowCount: 1 };
       }
       if (
         sql.includes('m55_production_migration_postcheck.sql') ||
         sql.includes('migration integrated postcheck')
       ) {
-        return { rows: [{ ...catalogForPhase() }], rowCount: 1 };
+        return { rows: [{ ...sqlPreflightRowForPhase() }], rowCount: 1 };
       }
       if (input.applyPlan && (sql === HISTORY_INSERT_SQL_METADATA || sql.includes('INSERT INTO supabase_migrations.schema_migrations'))) {
         if (input.observationPhaseRef) input.observationPhaseRef.current = 'precommit';
@@ -5919,6 +5948,8 @@ describe('pair p5 HTTP route reuse and cutover mechanism inventory', () => {
           '--human-production-read-only-session-authorized',
           '--approved-feature-head',
           featureHead,
+          '--observed-production-deployment-commit',
+          PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT,
           '--executor-session-id',
           sessionId,
           '--pair-apply-observation-output',
@@ -5946,15 +5977,48 @@ describe('pair p5 HTTP route reuse and cutover mechanism inventory', () => {
       assert.equal(emittedEnvelope.ok, true);
       if (!emittedEnvelope.ok) return;
       assert.equal(emittedEnvelope.envelope.acquisition_evidence_class, 'LOCAL_SYNTHETIC_PROOF');
+      assert.equal(emittedEnvelope.envelope.emit_pair_apply_observation_only, true);
+      const syntheticOnlyReject = validatePairApplyObservationEnvelopeForAuthorityPreparation(
+        emittedEnvelope.envelope,
+      );
+      assert.equal(syntheticOnlyReject.ok, false);
+      if (!syntheticOnlyReject.ok) {
+        assert.match(
+          syntheticOnlyReject.failed_flags.join(','),
+          /HOLD_PAIR_APPLY_OBSERVATION_ENVELOPE_SYNTHETIC_ONLY/,
+        );
+      }
       const emittedObs = emittedEnvelope.envelope.pair_apply_observation;
       const afterP1 = pairP5SyntheticObservationSqlFixtures('after_p1');
       assert.equal(emittedObs.history_versions.length, 0);
+      const prepObsPath = join(tmpdir(), `m55-prep-obs-${randomUUID()}.json`);
+      writeFileSync(
+        prepObsPath,
+        `${JSON.stringify(
+          buildPairApplyObservationEnvelope({
+            acquisition_evidence_class: 'LOCAL_SYNTHETIC_PROOF',
+            pair_apply_observation: emittedObs,
+            pair_apply_observation_preparation_ready:
+              emittedEnvelope.envelope.pair_apply_observation_preparation_ready,
+            pair_apply_observation_failed_flags:
+              emittedEnvelope.envelope.pair_apply_observation_failed_flags,
+            pair_observed_preflight_identity:
+              emittedEnvelope.envelope.pair_observed_preflight_identity,
+            manifest_preflight_sha256: emittedEnvelope.envelope.manifest_preflight_sha256,
+            manifest_postcheck_sha256: emittedEnvelope.envelope.manifest_postcheck_sha256,
+            executor_session_id: sessionId,
+          }),
+          null,
+          2,
+        )}\n`,
+        'utf8',
+      );
       const prepPath = join(tmpdir(), `m55-prep-${randomUUID()}.json`);
       const prepCode = await runPairProductionHumanExecutorCli(
         [
           'prepare-authority-fields',
           '--pair-apply-observation-json',
-          obsPath,
+          prepObsPath,
           '--output',
           prepPath,
           '--observed-main-commit',
@@ -6038,6 +6102,8 @@ describe('pair p5 HTTP route reuse and cutover mechanism inventory', () => {
           afterObsPath,
           '--output',
           afterPrepPath,
+          '--observed-main-commit',
+          FUTURE_MAIN,
           '--observed-preflight-identity',
           afterP1.preflightRow.pair_observed_preflight_identity as string,
         ],
@@ -6116,6 +6182,8 @@ describe('pair p5 HTTP route reuse and cutover mechanism inventory', () => {
           catalogRow: p1Fixtures.catalogRow,
           proofRow: p1Fixtures.proofRow,
           postRow: postFixtures.preflightRow,
+          postCatalogRow: postFixtures.catalogRow,
+          postProofRow: postFixtures.proofRow,
           observationPhaseRef,
           applyPlan: { migration_name: applyPlan.migration_name },
         }),

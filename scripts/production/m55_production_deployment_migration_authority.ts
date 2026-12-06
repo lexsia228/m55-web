@@ -2272,6 +2272,25 @@ const PAIR_P5_HUMAN_AUTHORITY_PREPARATION_HUMAN_FIELDS = [
   'production_clerk_instance_identity',
 ] as const;
 
+export type PairP5AcceptedHumanAuthorityPreparationEvidence = {
+  readonly review_baseline_feature_head_pin: typeof PAIR_P5_REVIEW_BASELINE_FEATURE_HEAD_PIN;
+  readonly review_baseline_production_app_commit: typeof PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT;
+  /** CLOSED GREEN historical pin only — never substitute for fresh observe preflight identity. */
+  readonly accepted_observation_preflight_identity_pin: typeof PAIR_P5_ACCEPTED_OBSERVATION_PREFLIGHT_IDENTITY_PIN;
+  readonly external_predecessor_version: typeof PAIR_P5_EXTERNAL_PREDECESSOR_VERSION;
+  readonly excluded_preview_ledger_version: typeof PAIR_P5_EXCLUDED_PREVIEW_LEDGER_VERSION;
+};
+
+export function pairP5AcceptedHumanAuthorityPreparationEvidence(): PairP5AcceptedHumanAuthorityPreparationEvidence {
+  return {
+    review_baseline_feature_head_pin: PAIR_P5_REVIEW_BASELINE_FEATURE_HEAD_PIN,
+    review_baseline_production_app_commit: PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT,
+    accepted_observation_preflight_identity_pin: PAIR_P5_ACCEPTED_OBSERVATION_PREFLIGHT_IDENTITY_PIN,
+    external_predecessor_version: PAIR_P5_EXTERNAL_PREDECESSOR_VERSION,
+    excluded_preview_ledger_version: PAIR_P5_EXCLUDED_PREVIEW_LEDGER_VERSION,
+  };
+}
+
 export type PairP5HumanAuthorityPreparationResult = {
   readonly schema_version: 'm55_pair_p5_human_authority_preparation_v1';
   readonly preparation_ready: boolean;
@@ -2280,6 +2299,7 @@ export type PairP5HumanAuthorityPreparationResult = {
   readonly pair_registry_sha256: string;
   readonly human_must_supply: readonly string[];
   readonly pair_apply_plan: PairApplyPlan | null;
+  readonly accepted_evidence_inputs: PairP5AcceptedHumanAuthorityPreparationEvidence;
   readonly observation_pins: {
     readonly accepted_preflight_identity_pin: typeof PAIR_P5_ACCEPTED_OBSERVATION_PREFLIGHT_IDENTITY_PIN;
     readonly external_predecessor_version: typeof PAIR_P5_EXTERNAL_PREDECESSOR_VERSION;
@@ -2329,9 +2349,16 @@ export function buildPairP5HumanAuthorityPreparationDraft(input: {
   const root = input.root ?? process.cwd();
   const registry = pairP5AuthorityMigrationRegistryEntries(root);
   const preparationFailed: string[] = [];
+  const acceptedEvidence = pairP5AcceptedHumanAuthorityPreparationEvidence();
   const mainCommit = input.observedMainCommit ?? '';
-  const featureHead = input.observedFeatureHead ?? '';
-  const deploymentCommit = input.observedProductionDeploymentCommit ?? '';
+  const featureHead =
+    input.observedFeatureHead ?? acceptedEvidence.review_baseline_feature_head_pin;
+  const deploymentCommit =
+    input.observedProductionDeploymentCommit ??
+    acceptedEvidence.review_baseline_production_app_commit;
+  if (!mainCommit) {
+    preparationFailed.push('HOLD_PAIR_AUTHORITY_PREPARATION_MAIN_COMMIT_MISSING');
+  }
   if (!input.pair_apply_observation) {
     preparationFailed.push('HOLD_PAIR_AUTHORITY_PREPARATION_OBSERVATION_MISSING');
   }
@@ -2417,6 +2444,7 @@ export function buildPairP5HumanAuthorityPreparationDraft(input: {
     pair_registry_sha256: computePairRegistrySha256(buildPairMigrationRegistryFromFiles(root)),
     human_must_supply: [...PAIR_P5_HUMAN_AUTHORITY_PREPARATION_HUMAN_FIELDS],
     pair_apply_plan: applyPlan,
+    accepted_evidence_inputs: acceptedEvidence,
     observation_pins: {
       accepted_preflight_identity_pin: PAIR_P5_ACCEPTED_OBSERVATION_PREFLIGHT_IDENTITY_PIN,
       external_predecessor_version: PAIR_P5_EXTERNAL_PREDECESSOR_VERSION,
@@ -8075,6 +8103,35 @@ export function parsePairApplyObservationEnvelopeForPreparation(
     executor_session_id: o.executor_session_id,
     ...(o.emit_pair_apply_observation_only === true ? { emit_pair_apply_observation_only: true } : {}),
   };
+  return { ok: true, envelope };
+}
+
+export function validatePairApplyObservationEnvelopeForAuthorityPreparation(
+  value: unknown,
+): { ok: true; envelope: PairApplyObservationEnvelope } | { ok: false; failed_flags: string[] } {
+  const parsed = parsePairApplyObservationEnvelopeForPreparation(value);
+  if (!parsed.ok) return parsed;
+  const envelope = parsed.envelope;
+  const failed: string[] = [];
+  if (envelope.emit_pair_apply_observation_only === true) {
+    failed.push('HOLD_PAIR_APPLY_OBSERVATION_ENVELOPE_SYNTHETIC_ONLY');
+  }
+  if (envelope.pair_apply_observation_preparation_ready !== true) {
+    failed.push('HOLD_PAIR_APPLY_OBSERVATION_ENVELOPE_PREPARATION_NOT_READY');
+  }
+  if (envelope.pair_apply_observation_failed_flags.length > 0) {
+    failed.push('HOLD_PAIR_APPLY_OBSERVATION_ENVELOPE_ACQUISITION_FAILED');
+  }
+  const computedPlan = computePairApplySetFromObservation(envelope.pair_apply_observation);
+  if (computedPlan.preflight_identity !== envelope.pair_observed_preflight_identity) {
+    failed.push('HOLD_PAIR_APPLY_OBSERVATION_ENVELOPE_PREFLIGHT_IDENTITY_MISMATCH');
+  }
+  if (computedPlan.stop_required) {
+    failed.push('HOLD_PAIR_APPLY_OBSERVATION_ENVELOPE_OBSERVATION_STOP_REQUIRED');
+  }
+  if (failed.length > 0) {
+    return { ok: false, failed_flags: [...new Set(failed)] };
+  }
   return { ok: true, envelope };
 }
 

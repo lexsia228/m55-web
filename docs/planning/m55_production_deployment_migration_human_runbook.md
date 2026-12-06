@@ -327,6 +327,8 @@ Separate Human approval phrase required. Record approval hash only.
 # Requires --pair-apply-observation-json (read-only preflight observation material — not historical pins). Missing observation => HOLD.
 # JSON output: preparation_ready, failed_flags, pair_apply_plan, pair_registry_sha256, human_must_supply, authority_draft (per-version plan, required/already-applied/blocked from observation).
 # Authority preparation input: m55_pair_apply_observation_envelope_v1 JSON from observe (read-only SQL + catalog acquisition). Bare PairApplyObservation JSON is rejected.
+# prepare-authority-fields rejects envelopes with emit_pair_apply_observation_only, preparation_ready=false, nonempty acquisition failed_flags, or preflight identity mismatch vs computed observation.
+# Accepted review-baseline pins (not a substitute for fresh observe): feature head + Production app commit are defaulted from pairP5AcceptedHumanAuthorityPreparationEvidence(); --observed-main-commit remains Human-supplied.
 # Production path: signed authority + live read-only observe → envelope with acquisition_evidence_class PRODUCTION_HUMAN_AUTHORITY.
 node --experimental-strip-types scripts/production/m55_pair_production_human_executor.ts observe \
   --human-production-read-only-session-authorized \

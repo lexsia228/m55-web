@@ -14,7 +14,8 @@ import {
   buildPairMigrationRegistryFromFiles,
   buildPairApplyObservationEnvelope,
   buildPairP5HumanAuthorityPreparationDraft,
-  parsePairApplyObservationEnvelopeForPreparation,
+  pairP5AcceptedHumanAuthorityPreparationEvidence,
+  validatePairApplyObservationEnvelopeForAuthorityPreparation,
   type PairProductionExecutionLatchReconciliationEvidence,
   buildPairProductionObservationSqlManifest,
   computePairRegistrySha256,
@@ -401,6 +402,7 @@ export async function runPairProductionHumanExecutorCli(
   if (command === 'prepare-authority-fields') {
     const observationPath = flagString(flags, 'pair-apply-observation-json');
     let pairApplyObservation: PairApplyObservation | undefined;
+    let observedPreflightFromEnvelope: string | undefined;
     if (observationPath) {
       let parsedJson: unknown;
       try {
@@ -413,7 +415,7 @@ export async function runPairProductionHumanExecutorCli(
       } catch {
         return finish({ ok: false, failed_flags: ['HOLD_PAIR_AUTHORITY_PREPARATION_OBSERVATION_UNREADABLE'] });
       }
-      const envelopeParsed = parsePairApplyObservationEnvelopeForPreparation(parsedJson);
+      const envelopeParsed = validatePairApplyObservationEnvelopeForAuthorityPreparation(parsedJson);
       if (!envelopeParsed.ok) {
         return finish({ ok: false, failed_flags: envelopeParsed.failed_flags });
       }
@@ -424,28 +426,30 @@ export async function runPairProductionHumanExecutorCli(
       ) {
         return finish({ ok: false, failed_flags: ['HOLD_PAIR_APPLY_OBSERVATION_ENVELOPE_MANIFEST_MISMATCH'] });
       }
+      const envelopePreflightIdentity = envelopeParsed.envelope.pair_observed_preflight_identity;
       const observedPreflightFlag =
         flagString(flags, 'observed-preflight-identity') ??
-        flagString(flags, 'observed-schema-identity');
-      if (
-        observedPreflightFlag &&
-        observedPreflightFlag !== envelopeParsed.envelope.pair_observed_preflight_identity
-      ) {
+        flagString(flags, 'observed-schema-identity') ??
+        envelopePreflightIdentity;
+      if (observedPreflightFlag !== envelopePreflightIdentity) {
         return finish({ ok: false, failed_flags: ['HOLD_PAIR_AUTHORITY_PREPARATION_PREFLIGHT_OBSERVATION_MISMATCH'] });
       }
       pairApplyObservation = envelopeParsed.envelope.pair_apply_observation;
+      observedPreflightFromEnvelope = envelopePreflightIdentity;
     }
+    const acceptedInputs = pairP5AcceptedHumanAuthorityPreparationEvidence();
     const prep = buildPairP5HumanAuthorityPreparationDraft({
       root,
       pair_apply_observation: pairApplyObservation,
       observedMainCommit: flagString(flags, 'observed-main-commit') ?? undefined,
-      observedFeatureHead: flagString(flags, 'approved-feature-head') ?? undefined,
+      observedFeatureHead: flagString(flags, 'approved-feature-head') ?? acceptedInputs.review_baseline_feature_head_pin,
       observedProductionDeploymentCommit:
-        flagString(flags, 'observed-production-deployment-commit') ?? undefined,
+        flagString(flags, 'observed-production-deployment-commit') ??
+        acceptedInputs.review_baseline_production_app_commit,
       observedPreflightIdentity:
         flagString(flags, 'observed-preflight-identity') ??
         flagString(flags, 'observed-schema-identity') ??
-        undefined,
+        observedPreflightFromEnvelope,
     });
     const prepJson = `${JSON.stringify(prep, null, 2)}\n`;
     process.stdout.write(prepJson);
