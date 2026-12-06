@@ -2,12 +2,17 @@
 
 import { useUser } from '@clerk/nextjs';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ProfileRepository, promoteGuestProfileToClerkUser } from '../../lib/soul/profile';
+import {
+  hasCompleteCanonicalProfile,
+  ProfileRepository,
+  promoteGuestProfileToClerkUser,
+} from '../../lib/soul/profile';
 import {
   DTR_DRAFT_SYNC_USER_COPY,
   getDtrDraftSyncState,
   queueDtrDraftSync,
   retryDtrDraftSync,
+  sealDtrDraftAuthOwner,
   subscribeDtrDraftSync,
 } from '../../lib/m55/dtrDraftClientSync';
 import { ensureSealedCoreResult, promoteGuestCoreSnapshotToClerkUser } from '../../lib/m55/coreResult/store';
@@ -42,11 +47,26 @@ import { FREE_FIVE_QUESTION_COUNT, type FreeQuestionId } from '../../lib/m55/fre
 import {
   exposeFunnelDebug,
   onBasicInfoIdentityChanged,
+  promoteGuestFunnelToClerkUser,
+  readEffectivePersistedFunnel,
   readPersistedFunnel,
+  resolveFunnelStorageOwnerKey,
   syncDraftAnswers,
   writePersistedFunnel,
 } from '../../lib/m55/selfFunnel/selfFunnelClientStore';
 import { hydrateCoreEssenceFromStore } from '../../lib/m55/selfFunnel/coreEssenceHydration';
+import {
+  answersAuthorizedForResult,
+  isOwnerFunnelBound,
+  isOwnerRebinding,
+  isOwnerRevealOperationAuthorized,
+  isProfileIntakeSaveAuthorized,
+  isProfileIntakeSaveOperationAuthorized,
+  mayBuildPersonalComposition,
+  type OwnerRevealOperation,
+  type ProfileIntakeSaveGateSnapshot,
+  type ProfileIntakeSaveOperation,
+} from '../../lib/m55/selfFunnel/coreEssenceOwnerBinding';
 import {
   commitFreeResult,
   formatActiveDobSummaryJa,
@@ -96,14 +116,21 @@ function resetShellLayoutMainScroll(): void {
   }
 }
 
-export default function CoreEssencePanel() {
-  const { user, isLoaded, isSignedIn } = useUser();
-  const ownerId = user?.id ?? null;
+export type CoreEssenceClerkSnapshot = {
+  isLoaded: boolean;
+  userId: string | null;
+};
+
+export function CoreEssencePanelBody({ isLoaded, userId: ownerId }: CoreEssenceClerkSnapshot) {
+  const isSignedIn = Boolean(isLoaded && ownerId);
   const [draftSyncState, setDraftSyncState] = useState(getDtrDraftSyncState);
   const [profileEpoch, setProfileEpoch] = useState(0);
   const [hydrated, setHydrated] = useState(false);
+  const [boundOwnerKey, setBoundOwnerKey] = useState<string | null>(null);
   const [uxPhase, setUxPhase] = useState<FreeRevealUxPhase>('QUESTIONNAIRE');
   const [profileEditOpen, setProfileEditOpen] = useState(false);
+  const [profileEditSaveOperation, setProfileEditSaveOperation] =
+    useState<ProfileIntakeSaveOperation | null>(null);
   const [questionnaireFlowKey, setQuestionnaireFlowKey] = useState(0);
   const [questionIndex, setQuestionIndex] = useState(0);
   const [draftAnswers, setDraftAnswers] = useState<Record<string, string>>({});
@@ -114,6 +141,19 @@ export default function CoreEssencePanel() {
   const [completing, setCompleting] = useState(false);
   const [generationCount, setGenerationCount] = useState(0);
   const generationFlightRef = useRef(false);
+  const ownerTransitionEpochRef = useRef(0);
+  const [ownerTransitionEpoch, setOwnerTransitionEpoch] = useState(0);
+  const profileSaveGateRef = useRef<ProfileIntakeSaveGateSnapshot>({
+    authLoaded: false,
+    hydrated: false,
+    ownerRebinding: false,
+    ownerFunnelBound: false,
+    boundOwnerKey: null,
+    ownerKey: '',
+    ownerTransitionEpoch: 0,
+    ownerId: null,
+  });
+  const [revealOperation, setRevealOperation] = useState<OwnerRevealOperation | null>(null);
   const analyticsCompletionRef = useRef(0);
   const previousProfileRef = useRef<ReturnType<typeof ProfileRepository.get>>(null);
 
@@ -124,13 +164,44 @@ export default function CoreEssencePanel() {
   }, []);
 
   useEffect(() => {
-    if (!isLoaded || !user?.id) return;
-    promoteGuestProfileToClerkUser(user.id);
-    promoteGuestCoreSnapshotToClerkUser(user.id);
+    if (!isLoaded || !ownerId) return;
+    let profileHandoff = false;
+    if (!hasCompleteCanonicalProfile(ownerId)) {
+      profileHandoff = promoteGuestProfileToClerkUser(ownerId);
+    }
+    promoteGuestCoreSnapshotToClerkUser(ownerId);
+    promoteGuestFunnelToClerkUser(ownerId, { profileHandoffApplied: profileHandoff });
     setProfileEpoch((n) => n + 1);
-  }, [isLoaded, user?.id]);
+  }, [isLoaded, ownerId]);
 
-  useEffect(() => {
+  const ownerKey = useMemo(
+    () => resolveFunnelStorageOwnerKey(ownerId),
+    [ownerId, profileEpoch],
+  );
+
+  const ownerRebinding = isOwnerRebinding(boundOwnerKey, ownerKey, hydrated);
+  const ownerFunnelBound = isOwnerFunnelBound(boundOwnerKey, ownerKey, hydrated);
+  const profileIntakeSaveAuthorized = isProfileIntakeSaveAuthorized({
+    authLoaded: isLoaded,
+    hydrated,
+    ownerRebinding,
+    boundOwnerKey,
+    ownerKey,
+  });
+
+  useLayoutEffect(() => {
+    if (!isLoaded) {
+      sealDtrDraftAuthOwner({ kind: 'UNRESOLVED' });
+    } else if (!ownerId) {
+      sealDtrDraftAuthOwner({ kind: 'RESOLVED_GUEST' });
+    } else {
+      sealDtrDraftAuthOwner({ kind: 'RESOLVED_AUTHENTICATED', ownerId });
+    }
+    ownerTransitionEpochRef.current += 1;
+    setOwnerTransitionEpoch(ownerTransitionEpochRef.current);
+    setRevealOperation(null);
+    setProfileEditOpen(false);
+    setProfileEditSaveOperation(null);
     const snap = hydrateCoreEssenceFromStore(ownerId);
     setUxPhase(snap.uxPhase);
     setDraftAnswers(snap.draftAnswers);
@@ -138,12 +209,73 @@ export default function CoreEssencePanel() {
     setQuestionIndex(snap.questionIndex);
     setGenerationCount(snap.generationCount);
     setQuestionnaireFlowKey((n) => n + 1);
+    setBoundOwnerKey(ownerKey);
     setHydrated(true);
+    setCompositionError(null);
+    setCompleting(false);
+    generationFlightRef.current = false;
     previousProfileRef.current = ProfileRepository.get(ownerId);
-  }, [ownerId, profileEpoch]);
+  }, [isLoaded, ownerId, profileEpoch, ownerKey]);
+
+  useLayoutEffect(() => {
+    profileSaveGateRef.current = {
+      authLoaded: isLoaded,
+      hydrated,
+      ownerRebinding,
+      ownerFunnelBound,
+      boundOwnerKey,
+      ownerKey,
+      ownerTransitionEpoch: ownerTransitionEpochRef.current,
+      ownerId,
+    };
+  }, [
+    isLoaded,
+    hydrated,
+    ownerRebinding,
+    ownerFunnelBound,
+    boundOwnerKey,
+    ownerKey,
+    ownerId,
+    ownerTransitionEpoch,
+  ]);
+
+  const tryCommitProfileStorage = useCallback(
+    (operation: ProfileIntakeSaveOperation, nextProfile: { nickname: string; birthDate: string }) => {
+      if (!isProfileIntakeSaveOperationAuthorized(operation, profileSaveGateRef.current)) {
+        return false;
+      }
+      ProfileRepository.save(profileSaveGateRef.current.ownerId, nextProfile);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('m55:profile_updated'));
+      }
+      return true;
+    },
+    [],
+  );
+
+  const tryCommitProfileIntake = useCallback(
+    (operation: ProfileIntakeSaveOperation, nextProfile: { nickname: string; birthDate: string }) => {
+      if (!tryCommitProfileStorage(operation, nextProfile)) return false;
+      setProfileEpoch((n) => n + 1);
+      setUxPhase('QUESTIONNAIRE');
+      setQuestionIndex(0);
+      setDraftAnswers({});
+      setCommittedAnswers({});
+      return true;
+    },
+    [tryCommitProfileStorage],
+  );
+
+  const profileIntakeSaveOperation = useMemo(
+    (): ProfileIntakeSaveOperation => ({
+      ownerKey,
+      ownerTransitionEpoch,
+    }),
+    [ownerKey, ownerTransitionEpoch],
+  );
 
   const sealed: SealedState = useMemo(() => {
-    if (!hydrated) return { kind: 'loading' };
+    if (!hydrated || ownerRebinding || !isLoaded) return { kind: 'loading' };
     const profile = ProfileRepository.get(ownerId);
     if (!isValidBasicInfo(profile)) {
       return { kind: 'locked' };
@@ -155,13 +287,33 @@ export default function CoreEssencePanel() {
       const message = e instanceof Error ? e.message : '読み取りに失敗しました。';
       return { kind: 'error', message };
     }
-  }, [hydrated, ownerId, profileEpoch]);
+  }, [hydrated, isLoaded, ownerId, ownerRebinding, profileEpoch]);
 
   const committedComplete = isCompleteFreeAnswerSet(committedAnswers);
   const questionnaireDone = isQuestionnaireCompleteForComposition(uxPhase, committedComplete);
 
+  const answersAuthorized = useMemo(() => {
+    if (sealed.kind !== 'ready') return false;
+    const basic = {
+      nickname: sealed.profile.nickname.trim(),
+      birthDate: sealed.profile.birthDate.trim().slice(0, 10),
+    };
+    return answersAuthorizedForResult(
+      basic,
+      committedAnswers,
+      readEffectivePersistedFunnel(ownerId).freeResultFingerprint,
+    );
+  }, [committedAnswers, ownerId, sealed]);
+
+  const personalCompositionAllowed = mayBuildPersonalComposition({
+    ownerFunnelBound,
+    sealedReady: sealed.kind === 'ready',
+    questionnaireDone,
+    answersAuthorized,
+  });
+
   const composition: FreeFiveViewComposition | null = useMemo(() => {
-    if (sealed.kind !== 'ready' || !questionnaireDone) return null;
+    if (!personalCompositionAllowed || sealed.kind !== 'ready') return null;
     const built = buildFreeFiveViewCompositionV1({
       birthDate: sealed.profile.birthDate,
       stemLaneIndex: sealed.result.stemLaneIndex,
@@ -169,10 +321,10 @@ export default function CoreEssencePanel() {
     });
     if (!built.ok) return null;
     return built.value;
-  }, [committedAnswers, questionnaireDone, sealed]);
+  }, [committedAnswers, personalCompositionAllowed, sealed]);
 
   const depthAnalysis: FreeDepthAnalysisV1 | null = useMemo(() => {
-    if (sealed.kind !== 'ready' || !questionnaireDone) return null;
+    if (!personalCompositionAllowed || sealed.kind !== 'ready') return null;
     const built = buildFreeDepthAnalysisV1({
       birthDate: sealed.profile.birthDate,
       stemLaneIndex: sealed.result.stemLaneIndex,
@@ -180,17 +332,17 @@ export default function CoreEssencePanel() {
     });
     if (!built.ok) return null;
     return built.value;
-  }, [committedAnswers, questionnaireDone, sealed]);
+  }, [committedAnswers, personalCompositionAllowed, sealed]);
 
   const freeNarrativeContext = useMemo(() => {
-    if (sealed.kind !== 'ready' || !questionnaireDone) return null;
+    if (!personalCompositionAllowed || sealed.kind !== 'ready') return null;
     const built = buildPersonalFreeNarrativeShareContextV1({
       birthDate: sealed.profile.birthDate,
       stemLaneIndex: sealed.result.stemLaneIndex,
       freeAnswerSet: committedAnswers,
     });
     return built.ok ? built.value : null;
-  }, [committedAnswers, questionnaireDone, sealed]);
+  }, [committedAnswers, personalCompositionAllowed, sealed]);
 
   useEffect(() => {
     if (shouldShowQuestionnaire(uxPhase)) {
@@ -208,13 +360,13 @@ export default function CoreEssencePanel() {
   }, [uxPhase]);
 
   useEffect(() => {
-    if (!shouldShowResultSections(uxPhase) || !composition) return;
+    if (!ownerFunnelBound || !shouldShowResultSections(uxPhase) || !composition) return;
     trackFunnelImpressionOnce(
       M55_FUNNEL_EVENTS.freeResultViewed,
       'core_free_result',
       'core-free-result-viewed',
     );
-  }, [uxPhase, composition]);
+  }, [ownerFunnelBound, uxPhase, composition]);
 
   useEffect(() => {
     if (!questionnaireDone) {
@@ -243,7 +395,7 @@ export default function CoreEssencePanel() {
       },
       draftFreeAnswers: draftAnswers,
       committedFreeAnswers: committedComplete ? committedAnswers : null,
-      freeResultFingerprint: readPersistedFunnel().freeResultFingerprint,
+      freeResultFingerprint: readPersistedFunnel(ownerId).freeResultFingerprint,
       paidAnswers: {},
     });
     exposeFunnelDebug({
@@ -255,7 +407,7 @@ export default function CoreEssencePanel() {
 
   const persistAnswersForCheckout = useCallback(
     (answerSet: Record<string, string>) => {
-      if (sealed.kind !== 'ready') return;
+      if (!ownerFunnelBound || sealed.kind !== 'ready') return;
       const { profile } = sealed;
       if (!isValidBasicInfo(profile)) return;
       queueDtrDraftSync(ownerId, {
@@ -264,7 +416,7 @@ export default function CoreEssencePanel() {
         extraJson: { freeAnswerSet: answerSet },
       });
     },
-    [ownerId, sealed],
+    [ownerFunnelBound, ownerId, sealed],
   );
 
   if (sealed.kind === 'loading') {
@@ -279,14 +431,11 @@ export default function CoreEssencePanel() {
     return (
       <div className={CoreExperienceStyles.page}>
         <CoreFreeProfileIntakeSection
+          key={`profile-intake:${ownerKey}:${ownerTransitionEpoch}`}
           ownerId={ownerId}
-          onSaved={() => {
-            setProfileEpoch((n) => n + 1);
-            setUxPhase('QUESTIONNAIRE');
-            setQuestionIndex(0);
-            setDraftAnswers({});
-            setCommittedAnswers({});
-          }}
+          profileSaveOperation={profileIntakeSaveOperation}
+          profileIntakeEnabled={profileIntakeSaveAuthorized}
+          onTryCommitProfile={tryCommitProfileIntake}
         />
       </div>
     );
@@ -303,7 +452,11 @@ export default function CoreEssencePanel() {
   }
 
   const { result, profile } = sealed;
-  const hideResult = shouldHideResultDuringQuestionnaire(uxPhase);
+  const hideResult =
+    shouldHideResultDuringQuestionnaire(uxPhase) ||
+    !ownerFunnelBound ||
+    ownerRebinding ||
+    (uxPhase === 'RESULT' && !personalCompositionAllowed);
   const stemDisplay = resolveCorePublicStemDisplay(result);
   const shareCard = buildPrivacySafeShareCardV1({ stemLaneIndex: stemDisplay.stemLaneIndex });
   const traitIdentityLine =
@@ -311,21 +464,32 @@ export default function CoreEssencePanel() {
   const dobSummaryJa = formatActiveDobSummaryJa(profile.birthDate);
 
   function handleAnswerChange(questionId: FreeQuestionId, answerId: string) {
+    if (!profileIntakeSaveAuthorized || !ownerFunnelBound) return;
     setDraftAnswers((prev) => {
       const next = { ...prev, [questionId]: answerId };
-      syncDraftAnswers(next, questionIndex);
+      syncDraftAnswers(next, ownerId, questionIndex);
       return next;
     });
   }
 
   function handleRequestProfileEdit() {
+    if (!profileIntakeSaveAuthorized) return;
     previousProfileRef.current = ProfileRepository.get(ownerId);
+    setProfileEditSaveOperation({
+      ownerKey,
+      ownerTransitionEpoch: ownerTransitionEpochRef.current,
+    });
     setProfileEditOpen(true);
   }
 
   function handleProfileSaved() {
+    if (!profileIntakeSaveAuthorized) return;
     const next = ProfileRepository.get(ownerId);
-    onBasicInfoIdentityChanged(previousProfileRef.current, next ?? { nickname: '', birthDate: '' });
+    onBasicInfoIdentityChanged(
+      previousProfileRef.current,
+      next ?? { nickname: '', birthDate: '' },
+      ownerId,
+    );
     previousProfileRef.current = next;
     setCommittedAnswers({});
     setDraftAnswers({});
@@ -339,13 +503,13 @@ export default function CoreEssencePanel() {
   }
 
   function handleQuestionnaireComplete() {
-    if (generationFlightRef.current || completing) return;
+    if (!ownerFunnelBound || generationFlightRef.current || completing) return;
     const complete = ensureCompleteFreeAnswerSet(draftAnswers);
     if (!complete) return;
 
     // Idempotent: same answers + existing result → reopen without new generation
     if (!isReanswerFlow && committedComplete) {
-      const current = readPersistedFunnel();
+      const current = readPersistedFunnel(ownerId);
       const basic = {
         nickname: profile.nickname.trim(),
         birthDate: profile.birthDate.trim().slice(0, 10),
@@ -363,7 +527,7 @@ export default function CoreEssencePanel() {
     }
 
     setDraftAnswers(complete);
-    syncDraftAnswers(complete, FREE_FIVE_QUESTION_COUNT - 1);
+    syncDraftAnswers(complete, ownerId, FREE_FIVE_QUESTION_COUNT - 1);
     trackFunnelAction(M55_FUNNEL_EVENTS.coreQuestionsCompleted, 'core_free_entry');
     analyticsCompletionRef.current += 1;
 
@@ -375,19 +539,33 @@ export default function CoreEssencePanel() {
 
     generationFlightRef.current = true;
     setCompleting(true);
+    setRevealOperation({
+      ownerKey,
+      ownerTransitionEpoch: ownerTransitionEpochRef.current,
+    });
     setUxPhase(transitionOnQuestionnaireComplete(false));
   }
 
-  function handleRevealComplete() {
+  function handleRevealComplete(operation: OwnerRevealOperation) {
+    if (
+      !isOwnerRevealOperationAuthorized(operation, {
+        ownerFunnelBound,
+        boundOwnerKey,
+        ownerKey,
+        ownerTransitionEpoch: ownerTransitionEpochRef.current,
+      })
+    ) {
+      return;
+    }
     const complete = ensureCompleteFreeAnswerSet(draftAnswers) ?? draftAnswers;
     const basic = {
       nickname: profile.nickname.trim(),
       birthDate: profile.birthDate.trim().slice(0, 10),
     };
-    const current = readPersistedFunnel();
+    const current = readPersistedFunnel(ownerId);
     const next = commitFreeResult(current, basic, complete);
     if (next) {
-      writePersistedFunnel(next);
+      writePersistedFunnel(next, ownerId);
       setGenerationCount(next.generationCount);
     }
     setCommittedAnswers({ ...complete });
@@ -430,6 +608,10 @@ export default function CoreEssencePanel() {
     generationFlightRef.current = true;
     setCompleting(true);
     setDraftAnswers(complete);
+    setRevealOperation({
+      ownerKey,
+      ownerTransitionEpoch: ownerTransitionEpochRef.current,
+    });
     setUxPhase('REVEALING');
   }
 
@@ -461,12 +643,22 @@ export default function CoreEssencePanel() {
       <CoreScrollReveal />
 
       <BirthProfileIntakeLayer
-        open={profileEditOpen}
+        key={
+          profileEditSaveOperation
+            ? `profile-edit:${profileEditSaveOperation.ownerKey}:${profileEditSaveOperation.ownerTransitionEpoch}`
+            : 'profile-edit:closed'
+        }
+        open={profileEditOpen && profileIntakeSaveAuthorized}
         ownerId={ownerId}
         nicknameHint={profile.nickname}
-        onClose={() => setProfileEditOpen(false)}
+        onClose={() => {
+          setProfileEditOpen(false);
+          setProfileEditSaveOperation(null);
+        }}
         onSaved={handleProfileSaved}
         dataTestId="m55-core-profile-edit-layer"
+        profileSaveOperation={profileEditSaveOperation ?? undefined}
+        onTryCommitProfile={profileEditSaveOperation ? tryCommitProfileStorage : undefined}
       />
 
       {uxPhase === 'RESULT' ? (
@@ -542,9 +734,10 @@ export default function CoreEssencePanel() {
         </section>
       ) : null}
 
-      {shouldShowRevealing(uxPhase) ? (
+      {shouldShowRevealing(uxPhase) && revealOperation ? (
         <CoreFreeRevealTransition
-          onComplete={handleRevealComplete}
+          key={`${revealOperation.ownerKey}:${revealOperation.ownerTransitionEpoch}`}
+          onComplete={() => handleRevealComplete(revealOperation)}
           traitNameJa={stemDisplay.publicTitle}
         />
       ) : null}
@@ -717,7 +910,7 @@ export default function CoreEssencePanel() {
                       <button
                         type="button"
                         className={CoreExperienceStyles.freeQuestionnaireSecondaryBtn}
-                        onClick={() => retryDtrDraftSync()}
+                        onClick={() => retryDtrDraftSync(ownerId)}
                         data-testid="m55-draft-sync-retry"
                       >
                         {DTR_DRAFT_SYNC_USER_COPY.retryJa}
@@ -742,4 +935,9 @@ export default function CoreEssencePanel() {
       )}
     </div>
   );
+}
+
+export default function CoreEssencePanel() {
+  const { user, isLoaded } = useUser();
+  return <CoreEssencePanelBody isLoaded={isLoaded} userId={user?.id ?? null} />;
 }
