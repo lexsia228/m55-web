@@ -48,8 +48,14 @@ function resolveInitialGate(ownerId?: string | null): GatePhase {
   return 'questionnaire';
 }
 
-function PaidAnswerStatusRow({ onReview }: { onReview: () => void }) {
-  if (!paidAnswersAreComplete()) return null;
+function PaidAnswerStatusRow({
+  ownerId,
+  onReview,
+}: {
+  ownerId: string | null;
+  onReview: () => void;
+}) {
+  if (!paidAnswersAreComplete(ownerId)) return null;
   return (
     <div className={styles.answerStatusRow} data-testid="m55-paid-answer-status">
       <p className={styles.answerStatusText}>{C.paidAnswersCompleteJa}</p>
@@ -228,6 +234,7 @@ export default function DtrPaidPurchasePrep() {
         {statusBanner}
         <DtrPaidJourneyStepRail activeStep={3} />
         <PaidAnswerStatusRow
+          ownerId={ownerId}
           onReview={() => {
             setReviewOrigin('checkout');
             setGate('questionnaire');
@@ -331,6 +338,7 @@ export default function DtrPaidPurchasePrep() {
       {statusBanner}
       <DtrPaidJourneyStepRail activeStep={2} />
       <PaidAnswerStatusRow
+        ownerId={ownerId}
         onReview={() => {
           setReviewOrigin('plans');
           setGate('questionnaire');
