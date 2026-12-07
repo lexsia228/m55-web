@@ -39,38 +39,38 @@ describe('/core initial HTML recovery — source contract', () => {
 
   it('CoreEssencePanel loading reuses intake chrome with writes disabled', () => {
     const panel = read('components/core/CoreEssencePanel.tsx');
-    const loadingBranch = panel.match(
-      /if\s*\(\s*sealed\.kind\s*===\s*'loading'\s*\)\s*\{([\s\S]*?)\n\s*\}/,
+    const firstPaint = panel.match(
+      /data-testid="m55-core-public-initial-shell"([\s\S]*?)<\/div>/,
     )?.[1];
-    assert.ok(loadingBranch, 'loading branch missing');
-    assert.match(loadingBranch, /CoreFreeProfileIntakeSection/);
-    assert.match(loadingBranch, /interactionEnabled=\{false\}/);
-    assert.match(loadingBranch, /ownerId=\{null\}/);
-    assert.doesNotMatch(loadingBranch, /読み込み中/);
-    assert.doesNotMatch(loadingBranch, /ProfileRepository\.(save|get)/);
+    assert.ok(firstPaint, 'initial shell missing');
+    assert.match(firstPaint, /CoreFreeProfileIntakeSection/);
+    assert.match(firstPaint, /interactionEnabled=\{false\}/);
+    assert.match(firstPaint, /ownerId=\{null\}/);
+    assert.doesNotMatch(firstPaint, /profileSaveOperation|onTryCommitProfile|ProfileRepository/);
   });
 
-  it('locked intake keeps interactive public-parity chrome after hydration', () => {
+  it('locked intake binds the owner and epoch to the live save boundary', () => {
     const panel = read('components/core/CoreEssencePanel.tsx');
-    assert.match(panel, /if\s*\(\s*!hydrated\s*\)\s*return\s*\{\s*kind:\s*'loading'/);
-    assert.match(
-      panel,
-      /if\s*\(\s*sealed\.kind\s*===\s*'locked'\s*\)\s*\{[\s\S]*interactionEnabled/,
-    );
-    assert.match(
-      panel,
-      /if\s*\(\s*sealed\.kind\s*===\s*'locked'\s*\)\s*\{[\s\S]*CoreFreeProfileIntakeSection/,
-    );
+    const lockedIntake = panel.match(
+      /if \(sealed\.kind === 'locked'\) \{([\s\S]*?)<\/div>/,
+    )?.[1];
+    assert.ok(lockedIntake, 'locked intake missing');
+    assert.match(lockedIntake, /CoreFreeProfileIntakeSection/);
+    assert.match(lockedIntake, /profile-intake:\$\{ownerKey\}:\$\{ownerTransitionEpoch\}/);
+    assert.match(lockedIntake, /profileSaveOperation=\{profileIntakeSaveOperation\}/);
+    assert.match(lockedIntake, /profileIntakeEnabled=\{profileIntakeSaveAuthorized\}/);
+    assert.match(lockedIntake, /onTryCommitProfile=\{tryCommitProfileIntake\}/);
   });
 
-  it('owner hydrate remains bound to ownerId and does not write before interaction', () => {
+  it('unresolved auth and inert intake cannot access personal storage', () => {
     const panel = read('components/core/CoreEssencePanel.tsx');
     const intake = read('components/core/CoreFreeProfileIntakeSection.tsx');
-    assert.match(panel, /hydrateCoreEssenceFromStore\(ownerId\)/);
-    assert.match(panel, /\[ownerId,\s*profileEpoch\]/);
-    assert.match(panel, /if\s*\(\s*!isLoaded\s*\|\|\s*!user\?\.id\s*\)\s*return/);
-    assert.match(panel, /promoteGuestProfileToClerkUser\(user\.id\)/);
-    assert.match(intake, /if\s*\(\s*!interactionEnabled\s*\)\s*return/);
-    assert.match(intake, /ProfileRepository\.save\(ownerId/);
+    assert.match(panel, /isLoaded \? resolveFunnelStorageOwnerKey\(ownerId\)/);
+    assert.match(panel, /if \(!isLoaded \|\| !ownerFunnelBound\) return \{ kind: 'loading' \};\s*const profile = ProfileRepository\.get\(ownerId\)/);
+    assert.match(panel, /if \(!isLoaded\) \{\s*setBoundOwnerKey\(null\);\s*return;\s*\}\s*const snap = hydrateCoreEssenceFromStore\(ownerId\)/);
+    assert.match(panel, /if \(!isLoaded \|\| !ownerId\) return;[\s\S]*promoteGuestProfileToClerkUser\(ownerId\)/);
+    assert.match(intake, /if \(!interactionEnabled\) return;\s*const existing = ProfileRepository\.get/);
+    assert.match(intake, /if \(!interactionEnabled \|\| !profileIntakeEnabled \|\| !profileSaveOperation \|\| !onTryCommitProfile\) return;/);
+    assert.doesNotMatch(intake, /ProfileRepository\.save/);
   });
 });

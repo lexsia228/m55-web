@@ -105,17 +105,27 @@ test.describe('/core public content parity after hydration', () => {
     const pageErrors: string[] = [];
     page.on('pageerror', (err) => pageErrors.push(String(err)));
 
-    await page.goto('/core', { waitUntil: 'domcontentloaded', timeout: 60_000 });
+    let releaseHydration!: () => void;
+    const hydrationGate = new Promise<void>((resolve) => { releaseHydration = resolve; });
+    await page.route(/\/_next\/static\/.*\.js(?:\?|$)/, async (route) => {
+      await hydrationGate;
+      await route.continue();
+    });
+    await page.goto('/core', { waitUntil: 'commit', timeout: 60_000 });
 
     await expect(page.getByTestId('m55-core-public-initial')).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByTestId('m55-core-intake-form-region')).toBeVisible();
+    const form = page.getByTestId('m55-core-intake-form-region');
+    await expect(form).toBeVisible();
+    await expect(form).toHaveAttribute('inert', '');
     await expect(page.getByTestId('m55-free-profile-nickname')).toBeDisabled();
+    await expect(page.getByTestId('m55-core-start-intake')).toBeDisabled();
 
     const before = await readAnchors(page);
     expect(before.h1Text).toBe('無料で自分の傾向を見る');
     expect(before.formHeight).toBeGreaterThan(80);
     expect(before.nicknameDisabled).toBe(true);
 
+    releaseHydration();
     await expect(page.getByTestId('m55-core-profile-intake')).toBeVisible({ timeout: 15_000 });
     await expect(page.getByTestId('m55-free-profile-nickname')).toBeEnabled();
     await expect(page.getByTestId('m55-core-start-intake')).toBeEnabled();

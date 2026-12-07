@@ -17,7 +17,7 @@ import type { CoreResult } from '../coreResult/types';
 import { hydrateCoreEssenceFromStore } from './coreEssenceHydration';
 import {
   SELF_FUNNEL_SCHEMA_VERSION,
-  SELF_FUNNEL_SESSION_KEY,
+  scopedSelfFunnelSessionKey,
   buildFreeResultFingerprint,
   isValidBasicInfo,
 } from './selfFunnelRuntimeState';
@@ -105,10 +105,11 @@ function readResultRaw(ownerId: string): string | null {
 function seedFunnelAnswers(
   answers: Record<string, string>,
   basic: { nickname: string; birthDate: string },
+  ownerKey: string,
   generationCount = 1,
 ): void {
   session.set(
-    SELF_FUNNEL_SESSION_KEY,
+    scopedSelfFunnelSessionKey(ownerKey),
     JSON.stringify({
       schemaVersion: SELF_FUNNEL_SCHEMA_VERSION,
       draftFreeAnswers: answers,
@@ -162,11 +163,10 @@ class CoreOwnerDelayedTransitionMount {
     return this.userId;
   }
 
-  /** Initial mount: isLoaded=false, ownerId=null — hydrate guest path only. */
+  /** Initial mount: isLoaded=false, ownerId=null, before personal hydration. */
   mountUnloaded(): void {
     assert.equal(this.isLoaded, false);
     assert.equal(this.userId, null);
-    this.runHydrateEffect();
     this.resolveSealedLikeMemo();
   }
 
@@ -289,13 +289,12 @@ describe('Core owner delayed transition — same-mount offline fixture', () => {
       'utf8',
     );
     assert.match(panel, /const\s*\{\s*user,\s*isLoaded/);
-    assert.match(panel, /const ownerId = user\?\.id \?\? null/);
-    assert.match(panel, /if\s*\(\s*!isLoaded\s*\|\|\s*!user\?\.id\s*\)\s*return/);
-    assert.match(panel, /promoteGuestProfileToClerkUser\(user\.id\)/);
-    assert.match(panel, /promoteGuestCoreSnapshotToClerkUser\(user\.id\)/);
+    assert.match(panel, /<CoreEssencePanelBody isLoaded=\{isLoaded\} userId=\{user\?\.id \?\? null\}/);
+    assert.match(panel, /if \(!isLoaded \|\| !ownerId\) return/);
+    assert.match(panel, /promoteGuestProfileToClerkUser\(ownerId\)/);
+    assert.match(panel, /promoteGuestCoreSnapshotToClerkUser\(ownerId\)/);
     assert.match(panel, /hydrateCoreEssenceFromStore\(ownerId\)/);
-    assert.match(panel, /\[ownerId,\s*profileEpoch\]/);
-    assert.match(panel, /\[isLoaded,\s*user\?\.id\]/);
+    assert.match(panel, /setBoundOwnerKey\(ownerKey\)/);
   });
 
   it('A1–A8: delayed Clerk restore keeps owner isolation and does not flash foreign personal results', () => {
@@ -314,7 +313,7 @@ describe('Core owner delayed transition — same-mount offline fixture', () => {
     assert.notEqual(guestResult.lockedAt, clerkResult.lockedAt);
     assert.notEqual(GUEST_PROFILE.birthDate, CLERK_PROFILE.birthDate);
 
-    seedFunnelAnswers({ ...CLERK_ANSWERS }, CLERK_PROFILE, 2);
+    seedFunnelAnswers({ ...CLERK_ANSWERS }, CLERK_PROFILE, CLERK_OWNER, 2);
     const guestProfileRaw = readProfileRaw(DEVICE_ID);
     const clerkProfileRaw = readProfileRaw(CLERK_OWNER);
 
@@ -324,14 +323,10 @@ describe('Core owner delayed transition — same-mount offline fixture', () => {
     mount.mountUnloaded();
     assert.equal(mount.isLoaded, false);
     assert.equal(mount.ownerId, null);
-    assert.equal(mount.hydrated, true);
-    // Guest path may be ready; record guest personal for later isolation checks.
-    assert.equal(mount.displayed.kind, 'ready');
-    assert.equal(mount.displayed.nickname, GUEST_PROFILE.nickname);
-    assert.equal(mount.displayed.birthDate, GUEST_PROFILE.birthDate);
-    assert.equal(mount.displayed.resultLockedAt, guestResult.lockedAt);
-
-    const ensureCallsAfterGuest = mount.ensureCalls;
+    assert.equal(mount.hydrated, false);
+    assert.equal(mount.displayed.kind, 'loading');
+    assert.equal(mount.displayed.nickname, null);
+    assert.equal(mount.ensureCalls, 0);
 
     // 3–4) Clerk id arrives late on the same mount.
     mount.confirmClerkUser(CLERK_OWNER);
@@ -350,7 +345,7 @@ describe('Core owner delayed transition — same-mount offline fixture', () => {
     // 6) Existing clerk result not unnecessarily regenerated (raw envelope unchanged).
     assert.equal(readResultRaw(CLERK_OWNER), clerkResultRaw);
     assert.equal(mount.displayed.resultLockedAt, clerkResult.lockedAt);
-    assert.ok(mount.ensureCalls > ensureCallsAfterGuest);
+    assert.ok(mount.ensureCalls > 0);
 
     // 7) Guest / other owner storage not overwritten.
     assert.equal(readProfileRaw(DEVICE_ID), guestProfileRaw);
@@ -391,11 +386,11 @@ describe('Core owner delayed transition — same-mount offline fixture', () => {
     const otherResultRaw = readResultRaw(OTHER_CLERK);
     assert.ok(otherResultRaw);
 
-    seedFunnelAnswers({ ...GUEST_ANSWERS }, GUEST_PROFILE, 1);
+    seedFunnelAnswers({ ...GUEST_ANSWERS }, GUEST_PROFILE, DEVICE_ID, 1);
 
     const mount = new CoreOwnerDelayedTransitionMount();
     mount.mountUnloaded();
-    assert.equal(mount.displayed.nickname, GUEST_PROFILE.nickname);
+    assert.equal(mount.displayed.kind, 'loading');
 
     mount.confirmClerkUser(CLERK_OWNER);
 
@@ -444,4 +439,3 @@ describe('Core owner delayed transition — same-mount offline fixture', () => {
     assert.notEqual(mount.displayed.nickname, GUEST_PROFILE.nickname);
   });
 });
-

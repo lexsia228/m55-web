@@ -8,6 +8,7 @@ import { FREE_FUNNEL_PAGE_CONTENT as C } from '../../lib/m55/commercialUx/experi
 import { M55_COMMERCIAL_TERMINOLOGY as T } from '../../lib/m55/commercialUx/terminology';
 import { M55_METHOD_CANONICAL_ROUTE, M55_METHOD_ROUTE_LINK_LABEL_JA } from '../../lib/m55/method/m55MethodAuthority';
 import { TOP_FREE_ENTRY_PUBLIC_COPY } from '../../lib/m55/topFreeEntryPublicCopy';
+import type { ProfileIntakeSaveOperation } from '../../lib/m55/selfFunnel/coreEssenceOwnerBinding';
 import CoreFreeContinuousFlowProgress from './CoreFreeContinuousFlowProgress';
 import CoreFreeSegmentedDobFields from './CoreFreeSegmentedDobFields';
 import styles from './CoreExperience.module.css';
@@ -27,15 +28,25 @@ export const CORE_PUBLIC_RELATED_LINKS: ReadonlyArray<{
   { href: '/synastry', label: T.pairEntry },
 ];
 
-type Props = {
-  ownerId: string | null;
-  onSaved: () => void;
-  /**
-   * When false, render the same public intake chrome without personal writes.
-   * Used for pre-hydration first paint so loading → locked keeps H1/copy/links stable.
-   */
-  interactionEnabled?: boolean;
-};
+type Props =
+  | {
+      ownerId: null;
+      interactionEnabled: false;
+      profileSaveOperation?: never;
+      onTryCommitProfile?: never;
+      profileIntakeEnabled?: never;
+    }
+  | {
+      ownerId: string | null;
+      interactionEnabled?: true;
+      profileSaveOperation: ProfileIntakeSaveOperation;
+      onTryCommitProfile: (
+        operation: ProfileIntakeSaveOperation,
+        profile: { nickname: string; birthDate: string },
+      ) => boolean;
+      /** UI-only; stale submit callbacks must still be rejected at commit boundary. */
+      profileIntakeEnabled?: boolean;
+    };
 
 function CorePublicRelatedNav() {
   return (
@@ -64,8 +75,10 @@ function CorePublicRelatedNav() {
  */
 export default function CoreFreeProfileIntakeSection({
   ownerId,
-  onSaved,
   interactionEnabled = true,
+  profileSaveOperation,
+  onTryCommitProfile,
+  profileIntakeEnabled = true,
 }: Props) {
   const nickId = useId();
   const [nickname, setNickname] = useState('');
@@ -83,18 +96,14 @@ export default function CoreFreeProfileIntakeSection({
   }, [ownerId, interactionEnabled]);
 
   function handleDobConfirmed(birthDateIso: string) {
-    if (!interactionEnabled) return;
+    if (!interactionEnabled || !profileIntakeEnabled || !profileSaveOperation || !onTryCommitProfile) return;
     const nick = nickname.trim();
     if (!nick) {
       setNickError('ニックネームを入力してください。');
       return;
     }
     setNickError(null);
-    ProfileRepository.save(ownerId, { nickname: nick, birthDate: birthDateIso });
-    if (typeof window !== 'undefined') {
-      window.dispatchEvent(new Event('m55:profile_updated'));
-    }
-    onSaved();
+    onTryCommitProfile(profileSaveOperation, { nickname: nick, birthDate: birthDateIso });
   }
 
   return (
@@ -104,6 +113,7 @@ export default function CoreFreeProfileIntakeSection({
       aria-busy={interactionEnabled ? undefined : true}
       data-testid={interactionEnabled ? 'm55-core-profile-intake' : 'm55-core-public-initial'}
       data-m55-core-public-initial={interactionEnabled ? undefined : 'true'}
+      data-m55-profile-save-operation={profileSaveOperation && JSON.stringify(profileSaveOperation)}
     >
       <div className={styles.freeGuidedVisualCol}>
         <CoreFreeContinuousFlowProgress stepNumber={1} completedCount={0} />
@@ -167,6 +177,7 @@ export default function CoreFreeProfileIntakeSection({
             onValidSubmit={handleDobConfirmed}
             submitLabelJa={GUEST_PROFILE_INTAKE_COPY_V1.primaryActionJa}
             submitTestId="m55-core-start-intake"
+            submitDisabled={!interactionEnabled || !profileIntakeEnabled}
           />
         </div>
 
