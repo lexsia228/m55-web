@@ -114,6 +114,8 @@ test.describe('/core public content parity after hydration', () => {
     await page.goto('/core', { waitUntil: 'commit', timeout: 60_000 });
 
     await expect(page.getByTestId('m55-core-public-initial')).toBeVisible({ timeout: 15_000 });
+    const protectedHeadline = page.getByTestId('m55-core-prerequisite-headline');
+    await expect(protectedHeadline).toHaveText('無料で自分の傾向を見る');
     const form = page.getByTestId('m55-core-intake-form-region');
     await expect(form).toBeVisible();
     await expect(form).toHaveAttribute('inert', '');
@@ -130,6 +132,7 @@ test.describe('/core public content parity after hydration', () => {
     await expect(page.getByTestId('m55-free-profile-nickname')).toBeEnabled();
     await expect(page.getByTestId('m55-core-start-intake')).toBeEnabled();
 
+    await expect(protectedHeadline).toHaveText('無料で自分の傾向を見る');
     const after = await readAnchors(page);
     expect(after.h1Text).toBe('無料で自分の傾向を見る');
     expect(after.nicknameDisabled).toBe(false);

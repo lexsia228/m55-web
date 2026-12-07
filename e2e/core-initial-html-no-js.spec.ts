@@ -19,6 +19,9 @@ test.describe('/core initial HTML without JavaScript', () => {
     ).toBeVisible();
     await expect(main.getByText('ニックネームと生年月日を入力すると')).toBeVisible();
     await expect(main.getByTestId('m55-core-public-initial')).toBeVisible();
+    await expect(main.getByTestId('m55-core-prerequisite-headline')).toHaveText(
+      '無料で自分の傾向を見る',
+    );
 
     expect(await page.locator('a[href="/home"]').count()).toBeGreaterThan(0);
     expect(await page.locator('a[href="/how-m55-works"]').count()).toBeGreaterThan(0);

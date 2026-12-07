@@ -123,11 +123,7 @@ export default function CoreFreeProfileIntakeSection({
         <h1
           id={titleId}
           className={styles.freeContinuousQuestionTitle}
-          data-testid={
-            interactionEnabled
-              ? 'm55-core-prerequisite-headline'
-              : 'm55-core-public-initial-title'
-          }
+          data-testid="m55-core-prerequisite-headline"
         >
           {CORE_PUBLIC_ENTRY_H1_JA}
         </h1>
