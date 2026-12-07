@@ -6996,6 +6996,7 @@ const PAIR_P5_ACCEPTED_PRODUCTION_DELTAS: ReadonlyMap<string, string> = new Map(
   [PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT, createHash('sha256').update('').digest('hex')],
   ['916780bc312710ce9b1332376472e48cd60e0519', '86d9780a5b118f506b77b531c3d5cbec5d288a12556dade5685cda22a809215e'],
   ['53c961424e24dd91b1699c93054f52184378354d', '3271cee208c1cdce77636fc5fa8062a72462bc352721fbcd4aafe67ca803c7da'],
+  ['1bc56c4a79f9ae67ddb52e857275de8c947b1ab4', 'd705dbc23818fca303085d238d1f77000b06a8badfc7b65daca10385755215a1'],
 ]);
 
 export function verifyPairProductionAppIdentityAgainstMain(
