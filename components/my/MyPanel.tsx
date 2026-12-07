@@ -80,6 +80,7 @@ import {
   trackFunnelAction,
   trackFunnelImpressionOnce,
 } from '../../lib/m55/privacySafeFunnelAnalytics';
+import { PAID_DTR_CHAPTERS } from '../../lib/m55/paidDtrProductCopy';
 import styles from './MyPanel.module.css';
 
 type EntitlementsResponse = {
@@ -532,9 +533,37 @@ function SavedReportSection({
 
       {state === 'owned_ready' && ent && (
         <>
-          <div className={styles.ownedValueSummary}>
-            <p className={styles.ownedValueTitle}>{MY_SAVED_REPORT_VALUE_TITLE}</p>
-            <p className={styles.ownedValueBody}>{MY_SAVED_REPORT_VALUE_BODY}</p>
+          <div className={styles.ownedShelf} data-testid="m55-my-owned-premium-shelf">
+            <aside
+              className={`${styles.ownedDigitalCover} ${styles.ownedDigitalCoverCompact}`}
+              data-testid="m55-my-owned-premium-digital-cover"
+              aria-label="M55 プレミアムレポートのデジタル表紙"
+            >
+              <p className={styles.ownedCoverKicker}>M55 / PREMIUM</p>
+              <p className={styles.ownedCoverTitle}>
+                <span>M55</span>
+                <span>プレミアム</span>
+                <span>レポート</span>
+              </p>
+              <ul className={styles.ownedCoverIndex}>
+                {PAID_DTR_CHAPTERS.map((chapter) => (
+                  <li key={chapter.roman}>
+                    <span className={styles.ownedCoverRoman} aria-hidden="true">
+                      {chapter.roman}
+                    </span>
+                    <span>{chapter.title}</span>
+                  </li>
+                ))}
+              </ul>
+              <p className={styles.ownedCoverMeta}>
+                <span>DIGITAL REPORT</span>
+                <span>Ⅰ—Ⅳ</span>
+              </p>
+            </aside>
+            <div className={styles.ownedValueSummary}>
+              <p className={styles.ownedValueTitle}>{MY_SAVED_REPORT_VALUE_TITLE}</p>
+              <p className={styles.ownedValueBody}>{MY_SAVED_REPORT_VALUE_BODY}</p>
+            </div>
           </div>
           <div className={styles.usageSummary} aria-label="追加読み解きの利用状況">
             <p className={styles.usageLabel}>{MY_CONSULT_SECTION_TITLE}</p>

@@ -1,7 +1,7 @@
 # M55 Control Tower Operations Map
 
 Status: **ACTIVE** (durable memory for AI + operators)
-Last updated: **2026-09-09**
+Last updated: **2026-12-05**
 Companion: `M55_HIGH_COST_EVIDENCE_LEDGER.md` · `AGENTS.md`
 
 ## Purpose
@@ -41,7 +41,7 @@ Current Human operating arrangement (dated 2026-09-09):
 |---|---|---|
 | Mac local plane | Cursor implementation · registered worktrees · local tests · Mac Codex local review | local-only candidate facts remain local until pushed or explicitly exported |
 | Windows control plane | Control-Tower ChatGPT · additional bounded ChatGPT tasks | integration/adjudication; no invented local Mac facts |
-| Windows remote-audit plane | Grok Bot · ordinary Codex task when available | read-only independent review of pushed PR/HEAD or explicit artifacts; Replay is not the direct PR-review path |
+| Windows remote-audit plane | Grok Bot · ordinary Codex task when available | read-only review/mapping by default; **Merge Manager** only under frozen Human batch authorization per multi-agent SSOT §Q; Replay is not the direct PR-review path |
 | GitHub | branch · PR · exact SHA · CI · durable evidence | canonical cross-device handoff for remote review |
 
 Rules:
@@ -49,7 +49,7 @@ Rules:
 - `GITHUB_IS_CROSS_DEVICE_HANDOFF_AUTHORITY = TRUE`.
 - An unpushed Mac diff is **not** visible remote authority.
 - Remote reviewers pin exact SHA/PR before exact-diff claims.
-- Grok and ordinary Codex reviewers are not mutation owners or payout executors. Codex Replay is an optional historical-thread comparison tool, not the default PR reviewer.
+- Grok and ordinary Codex reviewers are not mutation owners or payout executors unless a separate Human gate explicitly delegates bounded PR operations to Grok Merge Manager (§Q). Codex Replay is an optional historical-thread comparison tool, not the default PR reviewer.
 - Before declaring an integration unavailable, inspect current connected capabilities when the environment supports discovery.
 - Use risk-weighted audit depth; do not run every AI on low-risk changes.
 

@@ -288,6 +288,42 @@ Human time should be spent on authorization, product/visual judgment, exceptions
 
 This is a latency optimization, not a relaxation of controls.
 
+### J1. M55 HIGH-SPEED DEVELOPMENT — Human運用方針
+
+Human-approved: 2026-12-04 (JST). This subsection reinforces the existing eligible workflow and does not replace sections A–J or K–N, the risk-weighted review requirements, or the owning gate's explicit authorization boundary.
+
+今後、開発速度と収益化を優先する。
+
+既存AGENTS.md・SSOT・Draft PR First Review Model・CONTINUATION_FAST_PATH・Issue #263を最大限再利用し、新規管理制度を作らない。
+
+通常開発は高速モードを原則とする。
+
+- UIUX・通常機能・バグ修正・SEO・非規範的docsは、機能または画面単位でまとめる。
+- 適格な作業はHuman一括GOを取得し、Fresh確認・bounded実装・affected validation・actual diff・stage・atomic commit・non-force push・Draft PRまで、途中承認なしで連続実行する。
+- Human承認は原則、実装からDraft PRまでの一括GOと、必要な受入・merge GOの2回に集約する。
+- 各mutation boundaryの必要確認は内部で行う。
+- GitHub上の証拠は直接取得し、HumanへのTXT・ZIP転送要求を最小化する。
+- Codex・Grokの重複監査、全SSOT再読込、CLOSED GREEN再検証、不要な計画・報告・artifact生成を禁止する。
+- Humanへの報告は完成、重要判断、例外、STOPを中心とする。
+- 必須でない管理ドキュメント整理はまとめて行う。
+- 新規Skills・Hooks・自動化開発を目的化しない。
+
+DB・決済・認証・Security・Entitlement・Legal・provider・Production・規範SSOT・GLOBAL・商品契約変更は厳格モードとし、現行Authorityと必須安全gateを維持する。
+
+既存の個別承認制限を勝手に解除しない。必須レビュー・Human Visual・商品判断・Merge承認を省略しない。
+
+今回の方針は開発速度の改善であり、品質低下・先祖返り・無承認mutationを許可するものではない。
+
+既存GREENを維持し、現在の担当laneから直ちに本来の開発へ戻ること。
+
+COMPLETE → SELL → GROW → THEN DECIDE
+
+### J2. Grok Merge Manager — multi-PR batch (cross-reference)
+
+When multiple **already pushed** PRs are in scope, Human may freeze one **batch authorization packet** (pinned PR/HEAD, allowed operations, merge order, acceptance, dependencies, STOP conditions) and delegate continuous execution to Grok Bot Merge Manager per `docs/ssot/M55_MULTI_AGENT_PARALLEL_OPERATING_MODEL_SSOT.md` §Q.
+
+This extends J1's Human-interaction compression to pinned multi-PR packets. It does **not** authorize governance auto-merge, execution-state mutation, or operations on PRs omitted from the packet.
+
 ---
 
 ## K. Bot / agent reuse

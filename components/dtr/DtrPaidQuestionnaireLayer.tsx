@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   PAID_QUESTIONNAIRE_COPY_V1,
   type PaidQuestionId,
@@ -15,7 +15,14 @@ import {
 } from '../../lib/m55/dtrDraftClientSync';
 import { ProfileRepository } from '../../lib/soul/profile';
 import { useAuth } from '@clerk/nextjs';
-import { PAID_ANSWERS_SESSION_KEY } from '../../lib/m55/selfFunnel/selfFunnelRuntimeState';
+import {
+  clearPaidAnswers,
+  hydratePaidQuestionnaireUiState,
+  readPaidAnswers,
+  resolveFunnelStorageOwnerKey,
+  writePaidAnswers,
+} from '../../lib/m55/selfFunnel/selfFunnelClientStore';
+import { sealDtrDraftAuthOwner } from '../../lib/m55/dtrDraftClientSync';
 import { sanitizeInProgressPaidAnswers } from '../../lib/m55/commercialUx/assetLedger/legacyPaidQuestionAdapter';
 import {
   M55_FUNNEL_EVENTS,
@@ -40,34 +47,6 @@ function isCompletePaidAnswerSet(answers: Record<string, string>): boolean {
   return PAID_QUESTION_IDS.every((id) => Boolean(answers[id]));
 }
 
-function readStoredPaidAnswers(): Record<string, string> {
-  try {
-    const raw = sessionStorage.getItem(PAID_ANSWERS_SESSION_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw) as unknown;
-    if (!parsed || typeof parsed !== 'object') return {};
-    return parsed as Record<string, string>;
-  } catch {
-    return {};
-  }
-}
-
-function persistPaidAnswers(answers: Record<string, string>) {
-  try {
-    sessionStorage.setItem(PAID_ANSWERS_SESSION_KEY, JSON.stringify(answers));
-  } catch {
-    /* no-op */
-  }
-}
-
-function resolveResumeIndex(answers: Record<string, string>): number {
-  for (let i = 0; i < PAID_QUESTIONNAIRE_COPY_V1.length; i++) {
-    const q = PAID_QUESTIONNAIRE_COPY_V1[i]!;
-    if (!answers[q.questionId]) return i;
-  }
-  return Math.max(PAID_QUESTIONNAIRE_COPY_V1.length - 1, 0);
-}
-
 function labelForAnswer(questionId: PaidQuestionId, answerId: string): string {
   const q = PAID_QUESTIONNAIRE_COPY_V1.find((item) => item.questionId === questionId);
   return q?.choices.find((c) => c.answerId === answerId)?.labelJa ?? '';
@@ -78,13 +57,19 @@ function indexForQuestionId(questionId: PaidQuestionId): number {
 }
 
 export default function DtrPaidQuestionnaireLayer({ onComplete }: Props) {
-  const { userId } = useAuth();
+  const { userId, isLoaded } = useAuth();
+  const ownerKey = useMemo(
+    () => (isLoaded ? resolveFunnelStorageOwnerKey(userId) : null),
+    [isLoaded, userId],
+  );
+  const [boundOwnerKey, setBoundOwnerKey] = useState<string | null>(null);
   const [draftSyncState, setDraftSyncState] = useState(getDtrDraftSyncState);
   const [phase, setPhase] = useState<Phase>('question');
   const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [hydrated, setHydrated] = useState(false);
   const startFiredRef = useRef(false);
+  const ownerBound = hydrated && boundOwnerKey !== null && boundOwnerKey === ownerKey;
   const headingId = useId();
   const total = PAID_QUESTIONNAIRE_COPY_V1.length;
   const current = PAID_QUESTIONNAIRE_COPY_V1[index]!;
@@ -94,29 +79,38 @@ export default function DtrPaidQuestionnaireLayer({ onComplete }: Props) {
 
   useEffect(() => subscribeDtrDraftSync(setDraftSyncState), []);
 
-  useEffect(() => {
-    const raw = readStoredPaidAnswers();
+  useLayoutEffect(() => {
+    if (!isLoaded) {
+      sealDtrDraftAuthOwner({ kind: 'UNRESOLVED' });
+      return;
+    }
+    if (!ownerKey) return;
+    if (!userId) {
+      sealDtrDraftAuthOwner({ kind: 'RESOLVED_GUEST' });
+    } else {
+      sealDtrDraftAuthOwner({ kind: 'RESOLVED_AUTHENTICATED', ownerId: userId });
+    }
+    setHydrated(false);
+    const raw = readPaidAnswers(userId);
     const { answers: stored, clearedLegacy } = sanitizeInProgressPaidAnswers(raw);
     if (clearedLegacy && Object.keys(stored).length > 0) {
-      persistPaidAnswers(stored);
+      writePaidAnswers(stored, userId);
     }
-    if (isCompletePaidAnswerSet(stored)) {
-      setAnswers(stored);
-      setPhase('review');
-    } else if (Object.keys(stored).length > 0) {
-      setAnswers(stored);
-      setIndex(resolveResumeIndex(stored));
-    }
+    const ui = hydratePaidQuestionnaireUiState(userId, stored);
+    setAnswers(ui.answers);
+    setPhase(ui.phase);
+    setIndex(ui.questionIndex);
     if (!startFiredRef.current) {
       startFiredRef.current = true;
       trackFunnelAction(M55_FUNNEL_EVENTS.paidQuestionnaireStart, 'dtr_paid_questionnaire');
       trackFunnelAction(M55_FUNNEL_EVENTS.paidQuestionsStarted, 'dtr_paid_questionnaire');
     }
+    setBoundOwnerKey(ownerKey);
     setHydrated(true);
-  }, []);
+  }, [isLoaded, ownerKey, userId]);
 
   function persistAndComplete(merged: Record<string, string>) {
-    if (!isCompletePaidAnswerSet(merged)) return;
+    if (!ownerBound || !isCompletePaidAnswerSet(merged)) return;
     const profile = ProfileRepository.get(userId ?? null);
     if (profile?.birthDate && profile.nickname?.trim()) {
       queueDtrDraftSync(userId ?? null, {
@@ -125,7 +119,7 @@ export default function DtrPaidQuestionnaireLayer({ onComplete }: Props) {
         extraJson: { paidAnswerSet: merged },
       });
     }
-    persistPaidAnswers(merged);
+    writePaidAnswers(merged, userId);
     trackFunnelImpressionOnce(
       M55_FUNNEL_EVENTS.paidQuestionnaireComplete,
       'dtr_paid_questionnaire',
@@ -145,10 +139,10 @@ export default function DtrPaidQuestionnaireLayer({ onComplete }: Props) {
   }
 
   function goNext() {
-    if (!selected) return;
+    if (!ownerBound || !selected) return;
     const merged = mergeCurrentAnswer();
     setAnswers(merged);
-    persistPaidAnswers(merged);
+    writePaidAnswers(merged, userId);
 
     if (isEditingFromReview) {
       setPhase('review');
@@ -176,6 +170,7 @@ export default function DtrPaidQuestionnaireLayer({ onComplete }: Props) {
   }
 
   function restartFromBeginning() {
+    if (!ownerBound) return;
     const confirmed = window.confirm(
       'これまでの回答を消して、最初から回答し直しますか？',
     );
@@ -183,18 +178,15 @@ export default function DtrPaidQuestionnaireLayer({ onComplete }: Props) {
     setAnswers({});
     setIndex(0);
     setPhase('question');
-    try {
-      sessionStorage.removeItem(PAID_ANSWERS_SESSION_KEY);
-    } catch {
-      /* no-op */
-    }
+    clearPaidAnswers(userId);
   }
 
   function goToPlans() {
+    if (!ownerBound || phase !== 'review' || !isCompletePaidAnswerSet(answers)) return;
     onComplete?.();
   }
 
-  if (!hydrated) {
+  if (!isLoaded || !hydrated || !ownerBound) {
     return (
       <section className={styles.shell} data-m55-paid-phase="loading" aria-busy="true">
         <p className={styles.lead}>読み込み中…</p>
@@ -262,7 +254,7 @@ export default function DtrPaidQuestionnaireLayer({ onComplete }: Props) {
                   <button
                     type="button"
                     className={styles.secondaryBtn}
-                    onClick={() => retryDtrDraftSync()}
+                    onClick={() => retryDtrDraftSync(userId ?? null)}
                     data-testid="m55-draft-sync-retry"
                   >
                     {DTR_DRAFT_SYNC_USER_COPY.retryJa}
@@ -277,6 +269,7 @@ export default function DtrPaidQuestionnaireLayer({ onComplete }: Props) {
               className={styles.commercialPrimaryBtn}
               data-testid="m55-paid-review-continue"
               onClick={goToPlans}
+              disabled={!isCompletePaidAnswerSet(answers)}
             >
               {C.reviewContinueJa}
             </button>
@@ -307,7 +300,9 @@ export default function DtrPaidQuestionnaireLayer({ onComplete }: Props) {
         aria-labelledby={headingId}
       >
         <DtrPaidJourneyStepRail activeStep={0} />
-        {index === 0 && !isEditingFromReview ? <DtrPaidResultContextStrip /> : null}
+        {index === 0 && !isEditingFromReview ? (
+          <DtrPaidResultContextStrip ownerId={userId ?? null} ownerReady={ownerBound} />
+        ) : null}
         {index === 0 && !isEditingFromReview ? <SelfPremiumSamplePreview /> : null}
         <div className={styles.progressRow}>
           <p className={styles.overline}>プレミアムレポートの質問</p>
@@ -354,7 +349,7 @@ export default function DtrPaidQuestionnaireLayer({ onComplete }: Props) {
                 onClick={() => {
                   const merged = { ...answers, [current.questionId]: choice.answerId };
                   setAnswers(merged);
-                  persistPaidAnswers(merged);
+                  writePaidAnswers(merged, userId);
                 }}
               >
                 {choice.labelJa}
