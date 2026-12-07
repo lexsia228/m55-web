@@ -192,10 +192,13 @@ describe('self premium sample preview fixture', () => {
 
   it('mounts once after the visitor context strip and before Q1', () => {
     const layer = readRepo('components/dtr/DtrPaidQuestionnaireLayer.tsx');
-    const strip = layer.indexOf('<DtrPaidResultContextStrip />');
+    const contextStrips = [
+      ...layer.matchAll(/<DtrPaidResultContextStrip\s+ownerId=\{userId\s*\?\?\s*null\}\s+ownerReady=\{ownerBound\}\s*\/>/g),
+    ];
+    assert.equal(contextStrips.length, 1, 'expected exactly one owner-bound context strip');
+    const strip = contextStrips[0]!.index;
     const sample = layer.indexOf('<SelfPremiumSamplePreview />');
     const progress = layer.indexOf('className={styles.progressRow}');
-    assert.ok(strip >= 0, 'context strip missing');
     assert.ok(sample >= 0, 'sample mount missing');
     assert.equal((layer.match(/<SelfPremiumSamplePreview \/>/g) ?? []).length, 1);
     assert.ok(strip < sample, 'sample must follow context strip');

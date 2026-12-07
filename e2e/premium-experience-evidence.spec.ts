@@ -16,6 +16,7 @@ import {
   type PremiumCaptureCase,
   type PremiumEvidenceViewport,
 } from '../lib/m55/commercialUx/premiumExperience/premiumExperienceCaptureModel';
+import { installGuestCompleteFreeResultSeed } from '../lib/m55/commercialUx/qualityControl/m55QualityFixtures';
 import {
   assertClearOfFixedNavigation,
   assertLocalNavigationStable,
@@ -56,33 +57,10 @@ async function cleanContext(browser: Browser): Promise<BrowserContext> {
   return context;
 }
 
+const PREMIUM_EVIDENCE_DEVICE_ID = 'playwright-premium-evidence';
+
 async function seedResult(context: BrowserContext) {
-  await context.addInitScript(
-    ({ free }) => {
-      const id = 'playwright-premium-evidence';
-      localStorage.setItem('m55_device_id_v1', id);
-      localStorage.setItem(
-        `m55_profile_v1_${id}`,
-        JSON.stringify({ nickname: '試験', birthDate: '1983-02-28' }),
-      );
-      const keys = Object.keys(free).sort();
-      const payload = keys.map((k) => `${k}=${(free as Record<string, string>)[k]}`).join('&');
-      const fingerprint = `ffp1|試験|1983-02-28|${payload}`;
-      sessionStorage.setItem(
-        'm55_self_funnel_v1',
-        JSON.stringify({
-          schemaVersion: 1,
-          draftFreeAnswers: free,
-          committedFreeAnswers: free,
-          freeResultFingerprint: fingerprint,
-          questionIndex: 5,
-          generationCount: 1,
-        }),
-      );
-      sessionStorage.setItem('m55_free_answers_v1', JSON.stringify(free));
-    },
-    { free: COMPLETE_FREE },
-  );
+  await installGuestCompleteFreeResultSeed(context, PREMIUM_EVIDENCE_DEVICE_ID, { ...COMPLETE_FREE });
 }
 
 /** Machine-readable capture record consumed by the deterministic runner. */

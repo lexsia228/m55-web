@@ -1,17 +1,17 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { ProfileRepository } from '../../lib/soul/profile';
+import { useAuth } from '@clerk/nextjs';
+import { useEffect, useMemo, useState } from 'react';
 import { ensureSealedCoreResult } from '../../lib/m55/coreResult/store';
 import { buildFreeDepthAnalysisV1 } from '../../lib/m55/freeResult/buildFreeDepthAnalysisV1';
-import { isCompleteFreeAnswerSet } from '../../lib/m55/freeResult/ensureFreeAnswerSetCompleteV1';
 import { resolveTraitIdentity } from '../../lib/m55/commercialUx/traitIdentityCatalog';
 import { STATIC_FREE_TO_PAID_BRIDGE } from '../core/corePublicCopy';
 import {
-  isValidBasicInfo,
-  resolveSelfFunnelStage,
-} from '../../lib/m55/selfFunnel/selfFunnelRuntimeState';
-import { readPersistedFunnel } from '../../lib/m55/selfFunnel/selfFunnelClientStore';
+  resolveOwnerBoundSnapshot,
+  type OwnerBoundSnapshot,
+} from '../../lib/m55/selfFunnel/coreEssenceOwnerBinding';
+import { readPremiumFreeResultPrerequisite } from '../../lib/m55/selfFunnel/selfFunnelClientStore';
+import { resolveFunnelStorageOwnerKey } from '../../lib/m55/selfFunnel/selfFunnelClientStore';
 import PremiumExperienceSurface from '../experience/PremiumExperienceSurface';
 import styles from './DtrLpPremiumContinuity.module.css';
 
@@ -23,53 +23,54 @@ type ContinuityView = {
 };
 
 export default function DtrLpPremiumContinuityIntro() {
-  const [view, setView] = useState<ContinuityView | null>(null);
+  const { userId, isLoaded } = useAuth();
+  const ownerKey = useMemo(
+    () => (isLoaded ? resolveFunnelStorageOwnerKey(userId) : null),
+    [isLoaded, userId],
+  );
+  const [boundSnapshot, setBoundSnapshot] = useState<OwnerBoundSnapshot<ContinuityView> | null>(
+    null,
+  );
 
   useEffect(() => {
-    const profile = ProfileRepository.get(null);
-    if (!isValidBasicInfo(profile)) return;
-    const persisted = readPersistedFunnel();
-    const basic = {
-      nickname: profile.nickname.trim(),
-      birthDate: profile.birthDate.trim().slice(0, 10),
-    };
-    const stage = resolveSelfFunnelStage({
-      basicInfo: basic,
-      draftFreeAnswers: persisted.draftFreeAnswers,
-      committedFreeAnswers: persisted.committedFreeAnswers,
-      freeResultFingerprint: persisted.freeResultFingerprint,
-      paidAnswers: {},
-    });
-    if (
-      stage !== 'FREE_RESULT_READY' &&
-      stage !== 'PAID_QUESTIONS_IN_PROGRESS' &&
-      stage !== 'PAID_QUESTIONS_COMPLETE' &&
-      stage !== 'PLAN_SELECTION'
-    ) {
+    if (!isLoaded || !ownerKey) {
+      setBoundSnapshot(null);
       return;
     }
-    const answers = persisted.committedFreeAnswers;
-    if (!answers || !isCompleteFreeAnswerSet(answers)) return;
-
-    const sealed = ensureSealedCoreResult(null, profile);
+    const prereq = readPremiumFreeResultPrerequisite(userId ?? null);
+    if (!prereq) {
+      setBoundSnapshot(null);
+      return;
+    }
+    const { profile, committedAnswers } = prereq;
+    const sealed = ensureSealedCoreResult(userId ?? null, profile);
 
     const depthBuilt = buildFreeDepthAnalysisV1({
       birthDate: profile.birthDate,
       stemLaneIndex: sealed.stemLaneIndex,
-      freeAnswerSet: answers,
+      freeAnswerSet: committedAnswers,
     });
-    if (!depthBuilt.ok) return;
+    if (!depthBuilt.ok) {
+      setBoundSnapshot(null);
+      return;
+    }
 
     const identity = resolveTraitIdentity(sealed.stemLaneIndex);
-    if (!identity) return;
+    if (!identity) {
+      setBoundSnapshot(null);
+      return;
+    }
 
-    setView({
+    setBoundSnapshot({
+      ownerKey,
       traitName: identity.traitName,
       titleJa: identity.premiumContinuityTemplate,
       continuationJa: depthBuilt.value.premiumOpenLoopJa,
       lockedHeadingsJa: depthBuilt.value.premiumLockedHeadingsJa.slice(0, 2),
     });
-  }, []);
+  }, [isLoaded, userId, ownerKey]);
+
+  const view = resolveOwnerBoundSnapshot(boundSnapshot, ownerKey, isLoaded);
 
   useEffect(() => {
     if (!view) return;
@@ -100,6 +101,7 @@ export default function DtrLpPremiumContinuityIntro() {
       className={styles.root}
       aria-labelledby="dtr-lp-continuity-heading"
       data-testid="m55-dtr-lp-continuity"
+      data-m55-premium-owner-key={ownerKey ?? ''}
     >
       <h2 id="dtr-lp-continuity-heading" className={styles.title}>
         {view.titleJa}

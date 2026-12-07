@@ -289,12 +289,12 @@ describe('homeProductStory — premium copy and value bridge', () => {
     assert.equal(home.premiumValueBridgePremiumHeadingJa, 'プレミアムレポート');
     assert.deepEqual(home.premiumValueBridgeFreeItemsJa, [
       'いまの自分に出やすい反応と、典型の場面',
-      'それが活きる条件と、重くなる条件',
+      'それが活きる場面と、重くなる場面',
       '自分に表れやすい資質',
     ]);
     assert.deepEqual(home.premiumValueBridgePremiumItemsJa, [
-      '見えている反応の重なりを、章の文章で読む',
-      '負担の構造と、具体的な扱い方',
+      'その反応になる理由を、章の文章で読み解く',
+      '力が出やすいとき、止まりやすいとき、戻り方、人との距離での出方を手がかりに、負担の構造と具体的な扱い方を整理する',
       '購入後に同じレポートを開き直す',
     ]);
     assert.match(valueBridgeSource, /premiumValueBridgeLead/);

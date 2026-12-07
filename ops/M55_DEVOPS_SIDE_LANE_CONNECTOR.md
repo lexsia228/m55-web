@@ -133,6 +133,18 @@ Reuse:
 
 Credential recovery confirmation is Phase 2 and requires a separate Human GO. Checksums do not replace commit or push.
 
+#### Cross-lane coordination reference
+
+- Shared observation and handoff index: [GitHub Issue #263](https://github.com/lexsia228/m55-web/issues/263).
+- Evidence transport: [HANDOFF TRANSPORT V1](https://github.com/lexsia228/m55-web/issues/263#issuecomment-7271066355).
+- Material delta sharing and artifact-sprawl prevention: [BIDIRECTIONAL DELTA HANDOFF](https://github.com/lexsia228/m55-web/issues/263#issuecomment-7282848515).
+
+Reuse these references for relevant cross-lane coordination and continuation recovery. Retrieve current issue comments and exact remote evidence directly; dated observations must not override fresh Git facts or repository authority.
+
+Issue #263 is an observation index, not executable authority, Human GO, or a replacement for required CONTINUATION_HANDOFF fields. Preserve exact local/private evidence requirements. Publication remains limited to explicitly authorized, public-safe lane deltas.
+
+Do not create duplicate reports, registries, SSOTs, or commits solely for evidence transport.
+
 ### Cross-lane isolation
 
 - Stay inside Human-authorized allowlist
