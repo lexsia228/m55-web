@@ -9,21 +9,24 @@ import { resolvePublicHeaderState } from '../../lib/m55/commercialUx/publicHeade
 import { PublicHeader } from './PublicHeader';
 
 /**
- * Reads funnel stage once at shell level and passes explicit header contract inputs.
+ * Reads the resolved owner’s funnel stage at shell level and passes explicit header contract inputs.
  * PublicHeader must not read localStorage/sessionStorage directly.
  */
 export function PublicHeaderContainer() {
   const pathname = usePathname() ?? '/';
-  const { isSignedIn } = useAuth();
-  const [freeResultAvailable, setFreeResultAvailable] = useState(false);
-  const [coreHasResult, setCoreHasResult] = useState(false);
+  const { isLoaded, isSignedIn, userId } = useAuth();
+  const ownerId = !isLoaded ? undefined : isSignedIn ? userId ?? undefined : null;
+  const [funnelResult, setFunnelResult] = useState<{ ownerId: string | null; available: boolean } | null>(null);
 
   useEffect(() => {
+    if (!isLoaded || ownerId === undefined) {
+      setFunnelResult(null);
+      return;
+    }
+
     const sync = () => {
-      const stage = readSelfFunnelStage(null);
-      const hasResult = resolveCoreRouteView(stage) === 'result';
-      setFreeResultAvailable(hasResult);
-      setCoreHasResult(hasResult && (pathname === '/core' || pathname.startsWith('/core/')));
+      const stage = readSelfFunnelStage(ownerId);
+      setFunnelResult({ ownerId, available: resolveCoreRouteView(stage) === 'result' });
     };
     sync();
     window.addEventListener('m55:profile_updated', sync);
@@ -34,8 +37,10 @@ export function PublicHeaderContainer() {
       window.removeEventListener('pageshow', sync);
       window.removeEventListener('focus', sync);
     };
-  }, [pathname]);
+  }, [isLoaded, ownerId, pathname]);
 
+  const freeResultAvailable = isLoaded && funnelResult?.ownerId === ownerId && funnelResult?.available === true;
+  const coreHasResult = freeResultAvailable && (pathname === '/core' || pathname.startsWith('/core/'));
   const headerState = resolvePublicHeaderState({
     pathname,
     freeResultAvailable,
