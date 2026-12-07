@@ -6173,6 +6173,25 @@ describe('pair p5 HTTP route reuse and cutover mechanism inventory', () => {
     }
   });
 
+  it('140. accepts only exact reviewed Production commits and deltas', () => {
+    const accepted = '53c961424e24dd91b1699c93054f52184378354d';
+    assert.deepEqual(verifyPairProductionAppIdentityAgainstMain(ROOT, accepted), {
+      ok: true, main_commit: accepted,
+    });
+    const previous = '916780bc312710ce9b1332376472e48cd60e0519';
+    assert.deepEqual(verifyPairProductionAppIdentityAgainstMain(ROOT, previous), {
+      ok: true, main_commit: previous,
+    });
+    for (const unreviewed of [
+      '677fc8a8935e36f80682a4956b1f6cee202c5f15',
+      'abef3f909eb7030164a0bdf61514ae8015a364f7',
+    ]) {
+      assert.deepEqual(verifyPairProductionAppIdentityAgainstMain(ROOT, unreviewed), {
+        ok: false, failed_flags: ['HOLD_PAIR_PRODUCTION_APP_MAIN_RUNTIME_DELTA'],
+      });
+    }
+  });
+
   it('139. initial read-only bootstrap exports evidence and cannot apply', async (t) => {
     const featureHead = PAIR_P5_REVIEW_BASELINE_FEATURE_HEAD_PIN;
     const sessionId = 'sess-cli-bootstrap-139';

@@ -6861,7 +6861,7 @@ export type PairProductionHttpRouteEvidence = {
 };
 
 function gitBlobShaAtCommit(root: string, commit: string, path: string): string | null {
-  const result = spawnSync('git', ['rev-parse', `${commit}:${path}`], {
+  const result = spawnSync('git', ['--no-replace-objects', 'rev-parse', `${commit}:${path}`], {
     cwd: root,
     encoding: 'utf8',
   });
@@ -6988,45 +6988,39 @@ export const PAIR_PRODUCTION_TRAFFIC_GATE_PATHS = [
   'lib/m55/compatibility/compatibilityCheckoutFulfillment.ts',
 ] as const;
 
-/** Reviewed baseline delta: governance docs and local operator tooling. */
-export const PAIR_P5_MAIN_PRODUCTION_RUNTIME_PRESERVATION_PATHS = [
-  'AGENTS.md',
-  'docs/ssot/M55_CONTROL_TOWER_OPERATIONS_MAP.md',
-  'docs/ssot/M55_DRAFT_PR_FIRST_REVIEW_MODEL_SSOT.md',
-  'docs/ssot/M55_MULTI_AGENT_PARALLEL_OPERATING_MODEL_SSOT.md',
-  'docs/ssot/README.md',
-  'scripts/ops/m55-bounded-agent-runner.mjs',
-  'scripts/ops/m55-bounded-agent-runner.test.mjs',
-] as const;
+/**
+ * Accepted raw Git diffs against the original reviewed baseline. Each digest
+ * covers the exact paths, modes and object IDs, including deletions.
+ */
+const PAIR_P5_ACCEPTED_PRODUCTION_DELTAS: ReadonlyMap<string, string> = new Map([
+  [PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT, createHash('sha256').update('').digest('hex')],
+  ['916780bc312710ce9b1332376472e48cd60e0519', '86d9780a5b118f506b77b531c3d5cbec5d288a12556dade5685cda22a809215e'],
+  ['53c961424e24dd91b1699c93054f52184378354d', '3271cee208c1cdce77636fc5fa8062a72462bc352721fbcd4aafe67ca803c7da'],
+]);
 
 export function verifyPairProductionAppIdentityAgainstMain(
   root = process.cwd(),
   mainRef = 'origin/main',
 ): { ok: true; main_commit: string } | { ok: false; failed_flags: string[] } {
   const baseline = PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT;
-  const mainRev = spawnSync('git', ['rev-parse', mainRef], { cwd: root, encoding: 'utf8' });
-  if (mainRev.status !== 0 || !mainRev.stdout.trim()) {
+  const mainRev = spawnSync('git', ['--no-replace-objects', 'rev-parse', '--verify', '--end-of-options', `${mainRef}^{commit}`], {
+    cwd: root, encoding: 'utf8',
+  });
+  const mainCommit = mainRev.stdout?.trim();
+  if (mainRev.status !== 0 || !mainCommit || !/^[0-9a-f]{40}$/.test(mainCommit)) {
     return { ok: false, failed_flags: ['HOLD_PAIR_PRODUCTION_MAIN_REF_UNOBSERVED'] };
   }
-  const mainCommit = mainRev.stdout.trim();
-  const diff = spawnSync('git', ['diff', '--name-only', `${baseline}..${mainRef}`], {
-    cwd: root,
-    encoding: 'utf8',
-  });
+  const expectedDelta = PAIR_P5_ACCEPTED_PRODUCTION_DELTAS.get(mainCommit);
+  const diff = spawnSync('git', [
+    '--no-replace-objects', 'diff', '--raw', '--no-abbrev', '--no-renames', '--no-ext-diff',
+    '-O/dev/null', '-z', baseline, mainCommit, '--',
+  ], { cwd: root });
   if (diff.status !== 0) {
     return { ok: false, failed_flags: ['HOLD_PAIR_PRODUCTION_MAIN_DELTA_UNOBSERVED'] };
   }
-  const changed = diff.stdout
-    .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0);
-  const allow = new Set<string>(PAIR_P5_MAIN_PRODUCTION_RUNTIME_PRESERVATION_PATHS);
   const failed: string[] = [];
-  for (const path of changed) {
-    if (!allow.has(path)) {
-      failed.push('HOLD_PAIR_PRODUCTION_APP_MAIN_RUNTIME_DELTA');
-      break;
-    }
+  if (!expectedDelta || createHash('sha256').update(diff.stdout).digest('hex') !== expectedDelta) {
+    failed.push('HOLD_PAIR_PRODUCTION_APP_MAIN_RUNTIME_DELTA');
   }
   for (const gatePath of PAIR_PRODUCTION_TRAFFIC_GATE_PATHS) {
     const baseBlob = gitBlobShaAtCommit(root, baseline, gatePath);

@@ -705,7 +705,7 @@ export async function runPairProductionHumanExecutorCli(
     return observedProductionDeploymentFlag;
   };
 
-  const assertProductionAppIdentity = ():
+  const assertProductionAppIdentity = (observedProductionCommit: string):
     | {
         ok: true;
         observed_main_commit: string;
@@ -724,6 +724,12 @@ export async function runPairProductionHumanExecutorCli(
     const checked = verify();
     if (!checked.ok) {
       return { ok: false, exit: finish({ ok: false, failed_flags: checked.failed_flags }) };
+    }
+    if (observedProductionCommit !== checked.main_commit) {
+      const flag = flagTrue(flags, 'initial-read-only-observation')
+        ? 'HOLD_PAIR_INITIAL_OBSERVATION_PRODUCTION_MAIN_MISMATCH'
+        : 'HOLD_PRODUCTION_DEPLOYMENT_COMMIT_MISMATCH';
+      return { ok: false, exit: finish({ ok: false, failed_flags: [flag] }) };
     }
     return {
       ok: true,
@@ -763,12 +769,9 @@ export async function runPairProductionHumanExecutorCli(
         failed_flags: ['HOLD_PAIR_OBSERVED_PRODUCTION_DEPLOYMENT_COMMIT_REQUIRED'],
       });
     }
-    const identity = assertProductionAppIdentity();
+    const identity = assertProductionAppIdentity(observedProductionDeploymentCommit);
     if (!identity.ok) return identity.exit;
     if (initialObservation) {
-      if (!syntheticProof && observedProductionDeploymentCommit !== identity.observed_main_commit) {
-        return finish({ ok: false, failed_flags: ['HOLD_PAIR_INITIAL_OBSERVATION_PRODUCTION_MAIN_MISMATCH'] });
-      }
       const latch = pairProductionExecutionLatchBlocksCommand({
         latch_root: root,
         execution_nonce_hash: '',
@@ -1101,7 +1104,7 @@ export async function runPairProductionHumanExecutorCli(
         failed_flags: ['HOLD_PAIR_OBSERVED_PRODUCTION_DEPLOYMENT_COMMIT_REQUIRED'],
       });
     }
-    const identity = assertProductionAppIdentity();
+    const identity = assertProductionAppIdentity(observedProductionDeploymentCommit);
     if (!identity.ok) return identity.exit;
 
     const manifestApply = buildPairProductionObservationSqlManifest(root);

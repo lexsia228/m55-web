@@ -329,6 +329,8 @@ Separate Human approval phrase required. Record approval hash only.
 # Authority preparation input: m55_pair_apply_observation_envelope_v1 JSON from observe (read-only SQL + catalog acquisition). Bare PairApplyObservation JSON is rejected.
 # prepare-authority-fields rejects envelopes with emit_pair_apply_observation_only, preparation_ready=false, nonempty acquisition failed_flags, or preflight identity mismatch vs computed observation.
 # Supply current feature HEAD and the independently observed Production deployment commit. Both must match the Production envelope. Supply the observed main commit separately.
+# The CLI verifies an exact reviewed main commit and its baseline-relative Git delta.
+# All live observe/apply entry points require the independently observed Production deployment commit to match that main.
 # First authorized observation, when no execution authority document exists.
 # Confirm the live Production commit matches fresh origin/main and use a new private output path.
 # This read-only session cannot authorize apply-one.
