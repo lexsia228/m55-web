@@ -310,6 +310,18 @@ function validateShellLayoutNoAutoBirthGateOnHome() {
   }
 }
 
+function countNeedle(text, needle) {
+  let count = 0;
+  let from = 0;
+  while (from < text.length) {
+    const at = text.indexOf(needle, from);
+    if (at === -1) break;
+    count += 1;
+    from = at + needle.length;
+  }
+  return count;
+}
+
 /** Stable hooks for manual / future E2E: Home = value surface only; no personal observation shelf on Home. */
 function validateHomeRegressionTestIds() {
   const panel = path.join(ROOT, 'components', 'home', 'HomePanel.tsx');
@@ -383,7 +395,7 @@ function validateHomeRegressionTestIds() {
   }
   const pairFreeSection = path.join(ROOT, 'components', 'home', 'HomePairFreeSection.tsx');
   if (!exists(pairFreeSection)) {
-    add(rel(panel), 'REGRESSION GUARD: HomePanel must mount HomePairFreeSection after self free section');
+    add(rel(panel), 'REGRESSION GUARD: HomePairFreeSection must exist for the Product Map pairDetail mount');
   } else {
     const pairFreeText = readText(pairFreeSection);
     if (!pairFreeText.includes('data-testid="m55-home-pair-free"')) {
@@ -398,14 +410,62 @@ function validateHomeRegressionTestIds() {
     if (!pairFreeText.includes('pairReadingPublicStructure')) {
       add(rel(pairFreeSection), 'REGRESSION GUARD: HomePairFreeSection must import shared pairReadingPublicStructure authority');
     }
-    if (!t.includes('HomePairFreeSection')) {
-      add(rel(panel), 'REGRESSION GUARD: HomePanel must import and render HomePairFreeSection after self free section');
+  }
+  const productMapOpen = t.indexOf('<HomeProductMap');
+  const pairDetailProp = productMapOpen === -1 ? -1 : t.indexOf('pairDetail={', productMapOpen);
+  const pairDetailClose = pairDetailProp === -1 ? -1 : t.indexOf('</>}', pairDetailProp);
+  const pairDetailSlice = pairDetailProp !== -1 && pairDetailClose !== -1
+    ? t.slice(pairDetailProp, pairDetailClose)
+    : '';
+  const freePreviewAt = t.indexOf('data-testid="m55-home-free-preview"');
+  const pairMountsInPanel = countNeedle(t, '<HomePairFreeSection');
+  const pairMountsInDetail = countNeedle(pairDetailSlice, '<HomePairFreeSection');
+  if (
+    productMapOpen === -1 ||
+    pairDetailProp === -1 ||
+    pairDetailClose === -1 ||
+    freePreviewAt === -1 ||
+    pairDetailClose >= freePreviewAt ||
+    pairMountsInDetail !== 1 ||
+    pairMountsInPanel !== 1
+  ) {
+    add(
+      rel(panel),
+      'REGRESSION GUARD: HomePanel must pass HomePairFreeSection once inside HomeProductMap pairDetail, before self free',
+    );
+  }
+  if (exists(productMap)) {
+    const mapText = readText(productMap);
+    const pairLane = mapText.indexOf('data-map-lane="pair-free"');
+    const liveStart = mapText.indexOf('pairLive ? (');
+    const liveEnd = liveStart === -1 ? -1 : mapText.indexOf(') : (', liveStart);
+    const preparingEnd = liveEnd === -1 ? -1 : mapText.indexOf(')}', liveEnd);
+    const nextLane = mapText.indexOf('data-map-lane="self-premium"');
+    const liveBranch = liveStart !== -1 && liveEnd !== -1 ? mapText.slice(liveStart, liveEnd) : '';
+    const preparingBranch = liveEnd !== -1 && preparingEnd !== -1 ? mapText.slice(liveEnd, preparingEnd) : '';
+    const detailsOpen = liveBranch.indexOf('<details className={styles.pairIntegratedDetail}>');
+    const detailsClose = detailsOpen === -1 ? -1 : liveBranch.indexOf('</details>', detailsOpen);
+    const detailsBody = detailsOpen !== -1 && detailsClose !== -1 ? liveBranch.slice(detailsOpen, detailsClose) : '';
+    if (
+      pairLane === -1 ||
+      liveStart < pairLane ||
+      liveEnd === -1 ||
+      (nextLane !== -1 && liveEnd > nextLane) ||
+      detailsOpen === -1 ||
+      !detailsBody.includes('{pairDetail}') ||
+      countNeedle(liveBranch, '{pairDetail}') !== 1 ||
+      countNeedle(preparingBranch, '{pairDetail}') !== 0 ||
+      countNeedle(mapText, '{pairDetail}') !== 1
+    ) {
+      add(
+        rel(productMap),
+        'REGRESSION GUARD: HomeProductMap must render {pairDetail} only inside the pairLive Pair Free details',
+      );
     }
   }
   const orderedLowerStages = [
     { label: 'm55-home-product-map', index: t.indexOf('data-testid="m55-home-product-map"') },
     { label: 'm55-home-free-preview', index: t.indexOf('data-testid="m55-home-free-preview"') },
-    { label: 'HomePairFreeSection', index: t.indexOf('<HomePairFreeSection') },
     { label: 'm55-home-premium-preview', index: t.indexOf('data-testid="m55-home-premium-preview"') },
     { label: 'm55-home-mechanism', index: t.indexOf('data-testid="m55-home-mechanism"') },
     { label: 'm55-home-final-cta', index: t.indexOf('data-testid="m55-home-final-cta"') },
@@ -428,7 +488,11 @@ function validateHomeRegressionTestIds() {
   const copyPath = path.join(ROOT, 'lib', 'm55', 'topFreeEntryPublicCopy.ts');
   if (exists(copyPath)) {
     const copyText = readText(copyPath);
-    if (!copyText.includes('負担が重なり始める流れを読み解く。')) {
+    const headlineAssignments = [...copyText.matchAll(/premiumHeadlineJa:\s*(['"])([\s\S]*?)\1/g)];
+    if (
+      headlineAssignments.length !== 1 ||
+      headlineAssignments[0][2] !== '自分の「なぜ」から、日々の扱い方まで。'
+    ) {
       add(rel(copyPath), 'REGRESSION GUARD: HOME premiumHeadlineJa must use commercial value-first headline copy');
     }
     if (!copyText.includes('planLightFitJa') || !copyText.includes('planFullFitJa')) {
