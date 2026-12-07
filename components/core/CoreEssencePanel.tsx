@@ -175,8 +175,8 @@ export function CoreEssencePanelBody({ isLoaded, userId: ownerId }: CoreEssenceC
   }, [isLoaded, ownerId]);
 
   const ownerKey = useMemo(
-    () => resolveFunnelStorageOwnerKey(ownerId),
-    [ownerId, profileEpoch],
+    () => (isLoaded ? resolveFunnelStorageOwnerKey(ownerId) : ''),
+    [isLoaded, ownerId, profileEpoch],
   );
 
   const ownerRebinding = isOwnerRebinding(boundOwnerKey, ownerKey, hydrated);
@@ -202,6 +202,10 @@ export function CoreEssencePanelBody({ isLoaded, userId: ownerId }: CoreEssenceC
     setRevealOperation(null);
     setProfileEditOpen(false);
     setProfileEditSaveOperation(null);
+    if (!isLoaded) {
+      setBoundOwnerKey(null);
+      return;
+    }
     const snap = hydrateCoreEssenceFromStore(ownerId);
     setUxPhase(snap.uxPhase);
     setDraftAnswers(snap.draftAnswers);
@@ -275,7 +279,7 @@ export function CoreEssencePanelBody({ isLoaded, userId: ownerId }: CoreEssenceC
   );
 
   const sealed: SealedState = useMemo(() => {
-    if (!hydrated || ownerRebinding || !isLoaded) return { kind: 'loading' };
+    if (!isLoaded || !ownerFunnelBound) return { kind: 'loading' };
     const profile = ProfileRepository.get(ownerId);
     if (!isValidBasicInfo(profile)) {
       return { kind: 'locked' };
@@ -287,7 +291,7 @@ export function CoreEssencePanelBody({ isLoaded, userId: ownerId }: CoreEssenceC
       const message = e instanceof Error ? e.message : '読み取りに失敗しました。';
       return { kind: 'error', message };
     }
-  }, [hydrated, isLoaded, ownerId, ownerRebinding, profileEpoch]);
+  }, [isLoaded, ownerFunnelBound, ownerId, profileEpoch]);
 
   const committedComplete = isCompleteFreeAnswerSet(committedAnswers);
   const questionnaireDone = isQuestionnaireCompleteForComposition(uxPhase, committedComplete);
@@ -419,10 +423,26 @@ export function CoreEssencePanelBody({ isLoaded, userId: ownerId }: CoreEssenceC
     [ownerFunnelBound, ownerId, sealed],
   );
 
+  // Pre-hydration first paint: same public chrome as locked intake, writes disabled.
+  // Do not treat this as locked/ready — no profile restore, intake submit, or owner writes.
   if (sealed.kind === 'loading') {
+    if (hydrated) {
+      return (
+        <div className={CoreExperienceStyles.page}>
+          <p className={CoreExperienceStyles.muted}>読み込み中…</p>
+        </div>
+      );
+    }
     return (
-      <div className={CoreExperienceStyles.page}>
-        <p className={CoreExperienceStyles.muted}>読み込み中…</p>
+      <div
+        className={CoreExperienceStyles.page}
+        data-testid="m55-core-public-initial-shell"
+        aria-busy="true"
+      >
+        <CoreFreeProfileIntakeSection
+          ownerId={null}
+          interactionEnabled={false}
+        />
       </div>
     );
   }
