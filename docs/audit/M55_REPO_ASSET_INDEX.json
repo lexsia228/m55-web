@@ -1,5 +1,5 @@
 {
-  "generated_at_utc": "2026-12-06T02:18:53.500721+00:00",
+  "generated_at_utc": "2026-12-08T09:21:40.744435+00:00",
   "count": 726,
   "records": [
     {
@@ -130,7 +130,7 @@
     {
       "path": "docs/ssot/M55_DECISION_LOG.md",
       "category": "ssot",
-      "bytes": 108172
+      "bytes": 112510
     },
     {
       "path": "docs/ssot/M55_DEPRECATION_MAP_20260330.md",
@@ -220,7 +220,7 @@
     {
       "path": "docs/ssot/M55_ENVIRONMENT_IDENTITY_REGISTRY_2026-05-18.md",
       "category": "ssot",
-      "bytes": 149864
+      "bytes": 167221
     },
     {
       "path": "docs/ssot/M55_ENVIRONMENT_MATRIX.md",
@@ -310,7 +310,7 @@
     {
       "path": "docs/ssot/M55_HIGH_COST_EVIDENCE_LEDGER.md",
       "category": "ssot",
-      "bytes": 14087
+      "bytes": 16740
     },
     {
       "path": "docs/ssot/M55_HOME_CLUSTER_SSOT_FREEZE_v2.md",
@@ -3240,7 +3240,7 @@
     {
       "path": "docs/ssot/M55_WORKTREE_REGISTRY.md",
       "category": "ssot",
-      "bytes": 139143
+      "bytes": 141761
     },
     {
       "path": "docs/ssot/PAYMENT_FULFILLMENT_SSOT_CANDIDATE_v1_2026-03-08.md",
