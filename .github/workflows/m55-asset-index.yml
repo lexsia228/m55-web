@@ -61,6 +61,8 @@ jobs:
           BRANCH: ${{ steps.branch.outputs.name }}
           EXISTING_PR: ${{ steps.branch.outputs.existing_pr }}
         run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git fetch origin main
           allowed_md='docs/audit/M55_REPO_ASSET_INDEX.md'
           allowed_json='docs/audit/M55_REPO_ASSET_INDEX.json'
@@ -136,8 +138,6 @@ jobs:
         run: |
           allowed_md='docs/audit/M55_REPO_ASSET_INDEX.md'
           allowed_json='docs/audit/M55_REPO_ASSET_INDEX.json'
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           if git diff --cached --quiet; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
             exit 0
