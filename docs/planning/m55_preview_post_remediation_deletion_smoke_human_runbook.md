@@ -78,7 +78,12 @@ neither credentials nor provider or database operations.
    approval bound to the observed deployment binding digest, verified subject
    SHA-256 and dedicated label. Consume the approval on the Human operations
    record before invocation. Preserve the private one-shot receipt for that
-   subject. There is no retry on uncertain or failed execution.
+   subject. The independent Human issuer uses the registered Pair P5 Ed25519
+   trust anchor. The approval envelope carries the canonical approval SHA-256
+   and a signature over canonical JSON with domain
+   `m55-pair-p5-preview-deletion:approval:v1` and the exact approval payload.
+   A matching digest or a caller-generated key alone grants no authority.
+   There is no retry on uncertain or failed execution.
 3. With that future approval only, a Human-local caller supplies the validated
    binding, separate observed binding, approval, two privately obtained subject
    identities, and existing secure STDIN connection-config bytes to
@@ -87,7 +92,8 @@ neither credentials nor provider or database operations.
    before BEGIN. The parameterized seed creates one synthetic graph across all
    six Pair tables without Stripe IDs, external calls or manual RPC. Exact
    results, ownership and relationship counts, and unchanged unrelated Pair
-   fingerprints are required before a definitive COMMIT ACK. An existing graph,
+   fingerprints are required before a definitive COMMIT ACK and a fresh
+   read-back over a separate verified connection. An existing graph,
    previous correlated deletion, duplicate receipt, mismatch or uncertain ACK
    is HOLD. Never delete a partial fixture to retry. These synthetic rows prove
    deletion coverage only.
@@ -102,7 +108,14 @@ neither credentials nor provider or database operations.
    natural signed delivery to the verified Preview endpoint. Run the bound
    integrated postcheck once using the precheck evidence. Require the existing
    correlation and unrelated-data predicates plus zero remaining Pair rows and
-   identical unrelated Pair fingerprints. Accept only
+   identical unrelated Pair fingerprints. Preserve the canonical legacy
+   precheck artifact and verify the postcheck's legacy segment registry, scope
+   digest, event watermark and exact failed-fulfillment ID counts. Record the
+   one-shot DELETE consumption before the Human action. The independent Human
+   issuer then signs the consumed receipt over the exact approval digest,
+   consumption and observation times, postcheck digest and outcome digest
+   under `m55-pair-p5-preview-deletion:consumption:v1`. An unconsumed
+   approval cannot attest completion. Accept only
    `PAIR_P5_PREVIEW_DELETION_GREEN` from that evidence. Stop on ambiguous
    acknowledgement, identity mismatch, residual data or unexpected mutation.
    No manual retry, replay, Send Example, synthetic POST or manual repair.

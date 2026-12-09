@@ -271,7 +271,7 @@ contexts AS (
   UNION ALL SELECT 'message', id::text, to_jsonb(m) FROM messages m WHERE NOT is_target
   UNION ALL SELECT 'send', id::text, to_jsonb(sc) FROM sends sc WHERE is_target IS NOT TRUE
 )
-SELECT
+  SELECT
   jsonb_build_object(
     'purchase_contexts', (SELECT count(*) FROM contexts WHERE is_target),
     'owned_reports', (SELECT count(*) FROM reports WHERE is_target),

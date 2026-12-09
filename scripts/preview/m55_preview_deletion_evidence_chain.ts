@@ -451,8 +451,15 @@ export type PairP5BoundDeletionObservation = {
     overall_predicate: boolean;
     failed_flags: string[];
     unknown_flags: string[];
-    event_watermark: { correlated_user_deleted_count: number };
-    unrelated_audited_surface: { digest_sha256: string };
+    event_watermark: { correlated_user_deleted_count: number; max_created_at: string | null };
+    unrelated_surface_registry: UnrelatedSurfaceRegistryBinding;
+    unrelated_audited_surface: { digest_sha256: string; segments: UnrelatedSegment[] };
+    postdelete: {
+      correlated_succeeded_event_count: number;
+      deletion_subject_id_valid: boolean;
+      failed_fulfillment_exact_ids_existing: number;
+      failed_fulfillment_exact_ids_scrubbed: number;
+    };
   };
   pair: PairP5FixtureObservation;
 };
@@ -461,6 +468,7 @@ export function validatePairP5DeletionObservation(
   observation: PairP5BoundDeletionObservation,
   bindingSha: string,
   subjectSha: string,
+  legacyPrecheck: PrecheckEvidence,
   precheck?: PairP5BoundDeletionObservation,
 ): ValidationResult {
   const failed: string[] = [];
@@ -471,6 +479,35 @@ export function validatePairP5DeletionObservation(
     !SHA256_RE.test(observation.catalog_sha256) || !SHA256_RE.test(bindingSha) || !SHA256_RE.test(subjectSha) ||
     !SHA256_RE.test(observation.legacy_precheck_sha256)
   ) failed.push('HOLD_PAIR_P5_OBSERVATION_BINDING');
+  const legacyResult = validatePrecheckEvidence(legacyPrecheck);
+  if (
+    !legacyResult.ready || legacyResult.sha256 !== observation.legacy_precheck_sha256 ||
+    legacyPrecheck?.final_pushed_head !== observation.feature_head ||
+    legacyPrecheck.deployment_identity !== observation.deployment_id ||
+    legacyPrecheck.postapply_catalog_identity !== observation.catalog_sha256 ||
+    legacyPrecheck.event_watermark?.correlated_user_deleted_count !== 0 ||
+    legacyPrecheck.event_watermark?.max_created_at !== null
+  ) failed.push('HOLD_PAIR_P5_LEGACY_PRECHECK_INVALID');
+  try {
+    if (
+      canonicalSha256(legacy.unrelated_surface_registry) !== canonicalSha256(M55_PREVIEW_DELETION_UNRELATED_SURFACE_REGISTRY_BINDING) ||
+      buildUnrelatedSurfaceDigest(legacy.unrelated_audited_surface.segments) !== legacy.unrelated_audited_surface.digest_sha256 ||
+      legacy.unrelated_audited_surface.digest_sha256 !== legacyPrecheck.unrelated_audited_surface_sha256
+    ) failed.push('HOLD_PAIR_P5_LEGACY_UNRELATED_PROOF');
+  } catch { failed.push('HOLD_PAIR_P5_LEGACY_UNRELATED_PROOF'); }
+  if (precheck) {
+    const observedAt = Date.parse(legacy?.event_watermark?.max_created_at ?? '');
+    const count = legacyPrecheck?.failed_fulfillments?.count;
+    if (
+      !(observedAt >= Date.parse(legacyPrecheck?.generated_at ?? '')) ||
+      legacy?.postdelete?.correlated_succeeded_event_count !== 1 ||
+      legacy?.postdelete?.deletion_subject_id_valid !== true ||
+      legacy?.postdelete?.failed_fulfillment_exact_ids_existing !== count ||
+      legacy?.postdelete?.failed_fulfillment_exact_ids_scrubbed !== count
+    ) failed.push('HOLD_PAIR_P5_LEGACY_POSTCHECK_INVALID');
+  } else if (legacy?.event_watermark?.max_created_at !== null) {
+    failed.push('HOLD_PAIR_P5_LEGACY_PRECHECK_INVALID');
+  }
   if (
     legacy?.overall_predicate !== true || legacy.failed_flags?.length !== 0 ||
     legacy.unknown_flags?.length !== 0 ||
@@ -482,7 +519,7 @@ export function validatePairP5DeletionObservation(
     failed.push('HOLD_PAIR_P5_FIXTURE_CARDINALITY_OR_RELATIONSHIP');
   }
   if (precheck) {
-    const prior = validatePairP5DeletionObservation(precheck, bindingSha, subjectSha);
+    const prior = validatePairP5DeletionObservation(precheck, bindingSha, subjectSha, legacyPrecheck);
     if (!prior.ready || observation.precheck_sha256 !== prior.sha256 ||
         observation.legacy_precheck_sha256 !== precheck.legacy_precheck_sha256 ||
         observation.feature_head !== precheck.feature_head || observation.deployment_id !== precheck.deployment_id ||
@@ -513,7 +550,7 @@ export function generatePairP5DeletionSqlPackage(
     const precheck = input.pairPrecheck;
     const legacy = input.precheckEvidence;
     if (
-      !precheck || !legacy || !validatePairP5DeletionObservation(precheck, input.bindingSha256, subjectSha).ready ||
+      !precheck || !legacy || !validatePairP5DeletionObservation(precheck, input.bindingSha256, subjectSha, legacy).ready ||
       validatePrecheckEvidence(legacy).sha256 !== precheck.legacy_precheck_sha256 ||
       precheck.feature_head !== input.finalPushedHead || precheck.deployment_id !== input.deploymentIdentity ||
       precheck.catalog_sha256 !== input.postapplyCatalogIdentity ||

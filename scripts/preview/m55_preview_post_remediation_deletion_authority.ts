@@ -3,8 +3,14 @@
  * No network, DB, Clerk, webhook, or credential access.
  */
 
-import { createHash } from 'node:crypto';
+import { createHash, createPublicKey, verify } from 'node:crypto';
 import {
+  PAIR_P5_OPERATIONAL_HUMAN_ATTESTATION_TRUST_ANCHORS,
+  PAIR_P5_OPERATIONAL_HUMAN_PUBLIC_KEY_SPKI_DER_SHA256,
+} from '../../lib/m55/previewRemoteApply/pairP5HumanPreviewUiAttestation.ts';
+import {
+  canonicalJson,
+  canonicalSha256,
   EXPECTED_BASE_HEAD,
   MIGRATION_IDENTITY,
   POSTCHECK_SQL_IDENTITY,
@@ -789,32 +795,109 @@ export type PairP5SingleUseApproval = {
   binding_sha256: string;
   subject_sha256: string;
   precheck_sha256: string | null;
-  approval_sha256: string;
   issued_at: string;
   expires_at: string;
   single_use: true;
   consumed: false;
 };
 
+export type PairP5SignedApproval = {
+  approval: PairP5SingleUseApproval;
+  approval_sha256: string;
+  signature: string;
+};
+
+export type PairP5DeletionConsumption = {
+  purpose: 'DELETE';
+  approval_sha256: string;
+  consumed: true;
+  consumed_at: string;
+  observed_at: string;
+  postcheck_sha256: string;
+  outcome_sha256: string;
+};
+
+export type PairP5SignedDeletionConsumption = {
+  receipt: PairP5DeletionConsumption;
+  signature: string;
+};
+
+const operationalAnchor = PAIR_P5_OPERATIONAL_HUMAN_ATTESTATION_TRUST_ANCHORS.find(anchor =>
+  anchor.status === 'ACTIVE' &&
+  createHash('sha256').update(Buffer.from(anchor.publicKeySpkiDerBase64, 'base64')).digest('hex') ===
+    PAIR_P5_OPERATIONAL_HUMAN_PUBLIC_KEY_SPKI_DER_SHA256,
+);
+
+export function verifyPairP5HumanDeletionSignature(
+  purpose: 'approval' | 'consumption',
+  payload: unknown,
+  signature: string,
+  // The live entry points never accept a caller-supplied trust anchor.
+  testPublicKey?: string,
+): boolean {
+  try {
+    const der = testPublicKey ?? operationalAnchor?.publicKeySpkiDerBase64;
+    if (!der || typeof signature !== 'string') return false;
+    const bytes = Buffer.from(signature, 'base64');
+    if (bytes.length !== 64 || bytes.toString('base64') !== signature) return false;
+    const key = createPublicKey({ key: Buffer.from(der, 'base64'), format: 'der', type: 'spki' });
+    return key.asymmetricKeyType === 'ed25519' && verify(
+      null, Buffer.from(canonicalJson({ domain: `m55-pair-p5-preview-deletion:${purpose}:v1`, payload })),
+      key, bytes,
+    );
+  } catch { return false; }
+}
+
 export function pairP5SingleUseApprovalHolds(
-  approval: PairP5SingleUseApproval,
+  signed: PairP5SignedApproval,
   purpose: PairP5SingleUseApproval['purpose'],
   bindingSha: string,
   subjectSha: string,
   precheckSha: string | null,
   now: Date,
+  testPublicKey?: string,
 ): string[] {
+  const approval = signed?.approval;
+  if (!approval || signed.approval_sha256 !== canonicalSha256(approval) ||
+      !verifyPairP5HumanDeletionSignature('approval', approval, signed.signature, testPublicKey)) {
+    return ['HOLD_PAIR_P5_HUMAN_APPROVAL_UNVERIFIED'];
+  }
   const issued = Date.parse(approval.issued_at);
   const expires = Date.parse(approval.expires_at);
   if (
     approval.subject_label !== 'M55_PAIR_P5_PREVIEW_DELETE_01' || approval.purpose !== purpose ||
     approval.binding_sha256 !== bindingSha || approval.subject_sha256 !== subjectSha ||
-    approval.precheck_sha256 !== precheckSha || !/^[0-9a-f]{64}$/.test(subjectSha) ||
-    !/^[0-9a-f]{64}$/.test(bindingSha) ||
+    approval.precheck_sha256 !== precheckSha ||
+    !/^[0-9a-f]{64}$/.test(subjectSha) || !/^[0-9a-f]{64}$/.test(bindingSha) ||
     (purpose === 'DELETE' ? !precheckSha || !/^[0-9a-f]{64}$/.test(precheckSha) : precheckSha !== null) ||
-    !/^[0-9a-f]{64}$/.test(approval.approval_sha256) ||
     !(issued <= now.getTime() && now.getTime() < expires) ||
     approval.single_use !== true || approval.consumed !== false
   ) return ['HOLD_PAIR_P5_SINGLE_USE_APPROVAL_INVALID'];
+  return [];
+}
+
+export function pairP5DeletionConsumptionHolds(
+  signed: PairP5SignedDeletionConsumption,
+  approval: PairP5SignedApproval,
+  postcheckSha: string | null,
+  outcomeSha: string,
+  now: Date,
+  testPublicKey?: string,
+): string[] {
+  const receipt = signed?.receipt;
+  if (!receipt || !verifyPairP5HumanDeletionSignature('consumption', receipt, signed.signature, testPublicKey)) {
+    return ['HOLD_PAIR_P5_DELETE_CONSUMPTION_UNVERIFIED'];
+  }
+  const consumedAt = Date.parse(receipt.consumed_at);
+  const observedAt = Date.parse(receipt.observed_at);
+  const issuedAt = Date.parse(approval?.approval?.issued_at);
+  const expiresAt = Date.parse(approval?.approval?.expires_at);
+  if (
+    receipt.purpose !== 'DELETE' || receipt.consumed !== true ||
+    receipt.approval_sha256 !== approval?.approval_sha256 ||
+    !postcheckSha || receipt.postcheck_sha256 !== postcheckSha ||
+    receipt.outcome_sha256 !== outcomeSha ||
+    !(issuedAt <= consumedAt && consumedAt <= observedAt && observedAt < expiresAt && observedAt <= now.getTime())
+  ) return ['HOLD_PAIR_P5_DELETE_CONSUMPTION_MISMATCH'];
   return [];
 }
