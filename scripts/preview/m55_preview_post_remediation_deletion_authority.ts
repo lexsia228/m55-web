@@ -828,15 +828,13 @@ const operationalAnchor = PAIR_P5_OPERATIONAL_HUMAN_ATTESTATION_TRUST_ANCHORS.fi
     PAIR_P5_OPERATIONAL_HUMAN_PUBLIC_KEY_SPKI_DER_SHA256,
 );
 
-export function verifyPairP5HumanDeletionSignature(
+function verifyPairP5HumanDeletionSignature(
   purpose: 'approval' | 'consumption',
   payload: unknown,
   signature: string,
-  // The live entry points never accept a caller-supplied trust anchor.
-  testPublicKey?: string,
 ): boolean {
   try {
-    const der = testPublicKey ?? operationalAnchor?.publicKeySpkiDerBase64;
+    const der = operationalAnchor?.publicKeySpkiDerBase64;
     if (!der || typeof signature !== 'string') return false;
     const bytes = Buffer.from(signature, 'base64');
     if (bytes.length !== 64 || bytes.toString('base64') !== signature) return false;
@@ -855,12 +853,13 @@ export function pairP5SingleUseApprovalHolds(
   subjectSha: string,
   precheckSha: string | null,
   now: Date,
-  testPublicKey?: string,
 ): string[] {
   const approval = signed?.approval;
-  if (!approval || signed.approval_sha256 !== canonicalSha256(approval) ||
-      !verifyPairP5HumanDeletionSignature('approval', approval, signed.signature, testPublicKey)) {
-    return ['HOLD_PAIR_P5_HUMAN_APPROVAL_UNVERIFIED'];
+  if (!approval) return ['HOLD_PAIR_P5_HUMAN_APPROVAL_UNVERIFIED'];
+  const failed: string[] = [];
+  if (signed.approval_sha256 !== canonicalSha256(approval) ||
+      !verifyPairP5HumanDeletionSignature('approval', approval, signed.signature)) {
+    failed.push('HOLD_PAIR_P5_HUMAN_APPROVAL_UNVERIFIED');
   }
   const issued = Date.parse(approval.issued_at);
   const expires = Date.parse(approval.expires_at);
@@ -872,8 +871,8 @@ export function pairP5SingleUseApprovalHolds(
     (purpose === 'DELETE' ? !precheckSha || !/^[0-9a-f]{64}$/.test(precheckSha) : precheckSha !== null) ||
     !(issued <= now.getTime() && now.getTime() < expires) ||
     approval.single_use !== true || approval.consumed !== false
-  ) return ['HOLD_PAIR_P5_SINGLE_USE_APPROVAL_INVALID'];
-  return [];
+  ) failed.push('HOLD_PAIR_P5_SINGLE_USE_APPROVAL_INVALID');
+  return failed;
 }
 
 export function pairP5DeletionConsumptionHolds(
@@ -882,11 +881,12 @@ export function pairP5DeletionConsumptionHolds(
   postcheckSha: string | null,
   outcomeSha: string,
   now: Date,
-  testPublicKey?: string,
 ): string[] {
   const receipt = signed?.receipt;
-  if (!receipt || !verifyPairP5HumanDeletionSignature('consumption', receipt, signed.signature, testPublicKey)) {
-    return ['HOLD_PAIR_P5_DELETE_CONSUMPTION_UNVERIFIED'];
+  if (!receipt) return ['HOLD_PAIR_P5_DELETE_CONSUMPTION_UNVERIFIED'];
+  const failed: string[] = [];
+  if (!verifyPairP5HumanDeletionSignature('consumption', receipt, signed.signature)) {
+    failed.push('HOLD_PAIR_P5_DELETE_CONSUMPTION_UNVERIFIED');
   }
   const consumedAt = Date.parse(receipt.consumed_at);
   const observedAt = Date.parse(receipt.observed_at);
@@ -898,6 +898,6 @@ export function pairP5DeletionConsumptionHolds(
     !postcheckSha || receipt.postcheck_sha256 !== postcheckSha ||
     receipt.outcome_sha256 !== outcomeSha ||
     !(issuedAt <= consumedAt && consumedAt <= observedAt && observedAt < expiresAt && observedAt <= now.getTime())
-  ) return ['HOLD_PAIR_P5_DELETE_CONSUMPTION_MISMATCH'];
-  return [];
+  ) failed.push('HOLD_PAIR_P5_DELETE_CONSUMPTION_MISMATCH');
+  return failed;
 }

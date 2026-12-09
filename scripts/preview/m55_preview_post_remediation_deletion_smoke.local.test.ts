@@ -2,6 +2,11 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { createRequire } from 'node:module';
+import { runInNewContext } from 'node:vm';
+import { pathToFileURL } from 'node:url';
+import ts from 'typescript';
+import { spawnSync } from 'node:child_process';
 import { createPrivateKey, sign } from 'node:crypto';
 import { generatePairP5HumanAttestationTestKeyMaterialForTestsOnly } from '../../lib/m55/previewRemoteApply/pairP5HumanPreviewUiAttestation.ts';
 import { join } from 'node:path';
@@ -668,7 +673,7 @@ describe('Pair P5 dedicated deletion delta', () => {
       await import('./m55_preview_post_remediation_deletion_authority.ts');
     const { PAIR_P5_DELETION_SUBJECT, PAIR_P5_FIXTURE_COUNT_KEYS, validatePairP5DeletionObservation,
       buildPairP5DeletionObservationSql } = await import('./m55_preview_deletion_evidence_chain.ts');
-    const { classifyPairP5DeletionEvidence, exercisePairP5ClassificationForTestsOnly } = await import('./m55_preview_post_remediation_deletion_smoke.ts');
+    const { classifyPairP5DeletionEvidence } = await import('./m55_preview_post_remediation_deletion_smoke.ts');
     assert.equal(SUBJECT_LABEL, 'M55_PREVIEW_DELETE_POST_REMEDIATION_01');
     assert.equal(EXPECTED_BASE_HEAD, 'c5cae11010c29fe9f8207bc5891338a723a51a3b');
     assert.match(readFileSync(RUNBOOK_PATH, 'utf8'), /CLOSED_WITH_LIMITATION \/ NO_REPLAY/u);
@@ -749,9 +754,11 @@ describe('Pair P5 dedicated deletion delta', () => {
       now: new Date('2026-12-09T00:30:00Z'),
       ...outcome,
     };
-    const classify = (value: typeof candidate) => exercisePairP5ClassificationForTestsOnly(value, signer.publicKey);
-    assert.equal(classify(candidate).classification, 'PAIR_P5_PREVIEW_DELETION_GREEN');
-    assert.ok(classifyPairP5DeletionEvidence(candidate).failed_flags.includes('HOLD_PAIR_P5_HUMAN_APPROVAL_UNVERIFIED'));
+    const classify = classifyPairP5DeletionEvidence;
+    const synthetic = classify(candidate);
+    assert.equal(synthetic.classification, 'HOLD');
+    assert.ok(synthetic.failed_flags.includes('HOLD_PAIR_P5_HUMAN_APPROVAL_UNVERIFIED'));
+    assert.ok(synthetic.failed_flags.includes('HOLD_PAIR_P5_DELETE_CONSUMPTION_UNVERIFIED'));
     assert.ok(classify({ ...candidate, approval: { ...candidate.approval, approval_sha256: '3'.repeat(64) } })
       .failed_flags.includes('HOLD_PAIR_P5_HUMAN_APPROVAL_UNVERIFIED'));
     assert.ok(classify({ ...candidate, consumption: undefined as never })
@@ -887,16 +894,15 @@ describe('Pair P5 dedicated deletion delta', () => {
   });
 });
 
-it('Pair P5 seed execution requires signed approval, consumes the receipt and verifies a fresh committed snapshot', async () => {
+it('Pair P5 operational seed rejects synthetic keys and clients even with the test environment flag', async () => {
   const { FakeExecutionPgClient } = await import('../../lib/m55/previewRemoteApply/remoteExecutionPgTransport.ts');
-  const { exercisePairP5SeedWithFixturesForTestsOnly, seedAuthorizedPairP5Fixture } =
+  const { seedAuthorizedPairP5Fixture } =
     await import('./m55_preview_post_remediation_deletion_smoke.ts');
   const { PAIR_P5_PREVIEW_ALIAS, PAIR_P5_PREVIEW_BRANCH, PAIR_P5_PREVIEW_REF, PAIR_P5_PREVIEW_WEBHOOK_URL } =
     await import('./m55_preview_post_remediation_deletion_authority.ts');
-  const { PAIR_P5_DELETION_SUBJECT, PAIR_P5_FIXTURE_COUNT_KEYS } = await import('./m55_preview_deletion_evidence_chain.ts');
+  const { PAIR_P5_DELETION_SUBJECT } = await import('./m55_preview_deletion_evidence_chain.ts');
   const { SESSION_POOLER_HOST, TLS_TRUST_PROFILE } = await import('../../lib/m55/previewRemoteApply/remoteConnectionAuthority.ts');
   const signer = pairP5TestSigner();
-  const now = () => new Date('2026-12-09T00:00:00Z');
   const subjectId = 'user_PairP5SeedMock';
   const binding = {
     feature_head: '1'.repeat(40), deployment_id: 'dpl_fixturemock01', deployment_commit: '1'.repeat(40),
@@ -910,7 +916,7 @@ it('Pair P5 seed execution requires signed approval, consumes the receipt and ve
   const approval = {
     purpose: 'FIXTURE_SEED' as const, subject_label: PAIR_P5_DELETION_SUBJECT, binding_sha256: canonicalSha256(binding),
     subject_sha256: sha256Hex(subjectId), precheck_sha256: null,
-    issued_at: '2026-12-08T23:50:00Z', expires_at: '2026-12-09T00:10:00Z',
+    issued_at: new Date(Date.now() - 60_000).toISOString(), expires_at: new Date(Date.now() + 60_000).toISOString(),
     single_use: true as const, consumed: false as const,
   };
   const signApproval = (payload: typeof approval) => ({
@@ -920,7 +926,81 @@ it('Pair P5 seed execution requires signed approval, consumes the receipt and ve
     approved: binding, observed: binding, subjectId, verifiedDevelopmentSubjectId: subjectId,
     approval: signApproval(approval), connectionConfig: Buffer.from('fixture-test-placeholder'),
   });
-  const config = { host: SESSION_POOLER_HOST, port: 5432, database: 'postgres', user: 'fixture',
+  const client = new FakeExecutionPgClient({
+    host: SESSION_POOLER_HOST, port: 5432, database: 'postgres', user: 'fixture',
+    password: 'not-a-credential', sslmode: 'require', tlsCaPem: '',
+    tlsTrustProfile: TLS_TRUST_PROFILE, tlsServerName: SESSION_POOLER_HOST, connectionTimeoutMillis: 5000,
+  });
+  const prior = process.env.NODE_TEST_CONTEXT;
+  process.env.NODE_TEST_CONTEXT = 'spoofed-by-caller';
+  try {
+    const request = { ...input(), testPublicKey: signer.publicKey, clients: [client, client] };
+    assert.deepEqual(await seedAuthorizedPairP5Fixture(request), {
+      ok: false, failed_flags: ['HOLD_PAIR_P5_HUMAN_APPROVAL_UNVERIFIED'],
+    });
+    assert.ok(request.connectionConfig.every(byte => byte === 0));
+    assert.deepEqual(client.calls, []);
+    const expired = signApproval({ ...approval, expires_at: '2026-01-01T00:00:00Z' });
+    const denied = await seedAuthorizedPairP5Fixture({ ...input(), approval: expired });
+    assert.ok(!denied.ok && denied.failed_flags.includes('HOLD_PAIR_P5_SINGLE_USE_APPROVAL_INVALID'));
+    assert.deepEqual(await seedAuthorizedPairP5Fixture({
+      ...input(), verifiedDevelopmentSubjectId: 'user_AnotherFixture',
+    }), { ok: false, failed_flags: ['HOLD_PAIR_P5_FIXTURE_OWNER_MISMATCH'] });
+  } finally {
+    if (prior === undefined) delete process.env.NODE_TEST_CONTEXT;
+    else process.env.NODE_TEST_CONTEXT = prior;
+  }
+});
+
+it('Pair P5 modules expose no synthetic authority or seed adapter to non-test consumers', () => {
+  const code = `
+    import assert from 'node:assert/strict';
+    import * as smoke from './scripts/preview/m55_preview_post_remediation_deletion_smoke.ts';
+    import * as authority from './scripts/preview/m55_preview_post_remediation_deletion_authority.ts';
+    for (const value of [smoke, authority]) {
+      assert.ok(Object.keys(value).every(key => !/ForTestsOnly|TestContext|^exercise/i.test(key)));
+    }
+    assert.equal(authority.verifyPairP5HumanDeletionSignature, undefined);
+  `;
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  const result = spawnSync(process.execPath, ['--import', 'tsx', '--input-type=module', '-e', code], { env, encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+});
+
+it('Pair P5 isolated seed transport preserves receipt, commit, readback and cleanup checks', async () => {
+  const { FakeExecutionPgClient } = await import('../../lib/m55/previewRemoteApply/remoteExecutionPgTransport.ts');
+  type SeedOperation = typeof import('./m55_preview_post_remediation_deletion_smoke.ts').seedAuthorizedPairP5Fixture;
+  const { PAIR_P5_PREVIEW_ALIAS, PAIR_P5_PREVIEW_BRANCH, PAIR_P5_PREVIEW_REF, PAIR_P5_PREVIEW_WEBHOOK_URL } =
+    await import('./m55_preview_post_remediation_deletion_authority.ts');
+  const { PAIR_P5_DELETION_SUBJECT, PAIR_P5_FIXTURE_COUNT_KEYS } = await import('./m55_preview_deletion_evidence_chain.ts');
+  const { SESSION_POOLER_HOST, TLS_TRUST_PROFILE } = await import('../../lib/m55/previewRemoteApply/remoteConnectionAuthority.ts');
+  const signer = pairP5TestSigner();
+  const now = Date.now();
+  const subjectId = 'user_PairP5SeedMock';
+  const binding = {
+    feature_head: '1'.repeat(40), deployment_id: 'dpl_fixturemock01', deployment_commit: '1'.repeat(40),
+    deployment_ready: true, vercel_project: 'm55-webv2', environment: 'Preview',
+    branch: PAIR_P5_PREVIEW_BRANCH, alias: PAIR_P5_PREVIEW_ALIAS, alias_deployment_id: 'dpl_fixturemock01',
+    supabase_ref: PAIR_P5_PREVIEW_REF, clerk_instance_id: 'ins_test', clerk_environment: 'Development',
+    clerk_endpoint_id: 'ep_test', webhook_url: PAIR_P5_PREVIEW_WEBHOOK_URL, signing_secret_preview_scope_exact: true,
+    supabase_preview_runtime_exact: true, natural_delivery_destination_count: 1,
+    production_binding: false, catalog_sha256: '2'.repeat(64),
+  };
+  const approval = {
+    purpose: 'FIXTURE_SEED' as const, subject_label: PAIR_P5_DELETION_SUBJECT, binding_sha256: canonicalSha256(binding),
+    subject_sha256: sha256Hex(subjectId), precheck_sha256: null,
+    issued_at: new Date(now - 60_000).toISOString(), expires_at: new Date(now + 60_000).toISOString(),
+    single_use: true as const, consumed: false as const,
+  };
+  const signApproval = (payload: typeof approval) => ({
+    approval: payload, approval_sha256: canonicalSha256(payload), signature: signer.signature('approval', payload),
+  });
+  const input = () => ({
+    approved: binding, observed: binding, subjectId, verifiedDevelopmentSubjectId: subjectId,
+    approval: signApproval(approval), connectionConfig: Buffer.from('fixture-test-placeholder'),
+  });
+  const config = { host: SESSION_POOLER_HOST, port: 5432, database: 'postgres', user: `postgres.${PAIR_P5_PREVIEW_REF}`,
     password: 'not-a-credential', sslmode: 'require' as const, tlsCaPem: '',
     tlsTrustProfile: TLS_TRUST_PROFILE, tlsServerName: SESSION_POOLER_HOST, connectionTimeoutMillis: 5000 };
   const counts = (count: number) => Object.fromEntries(PAIR_P5_FIXTURE_COUNT_KEYS.map(key => [key, count]));
@@ -951,47 +1031,76 @@ it('Pair P5 seed execution requires signed approval, consumes the receipt and ve
   };
   const root = mkdtempSync(join(tmpdir(), 'm55-p5-seed-mock-'));
   try {
-    const context = (name: string, clients = fixture()) => ({
-      clients, now, publicKey: signer.publicKey, receiptDir: join(root, name),
-    });
-    const denied = context('denied');
-    const fresh = input();
-    assert.deepEqual(await seedAuthorizedPairP5Fixture(input()), {
-      ok: false, failed_flags: ['HOLD_PAIR_P5_HUMAN_APPROVAL_UNVERIFIED'],
-    });
-    assert.deepEqual(await exercisePairP5SeedWithFixturesForTestsOnly({
-      ...fresh, approval: { ...fresh.approval, signature: '' },
-    }, denied), { ok: false, failed_flags: ['HOLD_PAIR_P5_HUMAN_APPROVAL_UNVERIFIED'] });
-    assert.deepEqual(denied.clients[0].calls, []);
-    const expired = signApproval({ ...approval, expires_at: '2026-12-08T23:55:00Z' });
-    assert.deepEqual(await exercisePairP5SeedWithFixturesForTestsOnly({ ...input(), approval: expired }, denied),
-      { ok: false, failed_flags: ['HOLD_PAIR_P5_SINGLE_USE_APPROVAL_INVALID'] });
-    assert.deepEqual(await exercisePairP5SeedWithFixturesForTestsOnly({
-      ...input(), verifiedDevelopmentSubjectId: 'user_AnotherFixture',
-    }, denied), { ok: false, failed_flags: ['HOLD_PAIR_P5_FIXTURE_OWNER_MISMATCH'] });
-
+    const context = (name: string, clients = fixture()) => {
+      const receiptDir = join(root, name, '.m55-pair-p5-preview-deletion');
+      const testHome = join(root, name);
+      const repoRequire = createRequire(ORCHESTRATOR_PATH);
+      const code = ts.transpileModule(
+        readFileSync(ORCHESTRATOR_PATH, 'utf8').replaceAll('import.meta.url', JSON.stringify(pathToFileURL(ORCHESTRATOR_PATH).href)),
+        { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } },
+      ).outputText;
+      // This isolated TS copy can only use fake transport. The production
+      // module has no trust-anchor override and is never patched by this test.
+      let nextClient = 0;
+      const allowed = new Set([
+        'node:fs', 'node:path', './m55_preview_deletion_evidence_chain.ts',
+        '../../lib/m55/previewRemoteApply/remoteConnectionAuthority.ts',
+      ]);
+      const localRequire = (specifier: string) => {
+        switch (specifier) {
+          case 'node:child_process': return { execFileSync: () => binding.feature_head };
+          case 'node:os': return { homedir: () => testHome };
+          case '../../lib/m55/previewRemoteApply/remoteExecutionPgTransport.ts':
+            return { createDefaultExecutionPgClient: () => {
+              const client = clients[nextClient++];
+              assert.ok(client instanceof FakeExecutionPgClient);
+              return client;
+            } };
+          case '../../lib/m55/previewRemoteApply/remoteExecutionCredentialAcquirer.ts':
+            return { parseSecureStdinConnectionConfig: () => ({ ok: true, secrets: config }) };
+          case './m55_preview_post_remediation_deletion_authority.ts':
+            return { ...repoRequire(specifier),
+              pairP5SingleUseApprovalHolds: (signed: ReturnType<typeof signApproval>) =>
+                canonicalSha256(signed.approval) === signed.approval_sha256 &&
+                signApproval(signed.approval).signature === signed.signature
+                  ? [] : ['HOLD_FIXTURE_TEST_SIGNATURE_INVALID'],
+            };
+          default:
+            assert.ok(allowed.has(specifier), `unexpected fixture dependency ${specifier}`);
+            return repoRequire(specifier);
+        }
+      };
+      const exports: { seedAuthorizedPairP5Fixture?: SeedOperation } = {};
+      runInNewContext(code, {
+        exports, require: localRequire, URL, Buffer, process: { argv: [], getuid: process.getuid },
+      });
+      assert.ok(exports.seedAuthorizedPairP5Fixture);
+      const seed = exports.seedAuthorizedPairP5Fixture;
+      const run: SeedOperation = async input => structuredClone(await seed(input));
+      return { clients, receiptDir, run };
+    };
     const good = context('good');
-    assert.deepEqual(await exercisePairP5SeedWithFixturesForTestsOnly(input(), good), { ok: true });
+    assert.deepEqual(await good.run(input()), { ok: true });
     assert.ok(good.clients[0].calls.includes('commit'));
     assert.deepEqual(good.clients[1].calls, ['connect', 'query', 'query', 'close']);
     const receipt = JSON.parse(readFileSync(join(good.receiptDir, sha256Hex(subjectId)), 'utf8'));
     assert.equal(receipt.consumed, true);
     assert.equal(receipt.approval_sha256, signApproval(approval).approval_sha256);
     const retry = context('good');
-    assert.deepEqual(await exercisePairP5SeedWithFixturesForTestsOnly(input(), retry),
+    assert.deepEqual(await retry.run(input()),
       { ok: false, failed_flags: ['HOLD_PAIR_P5_FIXTURE_ONE_SHOT_UNAVAILABLE'] });
     assert.deepEqual(retry.clients[0].calls, []);
 
     const ambiguous = context('ambiguous', fixture({ ambiguous: true }));
-    assert.deepEqual(await exercisePairP5SeedWithFixturesForTestsOnly(input(), ambiguous),
+    assert.deepEqual(await ambiguous.run(input()),
       { ok: false, failed_flags: ['HOLD_PAIR_P5_FIXTURE_COMMIT_UNCONFIRMED'] });
     assert.deepEqual(ambiguous.clients[1].calls, []);
     const changed = context('changed', fixture({ badPostcommit: true, cleanupFails: true }));
-    assert.deepEqual(await exercisePairP5SeedWithFixturesForTestsOnly(input(), changed), {
+    assert.deepEqual(await changed.run(input()), {
       ok: false, failed_flags: ['HOLD_PAIR_P5_FIXTURE_POSTCOMMIT_UNVERIFIED', 'HOLD_PAIR_P5_FIXTURE_CLOSE_UNCONFIRMED'],
     });
     const rejected = context('rejected', fixture({ rejected: true, cleanupFails: true }));
-    assert.deepEqual(await exercisePairP5SeedWithFixturesForTestsOnly(input(), rejected), {
+    assert.deepEqual(await rejected.run(input()), {
       ok: false, failed_flags: ['HOLD_PAIR_P5_FIXTURE_SEED_REJECTED', 'HOLD_PAIR_P5_FIXTURE_ROLLBACK_UNCONFIRMED'],
     });
     assert.equal(rejected.clients[0].calls.includes('commit'), false);
