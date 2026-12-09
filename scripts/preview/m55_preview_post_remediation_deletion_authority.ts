@@ -727,3 +727,94 @@ export function validatePreviewDeletionExternalAuthority(
 export function sourceHeadIsBaseOnly(head: string): boolean {
   return head === EXPECTED_BASE_FEATURE_HEAD;
 }
+
+/** Separate Pair scope. Legacy authority and historical verdicts remain unchanged. */
+export const PAIR_P5_PREVIEW_BRANCH = 'feat/m55-pair-p5-owned-state-identity-v1';
+export const PAIR_P5_PREVIEW_ALIAS = 'm55-webv2-git-feat-m55-pair-p5-owned-state-20d373-m55-official.vercel.app';
+export const PAIR_P5_PREVIEW_REF = 'sbogwyzldjxxouhqtpnq';
+export const PAIR_P5_PREVIEW_WEBHOOK_URL = `https://${PAIR_P5_PREVIEW_ALIAS}/api/clerk/webhook`;
+
+export type PairP5PreviewBinding = {
+  feature_head: string;
+  deployment_id: string;
+  deployment_commit: string;
+  deployment_ready: boolean;
+  vercel_project: string;
+  environment: string;
+  branch: string;
+  alias: string;
+  alias_deployment_id: string;
+  supabase_ref: string;
+  clerk_instance_id: string;
+  clerk_environment: string;
+  clerk_endpoint_id: string;
+  webhook_url: string;
+  signing_secret_preview_scope_exact: boolean;
+  supabase_preview_runtime_exact: boolean;
+  natural_delivery_destination_count: number;
+  production_binding: boolean;
+  catalog_sha256: string;
+};
+
+export function pairP5PreviewBindingHolds(
+  approved: PairP5PreviewBinding,
+  observed: PairP5PreviewBinding,
+): string[] {
+  if (Object.entries(approved).some(([key, value]) => observed[key as keyof PairP5PreviewBinding] !== value)) {
+    return ['HOLD_PAIR_P5_PREVIEW_BINDING_DRIFT'];
+  }
+  if (
+    !/^[0-9a-f]{40}$/.test(observed.feature_head) ||
+    observed.deployment_commit !== observed.feature_head ||
+    !/^dpl_[A-Za-z0-9]{8,}$/.test(observed.deployment_id) ||
+    observed.alias_deployment_id !== observed.deployment_id ||
+    observed.deployment_ready !== true || observed.vercel_project !== 'm55-webv2' ||
+    observed.environment !== 'Preview' || observed.branch !== PAIR_P5_PREVIEW_BRANCH ||
+    observed.alias !== PAIR_P5_PREVIEW_ALIAS || observed.supabase_ref !== PAIR_P5_PREVIEW_REF ||
+    observed.clerk_environment !== 'Development' ||
+    !/^ins_[A-Za-z0-9]+$/.test(observed.clerk_instance_id) ||
+    !/^ep_[A-Za-z0-9]+$/.test(observed.clerk_endpoint_id) ||
+    observed.webhook_url !== PAIR_P5_PREVIEW_WEBHOOK_URL ||
+    observed.signing_secret_preview_scope_exact !== true ||
+    observed.supabase_preview_runtime_exact !== true ||
+    observed.natural_delivery_destination_count !== 1 || observed.production_binding !== false ||
+    !/^[0-9a-f]{64}$/.test(observed.catalog_sha256)
+  ) return ['HOLD_PAIR_P5_PREVIEW_BINDING_INVALID'];
+  return [];
+}
+
+export type PairP5SingleUseApproval = {
+  purpose: 'FIXTURE_SEED' | 'DELETE';
+  subject_label: 'M55_PAIR_P5_PREVIEW_DELETE_01';
+  binding_sha256: string;
+  subject_sha256: string;
+  precheck_sha256: string | null;
+  approval_sha256: string;
+  issued_at: string;
+  expires_at: string;
+  single_use: true;
+  consumed: false;
+};
+
+export function pairP5SingleUseApprovalHolds(
+  approval: PairP5SingleUseApproval,
+  purpose: PairP5SingleUseApproval['purpose'],
+  bindingSha: string,
+  subjectSha: string,
+  precheckSha: string | null,
+  now: Date,
+): string[] {
+  const issued = Date.parse(approval.issued_at);
+  const expires = Date.parse(approval.expires_at);
+  if (
+    approval.subject_label !== 'M55_PAIR_P5_PREVIEW_DELETE_01' || approval.purpose !== purpose ||
+    approval.binding_sha256 !== bindingSha || approval.subject_sha256 !== subjectSha ||
+    approval.precheck_sha256 !== precheckSha || !/^[0-9a-f]{64}$/.test(subjectSha) ||
+    !/^[0-9a-f]{64}$/.test(bindingSha) ||
+    (purpose === 'DELETE' ? !precheckSha || !/^[0-9a-f]{64}$/.test(precheckSha) : precheckSha !== null) ||
+    !/^[0-9a-f]{64}$/.test(approval.approval_sha256) ||
+    !(issued <= now.getTime() && now.getTime() < expires) ||
+    approval.single_use !== true || approval.consumed !== false
+  ) return ['HOLD_PAIR_P5_SINGLE_USE_APPROVAL_INVALID'];
+  return [];
+}

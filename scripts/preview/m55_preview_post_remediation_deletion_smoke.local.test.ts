@@ -645,3 +645,195 @@ describe('runbook and scope', () => {
     assert.doesNotMatch(self, /\.todo\(/);
   });
 });
+
+describe('Pair P5 dedicated deletion delta', () => {
+  it('binds the dedicated pre/post evidence, keeps the old subject, and rejects missing proof and forbidden operations', async () => {
+    const { pairP5PreviewBindingHolds, PAIR_P5_PREVIEW_ALIAS, PAIR_P5_PREVIEW_WEBHOOK_URL,
+      PAIR_P5_PREVIEW_BRANCH, PAIR_P5_PREVIEW_REF } =
+      await import('./m55_preview_post_remediation_deletion_authority.ts');
+    const { PAIR_P5_DELETION_SUBJECT, PAIR_P5_FIXTURE_COUNT_KEYS, validatePairP5DeletionObservation,
+      buildPairP5DeletionObservationSql } = await import('./m55_preview_deletion_evidence_chain.ts');
+    const { classifyPairP5DeletionEvidence } = await import('./m55_preview_post_remediation_deletion_smoke.ts');
+    assert.equal(SUBJECT_LABEL, 'M55_PREVIEW_DELETE_POST_REMEDIATION_01');
+    assert.equal(EXPECTED_BASE_HEAD, 'c5cae11010c29fe9f8207bc5891338a723a51a3b');
+    assert.match(readFileSync(RUNBOOK_PATH, 'utf8'), /CLOSED_WITH_LIMITATION \/ NO_REPLAY/u);
+    const binding = {
+      feature_head: 'a'.repeat(40), deployment_id: 'dpl_test012345', deployment_commit: 'a'.repeat(40),
+      deployment_ready: true, vercel_project: 'm55-webv2', environment: 'Preview',
+      branch: PAIR_P5_PREVIEW_BRANCH, alias: PAIR_P5_PREVIEW_ALIAS, alias_deployment_id: 'dpl_test012345',
+      supabase_ref: PAIR_P5_PREVIEW_REF, clerk_instance_id: 'ins_test', clerk_environment: 'Development',
+      clerk_endpoint_id: 'ep_test', webhook_url: PAIR_P5_PREVIEW_WEBHOOK_URL, signing_secret_preview_scope_exact: true,
+      supabase_preview_runtime_exact: true, natural_delivery_destination_count: 1,
+      production_binding: false, catalog_sha256: 'b'.repeat(64),
+    };
+    assert.deepEqual(pairP5PreviewBindingHolds(binding, binding), []);
+    assert.deepEqual(pairP5PreviewBindingHolds(binding, { ...binding, alias_deployment_id: 'dpl_other000' }),
+      ['HOLD_PAIR_P5_PREVIEW_BINDING_DRIFT']);
+    for (const wrong of [
+      { ...binding, environment: 'Production' }, { ...binding, supabase_ref: 'wrong-project' },
+      { ...binding, natural_delivery_destination_count: 2 }, { ...binding, clerk_environment: 'Production' },
+    ]) assert.deepEqual(pairP5PreviewBindingHolds(wrong, wrong), ['HOLD_PAIR_P5_PREVIEW_BINDING_INVALID']);
+    const bindingSha = canonicalSha256(binding);
+    const subject = 'c'.repeat(64);
+    const counts = (count: number) =>
+      Object.fromEntries(PAIR_P5_FIXTURE_COUNT_KEYS.map(key => [key, count])) as
+      Record<(typeof PAIR_P5_FIXTURE_COUNT_KEYS)[number], number>;
+    const pre = {
+      feature_head: binding.feature_head, deployment_id: binding.deployment_id, catalog_sha256: binding.catalog_sha256,
+      binding_sha256: bindingSha, subject_sha256: subject, precheck_sha256: null,
+      legacy_precheck_sha256: 'f'.repeat(64),
+      legacy: { scenario_mode: 'PRE_DELETE_DEPLOYMENT_SUBJECT' as const, overall_predicate: true,
+        failed_flags: [], unknown_flags: [], event_watermark: { correlated_user_deleted_count: 0 },
+        unrelated_audited_surface: { digest_sha256: 'd'.repeat(64) } },
+      pair: { counts: counts(1), exact_graphs: 1, unrelated_sha256: 'e'.repeat(64) },
+    };
+    const preResult = validatePairP5DeletionObservation(pre, bindingSha, subject);
+    assert.ok(preResult.ready && preResult.sha256);
+    const post = {
+      ...pre, precheck_sha256: preResult.sha256,
+      legacy: { ...pre.legacy, scenario_mode: 'INTEGRATED_PREVIEW_DELETION_CLOSURE' as const,
+        event_watermark: { correlated_user_deleted_count: 1 } },
+      pair: { ...pre.pair, counts: counts(0), exact_graphs: 0 },
+    };
+    const candidate = {
+      approved: binding, observed: binding, precheck: pre, postcheck: post,
+      approval: {
+        purpose: 'DELETE' as const, subject_label: PAIR_P5_DELETION_SUBJECT, binding_sha256: bindingSha,
+        subject_sha256: subject, precheck_sha256: preResult.sha256, approval_sha256: '1'.repeat(64),
+        issued_at: '2026-12-09T00:00:00Z', expires_at: '2026-12-09T01:00:00Z',
+        single_use: true as const, consumed: false as const,
+      },
+      now: new Date('2026-12-09T00:30:00Z'),
+      clerkAction: 'CLERK_DELETE_CONFIRMED' as const, transport: 'WEBHOOK_ACCEPTED_EXACT' as const,
+      deliveryCount: 1, naturalSignedDelivery: true, humanClerkMarkerPresent: true, humanTransportMarkerPresent: true,
+      dbEvidence: { event_row_count: 1, deletion_ledger_row_count: 1, rpc_success_count: 1,
+        duplicate_event: false, duplicate_ledger: false, partial_unknown_state: false },
+      manualRpc: false, manualRepair: false, syntheticWebhook: false, replay: false, retry: false,
+    };
+    assert.equal(classifyPairP5DeletionEvidence(candidate).classification, 'PAIR_P5_PREVIEW_DELETION_GREEN');
+    for (const op of ['manualRpc', 'manualRepair', 'syntheticWebhook', 'replay', 'retry'] as const) {
+      assert.ok(classifyPairP5DeletionEvidence({ ...candidate, [op]: true })
+        .failed_flags.includes('HOLD_PAIR_P5_UNAUTHORIZED_OPERATION'));
+    }
+    assert.equal(classifyPairP5DeletionEvidence({ ...candidate, transport: 'WEBHOOK_RESPONSE_AMBIGUOUS' }).classification, 'HOLD');
+    assert.equal(classifyPairP5DeletionEvidence({ ...candidate, deliveryCount: 2 }).classification, 'HOLD');
+    for (const invalid of [
+      { ...post, precheck_sha256: '2'.repeat(64) },
+      { ...post, subject_sha256: '2'.repeat(64) },
+      { ...post, pair: { ...post.pair, counts: counts(1) } },
+      { ...post, pair: { ...post.pair, unrelated_sha256: '2'.repeat(64) } },
+    ]) assert.equal(validatePairP5DeletionObservation(invalid, bindingSha, subject, pre).ready, false);
+    assert.equal(validatePairP5DeletionObservation({ ...pre, pair: { ...pre.pair, exact_graphs: 0 } },
+      bindingSha, subject).ready, false);
+    assert.deepEqual(parseSqlMutationKeywords(buildPairP5DeletionObservationSql(readFileSync(SQL_PATH, 'utf8'))), []);
+  });
+
+  it('seeds exactly six owner-linked rows and rolls back on the pinned disposable local database', async () => {
+    const { spawnSync } = await import('node:child_process');
+    const { randomUUID } = await import('node:crypto');
+    const { Client } = await import('pg');
+    const { readPairP5FixtureObservationSql, pairP5FixtureObservationMatches, deriveUserRefHash, generatePairP5DeletionSqlPackage } =
+      await import('./m55_preview_deletion_evidence_chain.ts');
+    const { materializePairP5PostCheckoutPreviewHistory, applyPairP5RecordedMigration } =
+      await import('../../lib/m55/previewRemoteApply/pairP5DisposablePgMigrationMaterialization.ts');
+    const { isApprovedDockerDesktopEndpoint } = await import('../m55/previewBaselineDisposableRuntime.ts');
+    const docker = (args: string[]) => {
+      const result = spawnSync('docker', ['--context', 'desktop-linux', ...args], { encoding: 'utf8' });
+      assert.equal(result.status, 0, `disposable Docker step failed: ${args[0]}`);
+      return result.stdout.trim();
+    };
+    assert.ok(isApprovedDockerDesktopEndpoint(docker(['context', 'inspect', 'desktop-linux', '--format', '{{.Endpoints.docker.Host}}'])));
+    const pinned = 'postgres@sha256:5d11ffb37e58a7c9a2285359e50f7674e216c99b9114e47b0e7f21187c11252c';
+    const image = docker(['image', 'inspect', pinned, '--format', '{{.Id}}']);
+    const label = `m55-p5-fixture-${randomUUID()}`;
+    const container = docker(['run', '--pull=never', '-d', '--name', label, '--label', `m55.pair-fixture=${label}`,
+      '--tmpfs', '/var/lib/postgresql/data', '-p', '127.0.0.1:0:5432', '-e', 'POSTGRES_PASSWORD=m55local', pinned]);
+    let client: InstanceType<typeof Client> | undefined;
+    try {
+      const inspect = JSON.parse(docker(['inspect', container]))[0];
+      assert.equal(inspect.Id, container);
+      assert.equal(inspect.Image, image);
+      assert.equal(inspect.Config.Labels['m55.pair-fixture'], label);
+      assert.ok(inspect.Mounts.every((mount: { Type: string }) => mount.Type === 'tmpfs'));
+      const ports = inspect.NetworkSettings.Ports['5432/tcp'];
+      assert.equal(ports.length, 1);
+      assert.equal(ports[0].HostIp, '127.0.0.1');
+      const port = Number(ports[0].HostPort);
+      assert.ok(Number.isInteger(port) && port > 1024 && port <= 65535);
+      for (let attempt = 0; ; attempt++) {
+        if (spawnSync('docker', ['--context', 'desktop-linux', 'exec', container, 'pg_isready', '-h', '127.0.0.1', '-U', 'postgres']).status === 0) break;
+        assert.ok(attempt < 50, 'disposable PostgreSQL readiness timeout');
+        await new Promise(resolve => setTimeout(resolve, 200));
+      }
+      client = new Client({ host: '127.0.0.1', port, user: 'postgres', database: 'postgres',
+        password: 'm55local', ssl: false, connectionTimeoutMillis: 5000, query_timeout: 30000 });
+      await client.connect();
+      assert.deepEqual((await client.query('SELECT current_database() AS db, current_user AS role, inet_server_port() AS port')).rows,
+        [{ db: 'postgres', role: 'postgres', port: 5432 }]);
+      await materializePairP5PostCheckoutPreviewHistory(client, ROOT);
+      for (const v of ['20261013110000', '20261030180000', '20261115175500']) {
+        await applyPairP5RecordedMigration(client, ROOT, v);
+      }
+      const seed = readFileSync(join(ROOT, 'scripts/sql/preview/m55_pair_p5_deletion_smoke_fixture_seed.sql'), 'utf8');
+      const read = readPairP5FixtureObservationSql(readFileSync(SQL_PATH, 'utf8'));
+      const owner = 'user_pairFixtureTarget';
+      const control = 'user_pairFixtureControl';
+      const ref = 'sbogwyzldjxxouhqtpnq';
+      const params = (id: string, observed = id, project = ref) =>
+        [id, observed, project, 'M55_PAIR_P5_PREVIEW_DELETE_01', deriveUserRefHash(id)];
+      const result = async (id: string) => (await client!.query(read, [id])).rows[0];
+      const run = async (values: string[]) => Object.values((await client!.query(seed, values)).rows[0]);
+      assert.deepEqual(await run(params(owner, control)), [0, 0, 0, 0, 0, 0]);
+      assert.deepEqual(await run(params(owner, owner, 'wrong-preview')), [0, 0, 0, 0, 0, 0]);
+      assert.ok(pairP5FixtureObservationMatches(await result(owner), 0));
+      await client.query('BEGIN');
+      assert.deepEqual(await run(params(control)), [1, 1, 1, 1, 1, 1]);
+      await client.query('COMMIT');
+      const before = await result(owner);
+      await client.query('BEGIN');
+      assert.deepEqual(await run(params(owner)), [1, 1, 1, 1, 1, 1]);
+      const inside = await result(owner);
+      assert.ok(pairP5FixtureObservationMatches(inside, 1));
+      assert.equal(inside.unrelated_sha256, before.unrelated_sha256);
+      await client.query('ROLLBACK');
+      assert.deepEqual(await result(owner), before);
+
+      await client.query('BEGIN');
+      // Fail at the last write without changing the persistent catalog.
+      await client.query('ALTER TABLE public.compatibility_consult_send_commits ADD CONSTRAINT local_seed_reject CHECK (false) NOT VALID');
+      await assert.rejects(client.query(seed, params(owner)), (error: unknown) => (error as { code?: string }).code === '23514');
+      await client.query('ROLLBACK');
+      assert.deepEqual(await result(owner), before);
+      await client.query('BEGIN');
+      assert.deepEqual(await run(params(owner)), [1, 1, 1, 1, 1, 1]);
+      await client.query('COMMIT');
+      assert.deepEqual(await run(params(owner)), [0, 0, 0, 0, 0, 0]);
+      assert.ok(pairP5FixtureObservationMatches(await result(owner), 1));
+      assert.equal((await result(owner)).unrelated_sha256, before.unrelated_sha256);
+      await client.query('BEGIN');
+      await client.query('UPDATE public.compatibility_consult_send_commits SET user_id = $2 WHERE user_id = $1', [owner, control]);
+      assert.equal(pairP5FixtureObservationMatches(await result(owner), 1), false);
+      await client.query('ROLLBACK');
+      assert.ok(pairP5FixtureObservationMatches(await result(owner), 1));
+      const packageSql = generatePairP5DeletionSqlPackage({
+        mode: 'PRE_DELETE_DEPLOYMENT_SUBJECT', rawClerkUserId: owner, finalPushedHead: 'a'.repeat(40),
+        deploymentIdentity: 'dpl_fixturetest01', migrationIdentity: MIGRATION_IDENTITY, migrationSha256: 'b'.repeat(64),
+        postapplyCatalogIdentity: 'f'.repeat(64), bindingSha256: 'c'.repeat(64),
+        sqlTemplate: readFileSync(SQL_PATH, 'utf8'),
+      });
+      const observations = await client.query(packageSql);
+      assert.ok(Array.isArray(observations));
+      const observed = observations.find(entry => entry.rows[0]?.pair)?.rows[0];
+      assert.ok(pairP5FixtureObservationMatches(observed?.pair, 1));
+      assert.equal(observed.feature_head, 'a'.repeat(40));
+      assert.equal(observed.deployment_id, 'dpl_fixturetest01');
+      assert.equal(observed.catalog_sha256, 'f'.repeat(64));
+      console.log('Disposable: pinned image, tmpfs data, 127.0.0.1 dynamic port, isolated catalog; 6-row commit and partial-write rollback verified.');
+    } finally {
+      try { await client?.end(); } finally {
+        docker(['rm', '-f', container]);
+        assert.notEqual(spawnSync('docker', ['--context', 'desktop-linux', 'inspect', container]).status, 0);
+      }
+    }
+  });
+});

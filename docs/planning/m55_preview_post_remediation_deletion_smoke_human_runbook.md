@@ -55,3 +55,54 @@ STOP on any HOLD. No Replay, no Send Example, no synthetic POST, no manual RPC, 
 Commit subject: `feat: add deletion smoke correlation evidence chain`.
 
 The commit contains exactly seven paths. After push, fresh deployment discovery, Preview migration apply, post-apply catalog verification, binding refreeze, corrected precheck, and external authority are all separate boundaries. Smoke execution is not authorized by this runbook alone.
+
+## Pair P5 dedicated Preview subject
+
+This scope is separate from the historical smoke. Preserve
+`M55_PREVIEW_DELETE_POST_REMEDIATION_01` as `CLOSED_WITH_LIMITATION / NO_REPLAY`.
+The new label is `M55_PAIR_P5_PREVIEW_DELETE_01`. The historical CLI remains a
+dry run and issues no live evidence. Preserve HQ-01. This section authorizes
+neither credentials nor provider or database operations.
+
+1. Pin the freshly reviewed feature HEAD, READY deployment, and current Pair
+   branch alias. Confirm `m55-soul-preview` / `sbogwyzldjxxouhqtpnq` and reuse
+   the accepted catalog record, including correlation migration
+   `20260617000001` and the Pair send-commit cascade. Freeze the catalog record
+   SHA-256. Independently verify the approved M55-core Development instance,
+   exact endpoint ID, Preview-only signing secret and Supabase bindings, and
+   exactly one natural `user.deleted` destination. Endpoint reassignment and
+   any changed configuration require separate Human authorization.
+2. After separate Human approval, create the dedicated non-production Clerk
+   subject once. Compare its ID to the independently observed Development
+   subject locally. Issue a separate expiring, single-use **FIXTURE_SEED**
+   approval bound to the observed deployment binding digest, verified subject
+   SHA-256 and dedicated label. Consume the approval on the Human operations
+   record before invocation. Preserve the private one-shot receipt for that
+   subject. There is no retry on uncertain or failed execution.
+3. With that future approval only, a Human-local caller supplies the validated
+   binding, separate observed binding, approval, two privately obtained subject
+   identities, and existing secure STDIN connection-config bytes to
+   `seedAuthorizedPairP5Fixture`. The helper checks the exact Preview session
+   pooler, project-qualified username, pinned TLS, database and database role
+   before BEGIN. The parameterized seed creates one synthetic graph across all
+   six Pair tables without Stripe IDs, external calls or manual RPC. Exact
+   results, ownership and relationship counts, and unchanged unrelated Pair
+   fingerprints are required before a definitive COMMIT ACK. An existing graph,
+   previous correlated deletion, duplicate receipt, mismatch or uncertain ACK
+   is HOLD. Never delete a partial fixture to retry. These synthetic rows prove
+   deletion coverage only.
+4. Use `generatePairP5DeletionSqlPackage` to prepare the private SELECT-only
+   precheck. Bind the case to the canonical legacy precheck digest and the
+   Pair observation for the same owner, catalog and deployment. Require one
+   row of each type and one exact graph before any deletion authority. Keep
+   raw local input, payloads, endpoint secrets and correlation tokens out of
+   saved evidence. Use the validated Pair precheck SHA-256 for the separate
+   single-use **DELETE** approval.
+5. With separate Human GO only, delete the dedicated subject once. Observe one
+   natural signed delivery to the verified Preview endpoint. Run the bound
+   integrated postcheck once using the precheck evidence. Require the existing
+   correlation and unrelated-data predicates plus zero remaining Pair rows and
+   identical unrelated Pair fingerprints. Accept only
+   `PAIR_P5_PREVIEW_DELETION_GREEN` from that evidence. Stop on ambiguous
+   acknowledgement, identity mismatch, residual data or unexpected mutation.
+   No manual retry, replay, Send Example, synthetic POST or manual repair.
