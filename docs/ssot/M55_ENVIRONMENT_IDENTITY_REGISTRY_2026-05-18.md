@@ -2707,3 +2707,10 @@ Relative “Last used” strings are copied as **UI display text** at observatio
 - Do not replay full Clerk asset archaeology; update only via dated supplements or explicit invalidation.
 - Do not equate CI E2E secrets with R8-labeled or HOME-local credentials.
 - Any lift of STOP_USE or HQ-01 requires a new Human gate and fresh runtime evidence—not this section alone.
+
+## 13. Pair P5 dedicated Preview deletion smoke configuration (2026-12-10 JST)
+
+- **Purpose and scope** — One dedicated non-production Pair P5 deletion smoke. Clerk is **M55-core / Development**, Supabase is **m55-soul-preview**, and Vercel is **m55-webv2 / Pair P5 branch Preview only**. Reuse of the approved existing defaults is limited to that scope.
+- **Configuration registration** — All five approved provider environment settings are registered. The signing secret for the existing Development `user.deleted` endpoint is saved in branch-specific Preview scope. That endpoint is designated for reuse, and its destination has not changed.
+- **Runtime evidence** — No redeploy or endpoint cutover was performed as part of configuration registration. The integrated Preview deployment, alias, effective configuration, signature verification, and single natural delivery destination require separate confirmation.
+- **Protection** — HQ-01 classification, protections, and Production binding assessment remain in force. This entry records configuration only and grants no authority to change providers, execute a smoke, or operate in Production.

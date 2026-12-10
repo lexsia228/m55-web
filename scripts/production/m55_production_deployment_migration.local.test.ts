@@ -1631,6 +1631,18 @@ describe('pair p5 production program', () => {
       consult_send_commits_present: null,
       consult_reserve_security_exact: null,
       cascade_fk_exact_count: null,
+      consult_thread_fk_total_count: null,
+      pair1_owner_unique_exact: null,
+      pair1_identity_trigger_exact: null,
+      pair1_identity_owner_fk_exact: null,
+      pair2_checkout_fns_exact: null,
+      pair2_classify_fn_exact: null,
+      pair4_rls_force_all_exact: null,
+      pair4_commit_fns_exact: null,
+      pair4_ensure_fn_exact: null,
+      pair4_backfill_fn_exact: null,
+      pair4_messages_thread_fk_exact: null,
+      pair4_threads_report_owner_fk_exact: null,
     });
     assert.equal(missing.per_version_plan.every((row) => row.status !== 'APPLIED_EXACT'), true);
     assert.equal(missing.stop_required, true);
@@ -3431,6 +3443,23 @@ describe('pair p5 runtime catalog binding evidence', () => {
         observed_external_predecessor_count: 1,
         observed_version_object_state: {},
         observed_fulfill_catalog: null,
+        observed_consult_threads_present: null,
+        observed_consult_messages_present: null,
+        observed_consult_send_commits_present: null,
+        observed_consult_reserve_security_exact: null,
+        observed_cascade_fk_exact_count: null,
+        observed_consult_thread_fk_total_count: null,
+        observed_pair1_owner_unique_exact: null,
+        observed_pair1_identity_trigger_exact: null,
+        observed_pair1_identity_owner_fk_exact: null,
+        observed_pair2_checkout_fns_exact: null,
+        observed_pair2_classify_fn_exact: null,
+        observed_pair4_rls_force_all_exact: null,
+        observed_pair4_commit_fns_exact: null,
+        observed_pair4_ensure_fn_exact: null,
+        observed_pair4_backfill_fn_exact: null,
+        observed_pair4_messages_thread_fk_exact: null,
+        observed_pair4_threads_report_owner_fk_exact: null,
         observed_sql_preflight_identity: identity,
         commit_ack_class: 'NOT_STARTED',
         observation_acquisition_bundle: bundle,
@@ -6174,6 +6203,10 @@ describe('pair p5 HTTP route reuse and cutover mechanism inventory', () => {
   });
 
   it('140. accepts only exact reviewed Production commits and deltas', () => {
+    const postR8 = '9c9e3c789b46a7284f7eb73ca7dcdb6028568ecb';
+    assert.deepEqual(verifyPairProductionAppIdentityAgainstMain(ROOT, postR8), {
+      ok: true, main_commit: postR8,
+    });
     const current = '1bc56c4a79f9ae67ddb52e857275de8c947b1ab4';
     assert.deepEqual(verifyPairProductionAppIdentityAgainstMain(ROOT, current), {
       ok: true, main_commit: current,
