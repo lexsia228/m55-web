@@ -1411,6 +1411,107 @@ Owns Creator trust/control UX: performance, earnings, per-commission explainabil
 
 Owns Stripe/provider integration, hosted onboarding, KYC readiness, payout batching/threshold/cadence, idempotency, provider lifecycle, destination-change security hold, account-takeover controls, webhook/dead-letter/replay, negative-balance handling, post-payout reconciliation, payout statements. **No full bank details stored by M55 unless later unavoidable and explicitly approved.**
 
+### R8-A isolated LOCAL formal E2E — credential checkpoint (non-secret, 2026-11-12)
+
+**SSOT owner:** this document (Creator Revenue E2E program). **Implementation/runbook owner:** `docs/planning/M55_R8_STRIPE_CONNECT_V2_ISOLATED_TEST_E2E_RUNBOOK_2026-10-30.md`, feature branch `feat/m55-r8-a-provider-onboarding-v1`, PR **#257 (Draft)**. **Executable mutation gate owner:** `lib/m55/creatorProvider/r8IsolatedSupabaseAlignment.ts` (`LOCAL_STACK_MUTATION_PROBE`, `projectRefIdentity=UNVERIFIED` preserved).
+
+**Human-declared checkpoint (2026-11-12 — not runtime proof):**
+
+| Item | Declared state |
+|------|----------------|
+| Env single source | `.env.m55-r8-isolated.local`; worktree `.env.local` is symlink to same file |
+| Stripe | Sandbox **TEST** secret saved under `M55_STRIPE_CONNECT_SECRET_KEY` (or equivalent test-only key name) |
+| Clerk | **M55-core Development** instance; `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` + `CLERK_SECRET_KEY` saved in isolated env; Human also stored Clerk secret in Mac Passwords (out of repo) |
+| Production cash | `PRODUCTION_CASH_ACTIVATION = FALSE`; `formalIsolatedE2EGreen = false` |
+
+**Cursor runtime validation (2026-11-12 — separate from Human declare):**
+
+| Check | Result |
+|-------|--------|
+| Isolated file mode / gitignore | `600`, gitignored; `.env.local` → symlink OK |
+| Supabase URLs | Loopback API **54321** + Postgres **54322** |
+| Stripe key classification | **TEST** (`sk_test_*` prefix); `M55_STRIPE_CONNECT_TESTMODE_ENABLED=true` |
+| Clerk key classification | **TEST** (`pk_test_*` / `sk_test_*`) |
+| `LOCAL_STACK_MUTATION_PROBE` | **GREEN**; `projectRefIdentity=UNVERIFIED` |
+| Stripe HTTP (API smoke script) | **HOLD** — Stripe API `non_connect_platform_accounts_v2_access_blocked` (platform Accounts v2 / Connect setup on test merchant; no secret or account id recorded here) |
+| `M55_R8_ISOLATED_E2E_CLERK_USER_ID` | **unset** — Creator seed not applied |
+| Webhook signing secret env | **unset** — isolated webhook lane not armed |
+| Creator DB rows | `m55_creator_profiles` / `m55_creator_applications` count **0** |
+
+Replay of closed R4→R8-A migration, CI, or unrelated GREEN gates remains **prohibited** for this lane.
+
+### R8 Stripe TEST platform governance（2026-11-30 — explicit Human approval）
+
+**Human approval:** explicit authorization in gate **M55 R8 — STRIPE ENVIRONMENT GOVERNANCE CORRECTION & ATOMIC DURABILITY**（2026-11-30）.
+
+**Integrated R8 isolated TEST canonical platform:** Stripe TEST suffix **GUK14O**（Human-observed Dashboard display **M55-R8-INTEGRATED-TEST** 2026-12-02）— retains existing Creator, Connect, webhook, qualified-touch, and isolated DB assets.
+
+**Preserved commerce TEST environment:** suffix **K2DCT5**（M55WEB テスト環境）— retains existing product/price catalog and historical commerce verification assets; **not** the R8 integrated canonical platform.
+
+**Rejected:** commerce-only purchase on **K2DCT5** as an R8 integrated workaround; new sandbox creation; deletion or rename of either environment.
+
+**Same-platform integration rule:** under **Separate Charges and Transfers**, checkout charges and Connect connected accounts must share one Stripe **platform** identity. Canonical registry: `docs/ssot/M55_ENVIRONMENT_IDENTITY_REGISTRY_2026-05-18.md` §1d.
+
+**Integrated checkout fixture contract（platform GUK14O — frozen semantics; runtime bind pending）:**
+
+| Field | Contract |
+|---|---|
+| Product public name | M55 プレミアムレポート フル（`lib/m55/contracts/m55CommercialFunnelContract.ts` · `selfPremiumFull`） |
+| SKU / `product_key` | `dtr_core_full_v1` |
+| Currency / amount | JPY **1480** · one_time · **inclusive** tax（Human Dashboard create 2026-12-02） |
+| Checkout route | `POST /api/purchase/checkout` with `productId` + session `metadata.productId`（`lib/oneTimeCheckout.ts` env `STRIPE_PRICE_DTR_CORE_FULL_V1`） |
+| Webhook lane | `checkout.session.completed` + `payment_intent.succeeded` on `POST /api/stripe/webhook` with **buyer** `STRIPE_WEBHOOK_SECRET`（separate from Connect signing secret） |
+| Commerce credential | **UNKNOWN** whether same-platform buyer `STRIPE_SECRET_KEY` on **GUK14O** is authorized; Connect credential does **not** auto-authorize buyer checkout |
+| Dependencies | Supabase isolated stack · qualified-touch evidence · separate Connect vs buyer webhook lanes |
+
+**External asset state delta（2026-12-02 — do not conflate gates）:**
+
+| Gate | Record |
+|---|---|
+| Human Stripe Product/Price **create** GO | **2026-12-02** — Dashboard objects created; Human visual **GREEN**; **re-create prohibited**; **no purchase** |
+| Registry / SSOT documentation | **R8 — EXTERNAL ASSET REGISTRY CORRECTION & ATOMIC DURABILITY** — metadata only; not vault/API/env bind |
+| Dashboard display（observed） | **M55-R8-INTEGRATED-TEST**（suffix **GUK14O**） |
+| Default Price / lookup key（input） | yes · `m55_r8_test_dtr_core_full_v1_jpy1480` · API readback **pending** |
+| Stripe Price metadata | none · product category unset |
+| Registry row | `STRIPE_PRICE_DTR_CORE_FULL_V1_R8_CANONICAL_TEST` — `human_verified` remains **false** until API/readback gate |
+| Full Price / Product ids | **PRIVATE_EVIDENCE_VAULT_ONLY** — storage path **UNKNOWN** |
+
+**Future approvals（separate gates）:** Stripe API GET parity · same-platform commerce credential binding · buyer webhook secret · env Price id bind · one Human TEST purchase.
+
+### R8-A isolated LOCAL provider readiness checkpoint (2026-11-15)
+
+**Scope:** isolated LOCAL only (`m55_r8_isolated_stack_20261105`). **Does not** assert Production provider runtime, merged PR state, or `PRODUCTION_CASH_ACTIVATION`.
+
+| Evidence | SHA-256 (Downloads) |
+|---|---|
+| Successful authenticated `refreshProvider=1` sync | `e8dbf87a14bffecbfaa7de865708f70259485bdef264c7d690cb4781f8416a2a` |
+| Remaining delta mapping | `f5fb66ab5d2c0c860f2050cbe96e2f2e3bef75281fe02cb1d18c1e47588bbf00` |
+
+**LOCAL outcomes (Human + DB, 2026-11-15):** `PAYOUTS_CAPABILITY_ACTIVE` · persisted snapshot `detailsSubmitted=true` · `providerPayoutReadinessGreen=true` · `operatingModelReferralGateMet=true` · `PROVIDER_SNAPSHOT_SYNCED` 2→3 · `last_synced_at=2026-11-15T12:58:46.14Z` · same bound TEST account · EXPIRED onboarding session retained (not force-COMPLETED).
+
+**HTTP sync attempts (3 total, each GO consumed):** (1) headless 404 Clerk dev-browser-missing — **no provider DB mutation** · (2) wrong identity 403 `CREATOR_PROFILE_REQUIRED` — **no provider DB mutation** · (3) correct Creator **HTTP 200** — **provider DB persistence GREEN**. **Further refresh prohibited** without new Human GO (success attempt consumed).
+
+**Evidence levels:** Human browser outcome · Cursor runtime · Downloads JSON artifacts — distinct; LOCAL readiness GREEN here is **not** durable Production provider readiness.
+
+**Quality follow-up (deferred):** `compatibilityNote` / `nextActions` mojibake observed by Human on **API JSON display**; Creator portal UI rendering impact **unconfirmed**.
+
+**CLOSED GREEN (no replay):** recipient mapper 15/15 (patch `80293372…`) · webhook route 34/34 + LOCAL signed replay/idempotency (patch `632e9388…`) · clearance RPC isolated migration · Hosted onboarding (Human). **Not proven:** Stripe **TEST** environment direct webhook forward delivery (distinct from Production live) · webhook-driven snapshot auto-sync · settlement schema on isolated DB · formal full Creator E2E · cash payout. Residual delta artifact `f5fb66ab…` remains authoritative for open settlement/sync gaps.
+
+### R8 provider snapshot sync contract (frozen 2026-12-03 — explicit Human approval)
+
+**Canonical creator-initiated freshness (isolated LOCAL + feature branch hardening):**
+
+| Item | Contract |
+|------|----------|
+| Endpoint | `POST /api/creator/provider/sync-snapshot` — JSON `idempotencyKey` · browser `Origin` must match `M55_PUBLIC_ORIGIN` |
+| Portal UX | Creator portal **受取状態を再確認** → POST only |
+| Service | `syncCreatorProviderSnapshotForSessionV1` → `attemptProviderSnapshotSyncV1` (reserve / finalize / fail · `CREATOR_POST`) |
+| Status GET | `GET /api/creator/provider/status` — read bundle · optional owned `?session=` return poll only |
+| **Deprecated on hardened runtime** | `?refreshProvider=1` without owned pending session → `LEGACY_REFRESH_REJECTED` (do **not** restore inline GET poll) |
+| Historical evidence | 2026-11-15 `refreshProvider=1` success row above remains **history only** — not authorization to revert |
+
+**Human GO (2026-12-03):** adopt POST + atomic sync as current provider sync contract; durability commit on `feat/m55-r8-a-provider-onboarding-v1` / PR **#257**; **no** GET revival · **no** Production activation.
+
 ### Stage exit criteria (frozen 2026-09-06)
 
 | Stage | Exits only when |
