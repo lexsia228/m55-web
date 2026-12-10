@@ -111,6 +111,34 @@
       "human_verified": false,
       "last_verified_at": null,
       "verification_level": "L0"
+    },
+    {
+      "logical_name": "STRIPE_PRICE_DTR_CORE_FULL_V1_R8_CANONICAL_TEST",
+      "env_name": "STRIPE_PRICE_DTR_CORE_FULL_V1",
+      "provider": "stripe",
+      "environment": "test",
+      "purpose": "R8 integrated canonical TEST GUK14O; one Full one_time Price JPY 1480 inclusive tax; Human Dashboard create visual GREEN 2026-12-02 (SSOT); re-create prohibited; lookup key m55_r8_test_dtr_core_full_v1_jpy1480; API/readback and env bind pending; purchase not authorized",
+      "expected_amount": 1480,
+      "currency": "JPY",
+      "product_key": "dtr_core_full_v1",
+      "vault_ref": "PRIVATE_EVIDENCE_VAULT_ONLY_UNASSIGNED",
+      "human_verified": false,
+      "last_verified_at": null,
+      "verification_level": "L0"
+    },
+    {
+      "logical_name": "STRIPE_PRICE_DTR_CORE_FULL_V1_COMMERCE_TEST_K2DCT5",
+      "env_name": "STRIPE_PRICE_DTR_CORE_FULL_V1",
+      "provider": "stripe",
+      "environment": "test",
+      "purpose": "Preserved commerce TEST catalog on platform K2DCT5; not R8 integrated canonical; GET verification NOT_RUN; commerce-only R8 workaround rejected",
+      "expected_amount": 1480,
+      "currency": "JPY",
+      "product_key": "dtr_core_full_v1",
+      "vault_ref": "PRIVATE_EVIDENCE_VAULT_ONLY_UNVERIFIED",
+      "human_verified": false,
+      "last_verified_at": null,
+      "verification_level": "L0"
     }
   ]
 }
