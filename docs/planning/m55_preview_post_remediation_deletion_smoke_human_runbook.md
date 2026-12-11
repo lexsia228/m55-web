@@ -119,3 +119,32 @@ neither credentials nor provider or database operations.
    `PAIR_P5_PREVIEW_DELETION_GREEN` from that evidence. Stop on ambiguous
    acknowledgement, identity mismatch, residual data or unexpected mutation.
    No manual retry, replay, Send Example, synthetic POST or manual repair.
+
+### Pair P5 private runtime binding — separate one-time Human execution gate
+
+After separate execution approval, use the independently verified READY deployment ID,
+full commit and immutable hostname for the Pair branch. Confirm the branch alias points
+to that deployment. Use a private Mac terminal with recording, tracing, clipboard
+history and remote sharing disabled. Use the existing mounted signing vault. In the
+reviewed checkout, replace only the three public placeholders below.
+
+```sh
+node --import tsx scripts/preview/m55_pair_p5_runtime_binding_proof.ts --human-approved-once DEPLOYMENT_ID COMMIT_SHA IMMUTABLE_HOSTNAME
+```
+
+Only at the hidden terminal prompt, enter the existing legacy service_role credential
+from the independently verified m55-preview / m55-soul-preview dashboard. Clear the
+clipboard immediately if used. Never supply it through arguments, files, environment,
+chat or recorded input. Keep request bodies and both signatures out of logs and artifacts.
+The client checks the vault key against the registered ACTIVE anchor, signs a
+credential-bound message locally, then signs the complete challenge and proof in a
+separate domain. Only the challenge and signatures travel over HTTPS. No redirects
+or retries. The immutable deployment checks its own Vercel identity before comparing
+the effective Supabase URL and service credential. A nonce and 60-second lifetime
+limit reuse. There is no durable nonce consumption or database access.
+
+Retain only the returned deployment and commit and three booleans. Require the exact
+approved identities and all three true before recording supabase_preview_runtime_exact.
+Missing system variables, access protection, mismatches or ambiguous results mean HOLD.
+The result proves configuration equality only. Database access, credential validity,
+endpoint cutover, delivery, fixture and deletion permissions remain separate gates.
