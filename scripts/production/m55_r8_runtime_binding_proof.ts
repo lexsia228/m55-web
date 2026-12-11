@@ -6,6 +6,7 @@ import {
   credentialMessage,
   freshDeploymentMetadataExact,
   freshDeploymentMetadataFromEnv,
+  parseCanonicalBindingResponse,
   productionBranch,
   registeredKey,
   validTarget,
@@ -85,20 +86,13 @@ async function main() {
   if (response.status !== 200 || response.headers.get('cache-control') !== 'no-store') {
     throw new Error();
   }
-  const result = await response.json() as {
-    deployment?: unknown;
-    commit?: unknown;
-    productionIdentityExact?: unknown;
-    supabaseUrlExact?: unknown;
-    credentialExact?: unknown;
-  };
-  if (result.deployment !== deployment ||
-      result.commit !== commit ||
-      result.productionIdentityExact !== true ||
-      typeof result.supabaseUrlExact !== 'boolean' ||
-      typeof result.credentialExact !== 'boolean') {
-    throw new Error();
-  }
+  const raw = await response.text();
+  const result = parseCanonicalBindingResponse(raw, {
+    deployment,
+    commit,
+    nonce: challenge.nonce,
+  });
+  if (!result) throw new Error();
   const { supabaseUrlExact, credentialExact } = result;
   console.log(JSON.stringify({
     deployment,

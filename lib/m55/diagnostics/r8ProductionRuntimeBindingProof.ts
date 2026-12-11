@@ -103,6 +103,64 @@ export function freshDeploymentMetadataFromEnv(
   };
 }
 
+export type BindingResponse = {
+  deployment: string;
+  commit: string;
+  nonce: string;
+  productionIdentityExact: true;
+  supabaseUrlExact: boolean;
+  credentialExact: boolean;
+};
+
+export function canonicalBindingResponse(value: BindingResponse): string {
+  return JSON.stringify({
+    deployment: value.deployment,
+    commit: value.commit,
+    nonce: value.nonce,
+    productionIdentityExact: true,
+    supabaseUrlExact: value.supabaseUrlExact,
+    credentialExact: value.credentialExact,
+  });
+}
+
+export function parseCanonicalBindingResponse(
+  raw: string,
+  expected: { deployment: string; commit: string; nonce: string },
+): { supabaseUrlExact: boolean; credentialExact: boolean } | null {
+  try {
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    const { deployment, commit, nonce, productionIdentityExact, supabaseUrlExact, credentialExact } = parsed;
+    if (typeof deployment !== 'string' ||
+        typeof commit !== 'string' ||
+        typeof nonce !== 'string' ||
+        !/^[a-f0-9]{64}$/.test(nonce) ||
+        productionIdentityExact !== true ||
+        typeof supabaseUrlExact !== 'boolean' ||
+        typeof credentialExact !== 'boolean') {
+      return null;
+    }
+    if (raw !== canonicalBindingResponse({
+      deployment,
+      commit,
+      nonce,
+      productionIdentityExact: true,
+      supabaseUrlExact,
+      credentialExact,
+    })) {
+      return null;
+    }
+    if (deployment !== expected.deployment ||
+        commit !== expected.commit ||
+        nonce !== expected.nonce) {
+      return null;
+    }
+    return { supabaseUrlExact, credentialExact };
+  } catch {
+    return null;
+  }
+}
+
 export function credentialMessage(challenge: Challenge, credential: string) {
   return Buffer.from(JSON.stringify([productionCredentialDomain, challenge, credential]));
 }
@@ -200,13 +258,17 @@ export async function runtimeBindingResponse(request: Request): Promise<Response
     const credential = process.env.SUPABASE_SERVICE_ROLE_KEY;
     const matches = !!credential &&
       verify(null, credentialMessage(expected, credential), key, proofBytes);
-    return Response.json({
+    return new Response(canonicalBindingResponse({
       deployment,
       commit,
+      nonce,
       productionIdentityExact: true,
       supabaseUrlExact: process.env.NEXT_PUBLIC_SUPABASE_URL === productionSupabaseUrl,
       credentialExact: matches,
-    }, { headers });
+    }), {
+      status: 200,
+      headers: { ...headers, 'Content-Type': 'application/json' },
+    });
   } catch {
     return denied();
   }

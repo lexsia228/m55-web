@@ -17,8 +17,10 @@ import {
   R8_PRODUCTION_RUNTIME_BINDING_TRUST_KEY_ID,
   authenticationMessage,
   credentialMessage,
+  canonicalBindingResponse,
   canonicalProductionAlias,
   freshDeploymentMetadataExact,
+  parseCanonicalBindingResponse,
   productionAuthDomain,
   productionBranch,
   productionCredentialDomain,
@@ -151,15 +153,30 @@ test('Production binding uses synthetic key and never contacts DB or provider', 
 
     const good = await api.runtimeBindingResponse(make());
     assert.equal(good.status, 200);
-    const goodJson = await good.json() as Record<string, unknown>;
+    const goodRaw = await good.text();
+    const goodJson = JSON.parse(goodRaw) as Record<string, unknown>;
+    assert.equal(goodRaw, canonicalBindingResponse({
+      deployment,
+      commit,
+      nonce: 'b'.repeat(64),
+      productionIdentityExact: true,
+      supabaseUrlExact: true,
+      credentialExact: true,
+    }));
     assert.deepEqual(goodJson, {
       deployment,
       commit,
+      nonce: 'b'.repeat(64),
       productionIdentityExact: true,
       supabaseUrlExact: true,
       credentialExact: true,
     });
     assert.equal(JSON.stringify(goodJson).includes(secret), false);
+    assert.equal(parseCanonicalBindingResponse(goodRaw, {
+      deployment,
+      commit,
+      nonce: 'b'.repeat(64),
+    })?.credentialExact, true);
 
     env.SUPABASE_SERVICE_ROLE_KEY = jwt;
     const jwtOk = await isolate(isolated, env).runtimeBindingResponse(make({}, {}, { credential: jwt }));
@@ -295,11 +312,12 @@ test('sources do not access DB, provider, secrets output, or Preview modules', (
 async function runClient(options: {
   tty?: boolean;
   credential?: string;
-  fetchMode?: 'ok' | 'redirect' | 'status' | 'cache' | 'shape';
+  fetchMode?: 'ok' | 'redirect' | 'status' | 'cache' | 'shape' | 'url-mismatch' | 'credential-mismatch';
   hostname?: string;
   env?: Record<string, string>;
   deployment?: string;
   commit?: string;
+  responseBody?: string | ((nonce: string) => string);
 }) {
   const { publicKey, privateKey } = generateKeyPairSync('ed25519');
   const pem = privateKey.export({ type: 'pkcs8', format: 'pem' });
@@ -366,6 +384,8 @@ async function runClient(options: {
           validTarget,
           registeredKey: () => publicKey,
           freshDeploymentMetadataExact,
+          parseCanonicalBindingResponse,
+          canonicalBindingResponse,
           freshDeploymentMetadataFromEnv: (env: Record<string, string | undefined>) => ({
             team: env.M55_R8_FRESH_VERCEL_TEAM ?? '',
             project: env.M55_R8_FRESH_VERCEL_PROJECT ?? '',
@@ -388,32 +408,33 @@ async function runClient(options: {
       log(value: unknown) { logs.push(String(value)); finished = true; },
       error(value: unknown) { errors.push(String(value)); finished = true; },
     },
-    fetch: async (url: string, init: { redirect?: string }) => {
+    fetch: async (url: string, init: { redirect?: string; body?: string }) => {
       fetches.push({ url, init });
       if (options.fetchMode === 'redirect') throw new TypeError('redirect');
+      const requestBody = JSON.parse(String(init.body ?? '{}')) as { challenge?: { nonce?: string } };
+      const nonce = requestBody.challenge?.nonce ?? '';
+      const okBody = canonicalBindingResponse({
+        deployment: 'dpl_fixtureProduction1',
+        commit: 'a'.repeat(40),
+        nonce,
+        productionIdentityExact: true,
+        supabaseUrlExact: options.fetchMode !== 'url-mismatch',
+        credentialExact: options.fetchMode !== 'credential-mismatch',
+      });
+      const body = typeof options.responseBody === 'function'
+        ? options.responseBody(nonce)
+        : options.responseBody ?? (options.fetchMode === 'shape' ? '{"unexpected":true}' : okBody);
       if (options.fetchMode === 'status') {
-        return { status: 503, headers: { get: () => 'no-store' }, json: async () => ({}) };
+        return { status: 503, headers: { get: () => 'no-store' }, text: async () => body, json: async () => ({}) };
       }
       if (options.fetchMode === 'cache') {
-        return { status: 200, headers: { get: () => 'public' }, json: async () => ({}) };
-      }
-      if (options.fetchMode === 'shape') {
-        return {
-          status: 200,
-          headers: { get: () => 'no-store' },
-          json: async () => ({ unexpected: true }),
-        };
+        return { status: 200, headers: { get: () => 'public' }, text: async () => body, json: async () => ({}) };
       }
       return {
         status: 200,
         headers: { get: (name: string) => name === 'cache-control' ? 'no-store' : null },
-        json: async () => ({
-          deployment: 'dpl_fixtureProduction1',
-          commit: 'a'.repeat(40),
-          productionIdentityExact: true,
-          supabaseUrlExact: true,
-          credentialExact: true,
-        }),
+        text: async () => body,
+        json: async () => JSON.parse(body),
       };
     },
   });
@@ -534,4 +555,108 @@ test('Human script accepts only M55 deployment hostnames and binds Fresh metadat
   });
   assert.equal(previewTarget.fetches.length, 0);
   assert.equal(previewTarget.keyReads.length, 0);
+});
+
+test('Human script binds the current challenge nonce and rejects non-canonical responses', async () => {
+  const ok = await runClient({ fetchMode: 'ok' });
+  assert.equal(ok.exitCode, 0);
+  assert.equal(ok.logs.join('\n').includes(ok.credential), false);
+
+  const stale = await runClient({
+    fetchMode: 'ok',
+    responseBody: () => canonicalBindingResponse({
+      deployment: 'dpl_fixtureProduction1',
+      commit: 'a'.repeat(40),
+      nonce: 'c'.repeat(64),
+      productionIdentityExact: true,
+      supabaseUrlExact: true,
+      credentialExact: true,
+    }),
+  });
+  assert.equal(stale.exitCode, 1);
+  assert.equal(stale.errors[0], 'HOLD: runtime binding proof unavailable');
+
+  const missingNonce = await runClient({
+    fetchMode: 'ok',
+    responseBody: JSON.stringify({
+      deployment: 'dpl_fixtureProduction1',
+      commit: 'a'.repeat(40),
+      productionIdentityExact: true,
+      supabaseUrlExact: true,
+      credentialExact: true,
+    }),
+  });
+  assert.equal(missingNonce.exitCode, 1);
+
+  const mismatchedNonce = await runClient({
+    fetchMode: 'ok',
+    responseBody: (nonce) => canonicalBindingResponse({
+      deployment: 'dpl_fixtureProduction1',
+      commit: 'a'.repeat(40),
+      nonce: nonce === 'd'.repeat(64) ? 'e'.repeat(64) : 'd'.repeat(64),
+      productionIdentityExact: true,
+      supabaseUrlExact: true,
+      credentialExact: true,
+    }),
+  });
+  assert.equal(mismatchedNonce.exitCode, 1);
+
+  const badNonceType = await runClient({
+    fetchMode: 'ok',
+    responseBody: (nonce) => '{"deployment":"dpl_fixtureProduction1","commit":"' + 'a'.repeat(40) + '","nonce":' + JSON.stringify(Number(nonce) || 1) + ',"productionIdentityExact":true,"supabaseUrlExact":true,"credentialExact":true}',
+  });
+  assert.equal(badNonceType.exitCode, 1);
+
+  const duplicate = await runClient({
+    fetchMode: 'ok',
+    responseBody: (nonce) => '{"deployment":"dpl_fixtureProduction1","commit":"' + 'a'.repeat(40) + '","nonce":"' + nonce + '","nonce":"' + nonce + '","productionIdentityExact":true,"supabaseUrlExact":true,"credentialExact":true}',
+  });
+  assert.equal(duplicate.exitCode, 1);
+
+  const extra = await runClient({
+    fetchMode: 'ok',
+    responseBody: (nonce) => canonicalBindingResponse({
+      deployment: 'dpl_fixtureProduction1',
+      commit: 'a'.repeat(40),
+      nonce,
+      productionIdentityExact: true,
+      supabaseUrlExact: true,
+      credentialExact: true,
+    }).replace(/}$/, ',"extra":true}'),
+  });
+  assert.equal(extra.exitCode, 1);
+
+  const missingField = await runClient({
+    fetchMode: 'ok',
+    responseBody: (nonce) => JSON.stringify({
+      deployment: 'dpl_fixtureProduction1',
+      commit: 'a'.repeat(40),
+      nonce,
+      productionIdentityExact: true,
+      supabaseUrlExact: true,
+    }),
+  });
+  assert.equal(missingField.exitCode, 1);
+
+  const badBoolean = await runClient({
+    fetchMode: 'ok',
+    responseBody: (nonce) => '{"deployment":"dpl_fixtureProduction1","commit":"' + 'a'.repeat(40) + '","nonce":"' + nonce + '","productionIdentityExact":true,"supabaseUrlExact":"true","credentialExact":true}',
+  });
+  assert.equal(badBoolean.exitCode, 1);
+
+  const malformed = await runClient({
+    fetchMode: 'ok',
+    responseBody: '{broken',
+  });
+  assert.equal(malformed.exitCode, 1);
+  assert.equal(malformed.errors.join('\n').includes(malformed.credential), false);
+
+  const urlMismatch = await runClient({ fetchMode: 'url-mismatch' });
+  assert.equal(urlMismatch.exitCode, 1);
+  assert.match(urlMismatch.logs[0] ?? '', /"supabaseUrlExact":false/);
+
+  const credMismatch = await runClient({ fetchMode: 'credential-mismatch' });
+  assert.equal(credMismatch.exitCode, 1);
+  assert.match(credMismatch.logs[0] ?? '', /"credentialExact":false/);
+  assert.equal(credMismatch.logs.join('\n').includes(credMismatch.credential), false);
 });
