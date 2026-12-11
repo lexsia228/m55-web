@@ -1,6 +1,6 @@
 # M55_REPO_ASSET_INDEX
 
-Generated: 2026-12-10T09:32:25.567670+00:00
+Generated: 2026-12-11T10:53:50.446459+00:00
 Total records: 726
 
 - [ssot] `docs/ssot/CHECKPOINT_2026-03-02.md` (1717 bytes)
@@ -25,10 +25,10 @@ Total records: 726
 - [ssot] `docs/ssot/M55_CREATOR_AFFILIATE_OPERATING_MODEL_SSOT.md` (61481 bytes)
 - [ssot] `docs/ssot/M55_CREATOR_AFFILIATE_STRIPE_TAX_LEGAL_SSOT.md` (44226 bytes)
 - [ssot] `docs/ssot/M55_CREATOR_COMPLIANCE_AND_PAYOUT_AUTOMATION_SSOT.md` (64856 bytes)
-- [ssot] `docs/ssot/M55_CREATOR_REVENUE_E2C2E_SSOT.md` (84367 bytes)
+- [ssot] `docs/ssot/M55_CREATOR_REVENUE_E2C2E_SSOT.md` (93143 bytes)
 - [ssot] `docs/ssot/M55_CURRENT_STATE.md` (120256 bytes)
 - [ssot] `docs/ssot/M55_DAILY_DIGEST_AND_HABIT_LOOP_SSOT_v1_2026-03-07.md` (4728 bytes)
-- [ssot] `docs/ssot/M55_DECISION_LOG.md` (112510 bytes)
+- [ssot] `docs/ssot/M55_DECISION_LOG.md` (113150 bytes)
 - [ssot] `docs/ssot/M55_DEPRECATION_MAP_20260330.md` (6382 bytes)
 - [ssot] `docs/ssot/M55_DIVINATION_RESULT_PARITY_P0_CLOSEOUT_2026-05-26.md` (8508 bytes)
 - [ssot] `docs/ssot/M55_DRAFT_PR_FIRST_REVIEW_MODEL_SSOT.md` (14162 bytes)
@@ -46,10 +46,10 @@ Total records: 726
 - [ssot] `docs/ssot/M55_DTR_SNAPSHOT_CORE_LABEL_PARITY_PLANNING_2026-05-24.md` (13265 bytes)
 - [ssot] `docs/ssot/M55_EDITORIAL_COMMERCIAL_AUTOMATION_SSOT.md` (10121 bytes)
 - [ssot] `docs/ssot/M55_ENTITLEMENT_STATE_TRANSITION_SPEC_v1.md` (11634 bytes)
-- [ssot] `docs/ssot/M55_ENVIRONMENT_IDENTITY_REGISTRY_2026-05-18.md` (167221 bytes)
+- [ssot] `docs/ssot/M55_ENVIRONMENT_IDENTITY_REGISTRY_2026-05-18.md` (175182 bytes)
 - [ssot] `docs/ssot/M55_ENVIRONMENT_MATRIX.md` (3019 bytes)
 - [ssot] `docs/ssot/M55_EVIDENCE_REGISTRY_PROTOCOL_2026-05-16.md` (8821 bytes)
-- [ssot] `docs/ssot/M55_EXECUTION_STATE.json` (59103 bytes)
+- [ssot] `docs/ssot/M55_EXECUTION_STATE.json` (60332 bytes)
 - [ssot] `docs/ssot/M55_FRESH_ADDITIONAL_REPLY_500_PAYMENT_SMOKE_R_2026-05-25.md` (8330 bytes)
 - [ssot] `docs/ssot/M55_FRESH_ADDITIONAL_REPLY_500_PRECHECKOUT_FAIL_DIAGNOSTIC_R_2026-05-24.md` (7679 bytes)
 - [ssot] `docs/ssot/M55_FRESH_ADDITIONAL_REPLY_PURCHASED_TICKET_CONSUME_R_2026-05-25.md` (6692 bytes)
@@ -64,7 +64,7 @@ Total records: 726
 - [ssot] `docs/ssot/M55_GIT_PREFLIGHT_MANIFEST.json` (7326 bytes)
 - [ssot] `docs/ssot/M55_GPT_COLD_START_ACCEPTANCE.md` (16653 bytes)
 - [ssot] `docs/ssot/M55_HEADER_VISUAL_FREEZE_v1.md` (1825 bytes)
-- [ssot] `docs/ssot/M55_HIGH_COST_EVIDENCE_LEDGER.md` (16740 bytes)
+- [ssot] `docs/ssot/M55_HIGH_COST_EVIDENCE_LEDGER.md` (17704 bytes)
 - [ssot] `docs/ssot/M55_HOME_CLUSTER_SSOT_FREEZE_v2.md` (11332 bytes)
 - [ssot] `docs/ssot/M55_HOME_MAIN_VISUAL_ART_BRIEF_v1.md` (5307 bytes)
 - [ssot] `docs/ssot/M55_HOME_POSTER_LAYOUT_SSOT_v1.md` (5927 bytes)
@@ -650,7 +650,7 @@ Total records: 726
 - [ssot] `docs/ssot/M55_WEB_PAGE_MAPPING_AND_REUSE_MATRIX_v1_2026-03-07.md` (1319 bytes)
 - [ssot] `docs/ssot/M55_WEB_UI_ARCHITECTURE_SSOT_v1_2026-03-07.md` (1134 bytes)
 - [ssot] `docs/ssot/M55_WEB_VISUAL_AND_COMPONENT_CONTRACT_SSOT_v1_2026-03-07.md` (1438 bytes)
-- [ssot] `docs/ssot/M55_WORKTREE_REGISTRY.md` (141761 bytes)
+- [ssot] `docs/ssot/M55_WORKTREE_REGISTRY.md` (142791 bytes)
 - [ssot] `docs/ssot/PAYMENT_FULFILLMENT_SSOT_CANDIDATE_v1_2026-03-08.md` (3159 bytes)
 - [ssot] `docs/ssot/POST_REVIEW_UI_SWITCH_SSOT_v1.md` (3410 bytes)
 - [ssot] `docs/ssot/PRICING_WALLET_SEPARATION__EXTRACT_v1_DESKTOP_PACK_2026-02-01.md` (2813 bytes)
