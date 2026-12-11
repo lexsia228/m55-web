@@ -4,6 +4,8 @@ import { execFileSync } from 'node:child_process';
 import {
   authenticationMessage,
   credentialMessage,
+  freshDeploymentMetadataExact,
+  freshDeploymentMetadataFromEnv,
   productionBranch,
   registeredKey,
   validTarget,
@@ -47,7 +49,11 @@ async function main() {
   const [flag, deployment, commit, hostname] = process.argv.slice(2);
   if (flag !== '--human-approved-once' || process.argv.length !== 6) throw new Error();
   const target = { deployment, commit, branch: productionBranch, hostname };
+  // Format restriction only. CLI arguments alone are not Fresh metadata proof.
   if (!validTarget(target)) throw new Error();
+  if (!freshDeploymentMetadataExact(target, freshDeploymentMetadataFromEnv(process.env))) {
+    throw new Error();
+  }
   const pem = readFileSync('/Volumes/M55_PAIR_P5_SIGNING_KEY/M55_PAIR_P5_ED25519_PRIVATE.pem');
   const key = (() => {
     try {

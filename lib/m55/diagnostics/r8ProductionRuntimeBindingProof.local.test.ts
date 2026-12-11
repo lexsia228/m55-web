@@ -17,14 +17,53 @@ import {
   R8_PRODUCTION_RUNTIME_BINDING_TRUST_KEY_ID,
   authenticationMessage,
   credentialMessage,
+  canonicalProductionAlias,
+  freshDeploymentMetadataExact,
   productionAuthDomain,
   productionBranch,
   productionCredentialDomain,
+  productionProject,
+  productionProjectId,
+  productionTeam,
   previewAuthDomain,
   previewCredentialDomain,
   registeredKey,
   validTarget,
 } from './r8ProductionRuntimeBindingProof.ts';
+
+const fixtureHostname = 'm55-webv2-abcdef123-m55-official.vercel.app';
+
+function fixtureMetadata(overrides: Record<string, unknown> = {}) {
+  return {
+    team: productionTeam,
+    project: productionProject,
+    projectId: productionProjectId,
+    target: 'production',
+    deploymentId: 'dpl_fixtureProduction1',
+    commitSha: 'a'.repeat(40),
+    branch: 'main',
+    deploymentHostname: fixtureHostname,
+    canonicalProductionAlias,
+    canonicalProductionAliasBound: true,
+    ...overrides,
+  };
+}
+
+function fixtureMetadataEnv(overrides: Record<string, string> = {}) {
+  return {
+    M55_R8_FRESH_VERCEL_TEAM: productionTeam,
+    M55_R8_FRESH_VERCEL_PROJECT: productionProject,
+    M55_R8_FRESH_VERCEL_PROJECT_ID: productionProjectId,
+    M55_R8_FRESH_VERCEL_TARGET: 'production',
+    M55_R8_FRESH_DEPLOYMENT_ID: 'dpl_fixtureProduction1',
+    M55_R8_FRESH_COMMIT_SHA: 'a'.repeat(40),
+    M55_R8_FRESH_BRANCH: 'main',
+    M55_R8_FRESH_DEPLOYMENT_HOSTNAME: fixtureHostname,
+    M55_R8_FRESH_CANONICAL_PRODUCTION_ALIAS: canonicalProductionAlias,
+    M55_R8_FRESH_CANONICAL_ALIAS_BOUND: 'true',
+    ...overrides,
+  };
+}
 
 const require = createRequire(import.meta.url);
 
@@ -60,7 +99,7 @@ test('Production binding uses synthetic key and never contacts DB or provider', 
   try {
     const commit = 'a'.repeat(40);
     const deployment = 'dpl_fixtureProduction1';
-    const hostname = 'm-55.jp';
+    const hostname = fixtureHostname;
     const secret = 'sb_secret_fixture_not_a_real_credential';
     const jwt = 'aaa.bbb.ccc';
     const env = {
@@ -153,6 +192,13 @@ test('Production binding uses synthetic key and never contacts DB or provider', 
     await denied(make({ commit: 'c'.repeat(40) }));
     await denied(make({ deployment: 'dpl_fixtureProduction2' }));
     await denied(make({ hostname: 'preview.example.test' }));
+    await denied(make({ hostname: 'm-55.jp' }));
+    await denied(make({ hostname: 'example.com' }));
+    await denied(make({ hostname: 'other-project-abcdef123-m55-official.vercel.app' }));
+    await denied(make({ hostname: 'm55-webv2-abcdef123-other-team.vercel.app' }));
+    await denied(make({ hostname: 'm55-webv2-abcdef123-m55-official.vercel.app.evil.com' }));
+    await denied(make({ hostname: 'evil-m55-webv2-abcdef123-m55-official.vercel.app' }));
+    await denied(make({ hostname: 'm55-webv2.vercel.app' }));
     await denied(make({ issued: Date.now() - 70_000, expires: Date.now() - 1000 }));
     await denied(make({ issued: Date.now() + 10_000, expires: Date.now() + 20_000 }));
     await denied(make({ issued: Date.now() - 1000, expires: Date.now() + 70_000 }));
@@ -251,20 +297,27 @@ async function runClient(options: {
   credential?: string;
   fetchMode?: 'ok' | 'redirect' | 'status' | 'cache' | 'shape';
   hostname?: string;
+  env?: Record<string, string>;
+  deployment?: string;
+  commit?: string;
 }) {
   const { publicKey, privateKey } = generateKeyPairSync('ed25519');
   const pem = privateKey.export({ type: 'pkcs8', format: 'pem' });
   const credential = options.credential ?? 'sb_secret_fixture_not_a_real_credential';
-  const hostname = options.hostname ?? 'm-55.jp';
+  const hostname = options.hostname ?? fixtureHostname;
   const fetches: Array<{ url: string; init: { redirect?: string } }> = [];
   const logs: string[] = [];
   const errors: string[] = [];
   const sttyCalls: string[][] = [];
   const stderrWrites: string[] = [];
+  const keyReads: string[] = [];
+  let credentialReads = 0;
   let finished = false;
   const proc = {
-    env: {},
-    argv: ['node', 'script', '--human-approved-once', 'dpl_fixtureProduction1', 'a'.repeat(40), hostname],
+    env: options.env ?? fixtureMetadataEnv({
+      M55_R8_FRESH_DEPLOYMENT_HOSTNAME: hostname,
+    }),
+    argv: ['node', 'script', '--human-approved-once', options.deployment ?? 'dpl_fixtureProduction1', options.commit ?? 'a'.repeat(40), hostname],
     stdin: { isTTY: options.tty !== false, isRaw: false },
     stderr: {
       isTTY: options.tty !== false,
@@ -279,13 +332,18 @@ async function runClient(options: {
     require: (id: string) => {
       if (id === 'node:fs') {
         return {
-          openSync: () => 7,
+          openSync: () => {
+            credentialReads += 1;
+            return 7;
+          },
           closeSync: () => undefined,
           readFileSync: (path: string) => {
+            keyReads.push(path);
             assert.equal(path, '/Volumes/M55_PAIR_P5_SIGNING_KEY/M55_PAIR_P5_ED25519_PRIVATE.pem');
             return Buffer.from(String(pem));
           },
           readSync: (_fd: number, input: Buffer) => {
+            credentialReads += 1;
             const bytes = Buffer.from(credential + '\n');
             bytes.copy(input);
             return bytes.length;
@@ -307,6 +365,19 @@ async function runClient(options: {
           productionBranch,
           validTarget,
           registeredKey: () => publicKey,
+          freshDeploymentMetadataExact,
+          freshDeploymentMetadataFromEnv: (env: Record<string, string | undefined>) => ({
+            team: env.M55_R8_FRESH_VERCEL_TEAM ?? '',
+            project: env.M55_R8_FRESH_VERCEL_PROJECT ?? '',
+            projectId: env.M55_R8_FRESH_VERCEL_PROJECT_ID ?? '',
+            target: env.M55_R8_FRESH_VERCEL_TARGET ?? '',
+            deploymentId: env.M55_R8_FRESH_DEPLOYMENT_ID ?? '',
+            commitSha: env.M55_R8_FRESH_COMMIT_SHA ?? '',
+            branch: env.M55_R8_FRESH_BRANCH ?? '',
+            deploymentHostname: env.M55_R8_FRESH_DEPLOYMENT_HOSTNAME ?? '',
+            canonicalProductionAlias: env.M55_R8_FRESH_CANONICAL_PRODUCTION_ALIAS ?? '',
+            canonicalProductionAliasBound: env.M55_R8_FRESH_CANONICAL_ALIAS_BOUND === 'true',
+          }),
         };
       }
       return require(id);
@@ -350,13 +421,13 @@ async function runClient(options: {
   while (!finished && Date.now() - started < 2000) {
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
-  return { fetches, logs, errors, sttyCalls, stderrWrites, exitCode: proc.exitCode, credential };
+  return { fetches, logs, errors, sttyCalls, stderrWrites, exitCode: proc.exitCode, credential, keyReads, credentialReads };
 }
 
 test('Human script uses hidden input, destination limits, and rejects redirect or abnormal responses', async () => {
   const ok = await runClient({ fetchMode: 'ok' });
   assert.equal(ok.fetches.length, 1);
-  assert.equal(ok.fetches[0]?.url, 'https://m-55.jp/api/diagnostics/build');
+  assert.equal(ok.fetches[0]?.url, 'https://' + fixtureHostname + '/api/diagnostics/build');
   assert.equal(ok.fetches[0]?.init.redirect, 'error');
   assert.equal(ok.sttyCalls.some((args) => args.includes('-echo')), true);
   assert.equal(ok.logs.join('\n').includes(ok.credential), false);
@@ -382,4 +453,85 @@ test('Human script uses hidden input, destination limits, and rejects redirect o
   const badHost = await runClient({ hostname: 'm-55.jp/evil' });
   assert.equal(badHost.fetches.length, 0);
   assert.equal(badHost.exitCode, 1);
+});
+
+test('Human script accepts only M55 deployment hostnames and binds Fresh metadata exactly', async () => {
+  assert.equal(validTarget({
+    deployment: 'dpl_fixtureProduction1',
+    commit: 'a'.repeat(40),
+    branch: 'main',
+    hostname: fixtureHostname,
+  }), true);
+  assert.equal(freshDeploymentMetadataExact({
+    deployment: 'dpl_fixtureProduction1',
+    commit: 'a'.repeat(40),
+    branch: 'main',
+    hostname: fixtureHostname,
+  }, fixtureMetadata()), true);
+
+  const accepted = await runClient({ fetchMode: 'ok' });
+  assert.equal(accepted.fetches.length, 1);
+  assert.equal(accepted.keyReads.length, 1);
+
+  const rejectedHosts = [
+    'example.com',
+    'm-55.jp',
+    'attacker.example.test',
+    'other-project-abcdef123-m55-official.vercel.app',
+    'm55-webv2-abcdef123-otherteam.vercel.app',
+    'm55-webv2.vercel.app',
+    'm55-webv2-git-main-m55-official.vercel.app',
+    'm55-webv2-abcdef123-m55-official.vercel.app.evil.com',
+    'evil-m55-webv2-abcdef123-m55-official.vercel.app',
+    'm55-webv2-abcdef123-m55-official.vercel.app.',
+    'prefix.vercel.app',
+  ];
+  for (const hostname of rejectedHosts) {
+    assert.equal(validTarget({
+      deployment: 'dpl_fixtureProduction1',
+      commit: 'a'.repeat(40),
+      branch: 'main',
+      hostname,
+    }), false);
+    const rejected = await runClient({ hostname, fetchMode: 'ok' });
+    assert.equal(rejected.fetches.length, 0);
+    assert.equal(rejected.keyReads.length, 0);
+    assert.equal(rejected.credentialReads, 0);
+    assert.equal(rejected.exitCode, 1);
+  }
+
+  const missingMetadata = await runClient({ env: {}, fetchMode: 'ok' });
+  assert.equal(missingMetadata.fetches.length, 0);
+  assert.equal(missingMetadata.keyReads.length, 0);
+  assert.equal(missingMetadata.credentialReads, 0);
+
+  const hostnameMismatch = await runClient({
+    fetchMode: 'ok',
+    env: fixtureMetadataEnv({ M55_R8_FRESH_DEPLOYMENT_HOSTNAME: 'm55-webv2-zzzzzzzzz-m55-official.vercel.app' }),
+  });
+  assert.equal(hostnameMismatch.fetches.length, 0);
+  assert.equal(hostnameMismatch.keyReads.length, 0);
+
+  const deploymentMismatch = await runClient({
+    fetchMode: 'ok',
+    env: fixtureMetadataEnv({ M55_R8_FRESH_DEPLOYMENT_ID: 'dpl_fixtureProduction2' }),
+  });
+  assert.equal(deploymentMismatch.fetches.length, 0);
+  assert.equal(deploymentMismatch.keyReads.length, 0);
+  assert.equal(deploymentMismatch.credentialReads, 0);
+
+  const commitMismatch = await runClient({
+    fetchMode: 'ok',
+    env: fixtureMetadataEnv({ M55_R8_FRESH_COMMIT_SHA: 'c'.repeat(40) }),
+  });
+  assert.equal(commitMismatch.fetches.length, 0);
+  assert.equal(commitMismatch.keyReads.length, 0);
+  assert.equal(commitMismatch.credentialReads, 0);
+
+  const previewTarget = await runClient({
+    fetchMode: 'ok',
+    env: fixtureMetadataEnv({ M55_R8_FRESH_VERCEL_TARGET: 'preview' }),
+  });
+  assert.equal(previewTarget.fetches.length, 0);
+  assert.equal(previewTarget.keyReads.length, 0);
 });

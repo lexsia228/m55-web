@@ -20,6 +20,12 @@ export const productionCredentialDomain = 'm55-r8-production-runtime-credential-
 export const productionAuthDomain = 'm55-r8-production-runtime-auth-v1';
 export const previewCredentialDomain = 'm55-pair-p5-runtime-credential-v1';
 export const previewAuthDomain = 'm55-pair-p5-runtime-auth-v1';
+export const productionTeam = 'm55-official';
+export const productionProject = 'm55-webv2';
+export const productionProjectId = 'prj_xV9X6WGhIkBoowsrak8qQPJVJJbX';
+export const canonicalProductionAlias = 'm-55.jp';
+export const productionDeploymentHostnamePattern =
+  /^m55-webv2-[a-z0-9]{9}-m55-official\.vercel\.app$/;
 
 const limit = 2048;
 
@@ -42,10 +48,59 @@ export function validTarget(
     /^[a-f0-9]{40}$/.test(value.commit) &&
     value.branch === productionBranch &&
     typeof value.hostname === 'string' &&
-    /^[A-Za-z0-9.-]{1,253}$/.test(value.hostname) &&
-    !value.hostname.startsWith('.') &&
-    !value.hostname.endsWith('.') &&
-    !value.hostname.includes('..');
+    productionDeploymentHostnamePattern.test(value.hostname);
+}
+
+export type FreshProductionDeploymentMetadata = {
+  team: string;
+  project: string;
+  projectId: string;
+  target: string;
+  deploymentId: string;
+  commitSha: string;
+  branch: string;
+  deploymentHostname: string;
+  canonicalProductionAlias: string;
+  canonicalProductionAliasBound: boolean;
+};
+
+/**
+ * Format restriction is not Fresh metadata proof.
+ * CLI arguments alone are not Fresh metadata proof.
+ * Human execution must match Fresh authoritative deployment metadata exactly.
+ */
+export function freshDeploymentMetadataExact(
+  target: Pick<Challenge, 'deployment' | 'commit' | 'branch' | 'hostname'>,
+  metadata: FreshProductionDeploymentMetadata,
+): boolean {
+  return validTarget(target) &&
+    metadata.team === productionTeam &&
+    metadata.project === productionProject &&
+    metadata.projectId === productionProjectId &&
+    metadata.target === 'production' &&
+    metadata.deploymentId === target.deployment &&
+    metadata.commitSha === target.commit &&
+    metadata.branch === productionBranch &&
+    metadata.deploymentHostname === target.hostname &&
+    metadata.canonicalProductionAlias === canonicalProductionAlias &&
+    metadata.canonicalProductionAliasBound === true;
+}
+
+export function freshDeploymentMetadataFromEnv(
+  env: Record<string, string | undefined>,
+): FreshProductionDeploymentMetadata {
+  return {
+    team: env.M55_R8_FRESH_VERCEL_TEAM ?? '',
+    project: env.M55_R8_FRESH_VERCEL_PROJECT ?? '',
+    projectId: env.M55_R8_FRESH_VERCEL_PROJECT_ID ?? '',
+    target: env.M55_R8_FRESH_VERCEL_TARGET ?? '',
+    deploymentId: env.M55_R8_FRESH_DEPLOYMENT_ID ?? '',
+    commitSha: env.M55_R8_FRESH_COMMIT_SHA ?? '',
+    branch: env.M55_R8_FRESH_BRANCH ?? '',
+    deploymentHostname: env.M55_R8_FRESH_DEPLOYMENT_HOSTNAME ?? '',
+    canonicalProductionAlias: env.M55_R8_FRESH_CANONICAL_PRODUCTION_ALIAS ?? '',
+    canonicalProductionAliasBound: env.M55_R8_FRESH_CANONICAL_ALIAS_BOUND === 'true',
+  };
 }
 
 export function credentialMessage(challenge: Challenge, credential: string) {
