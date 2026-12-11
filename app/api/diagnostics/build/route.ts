@@ -12,3 +12,14 @@ export async function GET() {
     headers: { "Cache-Control": "no-store" },
   });
 }
+
+export async function POST(request: Request) {
+  try {
+    const { runtimeBindingResponse } = await import(
+      "../../../../lib/m55/diagnostics/r8ProductionRuntimeBindingProof"
+    );
+    return await runtimeBindingResponse(request);
+  } catch {
+    return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
+  }
+}

@@ -1,0 +1,385 @@
+/**
+ * Synthetic Production runtime-binding tests. No real key, DB, network or runtime.
+ */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createHash, createPublicKey, generateKeyPairSync, sign } from 'node:crypto';
+import { createRequire } from 'node:module';
+import { runInNewContext } from 'node:vm';
+import ts from 'typescript';
+import { GET, POST } from '../../../app/api/diagnostics/build/route.ts';
+import {
+  R8_PRODUCTION_RUNTIME_BINDING_PUBLIC_KEY_SPKI_DER_BASE64,
+  R8_PRODUCTION_RUNTIME_BINDING_PUBLIC_KEY_SPKI_DER_SHA256,
+  R8_PRODUCTION_RUNTIME_BINDING_TRUST_KEY_ID,
+  authenticationMessage,
+  credentialMessage,
+  productionAuthDomain,
+  productionBranch,
+  productionCredentialDomain,
+  previewAuthDomain,
+  previewCredentialDomain,
+  registeredKey,
+  validTarget,
+} from './r8ProductionRuntimeBindingProof.ts';
+
+const require = createRequire(import.meta.url);
+
+function transpile(file: string) {
+  return ts.transpileModule(readFileSync(file, 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
+  }).outputText;
+}
+
+function isolate(file: string, env: Record<string, unknown> = {}, extraRequire: Record<string, unknown> = {}) {
+  const loadedModule = { exports: {} as Record<string, unknown> };
+  runInNewContext(transpile(file), {
+    module: loadedModule,
+    exports: loadedModule.exports,
+    require: (id: string) => extraRequire[id] ?? require(id),
+    process: { env, argv: ['node', 'test'], stderr: { write() {}, isTTY: true }, stdin: { isTTY: true, isRaw: false }, exitCode: 0 },
+    Buffer, Response, Request, URL, Date, JSON, Number, Error, console, AbortSignal, fetch: extraRequire.fetch,
+  });
+  return loadedModule.exports as {
+    runtimeBindingResponse: (request: Request) => Promise<Response>;
+  };
+}
+
+test('Production binding uses synthetic key and never contacts DB or provider', async () => {
+  const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+  const dir = mkdtempSync(join(tmpdir(), 'm55-r8-bind-'));
+  const isolated = join(dir, 'proof.ts');
+  const der = publicKey.export({ type: 'spki', format: 'der' });
+  const source = readFileSync(new URL('./r8ProductionRuntimeBindingProof.ts', import.meta.url), 'utf8')
+    .replace(R8_PRODUCTION_RUNTIME_BINDING_PUBLIC_KEY_SPKI_DER_BASE64, der.toString('base64'))
+    .replace(R8_PRODUCTION_RUNTIME_BINDING_PUBLIC_KEY_SPKI_DER_SHA256, createHash('sha256').update(der).digest('hex'));
+  writeFileSync(isolated, source);
+  try {
+    const commit = 'a'.repeat(40);
+    const deployment = 'dpl_fixtureProduction1';
+    const hostname = 'm-55.jp';
+    const secret = 'sb_secret_fixture_not_a_real_credential';
+    const jwt = 'aaa.bbb.ccc';
+    const env = {
+      VERCEL: '1',
+      VERCEL_ENV: 'production',
+      VERCEL_GIT_COMMIT_REF: 'main',
+      VERCEL_DEPLOYMENT_ID: deployment,
+      VERCEL_GIT_COMMIT_SHA: commit,
+      VERCEL_URL: hostname,
+      NEXT_PUBLIC_SUPABASE_URL: 'https://hsdxixvoijuujhpyxgdo.supabase.co',
+      SUPABASE_SERVICE_ROLE_KEY: secret,
+    };
+    const api = isolate(isolated, env);
+
+    const make = (
+      patch: Record<string, unknown> = {},
+      extra: Record<string, unknown> = {},
+      options: { domainProof?: string; domainAuth?: string; credential?: string; key?: typeof privateKey } = {},
+    ) => {
+      const challenge = {
+        deployment,
+        commit,
+        branch: 'main',
+        hostname,
+        nonce: 'b'.repeat(64),
+        issued: Date.now() - 1000,
+        expires: Date.now() + 30_000,
+        ...patch,
+      };
+      const usedKey = options.key ?? privateKey;
+      const credential = options.credential ?? secret;
+      const proofDomain = options.domainProof ?? productionCredentialDomain;
+      const authDomain = options.domainAuth ?? productionAuthDomain;
+      const proof = sign(null, Buffer.from(JSON.stringify([proofDomain, challenge, credential])), usedKey).toString('base64url');
+      const auth = sign(null, Buffer.from(JSON.stringify([authDomain, challenge, proof])), usedKey).toString('base64url');
+      const wire = JSON.stringify({ challenge, proof, auth, ...extra });
+      return new Request('https://' + hostname + '/api/diagnostics/build', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: wire,
+      });
+    };
+
+    const denied = async (request: Request) => {
+      const result = await api.runtimeBindingResponse(request);
+      assert.equal(result.status, 404);
+      assert.equal(result.headers.get('cache-control'), 'no-store');
+    };
+
+    const good = await api.runtimeBindingResponse(make());
+    assert.equal(good.status, 200);
+    const goodJson = await good.json() as Record<string, unknown>;
+    assert.deepEqual(goodJson, {
+      deployment,
+      commit,
+      productionIdentityExact: true,
+      supabaseUrlExact: true,
+      credentialExact: true,
+    });
+    assert.equal(JSON.stringify(goodJson).includes(secret), false);
+
+    env.SUPABASE_SERVICE_ROLE_KEY = jwt;
+    const jwtOk = await isolate(isolated, env).runtimeBindingResponse(make({}, {}, { credential: jwt }));
+    assert.equal(jwtOk.status, 200);
+    assert.equal((await jwtOk.json() as { credentialExact: boolean }).credentialExact, true);
+    env.SUPABASE_SERVICE_ROLE_KEY = secret;
+
+    env.VERCEL_ENV = 'preview';
+    await denied(make());
+    env.VERCEL_ENV = 'development';
+    await denied(make());
+    env.VERCEL_ENV = 'production';
+    env.VERCEL = '0';
+    await denied(make());
+    env.VERCEL = '1';
+    env.VERCEL_GIT_COMMIT_REF = 'feat/m55-pair-p5-owned-state-identity-v1';
+    await denied(make({ branch: 'feat/m55-pair-p5-owned-state-identity-v1' }));
+    env.VERCEL_GIT_COMMIT_REF = 'main';
+
+    await denied(make({}, {}, { domainProof: previewCredentialDomain, domainAuth: previewAuthDomain }));
+    await denied(make({}, {}, { domainAuth: previewAuthDomain }));
+    const previewCredential = await api.runtimeBindingResponse(make({}, {}, { domainProof: previewCredentialDomain }));
+    assert.equal(previewCredential.status, 200);
+    const previewCredentialJson = await previewCredential.json() as { credentialExact: boolean };
+    assert.equal(previewCredentialJson.credentialExact, false);
+    assert.equal(JSON.stringify(previewCredentialJson).includes(secret), false);
+
+    const other = generateKeyPairSync('ed25519').privateKey;
+    await denied(make({}, {}, { key: other }));
+    await denied(make({ commit: 'c'.repeat(40) }));
+    await denied(make({ deployment: 'dpl_fixtureProduction2' }));
+    await denied(make({ hostname: 'preview.example.test' }));
+    await denied(make({ issued: Date.now() - 70_000, expires: Date.now() - 1000 }));
+    await denied(make({ issued: Date.now() + 10_000, expires: Date.now() + 20_000 }));
+    await denied(make({ issued: Date.now() - 1000, expires: Date.now() + 70_000 }));
+    await denied(make({}, { note: 'unsigned-extension' }));
+    const duplicate = new Request('https://' + hostname + '/api/diagnostics/build', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{"challenge":{"deployment":"' + deployment + '","commit":"' + commit + '","branch":"main","hostname":"' + hostname + '","nonce":"' + 'b'.repeat(64) + '","issued":1,"expires":2},"challenge":{"deployment":"' + deployment + '","commit":"' + commit + '","branch":"main","hostname":"' + hostname + '","nonce":"' + 'b'.repeat(64) + '","issued":1,"expires":2},"proof":"x","auth":"y"}',
+    });
+    await denied(duplicate);
+    await denied(new Request('https://' + hostname + '/api/diagnostics/build', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{"broken"',
+    }));
+    await denied(new Request('https://' + hostname + '/api/diagnostics/build', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Content-Length': '3000' },
+      body: 'x'.repeat(3000),
+    }));
+    await denied(new Request('https://' + hostname + '/api/diagnostics/build', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: 'x'.repeat(3000),
+    }));
+
+    env.NEXT_PUBLIC_SUPABASE_URL = 'https://example.supabase.co';
+    const urlMismatch = await api.runtimeBindingResponse(make());
+    assert.equal(urlMismatch.status, 200);
+    const urlJson = await urlMismatch.json() as { supabaseUrlExact: boolean; credentialExact: boolean };
+    assert.equal(urlJson.supabaseUrlExact, false);
+    assert.equal(urlJson.credentialExact, true);
+    env.NEXT_PUBLIC_SUPABASE_URL = 'https://hsdxixvoijuujhpyxgdo.supabase.co';
+
+    env.SUPABASE_SERVICE_ROLE_KEY = 'sb_secret_other_fixture';
+    const credMismatch = await api.runtimeBindingResponse(make());
+    assert.equal(credMismatch.status, 200);
+    const credJson = await credMismatch.json() as { supabaseUrlExact: boolean; credentialExact: boolean };
+    assert.equal(credJson.credentialExact, false);
+    assert.equal(credJson.supabaseUrlExact, true);
+    env.SUPABASE_SERVICE_ROLE_KEY = secret;
+
+    const unsigned = await POST(new Request('https://' + hostname + '/api/diagnostics/build', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+    }));
+    assert.equal(unsigned.status, 404);
+    assert.equal(unsigned.headers.get('cache-control'), 'no-store');
+
+    const get = await GET();
+    assert.equal(get.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(Object.keys(await get.json()), ['vercel_env', 'vercel_git_sha', 'vercel_branch', 'node_env']);
+
+    const mismatchSource = source.replace(createHash('sha256').update(der).digest('hex'), '0'.repeat(64));
+    writeFileSync(isolated, mismatchSource);
+    const mismatchApi = isolate(isolated, env);
+    const mismatchResult = await mismatchApi.runtimeBindingResponse(make());
+    assert.equal(mismatchResult.status, 404);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('registered Production binding public key fingerprint matches accepted identity', () => {
+  const der = Buffer.from(R8_PRODUCTION_RUNTIME_BINDING_PUBLIC_KEY_SPKI_DER_BASE64, 'base64');
+  assert.equal(createHash('sha256').update(der).digest('hex'), R8_PRODUCTION_RUNTIME_BINDING_PUBLIC_KEY_SPKI_DER_SHA256);
+  assert.equal(R8_PRODUCTION_RUNTIME_BINDING_TRUST_KEY_ID, 'm55-pair-p5-human-ed25519-v1');
+  assert.equal(registeredKey().asymmetricKeyType, 'ed25519');
+  assert.equal(createPublicKey({ key: der, type: 'spki', format: 'der' }).asymmetricKeyType, 'ed25519');
+});
+
+test('sources do not access DB, provider, secrets output, or Preview modules', () => {
+  for (const file of [
+    'lib/m55/diagnostics/r8ProductionRuntimeBindingProof.ts',
+    'app/api/diagnostics/build/route.ts',
+    'scripts/production/m55_r8_runtime_binding_proof.ts',
+  ]) {
+    const source = readFileSync(file, 'utf8');
+    assert.equal(source.includes('previewRemoteApply'), false);
+    assert.equal(source.includes('createClient'), false);
+    assert.equal(source.includes('@supabase'), false);
+    assert.equal(source.includes("from 'pg'"), false);
+    assert.equal(source.includes('console.log') && file !== 'scripts/production/m55_r8_runtime_binding_proof.ts', false);
+  }
+  const client = readFileSync('scripts/production/m55_r8_runtime_binding_proof.ts', 'utf8');
+  assert.match(client, /stty\('-echo', '-echonl', 'icanon'\)/);
+  assert.match(client, /redirect: 'error'/);
+  assert.match(client, /https:\/\/' \+ hostname \+ '\/api\/diagnostics\/build'/);
+  assert.doesNotMatch(client, /console\.log\(credential/);
+  assert.doesNotMatch(client, /argv.*credential|credential.*argv/);
+});
+
+async function runClient(options: {
+  tty?: boolean;
+  credential?: string;
+  fetchMode?: 'ok' | 'redirect' | 'status' | 'cache' | 'shape';
+  hostname?: string;
+}) {
+  const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+  const pem = privateKey.export({ type: 'pkcs8', format: 'pem' });
+  const credential = options.credential ?? 'sb_secret_fixture_not_a_real_credential';
+  const hostname = options.hostname ?? 'm-55.jp';
+  const fetches: Array<{ url: string; init: { redirect?: string } }> = [];
+  const logs: string[] = [];
+  const errors: string[] = [];
+  const sttyCalls: string[][] = [];
+  const stderrWrites: string[] = [];
+  let finished = false;
+  const proc = {
+    env: {},
+    argv: ['node', 'script', '--human-approved-once', 'dpl_fixtureProduction1', 'a'.repeat(40), hostname],
+    stdin: { isTTY: options.tty !== false, isRaw: false },
+    stderr: {
+      isTTY: options.tty !== false,
+      write(value: string) { stderrWrites.push(String(value)); },
+    },
+    exitCode: 0,
+  };
+  const loadedModule = { exports: {} };
+  runInNewContext(transpile('scripts/production/m55_r8_runtime_binding_proof.ts'), {
+    module: loadedModule,
+    exports: loadedModule.exports,
+    require: (id: string) => {
+      if (id === 'node:fs') {
+        return {
+          openSync: () => 7,
+          closeSync: () => undefined,
+          readFileSync: (path: string) => {
+            assert.equal(path, '/Volumes/M55_PAIR_P5_SIGNING_KEY/M55_PAIR_P5_ED25519_PRIVATE.pem');
+            return Buffer.from(String(pem));
+          },
+          readSync: (_fd: number, input: Buffer) => {
+            const bytes = Buffer.from(credential + '\n');
+            bytes.copy(input);
+            return bytes.length;
+          },
+        };
+      }
+      if (id === 'node:child_process') {
+        return {
+          execFileSync: (_file: string, args: string[]) => {
+            sttyCalls.push(args);
+            return args[0] === '-g' ? 'orig' : '';
+          },
+        };
+      }
+      if (id.includes('r8ProductionRuntimeBindingProof')) {
+        return {
+          authenticationMessage,
+          credentialMessage,
+          productionBranch,
+          validTarget,
+          registeredKey: () => publicKey,
+        };
+      }
+      return require(id);
+    },
+    process: proc,
+    Buffer, Response, Request, URL, Date, JSON, Number, Error, AbortSignal,
+    console: {
+      log(value: unknown) { logs.push(String(value)); finished = true; },
+      error(value: unknown) { errors.push(String(value)); finished = true; },
+    },
+    fetch: async (url: string, init: { redirect?: string }) => {
+      fetches.push({ url, init });
+      if (options.fetchMode === 'redirect') throw new TypeError('redirect');
+      if (options.fetchMode === 'status') {
+        return { status: 503, headers: { get: () => 'no-store' }, json: async () => ({}) };
+      }
+      if (options.fetchMode === 'cache') {
+        return { status: 200, headers: { get: () => 'public' }, json: async () => ({}) };
+      }
+      if (options.fetchMode === 'shape') {
+        return {
+          status: 200,
+          headers: { get: () => 'no-store' },
+          json: async () => ({ unexpected: true }),
+        };
+      }
+      return {
+        status: 200,
+        headers: { get: (name: string) => name === 'cache-control' ? 'no-store' : null },
+        json: async () => ({
+          deployment: 'dpl_fixtureProduction1',
+          commit: 'a'.repeat(40),
+          productionIdentityExact: true,
+          supabaseUrlExact: true,
+          credentialExact: true,
+        }),
+      };
+    },
+  });
+  const started = Date.now();
+  while (!finished && Date.now() - started < 2000) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  return { fetches, logs, errors, sttyCalls, stderrWrites, exitCode: proc.exitCode, credential };
+}
+
+test('Human script uses hidden input, destination limits, and rejects redirect or abnormal responses', async () => {
+  const ok = await runClient({ fetchMode: 'ok' });
+  assert.equal(ok.fetches.length, 1);
+  assert.equal(ok.fetches[0]?.url, 'https://m-55.jp/api/diagnostics/build');
+  assert.equal(ok.fetches[0]?.init.redirect, 'error');
+  assert.equal(ok.sttyCalls.some((args) => args.includes('-echo')), true);
+  assert.equal(ok.logs.join('\n').includes(ok.credential), false);
+  assert.equal(ok.stderrWrites.join('\n').includes(ok.credential), false);
+  assert.match(ok.logs[0] ?? '', /productionIdentityExact/);
+
+  const hiddenAbsent = await runClient({ tty: false });
+  assert.equal(hiddenAbsent.fetches.length, 0);
+  assert.equal(hiddenAbsent.exitCode, 1);
+  assert.equal(hiddenAbsent.errors[0], 'HOLD: runtime binding proof unavailable');
+
+  const redirected = await runClient({ fetchMode: 'redirect' });
+  assert.equal(redirected.exitCode, 1);
+  assert.equal(redirected.errors[0], 'HOLD: runtime binding proof unavailable');
+
+  const abnormal = await runClient({ fetchMode: 'status' });
+  assert.equal(abnormal.exitCode, 1);
+  const cache = await runClient({ fetchMode: 'cache' });
+  assert.equal(cache.exitCode, 1);
+  const shape = await runClient({ fetchMode: 'shape' });
+  assert.equal(shape.exitCode, 1);
+
+  const badHost = await runClient({ hostname: 'm-55.jp/evil' });
+  assert.equal(badHost.fetches.length, 0);
+  assert.equal(badHost.exitCode, 1);
+});
