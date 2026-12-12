@@ -1,5 +1,5 @@
 {
-  "generated_at_utc": "2026-12-08T09:21:40.744435+00:00",
+  "generated_at_utc": "2026-12-12T11:01:42.695792+00:00",
   "count": 726,
   "records": [
     {
@@ -115,7 +115,7 @@
     {
       "path": "docs/ssot/M55_CREATOR_REVENUE_E2C2E_SSOT.md",
       "category": "ssot",
-      "bytes": 84367
+      "bytes": 93143
     },
     {
       "path": "docs/ssot/M55_CURRENT_STATE.md",
@@ -130,7 +130,7 @@
     {
       "path": "docs/ssot/M55_DECISION_LOG.md",
       "category": "ssot",
-      "bytes": 112510
+      "bytes": 113150
     },
     {
       "path": "docs/ssot/M55_DEPRECATION_MAP_20260330.md",
@@ -220,7 +220,7 @@
     {
       "path": "docs/ssot/M55_ENVIRONMENT_IDENTITY_REGISTRY_2026-05-18.md",
       "category": "ssot",
-      "bytes": 167221
+      "bytes": 175182
     },
     {
       "path": "docs/ssot/M55_ENVIRONMENT_MATRIX.md",
@@ -235,7 +235,7 @@
     {
       "path": "docs/ssot/M55_EXECUTION_STATE.json",
       "category": "ssot",
-      "bytes": 59103
+      "bytes": 60332
     },
     {
       "path": "docs/ssot/M55_FRESH_ADDITIONAL_REPLY_500_PAYMENT_SMOKE_R_2026-05-25.md",
@@ -310,7 +310,7 @@
     {
       "path": "docs/ssot/M55_HIGH_COST_EVIDENCE_LEDGER.md",
       "category": "ssot",
-      "bytes": 16740
+      "bytes": 17704
     },
     {
       "path": "docs/ssot/M55_HOME_CLUSTER_SSOT_FREEZE_v2.md",
@@ -3240,7 +3240,7 @@
     {
       "path": "docs/ssot/M55_WORKTREE_REGISTRY.md",
       "category": "ssot",
-      "bytes": 141761
+      "bytes": 142791
     },
     {
       "path": "docs/ssot/PAYMENT_FULFILLMENT_SSOT_CANDIDATE_v1_2026-03-08.md",
@@ -3450,12 +3450,12 @@
     {
       "path": "docs/audit/M55_REPO_ASSET_INDEX.json",
       "category": "audit",
-      "bytes": 112425
+      "bytes": 114057
     },
     {
       "path": "docs/audit/M55_REPO_ASSET_INDEX.md",
       "category": "audit",
-      "bytes": 75342
+      "bytes": 76298
     },
     {
       "path": "docs/audit/M55_STEP1_STEP2_CONSTITUTION_AND_ENTITY_AUDIT_2026_03_15.md",
