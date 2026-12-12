@@ -15,7 +15,9 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const { runtimeBindingResponse } = await import('../../../../lib/m55/previewRemoteApply/pairP5RuntimeBindingProof');
+    const { runtimeBindingResponse } = process.env.VERCEL_ENV === 'production'
+      ? await import('../../../../lib/m55/diagnostics/r8ProductionRuntimeBindingProof')
+      : await import('../../../../lib/m55/previewRemoteApply/pairP5RuntimeBindingProof');
     return await runtimeBindingResponse(request);
   } catch {
     return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });

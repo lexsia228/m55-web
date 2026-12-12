@@ -148,3 +148,21 @@ approved identities and all three true before recording supabase_preview_runtime
 Missing system variables, access protection, mismatches or ambiguous results mean HOLD.
 The result proves configuration equality only. Database access, credential validity,
 endpoint cutover, delivery, fixture and deletion permissions remain separate gates.
+
+### 2026-12-12 Pair P5 closeout
+
+The dedicated one-shot episode is **PAIR_P5_PREVIEW_DELETION_GREEN / CLOSED GREEN / NO REPLAY** at feature commit `693c21ebea0df0c2da6fc57ab511d6e5179533ce`, Preview deployment `dpl_…4N5sZy`. This dated closeout supersedes the earlier pending Pair P5 instructions for this episode. The separate historical smoke retains its CLOSED_WITH_LIMITATION verdict.
+
+Human executed one synthetic subject creation and one authorized six-table fixture seed. The seed receipt was consumed once, COMMIT was definitive and an independent postcommit readback confirmed the graph. PRECHECK_VALIDATED canonical SHA-256 is `b6ea28d569c938adfabf4cb6d9d04253bb2e60cfed7bb0d6e560ff8bbb6a9a9f`. Human consumed the separate DELETE approval, deleted the subject once and observed zero matching Users and one natural signed user.deleted delivery with HTTP 200 and received=true. The postcheck and independent signed consumption evidence were accepted by the existing classifier. [Durable public-safe observation](https://github.com/lexsia228/m55-web/issues/263#issuecomment-7647074565).
+
+Historical artifact identities, SHA-256
+
+- Executor `c5a1699fe0d2ad2c0afc662263f0f507d2ae58f2da098d675cbe619df4257c9e`
+- Reviewed executor and test patch `93afca3a92efc3fe1660d2b42b04c6d2702cfda3f5003a671d3b3b53431e43aa`
+- Human-local input bridge `ae0725822fb25164afaf316462a64eac23cdf71a644f2d5c6bfde73a51b03fde`
+- Final Binding `2d4ecb1a8a2f6b74c7433dbd7f3e0e0826347f9a5c5586bab4d91e3e86735ce3`
+- Preview catalog `7abc8d64480742cd13b77f36c732c8946b62eab29b8b32e42654573f37724f02`
+
+The committed tooling is the historically executed source and its reviewed test. Its local paths and frozen candidate are preserved for audit. The Executor requires the original HEAD and the Human-local consumption history remains authoritative. Treat the committed copies as evidence of the consumed episode. Keep receipts and detailed evidence in existing Human custody.
+
+A new candidate SHA alone does not invalidate the historical proof. Reassess only changes affecting the Clerk instance, endpoint or signature binding, exact Preview DB target, deletion RPC or cascade schema, fixture ownership, or evidence linkage. See the [Pair handoff](pair-p5/M55_PAIR_REVENUE_EXECUTION_HANDOFF_2026-11-09.md) for release and Production boundaries.

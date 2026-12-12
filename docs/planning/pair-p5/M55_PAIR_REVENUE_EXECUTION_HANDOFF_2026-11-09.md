@@ -94,3 +94,26 @@ This revision is not Production-ready and not Revenue Ready. Global Execution Ga
 - No PR #255 mutation in this PR #251 handoff; it is only an integration dependency.
 - No scheduled repeat audit, broad benchmark, full static re-run or test replay absent a precise invalidator.
 - Every answer/agent report should end with: `CURRENT STATE → CLOSED / OPEN / BLOCKED → NEXT SINGLE ACTION`. Report the **smallest action that reduces a Pair commercialization blocker**, not a new planning ceremony.
+
+## 8. 2026-12-12 delegated continuation handoff
+
+This dated section supersedes earlier Pair-only dynamic instructions. Earlier records remain historical. Follow the existing Multi-Agent SSOT §K and §K1 continuation contract and fresh Git identity.
+
+| Field | Value |
+|---|---|
+| lane | Pair P5, PR #251 |
+| owner | Human authorization, Pair Codex implementation, GPT Control Tower coordination, independent exact-diff reviewer |
+| workspaceOrRef | `feat/m55-pair-p5-owned-state-identity-v1` in the registered Pair worktree |
+| authorizedTask | Preserve completed evidence and converge the existing Draft PR with the pinned R8 shared diagnostics delta |
+| candidateSha | Resolve the containing integration commit and exact current Draft PR head from GitHub. Historical smoke at `693c21ebea0df0c2da6fc57ab511d6e5179533ce` |
+| mutablePaths | This completed work unit covers the shared build diagnostics route, the three unchanged copies of reviewed operational tooling, and the existing Pair runbook, handoff, environment registry and affected high-cost evidence entry. Subsequent edits require their own scope |
+| observedAt | 2026-12-12 JST |
+
+- **CLOSED GREEN / NO REPLAY** — Catalog, private runtime binding, endpoint cutover and cross-lane coordination, final binding, and the dedicated fixture, deletion and postcheck episode. The exact historical candidate, data and artifact digests are in the [closeout](../m55_preview_post_remediation_deletion_smoke_human_runbook.md). Preserve existing payment proof and accepted migration evidence in their original environments and scopes.
+- **Integration** — Draft PR #251 converges pinned main `4a97611047c314894a4efa4e0ab10bba7a2de6f1`. Preview and Production share the build diagnostics path with separate dispatch and validators. The historical deletion result remains tied to its executed Preview. Read exact-SHA CI and automatic Preview identity from the PR and deployment metadata. A pending result stays pending.
+- **OPEN** — Independent review of the convergence delta, exact-SHA CI and Preview acceptance, and separate Human merge authorization. After #251, reconcile only the overlapping Pair dependencies with Draft PR #255 under separate authorization.
+- **Production boundary** — Fresh exact main and deployment identity, Production compatibility and preservation review, Human READ-ONLY observation, and separate migration execution authority remain necessary. Preserve the existing canonical five-version registry, per-version controls and migrate-then-deploy order. The incoming main is outside the existing Pair Production digest pins. The shared diagnostics change requires a separate Production delta disposition before relying on that identity guard.
+- **Commercial decision** — Pair remains NOT_LIVE. Final product/commercial readiness and release remain Human decisions after applicable Production and integration gates.
+- **Shared endpoint** — Final Development destination disposition remains OPEN. See the [existing Identity Registry](../../ssot/M55_ENVIRONMENT_IDENTITY_REGISTRY_2026-05-18.md#131-pair-p5-development-endpoint-closeout-2026-12-12-jst). Keep GLOBAL CURRENT/NEXT at PAYOUT_AND_SETTLEMENT under the existing executable authority.
+
+**NEXT SINGLE ACTION** — Control Tower pins the pushed Draft PR #251 head for independent exact-diff review, with exact-SHA CI and Preview status recorded in the review.
