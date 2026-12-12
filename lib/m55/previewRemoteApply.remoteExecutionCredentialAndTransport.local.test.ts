@@ -20,6 +20,7 @@ import {
   assertNoAmbientPgOrTlsFallback,
   buildClientConfig,
   buildRealPgSslConfig,
+  classifyPgCommitCommandTag,
   createDefaultExecutionPgClient,
   createExecutionPgTransport,
   createFakeExecutionPgClientFactory,
@@ -506,6 +507,12 @@ describe('remote execution credential and transport R1-R8', () => {
         else process.env[key] = value;
       }
     }
+  });
+
+  it('R6b pg COMMIT command tag classification is authoritative', () => {
+    assert.equal(classifyPgCommitCommandTag('COMMIT'), 'DEFINITIVE_COMMIT_ACK');
+    assert.equal(classifyPgCommitCommandTag('BEGIN'), 'ACK_UNCERTAIN_OR_MISSING');
+    assert.equal(classifyPgCommitCommandTag(undefined), 'ACK_UNCERTAIN_OR_MISSING');
   });
 
   it('R7 structured COMMIT ACK / rejection / uncertainty outcomes', async () => {

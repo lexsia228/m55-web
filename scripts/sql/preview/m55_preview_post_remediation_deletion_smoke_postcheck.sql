@@ -225,3 +225,64 @@ SELECT jsonb_build_object(
   'next_gate',CASE WHEN scenario_mode = 'INTEGRATED_PREVIEW_DELETION_CLOSURE' AND cardinality(failed_flags) = 0 AND cardinality(unknown_flags) = 0 THEN 'CATEGORY-1-M55-FINAL-INTEGRATED-RC-AUDIT' ELSE 'CATEGORY-1-M55-PREVIEW-DELETION-SMOKE-CORRELATION-CONTINUE' END
 ) AS result
 FROM classified;
+
+/* M55_PAIR_P5_READ_ONLY_BEGIN
+WITH subject AS (SELECT $1::text AS owner),
+contexts AS (
+  SELECT c.*, c.owner_user_id = s.owner AS is_target
+  FROM public.compatibility_purchase_contexts c CROSS JOIN subject s
+), reports AS (
+  SELECT r.*, r.owner_user_id = s.owner AS is_target
+  FROM public.compatibility_owned_reports r CROSS JOIN subject s
+), links AS (
+  SELECT l.*, l.owner_user_id = s.owner AS is_target
+  FROM public.compatibility_owned_report_identity_links l CROSS JOIN subject s
+), threads AS (
+  SELECT t.*, t.owner_user_id = s.owner AS is_target
+  FROM public.compatibility_consult_threads t CROSS JOIN subject s
+), messages AS (
+  SELECT m.*, t.is_target FROM public.compatibility_consult_messages m
+  JOIN threads t ON t.id = m.thread_id
+), sends AS (
+  SELECT sc.*, (sc.user_id = s.owner OR t.is_target OR r.is_target) AS is_target
+  FROM public.compatibility_consult_send_commits sc CROSS JOIN subject s
+  LEFT JOIN threads t ON t.id = sc.thread_id
+  LEFT JOIN reports r ON r.id = sc.owned_report_id
+), graph AS (
+  SELECT count(*)::int AS exact_graphs
+  FROM contexts c
+  JOIN reports r ON r.purchase_context_id = c.id AND r.owner_user_id = c.owner_user_id
+  JOIN links l ON l.report_id = r.id AND l.owner_user_id = r.owner_user_id
+    AND l.pair_identity_id = c.pair_identity_id AND l.paid_context_id = c.paid_context_id
+  JOIN threads t ON t.owned_report_id = r.id AND t.owner_user_id = r.owner_user_id
+  JOIN messages m ON m.thread_id = t.id
+  JOIN sends sc ON sc.thread_id = t.id AND sc.owned_report_id = r.id
+    AND sc.user_id = r.owner_user_id AND sc.user_message_id = m.id
+  WHERE c.is_target AND c.status = 'fulfilled'
+    AND c.stripe_checkout_session_id IS NULL AND c.stripe_payment_intent_id IS NULL
+    AND c.pending_snapshot->>'schema' = 'm55_pair_p5_prod_operational_fixture_v1'
+    AND r.snapshot = c.pending_snapshot AND l.source = 'purchase_context_v1'
+    AND m.role = 'user' AND sc.status = 'pending'
+), unrelated AS (
+  SELECT 'purchase' AS scope, id::text AS key, to_jsonb(c) AS row FROM contexts c WHERE NOT is_target
+  UNION ALL SELECT 'report', id::text, to_jsonb(r) FROM reports r WHERE NOT is_target
+  UNION ALL SELECT 'link', report_id::text, to_jsonb(l) FROM links l WHERE NOT is_target
+  UNION ALL SELECT 'thread', id::text, to_jsonb(t) FROM threads t WHERE NOT is_target
+  UNION ALL SELECT 'message', id::text, to_jsonb(m) FROM messages m WHERE NOT is_target
+  UNION ALL SELECT 'send', id::text, to_jsonb(sc) FROM sends sc WHERE is_target IS NOT TRUE
+)
+  SELECT
+  jsonb_build_object(
+    'purchase_contexts', (SELECT count(*) FROM contexts WHERE is_target),
+    'owned_reports', (SELECT count(*) FROM reports WHERE is_target),
+    'identity_links', (SELECT count(*) FROM links WHERE is_target),
+    'consult_threads', (SELECT count(*) FROM threads WHERE is_target),
+    'consult_messages', (SELECT count(*) FROM messages WHERE is_target),
+    'send_commits', (SELECT count(*) FROM sends WHERE is_target)
+  ) AS counts,
+  graph.exact_graphs,
+  encode(sha256(convert_to(COALESCE((
+    SELECT jsonb_agg(jsonb_build_array(scope, key, row) ORDER BY scope, key)::text FROM unrelated
+  ), '[]'), 'UTF8')), 'hex') AS unrelated_sha256
+FROM graph;
+M55_PAIR_P5_READ_ONLY_END */

@@ -38,7 +38,27 @@ import {
   type SmokeState,
   type TransportClass,
 } from './m55_preview_post_remediation_deletion_authority.ts';
-import { validatePrecheckEvidence } from './m55_preview_deletion_evidence_chain.ts';
+import { execFileSync, type ExecFileSyncOptions } from 'node:child_process';
+import { closeSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import {
+  EXPECTED_CURRENT_USER, EXPECTED_DATABASE_NAME, EXPECTED_PORT, POST_CONNECT_GUARD_SQL,
+  SESSION_POOLER_HOST, TLS_TRUST_PROFILE, expectedConnectionUserForProjectRef,
+} from '../../lib/m55/previewRemoteApply/remoteConnectionAuthority.ts';
+import { parseSecureStdinConnectionConfig } from '../../lib/m55/previewRemoteApply/remoteExecutionCredentialAcquirer.ts';
+import {
+  createDefaultExecutionPgClient, type ExecutionPgClient,
+} from '../../lib/m55/previewRemoteApply/remoteExecutionPgTransport.ts';
+import {
+  PAIR_P5_PREVIEW_REF, pairP5DeletionConsumptionHolds, pairP5PreviewBindingHolds, pairP5SingleUseApprovalHolds,
+  type PairP5PreviewBinding, type PairP5SignedApproval, type PairP5SignedDeletionConsumption,
+} from './m55_preview_post_remediation_deletion_authority.ts';
+import {
+  PAIR_P5_DELETION_SUBJECT, PAIR_P5_FIXTURE_COUNT_KEYS, canonicalJson, canonicalSha256, deriveUserRefHash,
+  pairP5FixtureObservationMatches, readPairP5FixtureObservationSql, sha256Hex,
+  validatePairP5DeletionObservation, validatePrecheckEvidence, type PairP5BoundDeletionObservation, type PrecheckEvidence,
+} from './m55_preview_deletion_evidence_chain.ts';
 
 export {
   APPROVED_DEPLOYMENT_ID,
@@ -825,4 +845,215 @@ export function runCli(_argv: string[]): number {
 
 if (process.argv[1]?.endsWith('m55_preview_post_remediation_deletion_smoke.ts')) {
   process.exitCode = runCli(process.argv.slice(2));
+}
+
+type PairP5SeedInput = {
+  approved: PairP5PreviewBinding;
+  observed: PairP5PreviewBinding;
+  approval: PairP5SignedApproval;
+  verifiedDevelopmentSubjectId: string;
+  subjectId: string;
+  connectionConfig: Buffer;
+};
+
+type PairP5SeedResult = { ok: true } | { ok: false; failed_flags: string[] };
+
+/** A separate Human-local entry point. The executable smoke CLI stays dry-run only. */
+export async function seedAuthorizedPairP5Fixture(input: PairP5SeedInput): Promise<PairP5SeedResult> {
+  const fail = (flag: string) => ({ ok: false as const, failed_flags: [flag] });
+  const now = () => new Date();
+  let client: ExecutionPgClient | undefined;
+  let verificationClient: ExecutionPgClient | undefined;
+  let transactionOpen = false;
+  let commitAttempted = false;
+  let commitConfirmed = false;
+  let result: PairP5SeedResult;
+
+  async function assertTarget(connection: ExecutionPgClient): Promise<boolean> {
+    await connection.connect();
+    const guard = await connection.query(POST_CONNECT_GUARD_SQL);
+    return guard.rowCount === 1 && guard.rows[0]?.current_database_name === EXPECTED_DATABASE_NAME &&
+      guard.rows[0]?.current_user_name === EXPECTED_CURRENT_USER;
+  }
+
+  async function execute(): Promise<PairP5SeedResult> {
+    const bindingFlags = pairP5PreviewBindingHolds(input.approved, input.observed);
+    if (bindingFlags.length) return { ok: false, failed_flags: bindingFlags };
+    const ref = deriveUserRefHash(input.subjectId);
+    if (input.subjectId !== input.verifiedDevelopmentSubjectId) return fail('HOLD_PAIR_P5_FIXTURE_OWNER_MISMATCH');
+    const subjectSha = sha256Hex(input.subjectId);
+    const bindingSha = canonicalSha256(input.observed);
+    const approvalFlags = pairP5SingleUseApprovalHolds(
+      input.approval, 'FIXTURE_SEED', bindingSha, subjectSha, null, now(),
+    );
+    if (approvalFlags.length) return { ok: false, failed_flags: approvalFlags };
+
+    const gitOptions: ExecFileSyncOptions = { cwd: new URL('../..', import.meta.url), stdio: ['ignore', 'pipe', 'ignore'] };
+    const head = execFileSync('git', ['rev-parse', '--verify', 'HEAD'], { ...gitOptions, encoding: 'utf8' }).trim();
+    if (head !== input.observed.feature_head) return fail('HOLD_PAIR_P5_FIXTURE_HEAD_MISMATCH');
+    try { execFileSync('git', ['diff', '--quiet', 'HEAD', '--'], gitOptions); }
+    catch { return fail('HOLD_PAIR_P5_FIXTURE_SOURCE_DIRTY'); }
+    const parsed = parseSecureStdinConnectionConfig(input.connectionConfig);
+    if (!parsed.ok) return fail('HOLD_PAIR_P5_FIXTURE_CONNECTION_CONFIG');
+    const secrets = parsed.secrets;
+    if (
+      secrets.host !== SESSION_POOLER_HOST || secrets.port !== EXPECTED_PORT ||
+      secrets.database !== EXPECTED_DATABASE_NAME ||
+      secrets.user !== expectedConnectionUserForProjectRef(PAIR_P5_PREVIEW_REF)
+    ) return fail('HOLD_PAIR_P5_FIXTURE_CONNECTION_TARGET');
+    const createClient = () => createDefaultExecutionPgClient({
+      ...secrets, tlsTrustProfile: TLS_TRUST_PROFILE, tlsServerName: SESSION_POOLER_HOST,
+      connectionTimeoutMillis: 5_000,
+    });
+
+    const sqlDir = new URL('../sql/preview/', import.meta.url);
+    const seedSql = readFileSync(new URL('m55_pair_p5_deletion_smoke_fixture_seed.sql', sqlDir), 'utf8');
+    const observeSql = readPairP5FixtureObservationSql(readFileSync(
+      new URL('m55_preview_post_remediation_deletion_smoke_postcheck.sql', sqlDir), 'utf8',
+    ));
+    // Consume before connecting. Never remove this receipt after a failed or
+    // ambiguous attempt. It is distinct from a successful post-commit proof.
+    const receiptDir = join(homedir(), '.m55-pair-p5-preview-deletion');
+    mkdirSync(receiptDir, { recursive: true, mode: 0o700 });
+    const receiptDirStat = lstatSync(receiptDir);
+    if (!receiptDirStat.isDirectory() || receiptDirStat.uid !== process.getuid?.() ||
+        (receiptDirStat.mode & 0o777) !== 0o700) return fail('HOLD_PAIR_P5_FIXTURE_RECEIPT_DIRECTORY');
+    let receipt: number;
+    try { receipt = openSync(join(receiptDir, subjectSha), 'wx', 0o600); }
+    catch { return fail('HOLD_PAIR_P5_FIXTURE_ONE_SHOT_UNAVAILABLE'); }
+    try {
+      writeFileSync(receipt, canonicalJson({ approval_sha256: input.approval.approval_sha256, consumed: true,
+        consumed_at: now().toISOString() }));
+      fsyncSync(receipt);
+    } finally { closeSync(receipt); }
+    const directory = openSync(receiptDir, 'r');
+    try { fsyncSync(directory); } finally { closeSync(directory); }
+
+    client = createClient();
+    if (!await assertTarget(client)) return fail('HOLD_PAIR_P5_FIXTURE_CONNECTION_TARGET');
+    await client.begin();
+    transactionOpen = true;
+    await client.query("SET LOCAL lock_timeout = '5s'");
+    await client.query("SET LOCAL statement_timeout = '30s'");
+    await client.query("SELECT pg_advisory_xact_lock(hashtextextended('m55_compat_acct_del:' || $1, 0))", [input.subjectId]);
+    const pre = await client.query(observeSql, [input.subjectId]);
+    const before = pre.rows[0];
+    if (pre.rowCount !== 1 || !pairP5FixtureObservationMatches(before, 0)) return fail('HOLD_PAIR_P5_FIXTURE_ALREADY_PRESENT');
+    const seeded = await client.query(seedSql, [
+      input.subjectId, input.verifiedDevelopmentSubjectId, PAIR_P5_PREVIEW_REF, PAIR_P5_DELETION_SUBJECT, ref,
+    ]);
+    if (seeded.rowCount !== 1 || !PAIR_P5_FIXTURE_COUNT_KEYS.every(key => seeded.rows[0]?.[key] === 1)) {
+      return fail('HOLD_PAIR_P5_FIXTURE_SEED_REJECTED');
+    }
+    const post = await client.query(observeSql, [input.subjectId]);
+    const after = post.rows[0];
+    if (post.rowCount !== 1 || !pairP5FixtureObservationMatches(after, 1)) return fail('HOLD_PAIR_P5_FIXTURE_GRAPH');
+    if (after.unrelated_sha256 !== before.unrelated_sha256) return fail('HOLD_PAIR_P5_UNRELATED_DATA_CHANGED');
+    if (now().getTime() >= Date.parse(input.approval.approval.expires_at)) return fail('HOLD_PAIR_P5_SINGLE_USE_APPROVAL_INVALID');
+    commitAttempted = true;
+    const ack = await client.commit();
+    if (ack.responseClass !== 'DEFINITIVE_COMMIT_ACK') return fail('HOLD_PAIR_P5_FIXTURE_COMMIT_UNCONFIRMED');
+    transactionOpen = false;
+    commitConfirmed = true;
+
+    verificationClient = createClient();
+    if (!await assertTarget(verificationClient)) return fail('HOLD_PAIR_P5_FIXTURE_POSTCOMMIT_TARGET');
+    const confirmed = await verificationClient.query(observeSql, [input.subjectId]);
+    if (
+      confirmed.rowCount !== 1 || !pairP5FixtureObservationMatches(confirmed.rows[0], 1) ||
+      confirmed.rows[0].unrelated_sha256 !== before.unrelated_sha256
+    ) return fail('HOLD_PAIR_P5_FIXTURE_POSTCOMMIT_UNVERIFIED');
+    return { ok: true };
+  }
+
+  try {
+    result = await execute();
+  } catch {
+    result = fail(commitConfirmed ? 'HOLD_PAIR_P5_FIXTURE_POSTCOMMIT_UNVERIFIED' :
+      commitAttempted ? 'HOLD_PAIR_P5_FIXTURE_COMMIT_UNCONFIRMED' : 'HOLD_PAIR_P5_FIXTURE_SEED_FAILED');
+  }
+  input.connectionConfig.fill(0);
+  const flags = result.ok ? [] : [...result.failed_flags];
+  if (transactionOpen && client) {
+    try {
+      if (!(await client.rollback()).acknowledged) flags.push('HOLD_PAIR_P5_FIXTURE_ROLLBACK_UNCONFIRMED');
+    } catch { flags.push('HOLD_PAIR_P5_FIXTURE_ROLLBACK_UNCONFIRMED'); }
+  }
+  for (const connection of [verificationClient, client]) {
+    try { await connection?.close(); } catch { flags.push('HOLD_PAIR_P5_FIXTURE_CLOSE_UNCONFIRMED'); }
+  }
+  return flags.length ? { ok: false, failed_flags: [...new Set(flags)] } : result;
+}
+
+type PairP5DeletionClassificationInput = {
+  approved: PairP5PreviewBinding;
+  observed: PairP5PreviewBinding;
+  approval: PairP5SignedApproval;
+  consumption: PairP5SignedDeletionConsumption;
+  legacyPrecheck: PrecheckEvidence;
+  precheck: PairP5BoundDeletionObservation;
+  postcheck: PairP5BoundDeletionObservation;
+  clerkAction: ClerkActionClass;
+  transport: TransportClass;
+  deliveryCount: number;
+  dbEvidence: DbRpcPostcheckEvidence;
+  naturalSignedDelivery: boolean;
+  humanClerkMarkerPresent: boolean;
+  humanTransportMarkerPresent: boolean;
+  manualRpc: boolean;
+  manualRepair: boolean;
+  syntheticWebhook: boolean;
+  replay: boolean;
+  retry: boolean;
+  now: Date;
+};
+
+export function classifyPairP5DeletionEvidence(
+  input: PairP5DeletionClassificationInput,
+): { classification: string; failed_flags: string[] } {
+  const binding = canonicalSha256(input.observed);
+  const subject = input.precheck.subject_sha256;
+  const precheck = validatePairP5DeletionObservation(input.precheck, binding, subject, input.legacyPrecheck);
+  const postcheck = validatePairP5DeletionObservation(input.postcheck, binding, subject, input.legacyPrecheck, input.precheck);
+  const outcomeSha = canonicalSha256({
+    clerkAction: input.clerkAction, transport: input.transport, deliveryCount: input.deliveryCount,
+    naturalSignedDelivery: input.naturalSignedDelivery, dbEvidence: input.dbEvidence,
+    humanClerkMarkerPresent: input.humanClerkMarkerPresent,
+    humanTransportMarkerPresent: input.humanTransportMarkerPresent,
+    manualRpc: input.manualRpc, manualRepair: input.manualRepair, syntheticWebhook: input.syntheticWebhook,
+    replay: input.replay, retry: input.retry,
+  });
+  const consumedAt = new Date(input.consumption?.receipt?.consumed_at ?? '');
+  const failed = [
+    ...pairP5PreviewBindingHolds(input.approved, input.observed),
+    ...pairP5SingleUseApprovalHolds(input.approval, 'DELETE', binding, subject, precheck.sha256, consumedAt),
+    ...pairP5DeletionConsumptionHolds(input.consumption, input.approval, postcheck.sha256, outcomeSha, input.now),
+    ...precheck.failed_flags, ...postcheck.failed_flags,
+  ];
+  if (input.manualRpc !== false || input.manualRepair !== false || input.syntheticWebhook !== false ||
+      input.replay !== false || input.retry !== false) failed.push('HOLD_PAIR_P5_UNAUTHORIZED_OPERATION');
+  if (input.precheck.feature_head !== input.observed.feature_head ||
+      input.precheck.deployment_id !== input.observed.deployment_id ||
+      input.precheck.catalog_sha256 !== input.observed.catalog_sha256) {
+    failed.push('HOLD_PAIR_P5_OBSERVATION_BINDING');
+  }
+  const deliveryAt = Date.parse(input.postcheck.legacy?.event_watermark?.max_created_at ?? '');
+  const observedAt = Date.parse(input.consumption?.receipt?.observed_at ?? '');
+  if (!(consumedAt.getTime() <= deliveryAt && deliveryAt <= observedAt)) {
+    failed.push('HOLD_PAIR_P5_DELIVERY_OUTSIDE_CONSUMPTION_WINDOW');
+  }
+  const db = input.dbEvidence;
+  if (db?.event_row_count !== 1 || db.deletion_ledger_row_count !== 1 || db.rpc_success_count !== 1 ||
+      db.duplicate_event !== false || db.duplicate_ledger !== false || db.partial_unknown_state !== false) {
+    failed.push('HOLD_EVENT_LEDGER_OR_RPC_MISMATCH');
+  }
+  if (!clerkActionAllowsDelete(input.clerkAction) || !transportAllowsProceed(input.transport) ||
+      input.naturalSignedDelivery !== true || input.deliveryCount !== 1 ||
+      input.humanClerkMarkerPresent !== true || input.humanTransportMarkerPresent !== true) {
+    failed.push('HOLD_PAIR_P5_ACTION_OR_TRANSPORT_UNPROVEN');
+  }
+  return {
+    classification: failed.length ? 'HOLD' : 'PAIR_P5_PREVIEW_DELETION_GREEN',
+    failed_flags: [...new Set(failed)],
+  };
 }
