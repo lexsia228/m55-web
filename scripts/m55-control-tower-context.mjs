@@ -33,40 +33,23 @@ export function git(...args) {
   if (result.status !== 0) return null;
   return result.stdout.trim();
 }
-// Keep the remote's transport form while excluding URL decorations and rejecting
-// ambiguous inputs. Never forward Git diagnostics or URL parse errors.
+const M55_REPOSITORY_IDENTITY = 'https://github.com/lexsia228/m55-web.git';
+const M55_HTTPS_ORIGIN =
+  /^https:\/\/(?:(?:[a-zA-Z0-9._~!$&'()*+,;=:-]|%[0-9a-fA-F]{2})+@)?github\.com(?::443)?\/lexsia228\/m55-web(?:\.git)?(?:[?#].*)?$/u;
+const M55_SSH_ORIGIN =
+  /^(?:ssh:\/\/(?:git@)?github\.com(?::22)?\/|(?:git@)?github\.com:)lexsia228\/m55-web(?:\.git)?$/u;
+
+// The remote selects a fixed identity. No part of it is copied into output.
 export function readRepositoryIdentity() {
-  const remote = git('remote', 'get-url', 'origin');
-  if (!remote || /[\s\\\u0000-\u001f\u007f]/u.test(remote)) return 'unknown';
+  const result = gitResult('remote', 'get-url', 'origin');
+  if (result.status !== 0) return 'unknown';
 
-  const url = remote.match(/^(https?|ssh):\/\/([^/?#]+)(\/[^?#]*)(?:[?#].*)?$/iu);
-  const scp = url ? null : remote.match(/^(?:([a-z0-9._-]+)@)?(\[[0-9a-f:]+\]|[a-z0-9._-]+):([^?#]+)(?:[?#].*)?$/iu);
-  const repositoryPath = url?.[3] ?? scp?.[3];
-  if (!repositoryPath || !/[a-z0-9_~.-]/iu.test(repositoryPath) ||
-      !/^(?:[a-z0-9_~.+/-]|%[0-9a-f]{2})+$/iu.test(repositoryPath)) {
-    return 'unknown';
-  }
+  const remote = result.stdout.replace(/\r?\n$/u, '');
+  if (/[\s\\\u0000-\u001f\u007f]/u.test(remote)) return 'unknown';
 
-  try {
-    if (url) {
-      const protocol = url[1].toLowerCase();
-      const authority = new URL(remote);
-      if (!authority.hostname) return 'unknown';
-      const sshUser = protocol === 'ssh' && authority.username ? authority.username + '@' : '';
-      if (protocol === 'ssh' && (authority.password || !/^(?:[a-z0-9._-]+@)?$/iu.test(sshUser))) {
-        return 'unknown';
-      }
-      return protocol + '://' + sshUser + authority.host + repositoryPath;
-    }
-
-    const [, user, host] = scp;
-    // A drive letter or a malformed URL is not an SCP host.
-    if (/^(?:[a-z]|https?|ssh|ftp|file|git)$/iu.test(host) ||
-        !new URL('ssh://' + host).hostname) return 'unknown';
-    return (user ? user + '@' : '') + host + ':' + repositoryPath;
-  } catch {
-    return 'unknown';
-  }
+  return M55_HTTPS_ORIGIN.test(remote) || M55_SSH_ORIGIN.test(remote)
+    ? M55_REPOSITORY_IDENTITY
+    : 'unknown';
 }
 function read(rel) {
   return fs.readFileSync(path.join(ROOT, rel), 'utf8');

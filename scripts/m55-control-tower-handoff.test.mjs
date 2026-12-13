@@ -56,19 +56,33 @@ test('Control Tower repository identity excludes credentials from both CLI outpu
   const gitFixture = (...args) => spawnSync('git', args, { cwd: fixture, env, encoding: 'utf8' });
   assert.ok(gitFixture('init', '--quiet').status === 0, 'synthetic Git fixture initialization failed');
 
-  const https = 'https://github.com/example/m55.git';
+  const identity = 'https://github.com/lexsia228/m55-web.git';
   const cases = [
-    ['HTTPS username and password', 'https://dummy-user:dummy-pass@github.com/example/m55.git', https],
-    ['HTTPS token-only user-info', 'https://dummy-token@github.com/example/m55.git', https],
-    ['HTTPS encoded user-info', 'https://dummy%40encoded:dummy%3Aencoded@github.com/example/m55.git', https],
-    ['HTTPS query and fragment', https + '?auth=dummy-query#dummy-fragment', https],
-    ['plain HTTPS', https, https],
-    ['SSH URL', 'ssh://git@git.example.org:2222/example/m55.git', 'ssh://git@git.example.org:2222/example/m55.git'],
-    ['SCP form', 'git@git.example.org:example/m55.git', 'git@git.example.org:example/m55.git'],
-    ['SCP suffixes', 'git@git.example.org:example/m55.git?dummy-query#dummy-fragment', 'git@git.example.org:example/m55.git'],
-    ['malformed URL', 'https://dummy-token@[invalid/example/m55.git', 'unknown'],
-    ['unsupported transport', 'ftp://dummy-token@github.com/example/m55.git', 'unknown'],
-    ['malformed SCP form', 'git@git.example.org:dummy-token\\example/m55.git', 'unknown'],
+    ['HTTPS username and password', 'https://dummy-user:dummy-pass@github.com/lexsia228/m55-web.git', identity],
+    ['HTTPS token-only user-info', 'https://dummy-token@github.com/lexsia228/m55-web.git', identity],
+    ['HTTPS encoded user-info', 'https://dummy%40encoded:dummy%3Aencoded@github.com/lexsia228/m55-web.git', identity],
+    ['HTTPS query and fragment', identity + '?auth=dummy-query#dummy-fragment', identity],
+    ['HTTPS encoded query and fragment', identity + '?auth=dummy%2Dquery#dummy%2Dfragment', identity],
+    ['plain HTTPS', identity, identity],
+    ['HTTPS without .git', 'https://github.com/lexsia228/m55-web', identity],
+    ['SSH URL', 'ssh://git@github.com/lexsia228/m55-web.git', identity],
+    ['SSH default port', 'ssh://git@github.com:22/lexsia228/m55-web.git', identity],
+    ['SCP form', 'git@github.com:lexsia228/m55-web.git', identity],
+    ['unsupported rsync URL', 'rsync://github.com/lexsia228/m55-web.git', 'unknown'],
+    ['unsupported ftp URL', 'ftp://dummy-token@github.com/lexsia228/m55-web.git', 'unknown'],
+    ['SSH empty password', 'ssh://dummy-user:@github.com/lexsia228/m55-web.git', 'unknown'],
+    ['SSH token-like user', 'ssh://dummy-token@github.com/lexsia228/m55-web.git', 'unknown'],
+    ['SCP token-like user', 'dummy-token@github.com:lexsia228/m55-web.git', 'unknown'],
+    ['SCP with URL delimiters', 'github.com://lexsia228/m55-web.git', 'unknown'],
+    ['SCP suffixes', 'git@github.com:lexsia228/m55-web.git?dummy-query#dummy-fragment', 'unknown'],
+    ['synthetic secret in path', 'git@github.com:lexsia228/dummy-path/m55-web.git', 'unknown'],
+    ['encoded path', 'https://github.com/lexsia228%2Fm55-web.git', 'unknown'],
+    ['encoded host', 'https://githu%62.com/lexsia228/m55-web.git', 'unknown'],
+    ['malformed authority', 'https://dummy-token@[invalid/lexsia228/m55-web.git', 'unknown'],
+    ['multiple authority separators', 'https://dummy-token@@github.com/lexsia228/m55-web.git', 'unknown'],
+    ['malformed SCP form', 'git@github.com:dummy-token\\lexsia228/m55-web.git', 'unknown'],
+    ['lookalike repository', identity + '-mirror', 'unknown'],
+    ['lookalike host', 'https://github.com.example/lexsia228/m55-web.git', 'unknown'],
     ['missing origin', null, 'unknown'],
   ];
 
