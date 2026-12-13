@@ -6203,6 +6203,10 @@ describe('pair p5 HTTP route reuse and cutover mechanism inventory', () => {
   });
 
   it('140. accepts only exact reviewed Production commits and deltas', () => {
+    const postControlTower = '11b086fc8d5466ea11435c746171b73de0515355';
+    assert.deepEqual(verifyPairProductionAppIdentityAgainstMain(ROOT, postControlTower), {
+      ok: true, main_commit: postControlTower,
+    });
     const postR8 = '9c9e3c789b46a7284f7eb73ca7dcdb6028568ecb';
     assert.deepEqual(verifyPairProductionAppIdentityAgainstMain(ROOT, postR8), {
       ok: true, main_commit: postR8,
