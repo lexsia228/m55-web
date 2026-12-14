@@ -1,6 +1,6 @@
 # M55 R8 provider P1/P2 — Human execution index m55.r8.provider-p1-p2.packet.final
 # Historical binding close remains pinned to deployment dpl_6qjkR9SVoPUki24ujDUFBABGtZru and is not current Production proof.
-# Fresh execution evidence uses scripts/production/m55_r8_runtime_binding_proof.ts and is not pinned to deployment/commit/hostname in Git source.
+# Fresh execution evidence uses scripts/production/m55_r8_runtime_binding_proof.ts; proof stdout lives in a private artifact verified against independently confirmed identity and SHA-256.
 # Fresh authoritative Production metadata and independent Human/GPT confirmation are required immediately before each Production step.
 # binding_evidence_ref is a citation of independent close evidence; the typed string is not proof.
 # Unsubstituted placeholders, RESOLVED, arbitrary strings, and self-declared booleans are not binding proof.
@@ -92,7 +92,8 @@ if [[ "$M55_R8_BINDING_CLOSE_DEPLOYMENT_ID" != 'dpl_6qjkR9SVoPUki24ujDUFBABGtZru
 fi
 printf 'HISTORICAL_BINDING_CLOSE_CONSUMED\n'
 # Fresh execution evidence route: scripts/production/m55_r8_runtime_binding_proof.ts
-# Fresh deployment/commit/hostname are supplied at execution time and are not pinned in Git source.
+# Independent Human/GPT confirmation pins evidence identity and SHA-256. The artifact path is untrusted input.
+# Proof success fields are read only from the private artifact bytes after hash verification.
 if [[ -z "${M55_R8_FRESH_VERCEL_TEAM:-}" \
    || -z "${M55_R8_FRESH_VERCEL_PROJECT:-}" \
    || -z "${M55_R8_FRESH_VERCEL_PROJECT_ID:-}" \
@@ -104,14 +105,27 @@ if [[ -z "${M55_R8_FRESH_VERCEL_TEAM:-}" \
    || -z "${M55_R8_FRESH_CANONICAL_PRODUCTION_ALIAS:-}" \
    || -z "${M55_R8_FRESH_CANONICAL_ALIAS_BOUND:-}" \
    || -z "${M55_R8_FRESH_SUPABASE_REF:-}" \
-   || -z "${M55_R8_FRESH_PROOF_DEPLOYMENT_ID:-}" \
-   || -z "${M55_R8_FRESH_PROOF_COMMIT_SHA:-}" \
-   || -z "${M55_R8_FRESH_PROOF_PRODUCTION_IDENTITY_EXACT:-}" \
-   || -z "${M55_R8_FRESH_PROOF_SUPABASE_URL_EXACT:-}" \
-   || -z "${M55_R8_FRESH_PROOF_CREDENTIAL_EXACT:-}" \
-   || -z "${M55_R8_FRESH_PROOF_EXIT_CODE:-}" \
-   || -z "${M55_R8_FRESH_INDEPENDENT_CONFIRMATION:-}" ]]; then
-  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISSING\n' >&2
+   || -z "${M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH:-}" \
+   || -z "${M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY:-}" \
+   || -z "${M55_R8_FRESH_EXECUTION_EVIDENCE_SHA256:-}" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISSING
+' >&2
+  exit 1
+fi
+if [[ "$M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY" == *'<'* || "$M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY" == *'>'* \
+   || "$M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY" == 'RESOLVED' \
+   || "$M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY" == 'UNKNOWN' \
+   || "$M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY" == 'YES' \
+   || "$M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY" == 'TRUE' \
+   || "$M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY" == '1' \
+   || ${#M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY} -lt 24 ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_IDENTITY_MISSING
+' >&2
+  exit 1
+fi
+if [[ ! "$M55_R8_FRESH_EXECUTION_EVIDENCE_SHA256" =~ ^[a-f0-9]{64}$ ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH
+' >&2
   exit 1
 fi
 if [[ "$M55_R8_FRESH_VERCEL_TEAM" != 'm55-official' \
@@ -122,36 +136,106 @@ if [[ "$M55_R8_FRESH_VERCEL_TEAM" != 'm55-official' \
    || "$M55_R8_FRESH_CANONICAL_PRODUCTION_ALIAS" != 'm-55.jp' \
    || "$M55_R8_FRESH_CANONICAL_ALIAS_BOUND" != 'true' \
    || "$M55_R8_FRESH_SUPABASE_REF" != 'hsdxixvoijuujhpyxgdo' ]]; then
-  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH\n' >&2
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH
+' >&2
   exit 1
 fi
 if [[ ! "$M55_R8_FRESH_DEPLOYMENT_ID" =~ ^dpl_[a-zA-Z0-9]{8,64}$ \
-   || ! "$M55_R8_FRESH_COMMIT_SHA" =~ ^[a-f0-9]{40}$ \
-   || ! "$M55_R8_FRESH_PROOF_DEPLOYMENT_ID" =~ ^dpl_[a-zA-Z0-9]{8,64}$ \
-   || ! "$M55_R8_FRESH_PROOF_COMMIT_SHA" =~ ^[a-f0-9]{40}$ ]]; then
-  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH\n' >&2
+   || ! "$M55_R8_FRESH_COMMIT_SHA" =~ ^[a-f0-9]{40}$ ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH
+' >&2
   exit 1
 fi
 if ! printf '%s' "$M55_R8_FRESH_DEPLOYMENT_HOSTNAME" | grep -Eq '^m55-webv2-[a-z0-9]{9}-m55-official\.vercel\.app$'; then
-  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH\n' >&2
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH
+' >&2
   exit 1
 fi
 if [[ "$M55_R8_FRESH_DEPLOYMENT_ID" == 'dpl_6qjkR9SVoPUki24ujDUFBABGtZru' \
    && "$M55_R8_FRESH_COMMIT_SHA" == '11b086fc8d5466ea11435c746171b73de0515355' ]]; then
-  printf 'HOLD_HISTORICAL_CLOSE_REUSED_AS_FRESH_EXECUTION\n' >&2
+  printf 'HOLD_HISTORICAL_CLOSE_REUSED_AS_FRESH_EXECUTION
+' >&2
   exit 1
 fi
-if [[ "$M55_R8_FRESH_PROOF_DEPLOYMENT_ID" != "$M55_R8_FRESH_DEPLOYMENT_ID" \
-   || "$M55_R8_FRESH_PROOF_COMMIT_SHA" != "$M55_R8_FRESH_COMMIT_SHA" \
-   || "$M55_R8_FRESH_PROOF_PRODUCTION_IDENTITY_EXACT" != 'true' \
-   || "$M55_R8_FRESH_PROOF_SUPABASE_URL_EXACT" != 'true' \
-   || "$M55_R8_FRESH_PROOF_CREDENTIAL_EXACT" != 'true' \
-   || "$M55_R8_FRESH_PROOF_EXIT_CODE" != '0' \
-   || "$M55_R8_FRESH_INDEPENDENT_CONFIRMATION" != 'GREEN' ]]; then
-  printf 'HOLD_FRESH_EXECUTION_RESULT_NOT_GREEN\n' >&2
+if [[ ! -f "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_ARTIFACT_UNREADABLE
+' >&2
   exit 1
 fi
-printf 'FRESH_EXECUTION_EVIDENCE_ACCEPTED\n'
+if [[ -d "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_ARTIFACT_UNREADABLE
+' >&2
+  exit 1
+fi
+PROOF_SIZE="$(wc -c < "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" | tr -d ' ')"
+if [[ -z "$PROOF_SIZE" || "$PROOF_SIZE" -lt 1 || "$PROOF_SIZE" -gt 2048 ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_ARTIFACT_UNREADABLE
+' >&2
+  exit 1
+fi
+PROOF_SHA_ACTUAL="$(shasum -a 256 "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" | awk '{print $1}')"
+if [[ -z "$PROOF_SHA_ACTUAL" || "$PROOF_SHA_ACTUAL" != "$M55_R8_FRESH_EXECUTION_EVIDENCE_SHA256" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH
+' >&2
+  exit 1
+fi
+PROOF_MTIME="$(stat -f %m "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" 2>/dev/null || stat -c %Y "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH")"
+NOW_EPOCH="$(date +%s)"
+if [[ -z "$PROOF_MTIME" || "$NOW_EPOCH" -lt "$PROOF_MTIME" || $((NOW_EPOCH - PROOF_MTIME)) -gt 86400 ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_STALE
+' >&2
+  exit 1
+fi
+set +e
+PROOF_PARSE_OUT="$(python3 -c "import json,re,sys
+path=sys.argv[1]
+with open(path,'rb') as handle:
+    data=handle.read()
+if len(data)<1 or len(data)>2048:
+    sys.exit(2)
+raw=data.decode('utf-8').strip()
+obj=json.loads(raw)
+dep=obj.get('deployment')
+commit=obj.get('commit')
+if obj.get('productionIdentityExact') is not True or obj.get('supabaseUrlExact') is not True or obj.get('credentialExact') is not True:
+    sys.exit(3)
+canonical=json.dumps({'deployment':dep,'commit':commit,'productionIdentityExact':True,'supabaseUrlExact':True,'credentialExact':True},separators=(',',':'))
+if raw!=canonical:
+    sys.exit(4)
+if not isinstance(dep,str) or not re.fullmatch(r'dpl_[a-zA-Z0-9]{8,64}',dep):
+    sys.exit(5)
+if not isinstance(commit,str) or not re.fullmatch(r'[a-f0-9]{40}',commit):
+    sys.exit(5)
+identity=f'M55_R8_FRESH_RUNTIME_PROOF_{dep}_{commit}'
+print(dep+'\t'+commit+'\t'+identity)" "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" 2>/dev/null)"
+PROOF_PARSE_RC=$?
+set -e
+if [[ $PROOF_PARSE_RC -ne 0 || -z "$PROOF_PARSE_OUT" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_RESULT_NOT_GREEN
+' >&2
+  exit 1
+fi
+PROOF_DEPLOYMENT_ID="$(printf '%s' "$PROOF_PARSE_OUT" | awk -F '\\t' '{print $1}')"
+PROOF_COMMIT_SHA="$(printf '%s' "$PROOF_PARSE_OUT" | awk -F '\\t' '{print $2}')"
+PROOF_IDENTITY="$(printf '%s' "$PROOF_PARSE_OUT" | awk -F '\\t' '{print $3}')"
+if [[ -z "$PROOF_DEPLOYMENT_ID" || -z "$PROOF_COMMIT_SHA" || -z "$PROOF_IDENTITY" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_RESULT_NOT_GREEN
+' >&2
+  exit 1
+fi
+if [[ "$PROOF_IDENTITY" != "$M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH
+' >&2
+  exit 1
+fi
+if [[ "$PROOF_DEPLOYMENT_ID" != "$M55_R8_FRESH_DEPLOYMENT_ID" \
+   || "$PROOF_COMMIT_SHA" != "$M55_R8_FRESH_COMMIT_SHA" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH
+' >&2
+  exit 1
+fi
+printf 'FRESH_EXECUTION_EVIDENCE_ACCEPTED
+'
 if [[ -z "${M55_R8_PROVIDER_PRODUCTION_STEP_GO:-}" \
    || "$M55_R8_PROVIDER_PRODUCTION_STEP_GO" != 'STEP_0_PREAPPLY' ]]; then
   printf 'HOLD_PRODUCTION_STEP_GO_MISSING\n' >&2
@@ -296,7 +380,8 @@ if [[ "$M55_R8_BINDING_CLOSE_DEPLOYMENT_ID" != 'dpl_6qjkR9SVoPUki24ujDUFBABGtZru
 fi
 printf 'HISTORICAL_BINDING_CLOSE_CONSUMED\n'
 # Fresh execution evidence route: scripts/production/m55_r8_runtime_binding_proof.ts
-# Fresh deployment/commit/hostname are supplied at execution time and are not pinned in Git source.
+# Independent Human/GPT confirmation pins evidence identity and SHA-256. The artifact path is untrusted input.
+# Proof success fields are read only from the private artifact bytes after hash verification.
 if [[ -z "${M55_R8_FRESH_VERCEL_TEAM:-}" \
    || -z "${M55_R8_FRESH_VERCEL_PROJECT:-}" \
    || -z "${M55_R8_FRESH_VERCEL_PROJECT_ID:-}" \
@@ -308,14 +393,27 @@ if [[ -z "${M55_R8_FRESH_VERCEL_TEAM:-}" \
    || -z "${M55_R8_FRESH_CANONICAL_PRODUCTION_ALIAS:-}" \
    || -z "${M55_R8_FRESH_CANONICAL_ALIAS_BOUND:-}" \
    || -z "${M55_R8_FRESH_SUPABASE_REF:-}" \
-   || -z "${M55_R8_FRESH_PROOF_DEPLOYMENT_ID:-}" \
-   || -z "${M55_R8_FRESH_PROOF_COMMIT_SHA:-}" \
-   || -z "${M55_R8_FRESH_PROOF_PRODUCTION_IDENTITY_EXACT:-}" \
-   || -z "${M55_R8_FRESH_PROOF_SUPABASE_URL_EXACT:-}" \
-   || -z "${M55_R8_FRESH_PROOF_CREDENTIAL_EXACT:-}" \
-   || -z "${M55_R8_FRESH_PROOF_EXIT_CODE:-}" \
-   || -z "${M55_R8_FRESH_INDEPENDENT_CONFIRMATION:-}" ]]; then
-  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISSING\n' >&2
+   || -z "${M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH:-}" \
+   || -z "${M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY:-}" \
+   || -z "${M55_R8_FRESH_EXECUTION_EVIDENCE_SHA256:-}" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISSING
+' >&2
+  exit 1
+fi
+if [[ "$M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY" == *'<'* || "$M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY" == *'>'* \
+   || "$M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY" == 'RESOLVED' \
+   || "$M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY" == 'UNKNOWN' \
+   || "$M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY" == 'YES' \
+   || "$M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY" == 'TRUE' \
+   || "$M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY" == '1' \
+   || ${#M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY} -lt 24 ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_IDENTITY_MISSING
+' >&2
+  exit 1
+fi
+if [[ ! "$M55_R8_FRESH_EXECUTION_EVIDENCE_SHA256" =~ ^[a-f0-9]{64}$ ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH
+' >&2
   exit 1
 fi
 if [[ "$M55_R8_FRESH_VERCEL_TEAM" != 'm55-official' \
@@ -326,36 +424,106 @@ if [[ "$M55_R8_FRESH_VERCEL_TEAM" != 'm55-official' \
    || "$M55_R8_FRESH_CANONICAL_PRODUCTION_ALIAS" != 'm-55.jp' \
    || "$M55_R8_FRESH_CANONICAL_ALIAS_BOUND" != 'true' \
    || "$M55_R8_FRESH_SUPABASE_REF" != 'hsdxixvoijuujhpyxgdo' ]]; then
-  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH\n' >&2
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH
+' >&2
   exit 1
 fi
 if [[ ! "$M55_R8_FRESH_DEPLOYMENT_ID" =~ ^dpl_[a-zA-Z0-9]{8,64}$ \
-   || ! "$M55_R8_FRESH_COMMIT_SHA" =~ ^[a-f0-9]{40}$ \
-   || ! "$M55_R8_FRESH_PROOF_DEPLOYMENT_ID" =~ ^dpl_[a-zA-Z0-9]{8,64}$ \
-   || ! "$M55_R8_FRESH_PROOF_COMMIT_SHA" =~ ^[a-f0-9]{40}$ ]]; then
-  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH\n' >&2
+   || ! "$M55_R8_FRESH_COMMIT_SHA" =~ ^[a-f0-9]{40}$ ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH
+' >&2
   exit 1
 fi
 if ! printf '%s' "$M55_R8_FRESH_DEPLOYMENT_HOSTNAME" | grep -Eq '^m55-webv2-[a-z0-9]{9}-m55-official\.vercel\.app$'; then
-  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH\n' >&2
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH
+' >&2
   exit 1
 fi
 if [[ "$M55_R8_FRESH_DEPLOYMENT_ID" == 'dpl_6qjkR9SVoPUki24ujDUFBABGtZru' \
    && "$M55_R8_FRESH_COMMIT_SHA" == '11b086fc8d5466ea11435c746171b73de0515355' ]]; then
-  printf 'HOLD_HISTORICAL_CLOSE_REUSED_AS_FRESH_EXECUTION\n' >&2
+  printf 'HOLD_HISTORICAL_CLOSE_REUSED_AS_FRESH_EXECUTION
+' >&2
   exit 1
 fi
-if [[ "$M55_R8_FRESH_PROOF_DEPLOYMENT_ID" != "$M55_R8_FRESH_DEPLOYMENT_ID" \
-   || "$M55_R8_FRESH_PROOF_COMMIT_SHA" != "$M55_R8_FRESH_COMMIT_SHA" \
-   || "$M55_R8_FRESH_PROOF_PRODUCTION_IDENTITY_EXACT" != 'true' \
-   || "$M55_R8_FRESH_PROOF_SUPABASE_URL_EXACT" != 'true' \
-   || "$M55_R8_FRESH_PROOF_CREDENTIAL_EXACT" != 'true' \
-   || "$M55_R8_FRESH_PROOF_EXIT_CODE" != '0' \
-   || "$M55_R8_FRESH_INDEPENDENT_CONFIRMATION" != 'GREEN' ]]; then
-  printf 'HOLD_FRESH_EXECUTION_RESULT_NOT_GREEN\n' >&2
+if [[ ! -f "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_ARTIFACT_UNREADABLE
+' >&2
   exit 1
 fi
-printf 'FRESH_EXECUTION_EVIDENCE_ACCEPTED\n'
+if [[ -d "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_ARTIFACT_UNREADABLE
+' >&2
+  exit 1
+fi
+PROOF_SIZE="$(wc -c < "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" | tr -d ' ')"
+if [[ -z "$PROOF_SIZE" || "$PROOF_SIZE" -lt 1 || "$PROOF_SIZE" -gt 2048 ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_ARTIFACT_UNREADABLE
+' >&2
+  exit 1
+fi
+PROOF_SHA_ACTUAL="$(shasum -a 256 "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" | awk '{print $1}')"
+if [[ -z "$PROOF_SHA_ACTUAL" || "$PROOF_SHA_ACTUAL" != "$M55_R8_FRESH_EXECUTION_EVIDENCE_SHA256" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH
+' >&2
+  exit 1
+fi
+PROOF_MTIME="$(stat -f %m "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" 2>/dev/null || stat -c %Y "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH")"
+NOW_EPOCH="$(date +%s)"
+if [[ -z "$PROOF_MTIME" || "$NOW_EPOCH" -lt "$PROOF_MTIME" || $((NOW_EPOCH - PROOF_MTIME)) -gt 86400 ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_STALE
+' >&2
+  exit 1
+fi
+set +e
+PROOF_PARSE_OUT="$(python3 -c "import json,re,sys
+path=sys.argv[1]
+with open(path,'rb') as handle:
+    data=handle.read()
+if len(data)<1 or len(data)>2048:
+    sys.exit(2)
+raw=data.decode('utf-8').strip()
+obj=json.loads(raw)
+dep=obj.get('deployment')
+commit=obj.get('commit')
+if obj.get('productionIdentityExact') is not True or obj.get('supabaseUrlExact') is not True or obj.get('credentialExact') is not True:
+    sys.exit(3)
+canonical=json.dumps({'deployment':dep,'commit':commit,'productionIdentityExact':True,'supabaseUrlExact':True,'credentialExact':True},separators=(',',':'))
+if raw!=canonical:
+    sys.exit(4)
+if not isinstance(dep,str) or not re.fullmatch(r'dpl_[a-zA-Z0-9]{8,64}',dep):
+    sys.exit(5)
+if not isinstance(commit,str) or not re.fullmatch(r'[a-f0-9]{40}',commit):
+    sys.exit(5)
+identity=f'M55_R8_FRESH_RUNTIME_PROOF_{dep}_{commit}'
+print(dep+'\t'+commit+'\t'+identity)" "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" 2>/dev/null)"
+PROOF_PARSE_RC=$?
+set -e
+if [[ $PROOF_PARSE_RC -ne 0 || -z "$PROOF_PARSE_OUT" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_RESULT_NOT_GREEN
+' >&2
+  exit 1
+fi
+PROOF_DEPLOYMENT_ID="$(printf '%s' "$PROOF_PARSE_OUT" | awk -F '\\t' '{print $1}')"
+PROOF_COMMIT_SHA="$(printf '%s' "$PROOF_PARSE_OUT" | awk -F '\\t' '{print $2}')"
+PROOF_IDENTITY="$(printf '%s' "$PROOF_PARSE_OUT" | awk -F '\\t' '{print $3}')"
+if [[ -z "$PROOF_DEPLOYMENT_ID" || -z "$PROOF_COMMIT_SHA" || -z "$PROOF_IDENTITY" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_RESULT_NOT_GREEN
+' >&2
+  exit 1
+fi
+if [[ "$PROOF_IDENTITY" != "$M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH
+' >&2
+  exit 1
+fi
+if [[ "$PROOF_DEPLOYMENT_ID" != "$M55_R8_FRESH_DEPLOYMENT_ID" \
+   || "$PROOF_COMMIT_SHA" != "$M55_R8_FRESH_COMMIT_SHA" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH
+' >&2
+  exit 1
+fi
+printf 'FRESH_EXECUTION_EVIDENCE_ACCEPTED
+'
 if [[ -z "${M55_R8_PROVIDER_PRODUCTION_STEP_GO:-}" \
    || "$M55_R8_PROVIDER_PRODUCTION_STEP_GO" != 'STEP_1_P1_APPLY' ]]; then
   printf 'HOLD_PRODUCTION_STEP_GO_MISSING\n' >&2
@@ -504,7 +672,8 @@ if [[ "$M55_R8_BINDING_CLOSE_DEPLOYMENT_ID" != 'dpl_6qjkR9SVoPUki24ujDUFBABGtZru
 fi
 printf 'HISTORICAL_BINDING_CLOSE_CONSUMED\n'
 # Fresh execution evidence route: scripts/production/m55_r8_runtime_binding_proof.ts
-# Fresh deployment/commit/hostname are supplied at execution time and are not pinned in Git source.
+# Independent Human/GPT confirmation pins evidence identity and SHA-256. The artifact path is untrusted input.
+# Proof success fields are read only from the private artifact bytes after hash verification.
 if [[ -z "${M55_R8_FRESH_VERCEL_TEAM:-}" \
    || -z "${M55_R8_FRESH_VERCEL_PROJECT:-}" \
    || -z "${M55_R8_FRESH_VERCEL_PROJECT_ID:-}" \
@@ -516,14 +685,27 @@ if [[ -z "${M55_R8_FRESH_VERCEL_TEAM:-}" \
    || -z "${M55_R8_FRESH_CANONICAL_PRODUCTION_ALIAS:-}" \
    || -z "${M55_R8_FRESH_CANONICAL_ALIAS_BOUND:-}" \
    || -z "${M55_R8_FRESH_SUPABASE_REF:-}" \
-   || -z "${M55_R8_FRESH_PROOF_DEPLOYMENT_ID:-}" \
-   || -z "${M55_R8_FRESH_PROOF_COMMIT_SHA:-}" \
-   || -z "${M55_R8_FRESH_PROOF_PRODUCTION_IDENTITY_EXACT:-}" \
-   || -z "${M55_R8_FRESH_PROOF_SUPABASE_URL_EXACT:-}" \
-   || -z "${M55_R8_FRESH_PROOF_CREDENTIAL_EXACT:-}" \
-   || -z "${M55_R8_FRESH_PROOF_EXIT_CODE:-}" \
-   || -z "${M55_R8_FRESH_INDEPENDENT_CONFIRMATION:-}" ]]; then
-  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISSING\n' >&2
+   || -z "${M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH:-}" \
+   || -z "${M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY:-}" \
+   || -z "${M55_R8_FRESH_EXECUTION_EVIDENCE_SHA256:-}" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISSING
+' >&2
+  exit 1
+fi
+if [[ "$M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY" == *'<'* || "$M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY" == *'>'* \
+   || "$M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY" == 'RESOLVED' \
+   || "$M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY" == 'UNKNOWN' \
+   || "$M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY" == 'YES' \
+   || "$M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY" == 'TRUE' \
+   || "$M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY" == '1' \
+   || ${#M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY} -lt 24 ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_IDENTITY_MISSING
+' >&2
+  exit 1
+fi
+if [[ ! "$M55_R8_FRESH_EXECUTION_EVIDENCE_SHA256" =~ ^[a-f0-9]{64}$ ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH
+' >&2
   exit 1
 fi
 if [[ "$M55_R8_FRESH_VERCEL_TEAM" != 'm55-official' \
@@ -534,36 +716,106 @@ if [[ "$M55_R8_FRESH_VERCEL_TEAM" != 'm55-official' \
    || "$M55_R8_FRESH_CANONICAL_PRODUCTION_ALIAS" != 'm-55.jp' \
    || "$M55_R8_FRESH_CANONICAL_ALIAS_BOUND" != 'true' \
    || "$M55_R8_FRESH_SUPABASE_REF" != 'hsdxixvoijuujhpyxgdo' ]]; then
-  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH\n' >&2
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH
+' >&2
   exit 1
 fi
 if [[ ! "$M55_R8_FRESH_DEPLOYMENT_ID" =~ ^dpl_[a-zA-Z0-9]{8,64}$ \
-   || ! "$M55_R8_FRESH_COMMIT_SHA" =~ ^[a-f0-9]{40}$ \
-   || ! "$M55_R8_FRESH_PROOF_DEPLOYMENT_ID" =~ ^dpl_[a-zA-Z0-9]{8,64}$ \
-   || ! "$M55_R8_FRESH_PROOF_COMMIT_SHA" =~ ^[a-f0-9]{40}$ ]]; then
-  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH\n' >&2
+   || ! "$M55_R8_FRESH_COMMIT_SHA" =~ ^[a-f0-9]{40}$ ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH
+' >&2
   exit 1
 fi
 if ! printf '%s' "$M55_R8_FRESH_DEPLOYMENT_HOSTNAME" | grep -Eq '^m55-webv2-[a-z0-9]{9}-m55-official\.vercel\.app$'; then
-  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH\n' >&2
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH
+' >&2
   exit 1
 fi
 if [[ "$M55_R8_FRESH_DEPLOYMENT_ID" == 'dpl_6qjkR9SVoPUki24ujDUFBABGtZru' \
    && "$M55_R8_FRESH_COMMIT_SHA" == '11b086fc8d5466ea11435c746171b73de0515355' ]]; then
-  printf 'HOLD_HISTORICAL_CLOSE_REUSED_AS_FRESH_EXECUTION\n' >&2
+  printf 'HOLD_HISTORICAL_CLOSE_REUSED_AS_FRESH_EXECUTION
+' >&2
   exit 1
 fi
-if [[ "$M55_R8_FRESH_PROOF_DEPLOYMENT_ID" != "$M55_R8_FRESH_DEPLOYMENT_ID" \
-   || "$M55_R8_FRESH_PROOF_COMMIT_SHA" != "$M55_R8_FRESH_COMMIT_SHA" \
-   || "$M55_R8_FRESH_PROOF_PRODUCTION_IDENTITY_EXACT" != 'true' \
-   || "$M55_R8_FRESH_PROOF_SUPABASE_URL_EXACT" != 'true' \
-   || "$M55_R8_FRESH_PROOF_CREDENTIAL_EXACT" != 'true' \
-   || "$M55_R8_FRESH_PROOF_EXIT_CODE" != '0' \
-   || "$M55_R8_FRESH_INDEPENDENT_CONFIRMATION" != 'GREEN' ]]; then
-  printf 'HOLD_FRESH_EXECUTION_RESULT_NOT_GREEN\n' >&2
+if [[ ! -f "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_ARTIFACT_UNREADABLE
+' >&2
   exit 1
 fi
-printf 'FRESH_EXECUTION_EVIDENCE_ACCEPTED\n'
+if [[ -d "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_ARTIFACT_UNREADABLE
+' >&2
+  exit 1
+fi
+PROOF_SIZE="$(wc -c < "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" | tr -d ' ')"
+if [[ -z "$PROOF_SIZE" || "$PROOF_SIZE" -lt 1 || "$PROOF_SIZE" -gt 2048 ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_ARTIFACT_UNREADABLE
+' >&2
+  exit 1
+fi
+PROOF_SHA_ACTUAL="$(shasum -a 256 "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" | awk '{print $1}')"
+if [[ -z "$PROOF_SHA_ACTUAL" || "$PROOF_SHA_ACTUAL" != "$M55_R8_FRESH_EXECUTION_EVIDENCE_SHA256" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH
+' >&2
+  exit 1
+fi
+PROOF_MTIME="$(stat -f %m "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" 2>/dev/null || stat -c %Y "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH")"
+NOW_EPOCH="$(date +%s)"
+if [[ -z "$PROOF_MTIME" || "$NOW_EPOCH" -lt "$PROOF_MTIME" || $((NOW_EPOCH - PROOF_MTIME)) -gt 86400 ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_STALE
+' >&2
+  exit 1
+fi
+set +e
+PROOF_PARSE_OUT="$(python3 -c "import json,re,sys
+path=sys.argv[1]
+with open(path,'rb') as handle:
+    data=handle.read()
+if len(data)<1 or len(data)>2048:
+    sys.exit(2)
+raw=data.decode('utf-8').strip()
+obj=json.loads(raw)
+dep=obj.get('deployment')
+commit=obj.get('commit')
+if obj.get('productionIdentityExact') is not True or obj.get('supabaseUrlExact') is not True or obj.get('credentialExact') is not True:
+    sys.exit(3)
+canonical=json.dumps({'deployment':dep,'commit':commit,'productionIdentityExact':True,'supabaseUrlExact':True,'credentialExact':True},separators=(',',':'))
+if raw!=canonical:
+    sys.exit(4)
+if not isinstance(dep,str) or not re.fullmatch(r'dpl_[a-zA-Z0-9]{8,64}',dep):
+    sys.exit(5)
+if not isinstance(commit,str) or not re.fullmatch(r'[a-f0-9]{40}',commit):
+    sys.exit(5)
+identity=f'M55_R8_FRESH_RUNTIME_PROOF_{dep}_{commit}'
+print(dep+'\t'+commit+'\t'+identity)" "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" 2>/dev/null)"
+PROOF_PARSE_RC=$?
+set -e
+if [[ $PROOF_PARSE_RC -ne 0 || -z "$PROOF_PARSE_OUT" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_RESULT_NOT_GREEN
+' >&2
+  exit 1
+fi
+PROOF_DEPLOYMENT_ID="$(printf '%s' "$PROOF_PARSE_OUT" | awk -F '\\t' '{print $1}')"
+PROOF_COMMIT_SHA="$(printf '%s' "$PROOF_PARSE_OUT" | awk -F '\\t' '{print $2}')"
+PROOF_IDENTITY="$(printf '%s' "$PROOF_PARSE_OUT" | awk -F '\\t' '{print $3}')"
+if [[ -z "$PROOF_DEPLOYMENT_ID" || -z "$PROOF_COMMIT_SHA" || -z "$PROOF_IDENTITY" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_RESULT_NOT_GREEN
+' >&2
+  exit 1
+fi
+if [[ "$PROOF_IDENTITY" != "$M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH
+' >&2
+  exit 1
+fi
+if [[ "$PROOF_DEPLOYMENT_ID" != "$M55_R8_FRESH_DEPLOYMENT_ID" \
+   || "$PROOF_COMMIT_SHA" != "$M55_R8_FRESH_COMMIT_SHA" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH
+' >&2
+  exit 1
+fi
+printf 'FRESH_EXECUTION_EVIDENCE_ACCEPTED
+'
 if [[ -z "${M55_R8_PROVIDER_PRODUCTION_STEP_GO:-}" \
    || "$M55_R8_PROVIDER_PRODUCTION_STEP_GO" != 'STEP_2_AFTER_P1' ]]; then
   printf 'HOLD_PRODUCTION_STEP_GO_MISSING\n' >&2
@@ -712,7 +964,8 @@ if [[ "$M55_R8_BINDING_CLOSE_DEPLOYMENT_ID" != 'dpl_6qjkR9SVoPUki24ujDUFBABGtZru
 fi
 printf 'HISTORICAL_BINDING_CLOSE_CONSUMED\n'
 # Fresh execution evidence route: scripts/production/m55_r8_runtime_binding_proof.ts
-# Fresh deployment/commit/hostname are supplied at execution time and are not pinned in Git source.
+# Independent Human/GPT confirmation pins evidence identity and SHA-256. The artifact path is untrusted input.
+# Proof success fields are read only from the private artifact bytes after hash verification.
 if [[ -z "${M55_R8_FRESH_VERCEL_TEAM:-}" \
    || -z "${M55_R8_FRESH_VERCEL_PROJECT:-}" \
    || -z "${M55_R8_FRESH_VERCEL_PROJECT_ID:-}" \
@@ -724,14 +977,27 @@ if [[ -z "${M55_R8_FRESH_VERCEL_TEAM:-}" \
    || -z "${M55_R8_FRESH_CANONICAL_PRODUCTION_ALIAS:-}" \
    || -z "${M55_R8_FRESH_CANONICAL_ALIAS_BOUND:-}" \
    || -z "${M55_R8_FRESH_SUPABASE_REF:-}" \
-   || -z "${M55_R8_FRESH_PROOF_DEPLOYMENT_ID:-}" \
-   || -z "${M55_R8_FRESH_PROOF_COMMIT_SHA:-}" \
-   || -z "${M55_R8_FRESH_PROOF_PRODUCTION_IDENTITY_EXACT:-}" \
-   || -z "${M55_R8_FRESH_PROOF_SUPABASE_URL_EXACT:-}" \
-   || -z "${M55_R8_FRESH_PROOF_CREDENTIAL_EXACT:-}" \
-   || -z "${M55_R8_FRESH_PROOF_EXIT_CODE:-}" \
-   || -z "${M55_R8_FRESH_INDEPENDENT_CONFIRMATION:-}" ]]; then
-  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISSING\n' >&2
+   || -z "${M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH:-}" \
+   || -z "${M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY:-}" \
+   || -z "${M55_R8_FRESH_EXECUTION_EVIDENCE_SHA256:-}" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISSING
+' >&2
+  exit 1
+fi
+if [[ "$M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY" == *'<'* || "$M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY" == *'>'* \
+   || "$M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY" == 'RESOLVED' \
+   || "$M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY" == 'UNKNOWN' \
+   || "$M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY" == 'YES' \
+   || "$M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY" == 'TRUE' \
+   || "$M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY" == '1' \
+   || ${#M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY} -lt 24 ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_IDENTITY_MISSING
+' >&2
+  exit 1
+fi
+if [[ ! "$M55_R8_FRESH_EXECUTION_EVIDENCE_SHA256" =~ ^[a-f0-9]{64}$ ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH
+' >&2
   exit 1
 fi
 if [[ "$M55_R8_FRESH_VERCEL_TEAM" != 'm55-official' \
@@ -742,36 +1008,106 @@ if [[ "$M55_R8_FRESH_VERCEL_TEAM" != 'm55-official' \
    || "$M55_R8_FRESH_CANONICAL_PRODUCTION_ALIAS" != 'm-55.jp' \
    || "$M55_R8_FRESH_CANONICAL_ALIAS_BOUND" != 'true' \
    || "$M55_R8_FRESH_SUPABASE_REF" != 'hsdxixvoijuujhpyxgdo' ]]; then
-  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH\n' >&2
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH
+' >&2
   exit 1
 fi
 if [[ ! "$M55_R8_FRESH_DEPLOYMENT_ID" =~ ^dpl_[a-zA-Z0-9]{8,64}$ \
-   || ! "$M55_R8_FRESH_COMMIT_SHA" =~ ^[a-f0-9]{40}$ \
-   || ! "$M55_R8_FRESH_PROOF_DEPLOYMENT_ID" =~ ^dpl_[a-zA-Z0-9]{8,64}$ \
-   || ! "$M55_R8_FRESH_PROOF_COMMIT_SHA" =~ ^[a-f0-9]{40}$ ]]; then
-  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH\n' >&2
+   || ! "$M55_R8_FRESH_COMMIT_SHA" =~ ^[a-f0-9]{40}$ ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH
+' >&2
   exit 1
 fi
 if ! printf '%s' "$M55_R8_FRESH_DEPLOYMENT_HOSTNAME" | grep -Eq '^m55-webv2-[a-z0-9]{9}-m55-official\.vercel\.app$'; then
-  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH\n' >&2
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH
+' >&2
   exit 1
 fi
 if [[ "$M55_R8_FRESH_DEPLOYMENT_ID" == 'dpl_6qjkR9SVoPUki24ujDUFBABGtZru' \
    && "$M55_R8_FRESH_COMMIT_SHA" == '11b086fc8d5466ea11435c746171b73de0515355' ]]; then
-  printf 'HOLD_HISTORICAL_CLOSE_REUSED_AS_FRESH_EXECUTION\n' >&2
+  printf 'HOLD_HISTORICAL_CLOSE_REUSED_AS_FRESH_EXECUTION
+' >&2
   exit 1
 fi
-if [[ "$M55_R8_FRESH_PROOF_DEPLOYMENT_ID" != "$M55_R8_FRESH_DEPLOYMENT_ID" \
-   || "$M55_R8_FRESH_PROOF_COMMIT_SHA" != "$M55_R8_FRESH_COMMIT_SHA" \
-   || "$M55_R8_FRESH_PROOF_PRODUCTION_IDENTITY_EXACT" != 'true' \
-   || "$M55_R8_FRESH_PROOF_SUPABASE_URL_EXACT" != 'true' \
-   || "$M55_R8_FRESH_PROOF_CREDENTIAL_EXACT" != 'true' \
-   || "$M55_R8_FRESH_PROOF_EXIT_CODE" != '0' \
-   || "$M55_R8_FRESH_INDEPENDENT_CONFIRMATION" != 'GREEN' ]]; then
-  printf 'HOLD_FRESH_EXECUTION_RESULT_NOT_GREEN\n' >&2
+if [[ ! -f "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_ARTIFACT_UNREADABLE
+' >&2
   exit 1
 fi
-printf 'FRESH_EXECUTION_EVIDENCE_ACCEPTED\n'
+if [[ -d "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_ARTIFACT_UNREADABLE
+' >&2
+  exit 1
+fi
+PROOF_SIZE="$(wc -c < "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" | tr -d ' ')"
+if [[ -z "$PROOF_SIZE" || "$PROOF_SIZE" -lt 1 || "$PROOF_SIZE" -gt 2048 ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_ARTIFACT_UNREADABLE
+' >&2
+  exit 1
+fi
+PROOF_SHA_ACTUAL="$(shasum -a 256 "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" | awk '{print $1}')"
+if [[ -z "$PROOF_SHA_ACTUAL" || "$PROOF_SHA_ACTUAL" != "$M55_R8_FRESH_EXECUTION_EVIDENCE_SHA256" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH
+' >&2
+  exit 1
+fi
+PROOF_MTIME="$(stat -f %m "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" 2>/dev/null || stat -c %Y "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH")"
+NOW_EPOCH="$(date +%s)"
+if [[ -z "$PROOF_MTIME" || "$NOW_EPOCH" -lt "$PROOF_MTIME" || $((NOW_EPOCH - PROOF_MTIME)) -gt 86400 ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_STALE
+' >&2
+  exit 1
+fi
+set +e
+PROOF_PARSE_OUT="$(python3 -c "import json,re,sys
+path=sys.argv[1]
+with open(path,'rb') as handle:
+    data=handle.read()
+if len(data)<1 or len(data)>2048:
+    sys.exit(2)
+raw=data.decode('utf-8').strip()
+obj=json.loads(raw)
+dep=obj.get('deployment')
+commit=obj.get('commit')
+if obj.get('productionIdentityExact') is not True or obj.get('supabaseUrlExact') is not True or obj.get('credentialExact') is not True:
+    sys.exit(3)
+canonical=json.dumps({'deployment':dep,'commit':commit,'productionIdentityExact':True,'supabaseUrlExact':True,'credentialExact':True},separators=(',',':'))
+if raw!=canonical:
+    sys.exit(4)
+if not isinstance(dep,str) or not re.fullmatch(r'dpl_[a-zA-Z0-9]{8,64}',dep):
+    sys.exit(5)
+if not isinstance(commit,str) or not re.fullmatch(r'[a-f0-9]{40}',commit):
+    sys.exit(5)
+identity=f'M55_R8_FRESH_RUNTIME_PROOF_{dep}_{commit}'
+print(dep+'\t'+commit+'\t'+identity)" "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" 2>/dev/null)"
+PROOF_PARSE_RC=$?
+set -e
+if [[ $PROOF_PARSE_RC -ne 0 || -z "$PROOF_PARSE_OUT" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_RESULT_NOT_GREEN
+' >&2
+  exit 1
+fi
+PROOF_DEPLOYMENT_ID="$(printf '%s' "$PROOF_PARSE_OUT" | awk -F '\\t' '{print $1}')"
+PROOF_COMMIT_SHA="$(printf '%s' "$PROOF_PARSE_OUT" | awk -F '\\t' '{print $2}')"
+PROOF_IDENTITY="$(printf '%s' "$PROOF_PARSE_OUT" | awk -F '\\t' '{print $3}')"
+if [[ -z "$PROOF_DEPLOYMENT_ID" || -z "$PROOF_COMMIT_SHA" || -z "$PROOF_IDENTITY" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_RESULT_NOT_GREEN
+' >&2
+  exit 1
+fi
+if [[ "$PROOF_IDENTITY" != "$M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH
+' >&2
+  exit 1
+fi
+if [[ "$PROOF_DEPLOYMENT_ID" != "$M55_R8_FRESH_DEPLOYMENT_ID" \
+   || "$PROOF_COMMIT_SHA" != "$M55_R8_FRESH_COMMIT_SHA" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH
+' >&2
+  exit 1
+fi
+printf 'FRESH_EXECUTION_EVIDENCE_ACCEPTED
+'
 if [[ -z "${M55_R8_PROVIDER_PRODUCTION_STEP_GO:-}" \
    || "$M55_R8_PROVIDER_PRODUCTION_STEP_GO" != 'STEP_3_P2_APPLY' ]]; then
   printf 'HOLD_PRODUCTION_STEP_GO_MISSING\n' >&2
@@ -920,7 +1256,8 @@ if [[ "$M55_R8_BINDING_CLOSE_DEPLOYMENT_ID" != 'dpl_6qjkR9SVoPUki24ujDUFBABGtZru
 fi
 printf 'HISTORICAL_BINDING_CLOSE_CONSUMED\n'
 # Fresh execution evidence route: scripts/production/m55_r8_runtime_binding_proof.ts
-# Fresh deployment/commit/hostname are supplied at execution time and are not pinned in Git source.
+# Independent Human/GPT confirmation pins evidence identity and SHA-256. The artifact path is untrusted input.
+# Proof success fields are read only from the private artifact bytes after hash verification.
 if [[ -z "${M55_R8_FRESH_VERCEL_TEAM:-}" \
    || -z "${M55_R8_FRESH_VERCEL_PROJECT:-}" \
    || -z "${M55_R8_FRESH_VERCEL_PROJECT_ID:-}" \
@@ -932,14 +1269,27 @@ if [[ -z "${M55_R8_FRESH_VERCEL_TEAM:-}" \
    || -z "${M55_R8_FRESH_CANONICAL_PRODUCTION_ALIAS:-}" \
    || -z "${M55_R8_FRESH_CANONICAL_ALIAS_BOUND:-}" \
    || -z "${M55_R8_FRESH_SUPABASE_REF:-}" \
-   || -z "${M55_R8_FRESH_PROOF_DEPLOYMENT_ID:-}" \
-   || -z "${M55_R8_FRESH_PROOF_COMMIT_SHA:-}" \
-   || -z "${M55_R8_FRESH_PROOF_PRODUCTION_IDENTITY_EXACT:-}" \
-   || -z "${M55_R8_FRESH_PROOF_SUPABASE_URL_EXACT:-}" \
-   || -z "${M55_R8_FRESH_PROOF_CREDENTIAL_EXACT:-}" \
-   || -z "${M55_R8_FRESH_PROOF_EXIT_CODE:-}" \
-   || -z "${M55_R8_FRESH_INDEPENDENT_CONFIRMATION:-}" ]]; then
-  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISSING\n' >&2
+   || -z "${M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH:-}" \
+   || -z "${M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY:-}" \
+   || -z "${M55_R8_FRESH_EXECUTION_EVIDENCE_SHA256:-}" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISSING
+' >&2
+  exit 1
+fi
+if [[ "$M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY" == *'<'* || "$M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY" == *'>'* \
+   || "$M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY" == 'RESOLVED' \
+   || "$M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY" == 'UNKNOWN' \
+   || "$M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY" == 'YES' \
+   || "$M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY" == 'TRUE' \
+   || "$M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY" == '1' \
+   || ${#M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY} -lt 24 ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_IDENTITY_MISSING
+' >&2
+  exit 1
+fi
+if [[ ! "$M55_R8_FRESH_EXECUTION_EVIDENCE_SHA256" =~ ^[a-f0-9]{64}$ ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH
+' >&2
   exit 1
 fi
 if [[ "$M55_R8_FRESH_VERCEL_TEAM" != 'm55-official' \
@@ -950,36 +1300,106 @@ if [[ "$M55_R8_FRESH_VERCEL_TEAM" != 'm55-official' \
    || "$M55_R8_FRESH_CANONICAL_PRODUCTION_ALIAS" != 'm-55.jp' \
    || "$M55_R8_FRESH_CANONICAL_ALIAS_BOUND" != 'true' \
    || "$M55_R8_FRESH_SUPABASE_REF" != 'hsdxixvoijuujhpyxgdo' ]]; then
-  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH\n' >&2
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH
+' >&2
   exit 1
 fi
 if [[ ! "$M55_R8_FRESH_DEPLOYMENT_ID" =~ ^dpl_[a-zA-Z0-9]{8,64}$ \
-   || ! "$M55_R8_FRESH_COMMIT_SHA" =~ ^[a-f0-9]{40}$ \
-   || ! "$M55_R8_FRESH_PROOF_DEPLOYMENT_ID" =~ ^dpl_[a-zA-Z0-9]{8,64}$ \
-   || ! "$M55_R8_FRESH_PROOF_COMMIT_SHA" =~ ^[a-f0-9]{40}$ ]]; then
-  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH\n' >&2
+   || ! "$M55_R8_FRESH_COMMIT_SHA" =~ ^[a-f0-9]{40}$ ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH
+' >&2
   exit 1
 fi
 if ! printf '%s' "$M55_R8_FRESH_DEPLOYMENT_HOSTNAME" | grep -Eq '^m55-webv2-[a-z0-9]{9}-m55-official\.vercel\.app$'; then
-  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH\n' >&2
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH
+' >&2
   exit 1
 fi
 if [[ "$M55_R8_FRESH_DEPLOYMENT_ID" == 'dpl_6qjkR9SVoPUki24ujDUFBABGtZru' \
    && "$M55_R8_FRESH_COMMIT_SHA" == '11b086fc8d5466ea11435c746171b73de0515355' ]]; then
-  printf 'HOLD_HISTORICAL_CLOSE_REUSED_AS_FRESH_EXECUTION\n' >&2
+  printf 'HOLD_HISTORICAL_CLOSE_REUSED_AS_FRESH_EXECUTION
+' >&2
   exit 1
 fi
-if [[ "$M55_R8_FRESH_PROOF_DEPLOYMENT_ID" != "$M55_R8_FRESH_DEPLOYMENT_ID" \
-   || "$M55_R8_FRESH_PROOF_COMMIT_SHA" != "$M55_R8_FRESH_COMMIT_SHA" \
-   || "$M55_R8_FRESH_PROOF_PRODUCTION_IDENTITY_EXACT" != 'true' \
-   || "$M55_R8_FRESH_PROOF_SUPABASE_URL_EXACT" != 'true' \
-   || "$M55_R8_FRESH_PROOF_CREDENTIAL_EXACT" != 'true' \
-   || "$M55_R8_FRESH_PROOF_EXIT_CODE" != '0' \
-   || "$M55_R8_FRESH_INDEPENDENT_CONFIRMATION" != 'GREEN' ]]; then
-  printf 'HOLD_FRESH_EXECUTION_RESULT_NOT_GREEN\n' >&2
+if [[ ! -f "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_ARTIFACT_UNREADABLE
+' >&2
   exit 1
 fi
-printf 'FRESH_EXECUTION_EVIDENCE_ACCEPTED\n'
+if [[ -d "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_ARTIFACT_UNREADABLE
+' >&2
+  exit 1
+fi
+PROOF_SIZE="$(wc -c < "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" | tr -d ' ')"
+if [[ -z "$PROOF_SIZE" || "$PROOF_SIZE" -lt 1 || "$PROOF_SIZE" -gt 2048 ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_ARTIFACT_UNREADABLE
+' >&2
+  exit 1
+fi
+PROOF_SHA_ACTUAL="$(shasum -a 256 "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" | awk '{print $1}')"
+if [[ -z "$PROOF_SHA_ACTUAL" || "$PROOF_SHA_ACTUAL" != "$M55_R8_FRESH_EXECUTION_EVIDENCE_SHA256" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH
+' >&2
+  exit 1
+fi
+PROOF_MTIME="$(stat -f %m "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" 2>/dev/null || stat -c %Y "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH")"
+NOW_EPOCH="$(date +%s)"
+if [[ -z "$PROOF_MTIME" || "$NOW_EPOCH" -lt "$PROOF_MTIME" || $((NOW_EPOCH - PROOF_MTIME)) -gt 86400 ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_STALE
+' >&2
+  exit 1
+fi
+set +e
+PROOF_PARSE_OUT="$(python3 -c "import json,re,sys
+path=sys.argv[1]
+with open(path,'rb') as handle:
+    data=handle.read()
+if len(data)<1 or len(data)>2048:
+    sys.exit(2)
+raw=data.decode('utf-8').strip()
+obj=json.loads(raw)
+dep=obj.get('deployment')
+commit=obj.get('commit')
+if obj.get('productionIdentityExact') is not True or obj.get('supabaseUrlExact') is not True or obj.get('credentialExact') is not True:
+    sys.exit(3)
+canonical=json.dumps({'deployment':dep,'commit':commit,'productionIdentityExact':True,'supabaseUrlExact':True,'credentialExact':True},separators=(',',':'))
+if raw!=canonical:
+    sys.exit(4)
+if not isinstance(dep,str) or not re.fullmatch(r'dpl_[a-zA-Z0-9]{8,64}',dep):
+    sys.exit(5)
+if not isinstance(commit,str) or not re.fullmatch(r'[a-f0-9]{40}',commit):
+    sys.exit(5)
+identity=f'M55_R8_FRESH_RUNTIME_PROOF_{dep}_{commit}'
+print(dep+'\t'+commit+'\t'+identity)" "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" 2>/dev/null)"
+PROOF_PARSE_RC=$?
+set -e
+if [[ $PROOF_PARSE_RC -ne 0 || -z "$PROOF_PARSE_OUT" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_RESULT_NOT_GREEN
+' >&2
+  exit 1
+fi
+PROOF_DEPLOYMENT_ID="$(printf '%s' "$PROOF_PARSE_OUT" | awk -F '\\t' '{print $1}')"
+PROOF_COMMIT_SHA="$(printf '%s' "$PROOF_PARSE_OUT" | awk -F '\\t' '{print $2}')"
+PROOF_IDENTITY="$(printf '%s' "$PROOF_PARSE_OUT" | awk -F '\\t' '{print $3}')"
+if [[ -z "$PROOF_DEPLOYMENT_ID" || -z "$PROOF_COMMIT_SHA" || -z "$PROOF_IDENTITY" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_RESULT_NOT_GREEN
+' >&2
+  exit 1
+fi
+if [[ "$PROOF_IDENTITY" != "$M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH
+' >&2
+  exit 1
+fi
+if [[ "$PROOF_DEPLOYMENT_ID" != "$M55_R8_FRESH_DEPLOYMENT_ID" \
+   || "$PROOF_COMMIT_SHA" != "$M55_R8_FRESH_COMMIT_SHA" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH
+' >&2
+  exit 1
+fi
+printf 'FRESH_EXECUTION_EVIDENCE_ACCEPTED
+'
 if [[ -z "${M55_R8_PROVIDER_PRODUCTION_STEP_GO:-}" \
    || "$M55_R8_PROVIDER_PRODUCTION_STEP_GO" != 'STEP_4_AFTER_P2' ]]; then
   printf 'HOLD_PRODUCTION_STEP_GO_MISSING\n' >&2

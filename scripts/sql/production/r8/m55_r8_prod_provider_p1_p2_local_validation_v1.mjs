@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 /**
- * Deployment-drift binding gate affected validation only.
+ * Fresh execution evidence authenticity affected validation only.
  * SQL regeneration, DB/psql, Production HTTP, and prior GREEN replay are out of scope.
  */
 import { spawnSync, execSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const REPO = join(import.meta.dirname, '../../../..');
@@ -50,7 +51,30 @@ const HISTORICAL_CLOSE = {
   M55_R8_BINDING_CLOSE_PROVENANCE: 'HUMAN_TERMINAL_ACTUAL_EXECUTION_GPT_SCREENSHOT_GITHUB_VERCEL_IDENTITY',
 };
 
-function freshExecutionEnv(overrides = {}) {
+function canonicalProofStdout(deployment, commit) {
+  return JSON.stringify({
+    deployment,
+    commit,
+    productionIdentityExact: true,
+    supabaseUrlExact: true,
+    credentialExact: true,
+  });
+}
+
+function writeProofArtifact(deployment, commit, { content, mtimeSec } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'm55-r8-proof-'));
+  const path = join(dir, 'runtime-proof.stdout.json');
+  const stdout = content ?? canonicalProofStdout(deployment, commit);
+  writeFileSync(path, stdout, 'utf8');
+  if (typeof mtimeSec === 'number') {
+    utimesSync(path, mtimeSec, mtimeSec);
+  }
+  const hash = createHash('sha256').update(stdout).digest('hex');
+  const identity = `M55_R8_FRESH_RUNTIME_PROOF_${deployment}_${commit}`;
+  return { path, hash, identity, dir, stdout };
+}
+
+function freshMetadataEnv(overrides = {}) {
   return {
     M55_R8_FRESH_VERCEL_TEAM: 'm55-official',
     M55_R8_FRESH_VERCEL_PROJECT: 'm55-webv2',
@@ -63,21 +87,32 @@ function freshExecutionEnv(overrides = {}) {
     M55_R8_FRESH_CANONICAL_PRODUCTION_ALIAS: 'm-55.jp',
     M55_R8_FRESH_CANONICAL_ALIAS_BOUND: 'true',
     M55_R8_FRESH_SUPABASE_REF: 'hsdxixvoijuujhpyxgdo',
-    M55_R8_FRESH_PROOF_DEPLOYMENT_ID: FRESH_DPL,
-    M55_R8_FRESH_PROOF_COMMIT_SHA: FRESH_COMMIT,
-    M55_R8_FRESH_PROOF_PRODUCTION_IDENTITY_EXACT: 'true',
-    M55_R8_FRESH_PROOF_SUPABASE_URL_EXACT: 'true',
-    M55_R8_FRESH_PROOF_CREDENTIAL_EXACT: 'true',
-    M55_R8_FRESH_PROOF_EXIT_CODE: '0',
-    M55_R8_FRESH_INDEPENDENT_CONFIRMATION: 'GREEN',
     ...overrides,
   };
 }
 
-function acceptedStepEnv(stepGo, freshOverrides = {}) {
+function freshExecutionEnv(deployment, commit, freshOverrides = {}, artifactOpts = {}) {
+  const artifact = writeProofArtifact(deployment, commit, artifactOpts);
+  return {
+    ...freshMetadataEnv({
+      M55_R8_FRESH_DEPLOYMENT_ID: deployment,
+      M55_R8_FRESH_COMMIT_SHA: commit,
+      ...freshOverrides,
+    }),
+    M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH: artifact.path,
+    M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY: artifact.identity,
+    M55_R8_FRESH_EXECUTION_EVIDENCE_SHA256: artifact.hash,
+    __artifact_dir: artifact.dir,
+  };
+}
+
+function acceptedStepEnv(stepGo, freshOverrides = {}, artifactOpts = {}) {
+  const deployment = freshOverrides.M55_R8_FRESH_DEPLOYMENT_ID ?? FRESH_DPL;
+  const commit = freshOverrides.M55_R8_FRESH_COMMIT_SHA ?? FRESH_COMMIT;
+  const { __artifact_dir, ...fresh } = freshExecutionEnv(deployment, commit, freshOverrides, artifactOpts);
   return {
     ...HISTORICAL_CLOSE,
-    ...freshExecutionEnv(freshOverrides),
+    ...fresh,
     M55_R8_PROVIDER_PRODUCTION_STEP_GO: stepGo,
   };
 }
@@ -185,10 +220,12 @@ function secretHits(text) {
   return patterns.filter((re) => re.test(text)).map((re) => String(re));
 }
 
-const VERDICT_GREEN = 'DEPLOYMENT_DRIFT_BINDING_GATE_AFFECTED_GREEN';
+const VERDICT_GREEN = 'FRESH_EVIDENCE_AUTHENTICITY_AFFECTED_GREEN';
 
 const result = {
-  schema: 'm55.r8.provider-p1-p2.validation.deployment-drift-binding-gate',
+  schema: 'm55.r8.provider-p1-p2.validation.fresh-evidence-authenticity',
+  trust_boundary:
+    'Independent Human/GPT pins M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY + SHA-256; gate reads proof stdout bytes from M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH and rejects env-only proof fields.',
   verdict: 'HOLD',
   git_head: execSync(`git -C ${JSON.stringify(REPO)} rev-parse HEAD`, { encoding: 'utf8' }).trim(),
   production_connection: false,
@@ -255,6 +292,23 @@ try {
   push(
     'historical_reuse_hold_present',
     human.includes('HOLD_HISTORICAL_CLOSE_REUSED_AS_FRESH_EXECUTION') && generator.includes('HOLD_HISTORICAL_CLOSE_REUSED_AS_FRESH_EXECUTION'),
+  );
+  push(
+    'no_env_only_fresh_proof_contract',
+    !human.includes('M55_R8_FRESH_PROOF_DEPLOYMENT_ID') &&
+      !generator.includes('M55_R8_FRESH_PROOF_DEPLOYMENT_ID') &&
+      !human.includes('M55_R8_FRESH_INDEPENDENT_CONFIRMATION'),
+  );
+  push(
+    'artifact_path_and_independent_pins_present',
+    human.includes('M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH') &&
+      human.includes('M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY') &&
+      human.includes('M55_R8_FRESH_EXECUTION_EVIDENCE_SHA256') &&
+      generator.includes('M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH'),
+  );
+  push(
+    'proof_stdout_parse_from_artifact',
+    human.includes('python3 -c "import json,re,sys') && generator.includes('python3 -c "import json,re,sys'),
   );
   push('self_declared_boolean_rejected_path', human.includes('self-declared booleans are not binding proof'));
 
@@ -358,27 +412,87 @@ try {
   );
   result.runtime.affected_cases.push(
     negRecord(
-      'historical_close_reused_as_fresh',
+      'env_aligned_without_artifact',
       runSlice(step0, {
-        ...accept0,
-        ...freshExecutionEnv({
-          M55_R8_FRESH_DEPLOYMENT_ID: HISTORICAL_DPL,
-          M55_R8_FRESH_COMMIT_SHA: HISTORICAL_COMMIT,
-          M55_R8_FRESH_PROOF_DEPLOYMENT_ID: HISTORICAL_DPL,
-          M55_R8_FRESH_PROOF_COMMIT_SHA: HISTORICAL_COMMIT,
-        }),
+        ...HISTORICAL_CLOSE,
+        ...freshMetadataEnv(),
+        M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY: `M55_R8_FRESH_RUNTIME_PROOF_${FRESH_DPL}_${FRESH_COMMIT}`,
+        M55_R8_FRESH_EXECUTION_EVIDENCE_SHA256: 'a'.repeat(64),
+        M55_R8_PROVIDER_PRODUCTION_STEP_GO: 'STEP_0_PREAPPLY',
       }),
-      'HOLD_HISTORICAL_CLOSE_REUSED_AS_FRESH_EXECUTION',
+      'HOLD_FRESH_EXECUTION_EVIDENCE_MISSING',
+    ),
+  );
+  const arbitraryArtifact = writeProofArtifact(FRESH_DPL, FRESH_COMMIT);
+  result.runtime.affected_cases.push(
+    negRecord(
+      'arbitrary_artifact_self_declared_hash',
+      runSlice(step0, {
+        ...HISTORICAL_CLOSE,
+        ...freshMetadataEnv(),
+        M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH: arbitraryArtifact.path,
+        M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY: arbitraryArtifact.identity,
+        M55_R8_FRESH_EXECUTION_EVIDENCE_SHA256: 'f'.repeat(64),
+        M55_R8_PROVIDER_PRODUCTION_STEP_GO: 'STEP_0_PREAPPLY',
+      }),
+      'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH',
     ),
   );
   result.runtime.affected_cases.push(
     negRecord(
-      'fresh_proof_deployment_mismatch',
+      'missing_independent_evidence_identity',
       runSlice(step0, {
-        ...accept0,
-        M55_R8_FRESH_PROOF_DEPLOYMENT_ID: 'dpl_proofDeploymentMismatch1',
+        ...HISTORICAL_CLOSE,
+        ...freshMetadataEnv(),
+        M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH: arbitraryArtifact.path,
+        M55_R8_FRESH_EXECUTION_EVIDENCE_SHA256: arbitraryArtifact.hash,
+        M55_R8_PROVIDER_PRODUCTION_STEP_GO: 'STEP_0_PREAPPLY',
       }),
-      'HOLD_FRESH_EXECUTION_RESULT_NOT_GREEN',
+      'HOLD_FRESH_EXECUTION_EVIDENCE_MISSING',
+    ),
+  );
+  const tamperedArtifact = writeProofArtifact(FRESH_DPL, FRESH_COMMIT);
+  writeFileSync(tamperedArtifact.path, `${tamperedArtifact.stdout}x`, 'utf8');
+  result.runtime.affected_cases.push(
+    negRecord(
+      'artifact_tamper_hash_mismatch',
+      runSlice(step0, {
+        ...HISTORICAL_CLOSE,
+        ...freshMetadataEnv(),
+        M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH: tamperedArtifact.path,
+        M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY: tamperedArtifact.identity,
+        M55_R8_FRESH_EXECUTION_EVIDENCE_SHA256: tamperedArtifact.hash,
+        M55_R8_PROVIDER_PRODUCTION_STEP_GO: 'STEP_0_PREAPPLY',
+      }),
+      'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH',
+    ),
+  );
+  const staleArtifact = writeProofArtifact(FRESH_DPL, FRESH_COMMIT, { mtimeSec: 1_000_000_000 });
+  result.runtime.affected_cases.push(
+    negRecord(
+      'stale_evidence',
+      runSlice(step0, {
+        ...HISTORICAL_CLOSE,
+        ...freshMetadataEnv(),
+        M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH: staleArtifact.path,
+        M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY: staleArtifact.identity,
+        M55_R8_FRESH_EXECUTION_EVIDENCE_SHA256: staleArtifact.hash,
+        M55_R8_PROVIDER_PRODUCTION_STEP_GO: 'STEP_0_PREAPPLY',
+      }),
+      'HOLD_FRESH_EXECUTION_EVIDENCE_STALE',
+    ),
+  );
+  result.runtime.affected_cases.push(
+    negRecord(
+      'historical_close_reused_as_fresh',
+      runSlice(
+        step0,
+        acceptedStepEnv('STEP_0_PREAPPLY', {
+          M55_R8_FRESH_DEPLOYMENT_ID: HISTORICAL_DPL,
+          M55_R8_FRESH_COMMIT_SHA: HISTORICAL_COMMIT,
+        }),
+      ),
+      'HOLD_HISTORICAL_CLOSE_REUSED_AS_FRESH_EXECUTION',
     ),
   );
   result.runtime.affected_cases.push(
@@ -411,21 +525,35 @@ try {
       'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH',
     ),
   );
+  const mismatchArtifact = writeProofArtifact(FRESH_DPL, FRESH_COMMIT);
   result.runtime.affected_cases.push(
     negRecord(
       'fresh_deployment_commit_mismatch',
       runSlice(step0, {
-        ...accept0,
-        M55_R8_FRESH_COMMIT_SHA: 'cccccccccccccccccccccccccccccccccccccccc',
+        ...HISTORICAL_CLOSE,
+        ...freshMetadataEnv({
+          M55_R8_FRESH_COMMIT_SHA: 'cccccccccccccccccccccccccccccccccccccccc',
+        }),
+        M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH: mismatchArtifact.path,
+        M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY: mismatchArtifact.identity,
+        M55_R8_FRESH_EXECUTION_EVIDENCE_SHA256: mismatchArtifact.hash,
+        M55_R8_PROVIDER_PRODUCTION_STEP_GO: 'STEP_0_PREAPPLY',
       }),
-      'HOLD_FRESH_EXECUTION_RESULT_NOT_GREEN',
+      'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH',
     ),
   );
   result.runtime.affected_cases.push(
     negRecord(
-      'self_declared_independent_confirmation_only',
+      'env_only_legacy_self_declared_proof_fields',
       runSlice(step0, {
         ...HISTORICAL_CLOSE,
+        ...freshMetadataEnv(),
+        M55_R8_FRESH_PROOF_DEPLOYMENT_ID: FRESH_DPL,
+        M55_R8_FRESH_PROOF_COMMIT_SHA: FRESH_COMMIT,
+        M55_R8_FRESH_PROOF_PRODUCTION_IDENTITY_EXACT: 'true',
+        M55_R8_FRESH_PROOF_SUPABASE_URL_EXACT: 'true',
+        M55_R8_FRESH_PROOF_CREDENTIAL_EXACT: 'true',
+        M55_R8_FRESH_PROOF_EXIT_CODE: '0',
         M55_R8_FRESH_INDEPENDENT_CONFIRMATION: 'GREEN',
         M55_R8_PROVIDER_PRODUCTION_STEP_GO: 'STEP_0_PREAPPLY',
       }),
@@ -470,7 +598,11 @@ try {
     'preview_production_mix_historical',
     'result_flag_false',
     'exit_code_nonzero',
-    'missing_fresh_execution_evidence',
+    'env_aligned_without_artifact',
+    'arbitrary_artifact_self_declared_hash',
+    'missing_independent_evidence_identity',
+    'artifact_tamper_hash_mismatch',
+    'stale_evidence',
     'historical_close_reused_as_fresh',
     'missing_production_step_go',
   ];
