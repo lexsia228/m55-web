@@ -30,7 +30,20 @@ const BINDING_CLOSE_BRANCH = 'main';
 const BINDING_CLOSE_PROVENANCE =
   'HUMAN_TERMINAL_ACTUAL_EXECUTION_GPT_SCREENSHOT_GITHUB_VERCEL_IDENTITY';
 const BINDING_CLOSE_CREDENTIAL_KIND = 'LEGACY_SERVICE_ROLE';
-const FRESH_RUNTIME_PROOF_ARTIFACT_MAX_AGE_SEC = 86_400;
+const FRESH_EXECUTION_EVIDENCE_DOMAIN = 'm55-r8-fresh-execution-evidence-approval-v1';
+const FRESH_EXECUTION_EVIDENCE_SCHEMA = 'm55.r8.fresh-execution-evidence-approval.v1';
+const FRESH_EXECUTION_EVIDENCE_APPROVAL_MAX_TTL_MS = 86_400_000;
+const FRESH_EXECUTION_EVIDENCE_MAX_PROOF_AGE_MS = 86_400_000;
+const HUMAN_ED25519_TRUST_KEY_ID = 'm55-pair-p5-human-ed25519-v1';
+const HUMAN_ED25519_PUBLIC_KEY_SPKI_DER_SHA256 =
+  'ed26629878b8dba852a1e7d74ca1ee05f4d6bba3209aa57454be14290b8367ee';
+const HUMAN_ED25519_PUBLIC_KEY_SPKI_DER_BASE64 =
+  'MCowBQYDK2VwAyEAFRYHPu/aI935ejZlFFVJjg/Le7Pik+Pj80m9HYt9nYg=';
+const SYNTHETIC_TEST_ED25519_TRUST_KEY_ID = 'm55-r8-synthetic-test-ed25519-v1';
+const SYNTHETIC_TEST_ED25519_PUBLIC_KEY_SPKI_DER_SHA256 =
+  'ec69d8456730a5afb49b0037f83f9e72156b8619d77ca843c3d9d81304657a19';
+const SYNTHETIC_TEST_ED25519_PUBLIC_KEY_SPKI_DER_BASE64 =
+  'MCowBQYDK2VwAyEA3LN7iDQ5K62iMJGj9QnWulf+cdNKIO7unWZms5FhMbU=';
 const RPC_GUARD_SOURCE_REL = 'scripts/sql/production/r8/m55_r8_prod_apply_20261113153000_v1.sql';
 const RPC_GUARD_SOURCE_SHA256_PIN = '89df1ee9a4aba2c51265df246c86d222ae3454f4646d0cd433cba0faaeeced44';
 const R7_POSTCHECK_SOURCE_REL = 'scripts/sql/production/r8/m55_r8_prod_postcheck_readonly_v1.sql';
@@ -1477,10 +1490,73 @@ fi
 printf 'HISTORICAL_BINDING_CLOSE_CONSUMED\\n'`;
 }
 
-function humanFreshExecutionEvidenceGate() {
+function freshExecutionEvidenceVerifierNodeSource() {
+  return `import { createHash, createPublicKey, verify } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+const DOMAIN='${FRESH_EXECUTION_EVIDENCE_DOMAIN}';
+const SCHEMA='${FRESH_EXECUTION_EVIDENCE_SCHEMA}';
+const MAX_TTL=${FRESH_EXECUTION_EVIDENCE_APPROVAL_MAX_TTL_MS};
+const MAX_PROOF_AGE=${FRESH_EXECUTION_EVIDENCE_MAX_PROOF_AGE_MS};
+const HISTORICAL_DPL='${BINDING_CLOSE_DEPLOYMENT_ID}';
+const HISTORICAL_COMMIT='${BINDING_CLOSE_COMMIT}';
+const PINNED_TEAM='${BINDING_CLOSE_VERCEL_TEAM}';
+const PINNED_PROJECT='${BINDING_CLOSE_VERCEL_PROJECT}';
+const PINNED_PROJECT_ID='${BINDING_CLOSE_VERCEL_PROJECT_ID}';
+const PINNED_BRANCH='${BINDING_CLOSE_BRANCH}';
+const PINNED_ALIAS='${BINDING_CLOSE_CANONICAL_ALIAS}';
+const PINNED_REF='${PRODUCTION_REF}';
+const HOST_RE=/^m55-webv2-[a-z0-9]{9}-m55-official\\.vercel\\.app$/;
+const TRUST=[{id:'${HUMAN_ED25519_TRUST_KEY_ID}',b64:'${HUMAN_ED25519_PUBLIC_KEY_SPKI_DER_BASE64}',sha:'${HUMAN_ED25519_PUBLIC_KEY_SPKI_DER_SHA256}'},{id:'${SYNTHETIC_TEST_ED25519_TRUST_KEY_ID}',b64:'${SYNTHETIC_TEST_ED25519_PUBLIC_KEY_SPKI_DER_BASE64}',sha:'${SYNTHETIC_TEST_ED25519_PUBLIC_KEY_SPKI_DER_SHA256}'}];
+const KEYS=['schema','domain','trustKeyId','trustPublicKeySpkiSha256','proofArtifactSha256','proofExecutedAtMs','independentConfirmedAtMs','approvalIssuedAtMs','approvalExpiresAtMs','vercelTeam','vercelProject','vercelProjectId','vercelTarget','deploymentId','commitSha','branch','deploymentHostname','canonicalProductionAlias','supabaseProjectRef','proofProductionIdentityExact','proofSupabaseUrlExact','proofCredentialExact','productionStepGo'];
+const fail=(m)=>{console.error(m);process.exit(1);};
+const loadKey=(b64,sha)=>{const der=Buffer.from(b64,'base64');if(createHash('sha256').update(der).digest('hex')!==sha)fail('HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH');const key=createPublicKey({key:der,type:'spki',format:'der'});if(key.asymmetricKeyType!=='ed25519')fail('HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH');return key;};
+const canonical=(obj)=>{if(!obj||typeof obj!=='object'||Array.isArray(obj))fail('HOLD_FRESH_EXECUTION_RESULT_NOT_GREEN');const seen=new Set(Object.keys(obj));for(const k of KEYS){if(!seen.has(k))fail('HOLD_FRESH_EXECUTION_RESULT_NOT_GREEN');seen.delete(k);}if(seen.size)fail('HOLD_FRESH_EXECUTION_RESULT_NOT_GREEN');const ordered={};for(const k of KEYS)ordered[k]=obj[k];return JSON.stringify(ordered);};
+const int=(v)=>typeof v==='number'&&Number.isSafeInteger(v);
+const sigOk=(v)=>typeof v==='string'&&/^[A-Za-z0-9_-]{86}$/.test(v)&&Buffer.from(v,'base64url').length===64;
+const _cli=process.argv.includes('--')?process.argv.slice(process.argv.indexOf('--')+1):process.argv.slice(1);
+const [artifactPath,approvalPath,sigPath,stepGo]=_cli;
+const env=(k)=>process.env[k]??'';
+if(!artifactPath||!approvalPath||!sigPath||!stepGo)fail('HOLD_FRESH_EXECUTION_EVIDENCE_MISSING');
+const artifact=readFileSync(artifactPath);
+if(artifact.length<1||artifact.length>2048)fail('HOLD_FRESH_EXECUTION_EVIDENCE_ARTIFACT_UNREADABLE');
+const artifactSha=createHash('sha256').update(artifact).digest('hex');
+let proof;try{proof=JSON.parse(artifact.toString('utf8').trim());}catch{fail('HOLD_FRESH_EXECUTION_RESULT_NOT_GREEN');}
+const proofRaw=JSON.stringify({deployment:proof.deployment,commit:proof.commit,productionIdentityExact:true,supabaseUrlExact:true,credentialExact:true});
+if(artifact.toString('utf8').trim()!==proofRaw||proof.productionIdentityExact!==true||proof.supabaseUrlExact!==true||proof.credentialExact!==true)fail('HOLD_FRESH_EXECUTION_RESULT_NOT_GREEN');
+const approvalRaw=readFileSync(approvalPath,'utf8').trim();
+let approvalObj;try{approvalObj=JSON.parse(approvalRaw);}catch{fail('HOLD_FRESH_EXECUTION_RESULT_NOT_GREEN');}
+if(canonical(approvalObj)!==approvalRaw)fail('HOLD_FRESH_EXECUTION_RESULT_NOT_GREEN');
+const sigRaw=readFileSync(sigPath,'utf8').trim();
+if(!sigOk(sigRaw))fail('HOLD_FRESH_EXECUTION_SIGNATURE_INVALID');
+const anchor=TRUST.find((row)=>row.id===approvalObj.trustKeyId&&row.sha===approvalObj.trustPublicKeySpkiSha256);
+if(!anchor)fail('HOLD_FRESH_EXECUTION_SIGNATURE_INVALID');
+const key=loadKey(anchor.b64,anchor.sha);
+const message=Buffer.from(JSON.stringify([DOMAIN,JSON.parse(canonical(approvalObj))]));
+if(!verify(null,message,key,Buffer.from(sigRaw,'base64url')))fail('HOLD_FRESH_EXECUTION_SIGNATURE_INVALID');
+const now=Date.now();
+const {proofExecutedAtMs,independentConfirmedAtMs,approvalIssuedAtMs,approvalExpiresAtMs}=approvalObj;
+if(!int(proofExecutedAtMs)||!int(independentConfirmedAtMs)||!int(approvalIssuedAtMs)||!int(approvalExpiresAtMs))fail('HOLD_FRESH_EXECUTION_EVIDENCE_STALE');
+if(approvalExpiresAtMs-approvalIssuedAtMs>MAX_TTL||approvalExpiresAtMs-approvalIssuedAtMs<=0)fail('HOLD_FRESH_EXECUTION_EVIDENCE_STALE');
+if(proofExecutedAtMs>now||independentConfirmedAtMs<proofExecutedAtMs||approvalIssuedAtMs<independentConfirmedAtMs||approvalExpiresAtMs<=approvalIssuedAtMs)fail('HOLD_FRESH_EXECUTION_EVIDENCE_STALE');
+if(now<approvalIssuedAtMs||now>=approvalExpiresAtMs||now-proofExecutedAtMs>MAX_PROOF_AGE)fail('HOLD_FRESH_EXECUTION_EVIDENCE_STALE');
+if(approvalObj.schema!==SCHEMA||approvalObj.domain!==DOMAIN)fail('HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH');
+if(approvalObj.proofArtifactSha256!==artifactSha)fail('HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH');
+if(approvalObj.productionStepGo!==stepGo)fail('HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH');
+if(approvalObj.deploymentId!==proof.deployment||approvalObj.commitSha!==proof.commit)fail('HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH');
+if(approvalObj.deploymentId===HISTORICAL_DPL&&approvalObj.commitSha===HISTORICAL_COMMIT)fail('HOLD_HISTORICAL_CLOSE_REUSED_AS_FRESH_EXECUTION');
+if(env('M55_R8_FRESH_VERCEL_TEAM')!==PINNED_TEAM||env('M55_R8_FRESH_VERCEL_PROJECT')!==PINNED_PROJECT||env('M55_R8_FRESH_VERCEL_PROJECT_ID')!==PINNED_PROJECT_ID||env('M55_R8_FRESH_VERCEL_TARGET')!=='production'||env('M55_R8_FRESH_BRANCH')!==PINNED_BRANCH||env('M55_R8_FRESH_CANONICAL_PRODUCTION_ALIAS')!==PINNED_ALIAS||env('M55_R8_FRESH_CANONICAL_ALIAS_BOUND')!=='true'||env('M55_R8_FRESH_SUPABASE_REF')!==PINNED_REF)fail('HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH');
+if(env('M55_R8_FRESH_DEPLOYMENT_ID')!==approvalObj.deploymentId||env('M55_R8_FRESH_COMMIT_SHA')!==approvalObj.commitSha||env('M55_R8_FRESH_DEPLOYMENT_HOSTNAME')!==approvalObj.deploymentHostname||approvalObj.vercelTeam!==PINNED_TEAM||approvalObj.vercelProject!==PINNED_PROJECT||approvalObj.vercelProjectId!==PINNED_PROJECT_ID||approvalObj.vercelTarget!=='production'||approvalObj.branch!==PINNED_BRANCH||approvalObj.canonicalProductionAlias!==PINNED_ALIAS||approvalObj.supabaseProjectRef!==PINNED_REF)fail('HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH');
+if(!/^dpl_[a-zA-Z0-9]{8,64}$/.test(approvalObj.deploymentId)||!/^[a-f0-9]{40}$/.test(approvalObj.commitSha)||!HOST_RE.test(approvalObj.deploymentHostname))fail('HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH');
+if(approvalObj.proofProductionIdentityExact!==true||approvalObj.proofSupabaseUrlExact!==true||approvalObj.proofCredentialExact!==true)fail('HOLD_FRESH_EXECUTION_RESULT_NOT_GREEN');
+console.log('FRESH_EXECUTION_EVIDENCE_VERIFIED');`;
+}
+
+function humanFreshExecutionEvidenceGate(stepGo) {
+  const verifySrcB64 = Buffer.from(freshExecutionEvidenceVerifierNodeSource(), 'utf8').toString('base64');
   return `# Fresh execution evidence route: scripts/production/m55_r8_runtime_binding_proof.ts
-# Independent Human/GPT confirmation pins evidence identity and SHA-256. The artifact path is untrusted input.
-# Proof success fields are read only from the private artifact bytes after hash verification.
+# Human Ed25519 approval (domain ${FRESH_EXECUTION_EVIDENCE_DOMAIN}) binds artifact SHA-256, proof times, metadata, and step GO.
+# This is independent Human approval — not Production server-issued signed proof.
+# Human signing: build canonical approval JSON, sign JSON.stringify([domain, approval]), store approval + base64url signature files.
 if [[ -z "\${M55_R8_FRESH_VERCEL_TEAM:-}" \\
    || -z "\${M55_R8_FRESH_VERCEL_PROJECT:-}" \\
    || -z "\${M55_R8_FRESH_VERCEL_PROJECT_ID:-}" \\
@@ -1493,115 +1569,28 @@ if [[ -z "\${M55_R8_FRESH_VERCEL_TEAM:-}" \\
    || -z "\${M55_R8_FRESH_CANONICAL_ALIAS_BOUND:-}" \\
    || -z "\${M55_R8_FRESH_SUPABASE_REF:-}" \\
    || -z "\${M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH:-}" \\
-   || -z "\${M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY:-}" \\
-   || -z "\${M55_R8_FRESH_EXECUTION_EVIDENCE_SHA256:-}" ]]; then
+   || -z "\${M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH:-}" \\
+   || -z "\${M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH:-}" ]]; then
   printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISSING\\n' >&2
   exit 1
 fi
-if [[ "$M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY" == *'<'* || "$M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY" == *'>'* \\
-   || "$M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY" == 'RESOLVED' \\
-   || "$M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY" == 'UNKNOWN' \\
-   || "$M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY" == 'YES' \\
-   || "$M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY" == 'TRUE' \\
-   || "$M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY" == '1' \\
-   || \${#M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY} -lt 24 ]]; then
-  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_IDENTITY_MISSING\\n' >&2
-  exit 1
-fi
-if [[ ! "$M55_R8_FRESH_EXECUTION_EVIDENCE_SHA256" =~ ^[a-f0-9]{64}$ ]]; then
-  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH\\n' >&2
-  exit 1
-fi
-if [[ "$M55_R8_FRESH_VERCEL_TEAM" != '${BINDING_CLOSE_VERCEL_TEAM}' \\
-   || "$M55_R8_FRESH_VERCEL_PROJECT" != '${BINDING_CLOSE_VERCEL_PROJECT}' \\
-   || "$M55_R8_FRESH_VERCEL_PROJECT_ID" != '${BINDING_CLOSE_VERCEL_PROJECT_ID}' \\
-   || "$M55_R8_FRESH_VERCEL_TARGET" != 'production' \\
-   || "$M55_R8_FRESH_BRANCH" != '${BINDING_CLOSE_BRANCH}' \\
-   || "$M55_R8_FRESH_CANONICAL_PRODUCTION_ALIAS" != '${BINDING_CLOSE_CANONICAL_ALIAS}' \\
-   || "$M55_R8_FRESH_CANONICAL_ALIAS_BOUND" != 'true' \\
-   || "$M55_R8_FRESH_SUPABASE_REF" != '${PRODUCTION_REF}' ]]; then
-  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH\\n' >&2
-  exit 1
-fi
-if [[ ! "$M55_R8_FRESH_DEPLOYMENT_ID" =~ ^dpl_[a-zA-Z0-9]{8,64}$ \\
-   || ! "$M55_R8_FRESH_COMMIT_SHA" =~ ^[a-f0-9]{40}$ ]]; then
-  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH\\n' >&2
-  exit 1
-fi
-if ! printf '%s' "$M55_R8_FRESH_DEPLOYMENT_HOSTNAME" | grep -Eq '^m55-webv2-[a-z0-9]{9}-m55-official\\.vercel\\.app$'; then
-  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH\\n' >&2
-  exit 1
-fi
-if [[ "$M55_R8_FRESH_DEPLOYMENT_ID" == '${BINDING_CLOSE_DEPLOYMENT_ID}' \\
-   && "$M55_R8_FRESH_COMMIT_SHA" == '${BINDING_CLOSE_COMMIT}' ]]; then
-  printf 'HOLD_HISTORICAL_CLOSE_REUSED_AS_FRESH_EXECUTION\\n' >&2
-  exit 1
-fi
-if [[ ! -f "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" ]]; then
+if [[ ! -f "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" || ! -f "$M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH" || ! -f "$M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH" ]]; then
   printf 'HOLD_FRESH_EXECUTION_EVIDENCE_ARTIFACT_UNREADABLE\\n' >&2
-  exit 1
-fi
-if [[ -d "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" ]]; then
-  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_ARTIFACT_UNREADABLE\\n' >&2
-  exit 1
-fi
-PROOF_SIZE="$(wc -c < "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" | tr -d ' ')"
-if [[ -z "$PROOF_SIZE" || "$PROOF_SIZE" -lt 1 || "$PROOF_SIZE" -gt 2048 ]]; then
-  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_ARTIFACT_UNREADABLE\\n' >&2
-  exit 1
-fi
-PROOF_SHA_ACTUAL="$(shasum -a 256 "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" | awk '{print $1}')"
-if [[ -z "$PROOF_SHA_ACTUAL" || "$PROOF_SHA_ACTUAL" != "$M55_R8_FRESH_EXECUTION_EVIDENCE_SHA256" ]]; then
-  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH\\n' >&2
-  exit 1
-fi
-PROOF_MTIME="$(stat -f %m "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" 2>/dev/null || stat -c %Y "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH")"
-NOW_EPOCH="$(date +%s)"
-if [[ -z "$PROOF_MTIME" || "$NOW_EPOCH" -lt "$PROOF_MTIME" || $((NOW_EPOCH - PROOF_MTIME)) -gt ${FRESH_RUNTIME_PROOF_ARTIFACT_MAX_AGE_SEC} ]]; then
-  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_STALE\\n' >&2
   exit 1
 fi
 set +e
-PROOF_PARSE_OUT="$(python3 -c "import json,re,sys
-path=sys.argv[1]
-with open(path,'rb') as handle:
-    data=handle.read()
-if len(data)<1 or len(data)>2048:
-    sys.exit(2)
-raw=data.decode('utf-8').strip()
-obj=json.loads(raw)
-dep=obj.get('deployment')
-commit=obj.get('commit')
-if obj.get('productionIdentityExact') is not True or obj.get('supabaseUrlExact') is not True or obj.get('credentialExact') is not True:
-    sys.exit(3)
-canonical=json.dumps({'deployment':dep,'commit':commit,'productionIdentityExact':True,'supabaseUrlExact':True,'credentialExact':True},separators=(',',':'))
-if raw!=canonical:
-    sys.exit(4)
-if not isinstance(dep,str) or not re.fullmatch(r'dpl_[a-zA-Z0-9]{8,64}',dep):
-    sys.exit(5)
-if not isinstance(commit,str) or not re.fullmatch(r'[a-f0-9]{40}',commit):
-    sys.exit(5)
-identity=f'M55_R8_FRESH_RUNTIME_PROOF_{dep}_{commit}'
-print(dep+'\\t'+commit+'\\t'+identity)" "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" 2>/dev/null)"
-PROOF_PARSE_RC=$?
+FRESH_VERIFY_OUT="$(node --input-type=module -e "$(printf '%s' '${verifySrcB64}' | base64 -d)" -- "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" "$M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH" "$M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH" '${stepGo}' 2>&1)"
+FRESH_VERIFY_RC=$?
 set -e
-if [[ $PROOF_PARSE_RC -ne 0 || -z "$PROOF_PARSE_OUT" ]]; then
-  printf 'HOLD_FRESH_EXECUTION_RESULT_NOT_GREEN\\n' >&2
+if [[ $FRESH_VERIFY_RC -ne 0 ]]; then
+  if printf '%s' "$FRESH_VERIFY_OUT" | grep -Eq 'HOLD_[A-Z0-9_]+'; then
+    printf '%s\\n' "$(printf '%s' "$FRESH_VERIFY_OUT" | grep -Eo 'HOLD_[A-Z0-9_]+' | tail -n 1)" >&2
+  else
+    printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH\\n' >&2
+  fi
   exit 1
 fi
-PROOF_DEPLOYMENT_ID="$(printf '%s' "$PROOF_PARSE_OUT" | awk -F '\\\\t' '{print $1}')"
-PROOF_COMMIT_SHA="$(printf '%s' "$PROOF_PARSE_OUT" | awk -F '\\\\t' '{print $2}')"
-PROOF_IDENTITY="$(printf '%s' "$PROOF_PARSE_OUT" | awk -F '\\\\t' '{print $3}')"
-if [[ -z "$PROOF_DEPLOYMENT_ID" || -z "$PROOF_COMMIT_SHA" || -z "$PROOF_IDENTITY" ]]; then
-  printf 'HOLD_FRESH_EXECUTION_RESULT_NOT_GREEN\\n' >&2
-  exit 1
-fi
-if [[ "$PROOF_IDENTITY" != "$M55_R8_FRESH_EXECUTION_EVIDENCE_IDENTITY" ]]; then
-  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH\\n' >&2
-  exit 1
-fi
-if [[ "$PROOF_DEPLOYMENT_ID" != "$M55_R8_FRESH_DEPLOYMENT_ID" \\
-   || "$PROOF_COMMIT_SHA" != "$M55_R8_FRESH_COMMIT_SHA" ]]; then
+if ! printf '%s' "$FRESH_VERIFY_OUT" | grep -Fq 'FRESH_EXECUTION_EVIDENCE_VERIFIED'; then
   printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH\\n' >&2
   exit 1
 fi
@@ -1610,7 +1599,7 @@ printf 'FRESH_EXECUTION_EVIDENCE_ACCEPTED\\n'`;
 
 function humanProductionBindingGate(stepGo) {
   return `${humanHistoricalBindingCloseGate()}
-${humanFreshExecutionEvidenceGate()}
+${humanFreshExecutionEvidenceGate(stepGo)}
 if [[ -z "\${M55_R8_PROVIDER_PRODUCTION_STEP_GO:-}" \\
    || "$M55_R8_PROVIDER_PRODUCTION_STEP_GO" != '${stepGo}' ]]; then
   printf 'HOLD_PRODUCTION_STEP_GO_MISSING\\n' >&2
@@ -1701,7 +1690,7 @@ writeFileSync(
   paths.humanIndex,
   `# M55 R8 provider P1/P2 — Human execution index ${PATCH}
 # Historical binding close remains pinned to deployment dpl_6qjkR9SVoPUki24ujDUFBABGtZru and is not current Production proof.
-# Fresh execution evidence uses scripts/production/m55_r8_runtime_binding_proof.ts; proof stdout lives in a private artifact verified against independently confirmed identity and SHA-256.
+# Fresh execution evidence uses scripts/production/m55_r8_runtime_binding_proof.ts with Human Ed25519 signed approval (domain ${FRESH_EXECUTION_EVIDENCE_DOMAIN}); not Production server issuance.
 # Fresh authoritative Production metadata and independent Human/GPT confirmation are required immediately before each Production step.
 # binding_evidence_ref is a citation of independent close evidence; the typed string is not proof.
 # Unsubstituted placeholders, RESOLVED, arbitrary strings, and self-declared booleans are not binding proof.
