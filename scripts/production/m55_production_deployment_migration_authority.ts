@@ -6999,6 +6999,7 @@ const PAIR_P5_ACCEPTED_PRODUCTION_DELTAS: ReadonlyMap<string, string> = new Map(
   ['1bc56c4a79f9ae67ddb52e857275de8c947b1ab4', 'd705dbc23818fca303085d238d1f77000b06a8badfc7b65daca10385755215a1'],
   ['9c9e3c789b46a7284f7eb73ca7dcdb6028568ecb', '6f512f9cdf95141ce04791e7f1785c47a9fde684d0aa37365edd7c9a3552924d'],
   ['11b086fc8d5466ea11435c746171b73de0515355', '2fe14ae094965aae923a1470e7658e0cd5707981bb132b1f91c0f4ff0291da6b'],
+  ['fff0cdc283093533ae2ee3ab1dae931ad7def1ef', 'c33dda3108cd5ac401dbcdc584a18e630beab8a7f12712a5659347313caef323'],
 ]);
 
 export function verifyPairProductionAppIdentityAgainstMain(
