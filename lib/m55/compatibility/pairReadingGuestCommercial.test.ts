@@ -14,13 +14,15 @@ import {
   TOPIC_IMMEDIATE_ACTIONS,
 } from './pairReadingFragments.v1';
 import {
+  COMPATIBILITY_GUEST_SESSION_KEY,
+  COMPATIBILITY_GUEST_SESSION_KEY_V3,
   isCompleteCompatibilityGuestInput,
   isValidCompatibilityBirthDate,
   type CompatibilityGuestJourneyV3,
 } from './pairReadingGuestContract';
 import {
   applyProfilePersonAToJourney,
-  clearLastCompletedPairJourney,
+  clearPairContinuityForUser,
   readLastCompletedPairJourney,
   resolvePairGuestMountBootstrap,
   writeLastCompletedPairJourney,
@@ -31,7 +33,8 @@ import {
   TOPIC_PAID_CHAPTER_MAPPING,
   buildCompatibilityPublicResult,
 } from './pairReadingGuestResult';
-import type { CompatibilityCurrentContextAnswersV2 } from './currentContextContract.v2';
+import { PAIR_OWNED_STATE_SESSION_COMPANION_KEY } from './pairOwnedStateIdentity';
+import { stagePremiumBridgeCopy, type CompatibilityCurrentContextAnswersV2 } from './currentContextContract.v2';
 import type {
   PaidTopicId,
   PairAxisId,
@@ -240,7 +243,7 @@ describe('compatibility guest NO_OBSERVATION propagation', () => {
     if (!outcome.ok) return;
     const context = outcome.value.currentContext;
     assert.ok(context);
-    assert.match(context.currentExpression, /まだ|観察|出来事/);
+    assert.match(context.currentExpression, /決める場面の有無は、ここには入っていない。$/);
     assert.doesNotMatch(context.currentExpression, /その場で進めたい|結論を置く前に/);
     assert.doesNotMatch(outcome.value.free.relationshipDynamic, /その場で進めたい|結論を置く前に/);
     assert.doesNotMatch(
@@ -282,10 +285,21 @@ describe('compatibility paid bridge', () => {
 
   it('describes only implemented paid deliverables and uses no opaque relevance score', () => {
     const source = read('components/compatibility/CompatibilityGuestExperience.tsx');
-    assert.match(source, /場面から戻る手順/);
-    assert.match(source, /そのまま使える一言/);
-    assert.match(source, /今週一度だけ試すこと/);
-    assert.match(source, /あとで振り返る一問/);
+    assert.match(source, /stagePremiumBridgeCopy\(relationStatusId\)/);
+    assert.match(source, /premiumBridge\?\.groupedOutcomes \?\? \[\s*\{ title: '見立て',[^}]+\},\s*\{ title: '戻し方',[^}]+\},\s*\{ title: '試し方',[^}]+\}/);
+    assert.match(source, /<span>\{tile\.body\}<\/span>/);
+    for (const stage of ['R1', 'R2', 'R3', 'R4', 'R5', 'R6'] as const) {
+      const [framing, repair, practice] = stagePremiumBridgeCopy(stage).groupedOutcomes;
+      assert.deepEqual([framing.title, repair.title, practice.title], ['見立て', '戻し方', '試し方']);
+      assert.match(framing.body, /二人それぞれの視点.*場面/);
+      assert.match(repair.body, /順序.*(?:一言|短い言葉)/);
+      assert.match(practice.body, /実験.*振り返る一問/);
+    }
+
+    assert.match(read('app/synastry/page.tsx'), /commerceEnabled=\{isCompatibilityCommerceEnabled\(\)\}/);
+    assert.match(source, /commerceEnabled = false/);
+    assert.match(source, /\{commerceEnabled \? \(\s*<div className=\{styles\.commerceOffer\}>[\s\S]*?\{isSpecificPairPartnerLabel\(partnerLabel\) \? \(\s*<a\s+className=\{styles\.purchaseLink\}\s+href="\/synastry\/purchase\/confirm"/);
+    assert.equal(source.match(/href="\/synastry\/purchase\/confirm"/g)?.length, 1);
     assert.doesNotMatch(source, /relevance|recommendation/);
     assert.doesNotMatch(source, /PurchaseButton|checkout|\/api\/purchase/);
   });
@@ -607,8 +621,32 @@ describe('pair guest resume store', () => {
 
   it('clears only the current user saved journey when starting a different partner', () => {
     const component = read('components/compatibility/CompatibilityGuestExperience.tsx');
-    assert.match(component, /clearLastCompletedPairJourney\(userId\)/);
-    assert.match(component, /personB: ''/);
+    const differentPartner = component.split('function startDifferentPartner()')[1]?.split('function handleEditDob()')[0] ?? '';
+    assert.match(differentPartner, /clearPairContinuityForUser\(userId, sessionStorage\)/);
+    assert.match(differentPartner, /setInput\(\{ personA: ownBirth, personB: '' \}\)/);
+    assert.match(differentPartner, /setAnswers\(\{\}\)/);
     assert.match(component, /clearGuestRelationStageAnswers/);
+
+    withLocalStorage(() => {
+      const otherJourney = completeJourney(REVERSE);
+      writeLastCompletedPairJourney(USER_A, completeJourney());
+      writeLastCompletedPairJourney(USER_B, otherJourney);
+      const session = createMemoryStorage();
+      const continuityKeys = [
+        COMPATIBILITY_GUEST_SESSION_KEY,
+        COMPATIBILITY_GUEST_SESSION_KEY_V3,
+        PAIR_OWNED_STATE_SESSION_COMPANION_KEY,
+        'm55_compatibility_guest_journey_v3_provenance_v1',
+      ];
+      for (const key of continuityKeys) session.setItem(key, 'fixture');
+      session.setItem('unrelated', 'preserve');
+
+      assert.ok(readLastCompletedPairJourney(USER_A));
+      clearPairContinuityForUser(USER_A, session);
+      assert.equal(readLastCompletedPairJourney(USER_A), null);
+      assert.deepEqual(readLastCompletedPairJourney(USER_B), otherJourney);
+      for (const key of continuityKeys) assert.equal(session.getItem(key), null, key);
+      assert.equal(session.getItem('unrelated'), 'preserve');
+    });
   });
 });
