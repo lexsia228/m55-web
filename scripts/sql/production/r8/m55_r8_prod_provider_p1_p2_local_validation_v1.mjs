@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Binding-close consumption affected validation only.
+ * Deployment-drift binding gate affected validation only.
  * SQL regeneration, DB/psql, Production HTTP, and prior GREEN replay are out of scope.
  */
 import { spawnSync, execSync } from 'node:child_process';
@@ -22,10 +22,16 @@ const PRESERVED = {
 
 const ACQUIRE_SHA = 'aaa1bc2b65faae664ad246c8fb1d62c00066c8e6dafbfa25a190d0fbf3a829e6';
 const CITATION = 'M55_R8_BINDING_CLOSE_dpl_6qjkR9SVoPUki24ujDUFBABGtZru';
-const CLOSE = {
+const HISTORICAL_DPL = 'dpl_6qjkR9SVoPUki24ujDUFBABGtZru';
+const HISTORICAL_COMMIT = '11b086fc8d5466ea11435c746171b73de0515355';
+const FRESH_DPL = 'dpl_FreshExecEvidence01';
+const FRESH_COMMIT = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+const FRESH_HOST = 'm55-webv2-abcdefghi-m55-official.vercel.app';
+
+const HISTORICAL_CLOSE = {
   M55_R8_PROVIDER_BINDING_EVIDENCE_REF: CITATION,
-  M55_R8_BINDING_CLOSE_DEPLOYMENT_ID: 'dpl_6qjkR9SVoPUki24ujDUFBABGtZru',
-  M55_R8_BINDING_CLOSE_COMMIT: '11b086fc8d5466ea11435c746171b73de0515355',
+  M55_R8_BINDING_CLOSE_DEPLOYMENT_ID: HISTORICAL_DPL,
+  M55_R8_BINDING_CLOSE_COMMIT: HISTORICAL_COMMIT,
   M55_R8_BINDING_CLOSE_HOSTNAME: 'm55-webv2-9nffj6uae-m55-official.vercel.app',
   M55_R8_BINDING_CLOSE_CANONICAL_ALIAS: 'm-55.jp',
   M55_R8_BINDING_CLOSE_VERCEL_TEAM: 'm55-official',
@@ -42,20 +48,40 @@ const CLOSE = {
   M55_R8_BINDING_CLOSE_EXIT_CODE: '0',
   M55_R8_BINDING_CLOSE_CREDENTIAL_KIND: 'LEGACY_SERVICE_ROLE',
   M55_R8_BINDING_CLOSE_PROVENANCE: 'HUMAN_TERMINAL_ACTUAL_EXECUTION_GPT_SCREENSHOT_GITHUB_VERCEL_IDENTITY',
-  M55_R8_FRESH_BINDING_DEPLOYMENT_ID: 'dpl_6qjkR9SVoPUki24ujDUFBABGtZru',
-  M55_R8_FRESH_BINDING_COMMIT: '11b086fc8d5466ea11435c746171b73de0515355',
-  M55_R8_FRESH_BINDING_HOSTNAME: 'm55-webv2-9nffj6uae-m55-official.vercel.app',
-  M55_R8_FRESH_BINDING_CANONICAL_ALIAS: 'm-55.jp',
-  M55_R8_FRESH_BINDING_VERCEL_TEAM: 'm55-official',
-  M55_R8_FRESH_BINDING_VERCEL_PROJECT: 'm55-webv2',
-  M55_R8_FRESH_BINDING_VERCEL_PROJECT_ID: 'prj_xV9X6WGhIkBoowsrak8qQPJVJJbX',
-  M55_R8_FRESH_BINDING_ENVIRONMENT: 'production',
-  M55_R8_FRESH_BINDING_BRANCH: 'main',
-  M55_R8_FRESH_BINDING_SUPABASE_REF: 'hsdxixvoijuujhpyxgdo',
-  M55_R8_PROVIDER_PRODUCTION_STEP_GO: 'STEP_0_PREAPPLY',
 };
 
-const BINDING_ENV_KEYS = Object.keys(CLOSE);
+function freshExecutionEnv(overrides = {}) {
+  return {
+    M55_R8_FRESH_VERCEL_TEAM: 'm55-official',
+    M55_R8_FRESH_VERCEL_PROJECT: 'm55-webv2',
+    M55_R8_FRESH_VERCEL_PROJECT_ID: 'prj_xV9X6WGhIkBoowsrak8qQPJVJJbX',
+    M55_R8_FRESH_VERCEL_TARGET: 'production',
+    M55_R8_FRESH_DEPLOYMENT_ID: FRESH_DPL,
+    M55_R8_FRESH_COMMIT_SHA: FRESH_COMMIT,
+    M55_R8_FRESH_BRANCH: 'main',
+    M55_R8_FRESH_DEPLOYMENT_HOSTNAME: FRESH_HOST,
+    M55_R8_FRESH_CANONICAL_PRODUCTION_ALIAS: 'm-55.jp',
+    M55_R8_FRESH_CANONICAL_ALIAS_BOUND: 'true',
+    M55_R8_FRESH_SUPABASE_REF: 'hsdxixvoijuujhpyxgdo',
+    M55_R8_FRESH_PROOF_DEPLOYMENT_ID: FRESH_DPL,
+    M55_R8_FRESH_PROOF_COMMIT_SHA: FRESH_COMMIT,
+    M55_R8_FRESH_PROOF_PRODUCTION_IDENTITY_EXACT: 'true',
+    M55_R8_FRESH_PROOF_SUPABASE_URL_EXACT: 'true',
+    M55_R8_FRESH_PROOF_CREDENTIAL_EXACT: 'true',
+    M55_R8_FRESH_PROOF_EXIT_CODE: '0',
+    M55_R8_FRESH_INDEPENDENT_CONFIRMATION: 'GREEN',
+    ...overrides,
+  };
+}
+
+function acceptedStepEnv(stepGo, freshOverrides = {}) {
+  return {
+    ...HISTORICAL_CLOSE,
+    ...freshExecutionEnv(freshOverrides),
+    M55_R8_PROVIDER_PRODUCTION_STEP_GO: stepGo,
+  };
+}
+
 const STEP_MARKERS = [
   ['# Step 0 (readonly preapply):', '# Step 1', 'STEP_0_PREAPPLY'],
   ['# Step 1 (mutate P1 — separate Human apply GO):', '# Step 2', 'STEP_1_P1_APPLY'],
@@ -77,14 +103,26 @@ const ARTIFACTS = {
   validation: join(R8, 'm55_r8_prod_provider_p1_p2_local_validation_v1.mjs'),
 };
 
+const POSITIVE_MARKERS = [
+  'HISTORICAL_BINDING_CLOSE_CONSUMED',
+  'FRESH_EXECUTION_EVIDENCE_ACCEPTED',
+  'PRODUCTION_BINDING_GATE_READY',
+];
+
 function sha256(path) {
   return createHash('sha256').update(readFileSync(path)).digest('hex');
 }
 
 function isolatedEnv(extra = {}) {
   const env = { ...process.env, ...extra };
-  for (const key of BINDING_ENV_KEYS) {
-    if (!(key in extra)) delete env[key];
+  for (const key of Object.keys(env)) {
+    if (
+      key.startsWith('M55_R8_PROVIDER_') ||
+      key.startsWith('M55_R8_BINDING_CLOSE_') ||
+      key.startsWith('M55_R8_FRESH_')
+    ) {
+      if (!(key in extra)) delete env[key];
+    }
   }
   return env;
 }
@@ -124,12 +162,14 @@ function negRecord(caseId, action, expectSubstr) {
 }
 
 function posRecord(caseId, action) {
+  const markersOk = POSITIVE_MARKERS.every((m) => action.out.includes(m));
+  const stoppedBeforeAcquire = !/m55_r8_prod_acquire_pg_connection|Confirm the fresh Supabase Dashboard identity|SQL_BASE=/.test(action.out);
   return {
     case: caseId,
-    consumed: action.code === 0 && action.out.includes('BINDING_CLOSE_CONSUMED'),
-    stopped_before_acquire: !/m55_r8_prod_acquire_pg_connection|Confirm the fresh Supabase Dashboard identity|SQL_BASE=/.test(action.out),
+    markers_ok: markersOk,
+    stopped_before_acquire: stoppedBeforeAcquire,
     detail: (action.out || '').slice(0, 400),
-    pass: action.code === 0 && action.out.includes('BINDING_CLOSE_CONSUMED') && !/HOLD_/.test(action.out),
+    pass: action.code === 0 && markersOk && stoppedBeforeAcquire && !/HOLD_/.test(action.out),
   };
 }
 
@@ -145,8 +185,10 @@ function secretHits(text) {
   return patterns.filter((re) => re.test(text)).map((re) => String(re));
 }
 
+const VERDICT_GREEN = 'DEPLOYMENT_DRIFT_BINDING_GATE_AFFECTED_GREEN';
+
 const result = {
-  schema: 'm55.r8.provider-p1-p2.validation.binding-close-consumption',
+  schema: 'm55.r8.provider-p1-p2.validation.deployment-drift-binding-gate',
   verdict: 'HOLD',
   git_head: execSync(`git -C ${JSON.stringify(REPO)} rev-parse HEAD`, { encoding: 'utf8' }).trim(),
   production_connection: false,
@@ -154,6 +196,7 @@ const result = {
   production_http: false,
   sql_regenerated: false,
   no_replay: {
+    prior_binding_close_consumption_green: true,
     patch3_static_94: true,
     patch3_new_negatives_12: true,
     patch2_negatives_4: true,
@@ -165,6 +208,7 @@ const result = {
   unimplemented_cases: [],
   artifact_sha256: {},
   secret_hits: {},
+  private_evidence_route: 'scripts/production/m55_r8_runtime_binding_proof.ts',
 };
 
 try {
@@ -182,13 +226,38 @@ try {
   push('generator_unknown_stop_removed', !generator.includes('HOLD_SERVER_SIDE_BINDING_UNKNOWN') && !generator.includes('SERVER_SIDE_BINDING remains UNKNOWN'));
   push('human_citation_pin', human.includes(CITATION) && human.split(CITATION).length - 1 === 5);
   push('generator_citation_pin', generator.includes(CITATION));
-  push('binding_time_commit_pin', human.includes("11b086fc8d5466ea11435c746171b73de0515355") && generator.includes("11b086fc8d5466ea11435c746171b73de0515355"));
-  push('fresh_main_not_substituted_as_close_commit', !human.includes("M55_R8_BINDING_CLOSE_COMMIT\" != 'fff0cdc283093533ae2ee3ab1dae931ad7def1ef'"));
-  push('consumption_not_preapply_approval', human.includes('Binding close consumption is not Production preapply or apply approval.') && generator.includes('Binding close consumption is not Production preapply or apply approval.'));
+  push('historical_close_deployment_pin', human.includes(HISTORICAL_DPL) && generator.includes(HISTORICAL_DPL));
+  push('historical_close_commit_pin', human.includes(HISTORICAL_COMMIT) && generator.includes(HISTORICAL_COMMIT));
+  push('fresh_main_not_substituted_as_close_commit', !human.includes(`M55_R8_BINDING_CLOSE_COMMIT" != 'fff0cdc283093533ae2ee3ab1dae931ad7def1ef'`));
+  push(
+    'consumption_not_preapply_approval',
+    human.includes('Historical close consumption is not Production preapply or apply approval.') &&
+      generator.includes('Historical close consumption is not Production preapply or apply approval.'),
+  );
   push('human_step_go_pins', STEP_MARKERS.every(([, , stepGo]) => human.includes(`M55_R8_PROVIDER_PRODUCTION_STEP_GO" != '${stepGo}'`)));
-  push('generator_step_go_pins', ['STEP_0_PREAPPLY', 'STEP_1_P1_APPLY', 'STEP_2_AFTER_P1', 'STEP_3_P2_APPLY', 'STEP_4_AFTER_P2'].every((s) => generator.includes(`stepGo: '${s}'`)));
-  push('human_generator_consumed_marker', (human.match(/BINDING_CLOSE_CONSUMED/g) || []).length === 5 && generator.includes("printf 'BINDING_CLOSE_CONSUMED\\\\n'"));
+  push(
+    'generator_step_go_pins',
+    ['STEP_0_PREAPPLY', 'STEP_1_P1_APPLY', 'STEP_2_AFTER_P1', 'STEP_3_P2_APPLY', 'STEP_4_AFTER_P2'].every((s) => generator.includes(`stepGo: '${s}'`)),
+  );
+  push(
+    'human_generator_gate_ready_marker',
+    (human.match(/PRODUCTION_BINDING_GATE_READY/g) || []).length === 5 && generator.includes("printf 'PRODUCTION_BINDING_GATE_READY\\\\n'"),
+  );
+  push('no_fresh_binding_contract', !human.includes('M55_R8_FRESH_BINDING_') && !generator.includes('M55_R8_FRESH_BINDING_'));
+  push(
+    'fresh_deployment_not_git_pinned',
+    !human.includes(`M55_R8_FRESH_DEPLOYMENT_ID" != '${FRESH_DPL}'`) && !generator.includes(`M55_R8_FRESH_DEPLOYMENT_ID" != '${FRESH_DPL}'`),
+  );
+  push(
+    'private_evidence_route_referenced',
+    human.includes('m55_r8_runtime_binding_proof.ts') && generator.includes('m55_r8_runtime_binding_proof.ts'),
+  );
+  push(
+    'historical_reuse_hold_present',
+    human.includes('HOLD_HISTORICAL_CLOSE_REUSED_AS_FRESH_EXECUTION') && generator.includes('HOLD_HISTORICAL_CLOSE_REUSED_AS_FRESH_EXECUTION'),
+  );
   push('self_declared_boolean_rejected_path', human.includes('self-declared booleans are not binding proof'));
+
   result.static = { checks, ok: checks.every((c) => c.ok), count: checks.length };
   result.artifact_sha256 = Object.fromEntries(Object.entries(ARTIFACTS).map(([k, p]) => [k, sha256(p)]));
   result.secret_hits = Object.fromEntries(
@@ -204,6 +273,7 @@ try {
   }
 
   const step0 = extractStepSlice(human, STEP_MARKERS[0][0], STEP_MARKERS[0][1]);
+  const accept0 = acceptedStepEnv('STEP_0_PREAPPLY');
 
   result.runtime.affected_cases.push(
     negRecord('missing_evidence', runSlice(step0, {}), 'HOLD_BINDING_EVIDENCE_REF_UNSET'),
@@ -211,16 +281,12 @@ try {
   result.runtime.affected_cases.push(
     negRecord(
       'arbitrary_citation',
-      runSlice(step0, { ...CLOSE, M55_R8_PROVIDER_BINDING_EVIDENCE_REF: 'ARBITRARY_STRING_NOT_INDEPENDENT_EVIDENCE' }),
+      runSlice(step0, { ...accept0, M55_R8_PROVIDER_BINDING_EVIDENCE_REF: 'ARBITRARY_STRING_NOT_INDEPENDENT_EVIDENCE' }),
       'HOLD_BINDING_EVIDENCE_REF_NOT_INDEPENDENT_CITATION',
     ),
   );
   result.runtime.affected_cases.push(
-    negRecord(
-      'resolved_only',
-      runSlice(step0, { M55_R8_PROVIDER_BINDING_EVIDENCE_REF: 'RESOLVED' }),
-      'HOLD_BINDING_EVIDENCE_REF_NOT_INDEPENDENT_CITATION',
-    ),
+    negRecord('resolved_only', runSlice(step0, { M55_R8_PROVIDER_BINDING_EVIDENCE_REF: 'RESOLVED' }), 'HOLD_BINDING_EVIDENCE_REF_NOT_INDEPENDENT_CITATION'),
   );
   result.runtime.affected_cases.push(
     negRecord(
@@ -233,9 +299,8 @@ try {
     negRecord(
       'deployment_mismatch',
       runSlice(step0, {
-        ...CLOSE,
+        ...accept0,
         M55_R8_BINDING_CLOSE_DEPLOYMENT_ID: 'dpl_wrongDeploymentIdentity01',
-        M55_R8_FRESH_BINDING_DEPLOYMENT_ID: 'dpl_wrongDeploymentIdentity01',
       }),
       'HOLD_BINDING_CLOSE_EVIDENCE_MISMATCH',
     ),
@@ -244,9 +309,8 @@ try {
     negRecord(
       'commit_mismatch',
       runSlice(step0, {
-        ...CLOSE,
+        ...accept0,
         M55_R8_BINDING_CLOSE_COMMIT: 'ffffffffffffffffffffffffffffffffffffffff',
-        M55_R8_FRESH_BINDING_COMMIT: 'ffffffffffffffffffffffffffffffffffffffff',
       }),
       'HOLD_BINDING_CLOSE_EVIDENCE_MISMATCH',
     ),
@@ -255,20 +319,18 @@ try {
     negRecord(
       'project_ref_mismatch',
       runSlice(step0, {
-        ...CLOSE,
+        ...accept0,
         M55_R8_BINDING_CLOSE_SUPABASE_REF: 'wrongprojectrefvalue01',
-        M55_R8_FRESH_BINDING_SUPABASE_REF: 'wrongprojectrefvalue01',
       }),
       'HOLD_BINDING_CLOSE_EVIDENCE_MISMATCH',
     ),
   );
   result.runtime.affected_cases.push(
     negRecord(
-      'preview_production_mix',
+      'preview_production_mix_historical',
       runSlice(step0, {
-        ...CLOSE,
+        ...accept0,
         M55_R8_BINDING_CLOSE_ENVIRONMENT: 'preview',
-        M55_R8_FRESH_BINDING_ENVIRONMENT: 'preview',
       }),
       'HOLD_BINDING_CLOSE_EVIDENCE_MISMATCH',
     ),
@@ -276,28 +338,104 @@ try {
   result.runtime.affected_cases.push(
     negRecord(
       'result_flag_false',
-      runSlice(step0, { ...CLOSE, M55_R8_BINDING_CLOSE_CREDENTIAL_EXACT: 'false' }),
+      runSlice(step0, { ...accept0, M55_R8_BINDING_CLOSE_CREDENTIAL_EXACT: 'false' }),
       'HOLD_BINDING_CLOSE_RESULT_NOT_GREEN',
     ),
   );
   result.runtime.affected_cases.push(
     negRecord(
       'exit_code_nonzero',
-      runSlice(step0, { ...CLOSE, M55_R8_BINDING_CLOSE_EXIT_CODE: '1' }),
+      runSlice(step0, { ...accept0, M55_R8_BINDING_CLOSE_EXIT_CODE: '1' }),
       'HOLD_BINDING_CLOSE_RESULT_NOT_GREEN',
     ),
   );
   result.runtime.affected_cases.push(
     negRecord(
-      'unconfirmed_fresh_identity',
-      runSlice(step0, Object.fromEntries(Object.entries(CLOSE).filter(([k]) => !k.startsWith('M55_R8_FRESH_BINDING_')))),
-      'HOLD_FRESH_IDENTITY_UNCONFIRMED',
+      'missing_fresh_execution_evidence',
+      runSlice(step0, { ...HISTORICAL_CLOSE, M55_R8_PROVIDER_PRODUCTION_STEP_GO: 'STEP_0_PREAPPLY' }),
+      'HOLD_FRESH_EXECUTION_EVIDENCE_MISSING',
+    ),
+  );
+  result.runtime.affected_cases.push(
+    negRecord(
+      'historical_close_reused_as_fresh',
+      runSlice(step0, {
+        ...accept0,
+        ...freshExecutionEnv({
+          M55_R8_FRESH_DEPLOYMENT_ID: HISTORICAL_DPL,
+          M55_R8_FRESH_COMMIT_SHA: HISTORICAL_COMMIT,
+          M55_R8_FRESH_PROOF_DEPLOYMENT_ID: HISTORICAL_DPL,
+          M55_R8_FRESH_PROOF_COMMIT_SHA: HISTORICAL_COMMIT,
+        }),
+      }),
+      'HOLD_HISTORICAL_CLOSE_REUSED_AS_FRESH_EXECUTION',
+    ),
+  );
+  result.runtime.affected_cases.push(
+    negRecord(
+      'fresh_proof_deployment_mismatch',
+      runSlice(step0, {
+        ...accept0,
+        M55_R8_FRESH_PROOF_DEPLOYMENT_ID: 'dpl_proofDeploymentMismatch1',
+      }),
+      'HOLD_FRESH_EXECUTION_RESULT_NOT_GREEN',
+    ),
+  );
+  result.runtime.affected_cases.push(
+    negRecord(
+      'fresh_metadata_team_mismatch',
+      runSlice(step0, {
+        ...accept0,
+        M55_R8_FRESH_VERCEL_TEAM: 'wrong-team-slug',
+      }),
+      'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH',
+    ),
+  );
+  result.runtime.affected_cases.push(
+    negRecord(
+      'fresh_preview_target',
+      runSlice(step0, {
+        ...accept0,
+        M55_R8_FRESH_VERCEL_TARGET: 'preview',
+      }),
+      'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH',
+    ),
+  );
+  result.runtime.affected_cases.push(
+    negRecord(
+      'fresh_canonical_alias_mismatch',
+      runSlice(step0, {
+        ...accept0,
+        M55_R8_FRESH_CANONICAL_PRODUCTION_ALIAS: 'wrong.example.com',
+      }),
+      'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH',
+    ),
+  );
+  result.runtime.affected_cases.push(
+    negRecord(
+      'fresh_deployment_commit_mismatch',
+      runSlice(step0, {
+        ...accept0,
+        M55_R8_FRESH_COMMIT_SHA: 'cccccccccccccccccccccccccccccccccccccccc',
+      }),
+      'HOLD_FRESH_EXECUTION_RESULT_NOT_GREEN',
+    ),
+  );
+  result.runtime.affected_cases.push(
+    negRecord(
+      'self_declared_independent_confirmation_only',
+      runSlice(step0, {
+        ...HISTORICAL_CLOSE,
+        M55_R8_FRESH_INDEPENDENT_CONFIRMATION: 'GREEN',
+        M55_R8_PROVIDER_PRODUCTION_STEP_GO: 'STEP_0_PREAPPLY',
+      }),
+      'HOLD_FRESH_EXECUTION_EVIDENCE_MISSING',
     ),
   );
   result.runtime.affected_cases.push(
     negRecord(
       'missing_production_step_go',
-      runSlice(step0, Object.fromEntries(Object.entries(CLOSE).filter(([k]) => k !== 'M55_R8_PROVIDER_PRODUCTION_STEP_GO'))),
+      runSlice(step0, Object.fromEntries(Object.entries(accept0).filter(([k]) => k !== 'M55_R8_PROVIDER_PRODUCTION_STEP_GO'))),
       'HOLD_PRODUCTION_STEP_GO_MISSING',
     ),
   );
@@ -309,16 +447,12 @@ try {
     ),
   );
 
-  result.runtime.positive = posRecord('accepted_human_close', runSlice(step0, CLOSE));
+  result.runtime.positive = posRecord('accepted_fresh_execution_evidence', runSlice(step0, accept0));
 
   const laterSteps = STEP_MARKERS.slice(1).map(([start, end, stepGo]) => {
     const slice = extractStepSlice(human, start, end);
-    const okGo = posRecord(`${stepGo}_accepted_close`, runSlice(slice, { ...CLOSE, M55_R8_PROVIDER_PRODUCTION_STEP_GO: stepGo }));
-    const wrongGo = negRecord(
-      `${stepGo}_rejects_step0_go`,
-      runSlice(slice, CLOSE),
-      'HOLD_PRODUCTION_STEP_GO_MISSING',
-    );
+    const okGo = posRecord(`${stepGo}_accepted_gate`, runSlice(slice, acceptedStepEnv(stepGo)));
+    const wrongGo = negRecord(`${stepGo}_rejects_step0_go`, runSlice(slice, accept0), 'HOLD_PRODUCTION_STEP_GO_MISSING');
     return { okGo, wrongGo };
   });
   for (const row of laterSteps) {
@@ -333,22 +467,20 @@ try {
     'deployment_mismatch',
     'commit_mismatch',
     'project_ref_mismatch',
-    'preview_production_mix',
+    'preview_production_mix_historical',
     'result_flag_false',
     'exit_code_nonzero',
-    'unconfirmed_fresh_identity',
+    'missing_fresh_execution_evidence',
+    'historical_close_reused_as_fresh',
     'missing_production_step_go',
   ];
   const ran = new Set(result.runtime.affected_cases.map((n) => n.case));
   result.unimplemented_cases = required.filter((c) => !ran.has(c));
   const casesOk = result.runtime.affected_cases.every((n) => n.pass) && result.unimplemented_cases.length === 0;
-  result.verdict =
-    result.static.ok && result.runtime.positive.pass && casesOk
-      ? 'BINDING_CLOSE_CONSUMPTION_AFFECTED_GREEN'
-      : 'HOLD';
+  result.verdict = result.static.ok && result.runtime.positive.pass && casesOk ? VERDICT_GREEN : 'HOLD';
 } catch (e) {
   result.error = String(e.message || e).slice(0, 800);
 }
 
 console.log(JSON.stringify(result, null, 2));
-process.exit(result.verdict === 'BINDING_CLOSE_CONSUMPTION_AFFECTED_GREEN' ? 0 : 1);
+process.exit(result.verdict === VERDICT_GREEN ? 0 : 1);

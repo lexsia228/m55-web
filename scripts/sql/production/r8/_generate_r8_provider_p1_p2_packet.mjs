@@ -1405,7 +1405,7 @@ if [[ -z "$ACQUIRE_SHA_ACTUAL" || "$ACQUIRE_SHA_ACTUAL" != "$ACQUIRE_SHA_EXPECTE
 fi`;
 }
 
-function humanBindingCitationGate(stepGo) {
+function humanHistoricalBindingCloseGate() {
   return `if [[ -z "\${M55_R8_PROVIDER_BINDING_EVIDENCE_REF:-}" ]]; then
   printf 'HOLD_BINDING_EVIDENCE_REF_UNSET\\n' >&2
   exit 1
@@ -1427,7 +1427,7 @@ if [[ "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == 'RESOLVED' \\
   printf 'HOLD_BINDING_EVIDENCE_REF_NOT_INDEPENDENT_CITATION\\n' >&2
   exit 1
 fi
-# Static pins are not Fresh runtime proof. Structured close evidence and separate Fresh identity are required.
+# Historical close remains pinned to the collected deployment. It is not current Production proof.
 if [[ -z "\${M55_R8_BINDING_CLOSE_DEPLOYMENT_ID:-}" \\
    || -z "\${M55_R8_BINDING_CLOSE_COMMIT:-}" \\
    || -z "\${M55_R8_BINDING_CLOSE_HOSTNAME:-}" \\
@@ -1473,45 +1473,83 @@ if [[ "$M55_R8_BINDING_CLOSE_DEPLOYMENT_ID" != '${BINDING_CLOSE_DEPLOYMENT_ID}' 
   printf 'HOLD_BINDING_CLOSE_EVIDENCE_MISMATCH\\n' >&2
   exit 1
 fi
-if [[ -z "\${M55_R8_FRESH_BINDING_DEPLOYMENT_ID:-}" \\
-   || -z "\${M55_R8_FRESH_BINDING_COMMIT:-}" \\
-   || -z "\${M55_R8_FRESH_BINDING_HOSTNAME:-}" \\
-   || -z "\${M55_R8_FRESH_BINDING_CANONICAL_ALIAS:-}" \\
-   || -z "\${M55_R8_FRESH_BINDING_VERCEL_TEAM:-}" \\
-   || -z "\${M55_R8_FRESH_BINDING_VERCEL_PROJECT:-}" \\
-   || -z "\${M55_R8_FRESH_BINDING_VERCEL_PROJECT_ID:-}" \\
-   || -z "\${M55_R8_FRESH_BINDING_ENVIRONMENT:-}" \\
-   || -z "\${M55_R8_FRESH_BINDING_BRANCH:-}" \\
-   || -z "\${M55_R8_FRESH_BINDING_SUPABASE_REF:-}" ]]; then
-  printf 'HOLD_FRESH_IDENTITY_UNCONFIRMED\\n' >&2
+printf 'HISTORICAL_BINDING_CLOSE_CONSUMED\\n'`;
+}
+
+function humanFreshExecutionEvidenceGate() {
+  return `# Fresh execution evidence route: scripts/production/m55_r8_runtime_binding_proof.ts
+# Fresh deployment/commit/hostname are supplied at execution time and are not pinned in Git source.
+if [[ -z "\${M55_R8_FRESH_VERCEL_TEAM:-}" \\
+   || -z "\${M55_R8_FRESH_VERCEL_PROJECT:-}" \\
+   || -z "\${M55_R8_FRESH_VERCEL_PROJECT_ID:-}" \\
+   || -z "\${M55_R8_FRESH_VERCEL_TARGET:-}" \\
+   || -z "\${M55_R8_FRESH_DEPLOYMENT_ID:-}" \\
+   || -z "\${M55_R8_FRESH_COMMIT_SHA:-}" \\
+   || -z "\${M55_R8_FRESH_BRANCH:-}" \\
+   || -z "\${M55_R8_FRESH_DEPLOYMENT_HOSTNAME:-}" \\
+   || -z "\${M55_R8_FRESH_CANONICAL_PRODUCTION_ALIAS:-}" \\
+   || -z "\${M55_R8_FRESH_CANONICAL_ALIAS_BOUND:-}" \\
+   || -z "\${M55_R8_FRESH_SUPABASE_REF:-}" \\
+   || -z "\${M55_R8_FRESH_PROOF_DEPLOYMENT_ID:-}" \\
+   || -z "\${M55_R8_FRESH_PROOF_COMMIT_SHA:-}" \\
+   || -z "\${M55_R8_FRESH_PROOF_PRODUCTION_IDENTITY_EXACT:-}" \\
+   || -z "\${M55_R8_FRESH_PROOF_SUPABASE_URL_EXACT:-}" \\
+   || -z "\${M55_R8_FRESH_PROOF_CREDENTIAL_EXACT:-}" \\
+   || -z "\${M55_R8_FRESH_PROOF_EXIT_CODE:-}" \\
+   || -z "\${M55_R8_FRESH_INDEPENDENT_CONFIRMATION:-}" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISSING\\n' >&2
   exit 1
 fi
-if [[ "$M55_R8_FRESH_BINDING_DEPLOYMENT_ID" != '${BINDING_CLOSE_DEPLOYMENT_ID}' \\
-   || "$M55_R8_FRESH_BINDING_COMMIT" != '${BINDING_CLOSE_COMMIT}' \\
-   || "$M55_R8_FRESH_BINDING_HOSTNAME" != '${BINDING_CLOSE_HOSTNAME}' \\
-   || "$M55_R8_FRESH_BINDING_CANONICAL_ALIAS" != '${BINDING_CLOSE_CANONICAL_ALIAS}' \\
-   || "$M55_R8_FRESH_BINDING_VERCEL_TEAM" != '${BINDING_CLOSE_VERCEL_TEAM}' \\
-   || "$M55_R8_FRESH_BINDING_VERCEL_PROJECT" != '${BINDING_CLOSE_VERCEL_PROJECT}' \\
-   || "$M55_R8_FRESH_BINDING_VERCEL_PROJECT_ID" != '${BINDING_CLOSE_VERCEL_PROJECT_ID}' \\
-   || "$M55_R8_FRESH_BINDING_ENVIRONMENT" != '${BINDING_CLOSE_ENVIRONMENT}' \\
-   || "$M55_R8_FRESH_BINDING_BRANCH" != '${BINDING_CLOSE_BRANCH}' \\
-   || "$M55_R8_FRESH_BINDING_SUPABASE_REF" != '${PRODUCTION_REF}' \\
-   || "$M55_R8_FRESH_BINDING_DEPLOYMENT_ID" != "$M55_R8_BINDING_CLOSE_DEPLOYMENT_ID" \\
-   || "$M55_R8_FRESH_BINDING_COMMIT" != "$M55_R8_BINDING_CLOSE_COMMIT" \\
-   || "$M55_R8_FRESH_BINDING_HOSTNAME" != "$M55_R8_BINDING_CLOSE_HOSTNAME" \\
-   || "$M55_R8_FRESH_BINDING_ENVIRONMENT" != "$M55_R8_BINDING_CLOSE_ENVIRONMENT" \\
-   || "$M55_R8_FRESH_BINDING_SUPABASE_REF" != "$M55_R8_BINDING_CLOSE_SUPABASE_REF" ]]; then
-  printf 'HOLD_FRESH_IDENTITY_UNCONFIRMED\\n' >&2
+if [[ "$M55_R8_FRESH_VERCEL_TEAM" != '${BINDING_CLOSE_VERCEL_TEAM}' \\
+   || "$M55_R8_FRESH_VERCEL_PROJECT" != '${BINDING_CLOSE_VERCEL_PROJECT}' \\
+   || "$M55_R8_FRESH_VERCEL_PROJECT_ID" != '${BINDING_CLOSE_VERCEL_PROJECT_ID}' \\
+   || "$M55_R8_FRESH_VERCEL_TARGET" != 'production' \\
+   || "$M55_R8_FRESH_BRANCH" != '${BINDING_CLOSE_BRANCH}' \\
+   || "$M55_R8_FRESH_CANONICAL_PRODUCTION_ALIAS" != '${BINDING_CLOSE_CANONICAL_ALIAS}' \\
+   || "$M55_R8_FRESH_CANONICAL_ALIAS_BOUND" != 'true' \\
+   || "$M55_R8_FRESH_SUPABASE_REF" != '${PRODUCTION_REF}' ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH\\n' >&2
   exit 1
 fi
+if [[ ! "$M55_R8_FRESH_DEPLOYMENT_ID" =~ ^dpl_[a-zA-Z0-9]{8,64}$ \\
+   || ! "$M55_R8_FRESH_COMMIT_SHA" =~ ^[a-f0-9]{40}$ \\
+   || ! "$M55_R8_FRESH_PROOF_DEPLOYMENT_ID" =~ ^dpl_[a-zA-Z0-9]{8,64}$ \\
+   || ! "$M55_R8_FRESH_PROOF_COMMIT_SHA" =~ ^[a-f0-9]{40}$ ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH\\n' >&2
+  exit 1
+fi
+if ! printf '%s' "$M55_R8_FRESH_DEPLOYMENT_HOSTNAME" | grep -Eq '^m55-webv2-[a-z0-9]{9}-m55-official\\.vercel\\.app$'; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH\\n' >&2
+  exit 1
+fi
+if [[ "$M55_R8_FRESH_DEPLOYMENT_ID" == '${BINDING_CLOSE_DEPLOYMENT_ID}' \\
+   && "$M55_R8_FRESH_COMMIT_SHA" == '${BINDING_CLOSE_COMMIT}' ]]; then
+  printf 'HOLD_HISTORICAL_CLOSE_REUSED_AS_FRESH_EXECUTION\\n' >&2
+  exit 1
+fi
+if [[ "$M55_R8_FRESH_PROOF_DEPLOYMENT_ID" != "$M55_R8_FRESH_DEPLOYMENT_ID" \\
+   || "$M55_R8_FRESH_PROOF_COMMIT_SHA" != "$M55_R8_FRESH_COMMIT_SHA" \\
+   || "$M55_R8_FRESH_PROOF_PRODUCTION_IDENTITY_EXACT" != 'true' \\
+   || "$M55_R8_FRESH_PROOF_SUPABASE_URL_EXACT" != 'true' \\
+   || "$M55_R8_FRESH_PROOF_CREDENTIAL_EXACT" != 'true' \\
+   || "$M55_R8_FRESH_PROOF_EXIT_CODE" != '0' \\
+   || "$M55_R8_FRESH_INDEPENDENT_CONFIRMATION" != 'GREEN' ]]; then
+  printf 'HOLD_FRESH_EXECUTION_RESULT_NOT_GREEN\\n' >&2
+  exit 1
+fi
+printf 'FRESH_EXECUTION_EVIDENCE_ACCEPTED\\n'`;
+}
+
+function humanProductionBindingGate(stepGo) {
+  return `${humanHistoricalBindingCloseGate()}
+${humanFreshExecutionEvidenceGate()}
 if [[ -z "\${M55_R8_PROVIDER_PRODUCTION_STEP_GO:-}" \\
    || "$M55_R8_PROVIDER_PRODUCTION_STEP_GO" != '${stepGo}' ]]; then
   printf 'HOLD_PRODUCTION_STEP_GO_MISSING\\n' >&2
   exit 1
 fi
-# Citation text and static pins are not Fresh Production proof.
-# Binding close consumption is not Production preapply or apply approval.
-printf 'BINDING_CLOSE_CONSUMED\\n'`;
+# Historical close consumption is not Production preapply or apply approval.
+printf 'PRODUCTION_BINDING_GATE_READY\\n'`;
 }
 
 function humanStepBlock({ mode, appName, psqlVars, sqlFile, expectCommit, expectPostcheckPass, stepGo }) {
@@ -1530,7 +1568,7 @@ fi`
 fi`
     : '';
   return `${humanShaGate()}
-${humanBindingCitationGate(stepGo)}
+${humanProductionBindingGate(stepGo)}
 SQL_BASE="$(git rev-parse --show-toplevel)/scripts/sql/production/r8"
 PSQL_BIN="/opt/homebrew/opt/libpq/bin/psql"
 unset PGHOST PGPORT PGUSER PGPASSWORD PGDATABASE PGSSLMODE PGSSLROOTCERT PGPASSFILE
@@ -1594,11 +1632,12 @@ const humanBindVars =
 writeFileSync(
   paths.humanIndex,
   `# M55 R8 provider P1/P2 — Human execution index ${PATCH}
-# SERVER_SIDE_BINDING close is consumed only from the accepted Human close citation and structured evidence.
-# Static evidence pins are not Fresh runtime proof. Fresh identity confirmation is required immediately before each Production step.
+# Historical binding close remains pinned to deployment dpl_6qjkR9SVoPUki24ujDUFBABGtZru and is not current Production proof.
+# Fresh execution evidence uses scripts/production/m55_r8_runtime_binding_proof.ts and is not pinned to deployment/commit/hostname in Git source.
+# Fresh authoritative Production metadata and independent Human/GPT confirmation are required immediately before each Production step.
 # binding_evidence_ref is a citation of independent close evidence; the typed string is not proof.
 # Unsubstituted placeholders, RESOLVED, arbitrary strings, and self-declared booleans are not binding proof.
-# Binding close consumption is not Production preapply or apply approval.
+# Historical close consumption is not Production preapply or apply approval.
 # SQL gates: binding_gate + binding_evidence_ref + target_ref + per-step apply_go.
 # Hash check failure must stop the step (exit 1) before acquire/psql.
 # Acquire script SHA256 is verified before source; acquire retains runtime identity/host/ref/CA pin checks.
