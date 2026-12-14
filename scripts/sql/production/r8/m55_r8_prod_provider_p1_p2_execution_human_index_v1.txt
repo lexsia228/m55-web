@@ -1,0 +1,899 @@
+# M55 R8 provider P1/P2 — Human execution index m55.r8.provider-p1-p2.packet.final
+# SERVER_SIDE_BINDING close is consumed only from the accepted Human close citation and structured evidence.
+# Static evidence pins are not Fresh runtime proof. Fresh identity confirmation is required immediately before each Production step.
+# binding_evidence_ref is a citation of independent close evidence; the typed string is not proof.
+# Unsubstituted placeholders, RESOLVED, arbitrary strings, and self-declared booleans are not binding proof.
+# Binding close consumption is not Production preapply or apply approval.
+# SQL gates: binding_gate + binding_evidence_ref + target_ref + per-step apply_go.
+# Hash check failure must stop the step (exit 1) before acquire/psql.
+# Acquire script SHA256 is verified before source; acquire retains runtime identity/host/ref/CA pin checks.
+# Prerequisite: RPC wave CLOSED GREEN (20261113153000, 20261119160000, 20261119170000). P3 (20261120181000) deferred.
+# Each step is a separate Human EXECUTE session. Do not continue after SHA mismatch.
+#
+# Step 0 (readonly preapply):
+cd "$(git rev-parse --show-toplevel)" || exit 1
+if ! shasum -a 256 -c scripts/sql/production/r8/m55_r8_prod_provider_p1_p2_sql_sha256_v1.txt; then
+  printf 'HOLD_SHA256_MISMATCH\n' >&2
+  exit 1
+fi
+ACQUIRE_SHA_EXPECTED='aaa1bc2b65faae664ad246c8fb1d62c00066c8e6dafbfa25a190d0fbf3a829e6'
+ACQUIRE_SHA_ACTUAL="$(shasum -a 256 scripts/sql/production/r8/m55_r8_prod_execution_connection_acquire_v1.sh | awk '{print $1}')"
+if [[ -z "$ACQUIRE_SHA_ACTUAL" || "$ACQUIRE_SHA_ACTUAL" != "$ACQUIRE_SHA_EXPECTED" ]]; then
+  printf 'HOLD_ACQUIRE_SCRIPT_SHA256_MISMATCH\n' >&2
+  exit 1
+fi
+if [[ -z "${M55_R8_PROVIDER_BINDING_EVIDENCE_REF:-}" ]]; then
+  printf 'HOLD_BINDING_EVIDENCE_REF_UNSET\n' >&2
+  exit 1
+fi
+if [[ "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == *'<'* || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == *'>'* \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == '<BINDING_CLOSE_EVIDENCE_ID>' \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == '<INDEPENDENT_BINDING_CLOSE_EVIDENCE_ID>' ]]; then
+  printf 'HOLD_BINDING_EVIDENCE_PLACEHOLDER_UNSUBSTITUTED\n' >&2
+  exit 1
+fi
+if [[ "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == 'RESOLVED' \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == 'UNKNOWN' \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == 'YES' \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == 'TRUE' \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == '1' \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == LOCAL_* \
+   || ${#M55_R8_PROVIDER_BINDING_EVIDENCE_REF} -lt 16 \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" != 'M55_R8_BINDING_CLOSE_dpl_6qjkR9SVoPUki24ujDUFBABGtZru' ]]; then
+  printf 'HOLD_BINDING_EVIDENCE_REF_NOT_INDEPENDENT_CITATION\n' >&2
+  exit 1
+fi
+# Static pins are not Fresh runtime proof. Structured close evidence and separate Fresh identity are required.
+if [[ -z "${M55_R8_BINDING_CLOSE_DEPLOYMENT_ID:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_COMMIT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_HOSTNAME:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_CANONICAL_ALIAS:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_VERCEL_TEAM:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_VERCEL_PROJECT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_VERCEL_PROJECT_ID:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_ENVIRONMENT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_BRANCH:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_SUPABASE_REF:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_SOURCE_IDENTITY:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_PREFLIGHT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_PRODUCTION_IDENTITY_EXACT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_SUPABASE_URL_EXACT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_CREDENTIAL_EXACT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_EXIT_CODE:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_CREDENTIAL_KIND:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_PROVENANCE:-}" ]]; then
+  printf 'HOLD_BINDING_CLOSE_EVIDENCE_MISSING\n' >&2
+  exit 1
+fi
+if [[ "$M55_R8_BINDING_CLOSE_SOURCE_IDENTITY" != 'GREEN' \
+   || "$M55_R8_BINDING_CLOSE_PREFLIGHT" != 'GREEN' \
+   || "$M55_R8_BINDING_CLOSE_PRODUCTION_IDENTITY_EXACT" != 'true' \
+   || "$M55_R8_BINDING_CLOSE_SUPABASE_URL_EXACT" != 'true' \
+   || "$M55_R8_BINDING_CLOSE_CREDENTIAL_EXACT" != 'true' \
+   || "$M55_R8_BINDING_CLOSE_EXIT_CODE" != '0' \
+   || "$M55_R8_BINDING_CLOSE_CREDENTIAL_KIND" != 'LEGACY_SERVICE_ROLE' ]]; then
+  printf 'HOLD_BINDING_CLOSE_RESULT_NOT_GREEN\n' >&2
+  exit 1
+fi
+if [[ "$M55_R8_BINDING_CLOSE_DEPLOYMENT_ID" != 'dpl_6qjkR9SVoPUki24ujDUFBABGtZru' \
+   || "$M55_R8_BINDING_CLOSE_COMMIT" != '11b086fc8d5466ea11435c746171b73de0515355' \
+   || "$M55_R8_BINDING_CLOSE_HOSTNAME" != 'm55-webv2-9nffj6uae-m55-official.vercel.app' \
+   || "$M55_R8_BINDING_CLOSE_CANONICAL_ALIAS" != 'm-55.jp' \
+   || "$M55_R8_BINDING_CLOSE_VERCEL_TEAM" != 'm55-official' \
+   || "$M55_R8_BINDING_CLOSE_VERCEL_PROJECT" != 'm55-webv2' \
+   || "$M55_R8_BINDING_CLOSE_VERCEL_PROJECT_ID" != 'prj_xV9X6WGhIkBoowsrak8qQPJVJJbX' \
+   || "$M55_R8_BINDING_CLOSE_ENVIRONMENT" != 'production' \
+   || "$M55_R8_BINDING_CLOSE_BRANCH" != 'main' \
+   || "$M55_R8_BINDING_CLOSE_SUPABASE_REF" != 'hsdxixvoijuujhpyxgdo' \
+   || "$M55_R8_BINDING_CLOSE_PROVENANCE" != 'HUMAN_TERMINAL_ACTUAL_EXECUTION_GPT_SCREENSHOT_GITHUB_VERCEL_IDENTITY' ]]; then
+  printf 'HOLD_BINDING_CLOSE_EVIDENCE_MISMATCH\n' >&2
+  exit 1
+fi
+if [[ -z "${M55_R8_FRESH_BINDING_DEPLOYMENT_ID:-}" \
+   || -z "${M55_R8_FRESH_BINDING_COMMIT:-}" \
+   || -z "${M55_R8_FRESH_BINDING_HOSTNAME:-}" \
+   || -z "${M55_R8_FRESH_BINDING_CANONICAL_ALIAS:-}" \
+   || -z "${M55_R8_FRESH_BINDING_VERCEL_TEAM:-}" \
+   || -z "${M55_R8_FRESH_BINDING_VERCEL_PROJECT:-}" \
+   || -z "${M55_R8_FRESH_BINDING_VERCEL_PROJECT_ID:-}" \
+   || -z "${M55_R8_FRESH_BINDING_ENVIRONMENT:-}" \
+   || -z "${M55_R8_FRESH_BINDING_BRANCH:-}" \
+   || -z "${M55_R8_FRESH_BINDING_SUPABASE_REF:-}" ]]; then
+  printf 'HOLD_FRESH_IDENTITY_UNCONFIRMED\n' >&2
+  exit 1
+fi
+if [[ "$M55_R8_FRESH_BINDING_DEPLOYMENT_ID" != 'dpl_6qjkR9SVoPUki24ujDUFBABGtZru' \
+   || "$M55_R8_FRESH_BINDING_COMMIT" != '11b086fc8d5466ea11435c746171b73de0515355' \
+   || "$M55_R8_FRESH_BINDING_HOSTNAME" != 'm55-webv2-9nffj6uae-m55-official.vercel.app' \
+   || "$M55_R8_FRESH_BINDING_CANONICAL_ALIAS" != 'm-55.jp' \
+   || "$M55_R8_FRESH_BINDING_VERCEL_TEAM" != 'm55-official' \
+   || "$M55_R8_FRESH_BINDING_VERCEL_PROJECT" != 'm55-webv2' \
+   || "$M55_R8_FRESH_BINDING_VERCEL_PROJECT_ID" != 'prj_xV9X6WGhIkBoowsrak8qQPJVJJbX' \
+   || "$M55_R8_FRESH_BINDING_ENVIRONMENT" != 'production' \
+   || "$M55_R8_FRESH_BINDING_BRANCH" != 'main' \
+   || "$M55_R8_FRESH_BINDING_SUPABASE_REF" != 'hsdxixvoijuujhpyxgdo' \
+   || "$M55_R8_FRESH_BINDING_DEPLOYMENT_ID" != "$M55_R8_BINDING_CLOSE_DEPLOYMENT_ID" \
+   || "$M55_R8_FRESH_BINDING_COMMIT" != "$M55_R8_BINDING_CLOSE_COMMIT" \
+   || "$M55_R8_FRESH_BINDING_HOSTNAME" != "$M55_R8_BINDING_CLOSE_HOSTNAME" \
+   || "$M55_R8_FRESH_BINDING_ENVIRONMENT" != "$M55_R8_BINDING_CLOSE_ENVIRONMENT" \
+   || "$M55_R8_FRESH_BINDING_SUPABASE_REF" != "$M55_R8_BINDING_CLOSE_SUPABASE_REF" ]]; then
+  printf 'HOLD_FRESH_IDENTITY_UNCONFIRMED\n' >&2
+  exit 1
+fi
+if [[ -z "${M55_R8_PROVIDER_PRODUCTION_STEP_GO:-}" \
+   || "$M55_R8_PROVIDER_PRODUCTION_STEP_GO" != 'STEP_0_PREAPPLY' ]]; then
+  printf 'HOLD_PRODUCTION_STEP_GO_MISSING\n' >&2
+  exit 1
+fi
+# Citation text and static pins are not Fresh Production proof.
+# Binding close consumption is not Production preapply or apply approval.
+printf 'BINDING_CLOSE_CONSUMED\n'
+SQL_BASE="$(git rev-parse --show-toplevel)/scripts/sql/production/r8"
+PSQL_BIN="/opt/homebrew/opt/libpq/bin/psql"
+unset PGHOST PGPORT PGUSER PGPASSWORD PGDATABASE PGSSLMODE PGSSLROOTCERT PGPASSFILE
+unset M55_R8_CONNECTION_SYNTAX_PROBE M55_R8_TEST_HARNESS M55_R8_PASSFILE M55_R8_PASSFILE_OWNED M55_R8_CA_FILE M55_R8_PSQL_CONN_ARGS M55_R8_PGOPTIONS
+umask 077
+source "$SQL_BASE/m55_r8_prod_execution_connection_acquire_v1.sh"
+if ! m55_r8_prod_reject_inherited_connection_state; then
+  exit 6
+fi
+LOG_FILE="$(mktemp -t m55_r8_step.XXXXXX)" || { printf 'HOLD_LOG_MKTEMP_FAILED\n' >&2; exit 8; }
+chmod 600 "$LOG_FILE" || true
+cleanup_step() {
+  m55_r8_prod_finalize_step_cleanup || true
+  rm -f -- "$LOG_FILE"
+}
+trap cleanup_step EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM HUP
+# KEY: copy from Mac Passwords, then Enter when prompted.
+if ! m55_r8_prod_acquire_pg_connection readonly m55_r8_provider_p1_p2_preapply; then
+  printf 'HOLD_CREDENTIAL_ACQUISITION_FAILED\n' >&2
+  exit 5
+fi
+set +e
+set -o pipefail
+if [[ -n "${M55_R8_PGOPTIONS:-}" ]]; then
+  env -i PATH="/opt/homebrew/opt/libpq/bin:/usr/bin:/bin" \
+    PGPASSFILE="$M55_R8_PASSFILE" \
+    PGSSLROOTCERT="$M55_R8_CA_FILE" \
+    PGOPTIONS="$M55_R8_PGOPTIONS" \
+    "$PSQL_BIN" -X -w -v ON_ERROR_STOP=1 --pset=pager=off \
+    "$M55_R8_PSQL_CONN_ARGS" -v m55_r8_provider_binding_gate=RESOLVED -v m55_r8_provider_binding_evidence_ref="$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" -v m55_r8_provider_target_ref=hsdxixvoijuujhpyxgdo \
+    -f "$SQL_BASE/m55_r8_prod_provider_p1_p2_preapply_readonly_v1.sql" \
+    2>&1 | tee "$LOG_FILE"
+else
+  env -i PATH="/opt/homebrew/opt/libpq/bin:/usr/bin:/bin" \
+    PGPASSFILE="$M55_R8_PASSFILE" \
+    PGSSLROOTCERT="$M55_R8_CA_FILE" \
+    "$PSQL_BIN" -X -w -v ON_ERROR_STOP=1 --pset=pager=off \
+    "$M55_R8_PSQL_CONN_ARGS" -v m55_r8_provider_binding_gate=RESOLVED -v m55_r8_provider_binding_evidence_ref="$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" -v m55_r8_provider_target_ref=hsdxixvoijuujhpyxgdo \
+    -f "$SQL_BASE/m55_r8_prod_provider_p1_p2_preapply_readonly_v1.sql" \
+    2>&1 | tee "$LOG_FILE"
+fi
+_m55_r8_pipestatus=("${PIPESTATUS[@]}")
+PSQL_EXIT="${_m55_r8_pipestatus[0]:-99}"
+TEE_EXIT="${_m55_r8_pipestatus[1]:-99}"
+set -e
+if [[ "$PSQL_EXIT" -ne 0 || "$TEE_EXIT" -ne 0 ]]; then
+  m55_r8_prod_preserve_step_evidence "$LOG_FILE" "STOP_PSQL_TEE psql=$PSQL_EXIT tee=$TEE_EXIT" || true
+  printf 'STOP_PSQL_TEE psql=%s tee=%s\n' "$PSQL_EXIT" "$TEE_EXIT" >&2
+  exit 7
+fi
+
+
+m55_r8_prod_finalize_step_cleanup || exit 9
+#
+# Step 1 (mutate P1 — separate Human apply GO):
+cd "$(git rev-parse --show-toplevel)" || exit 1
+if ! shasum -a 256 -c scripts/sql/production/r8/m55_r8_prod_provider_p1_p2_sql_sha256_v1.txt; then
+  printf 'HOLD_SHA256_MISMATCH\n' >&2
+  exit 1
+fi
+ACQUIRE_SHA_EXPECTED='aaa1bc2b65faae664ad246c8fb1d62c00066c8e6dafbfa25a190d0fbf3a829e6'
+ACQUIRE_SHA_ACTUAL="$(shasum -a 256 scripts/sql/production/r8/m55_r8_prod_execution_connection_acquire_v1.sh | awk '{print $1}')"
+if [[ -z "$ACQUIRE_SHA_ACTUAL" || "$ACQUIRE_SHA_ACTUAL" != "$ACQUIRE_SHA_EXPECTED" ]]; then
+  printf 'HOLD_ACQUIRE_SCRIPT_SHA256_MISMATCH\n' >&2
+  exit 1
+fi
+if [[ -z "${M55_R8_PROVIDER_BINDING_EVIDENCE_REF:-}" ]]; then
+  printf 'HOLD_BINDING_EVIDENCE_REF_UNSET\n' >&2
+  exit 1
+fi
+if [[ "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == *'<'* || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == *'>'* \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == '<BINDING_CLOSE_EVIDENCE_ID>' \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == '<INDEPENDENT_BINDING_CLOSE_EVIDENCE_ID>' ]]; then
+  printf 'HOLD_BINDING_EVIDENCE_PLACEHOLDER_UNSUBSTITUTED\n' >&2
+  exit 1
+fi
+if [[ "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == 'RESOLVED' \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == 'UNKNOWN' \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == 'YES' \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == 'TRUE' \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == '1' \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == LOCAL_* \
+   || ${#M55_R8_PROVIDER_BINDING_EVIDENCE_REF} -lt 16 \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" != 'M55_R8_BINDING_CLOSE_dpl_6qjkR9SVoPUki24ujDUFBABGtZru' ]]; then
+  printf 'HOLD_BINDING_EVIDENCE_REF_NOT_INDEPENDENT_CITATION\n' >&2
+  exit 1
+fi
+# Static pins are not Fresh runtime proof. Structured close evidence and separate Fresh identity are required.
+if [[ -z "${M55_R8_BINDING_CLOSE_DEPLOYMENT_ID:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_COMMIT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_HOSTNAME:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_CANONICAL_ALIAS:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_VERCEL_TEAM:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_VERCEL_PROJECT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_VERCEL_PROJECT_ID:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_ENVIRONMENT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_BRANCH:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_SUPABASE_REF:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_SOURCE_IDENTITY:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_PREFLIGHT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_PRODUCTION_IDENTITY_EXACT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_SUPABASE_URL_EXACT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_CREDENTIAL_EXACT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_EXIT_CODE:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_CREDENTIAL_KIND:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_PROVENANCE:-}" ]]; then
+  printf 'HOLD_BINDING_CLOSE_EVIDENCE_MISSING\n' >&2
+  exit 1
+fi
+if [[ "$M55_R8_BINDING_CLOSE_SOURCE_IDENTITY" != 'GREEN' \
+   || "$M55_R8_BINDING_CLOSE_PREFLIGHT" != 'GREEN' \
+   || "$M55_R8_BINDING_CLOSE_PRODUCTION_IDENTITY_EXACT" != 'true' \
+   || "$M55_R8_BINDING_CLOSE_SUPABASE_URL_EXACT" != 'true' \
+   || "$M55_R8_BINDING_CLOSE_CREDENTIAL_EXACT" != 'true' \
+   || "$M55_R8_BINDING_CLOSE_EXIT_CODE" != '0' \
+   || "$M55_R8_BINDING_CLOSE_CREDENTIAL_KIND" != 'LEGACY_SERVICE_ROLE' ]]; then
+  printf 'HOLD_BINDING_CLOSE_RESULT_NOT_GREEN\n' >&2
+  exit 1
+fi
+if [[ "$M55_R8_BINDING_CLOSE_DEPLOYMENT_ID" != 'dpl_6qjkR9SVoPUki24ujDUFBABGtZru' \
+   || "$M55_R8_BINDING_CLOSE_COMMIT" != '11b086fc8d5466ea11435c746171b73de0515355' \
+   || "$M55_R8_BINDING_CLOSE_HOSTNAME" != 'm55-webv2-9nffj6uae-m55-official.vercel.app' \
+   || "$M55_R8_BINDING_CLOSE_CANONICAL_ALIAS" != 'm-55.jp' \
+   || "$M55_R8_BINDING_CLOSE_VERCEL_TEAM" != 'm55-official' \
+   || "$M55_R8_BINDING_CLOSE_VERCEL_PROJECT" != 'm55-webv2' \
+   || "$M55_R8_BINDING_CLOSE_VERCEL_PROJECT_ID" != 'prj_xV9X6WGhIkBoowsrak8qQPJVJJbX' \
+   || "$M55_R8_BINDING_CLOSE_ENVIRONMENT" != 'production' \
+   || "$M55_R8_BINDING_CLOSE_BRANCH" != 'main' \
+   || "$M55_R8_BINDING_CLOSE_SUPABASE_REF" != 'hsdxixvoijuujhpyxgdo' \
+   || "$M55_R8_BINDING_CLOSE_PROVENANCE" != 'HUMAN_TERMINAL_ACTUAL_EXECUTION_GPT_SCREENSHOT_GITHUB_VERCEL_IDENTITY' ]]; then
+  printf 'HOLD_BINDING_CLOSE_EVIDENCE_MISMATCH\n' >&2
+  exit 1
+fi
+if [[ -z "${M55_R8_FRESH_BINDING_DEPLOYMENT_ID:-}" \
+   || -z "${M55_R8_FRESH_BINDING_COMMIT:-}" \
+   || -z "${M55_R8_FRESH_BINDING_HOSTNAME:-}" \
+   || -z "${M55_R8_FRESH_BINDING_CANONICAL_ALIAS:-}" \
+   || -z "${M55_R8_FRESH_BINDING_VERCEL_TEAM:-}" \
+   || -z "${M55_R8_FRESH_BINDING_VERCEL_PROJECT:-}" \
+   || -z "${M55_R8_FRESH_BINDING_VERCEL_PROJECT_ID:-}" \
+   || -z "${M55_R8_FRESH_BINDING_ENVIRONMENT:-}" \
+   || -z "${M55_R8_FRESH_BINDING_BRANCH:-}" \
+   || -z "${M55_R8_FRESH_BINDING_SUPABASE_REF:-}" ]]; then
+  printf 'HOLD_FRESH_IDENTITY_UNCONFIRMED\n' >&2
+  exit 1
+fi
+if [[ "$M55_R8_FRESH_BINDING_DEPLOYMENT_ID" != 'dpl_6qjkR9SVoPUki24ujDUFBABGtZru' \
+   || "$M55_R8_FRESH_BINDING_COMMIT" != '11b086fc8d5466ea11435c746171b73de0515355' \
+   || "$M55_R8_FRESH_BINDING_HOSTNAME" != 'm55-webv2-9nffj6uae-m55-official.vercel.app' \
+   || "$M55_R8_FRESH_BINDING_CANONICAL_ALIAS" != 'm-55.jp' \
+   || "$M55_R8_FRESH_BINDING_VERCEL_TEAM" != 'm55-official' \
+   || "$M55_R8_FRESH_BINDING_VERCEL_PROJECT" != 'm55-webv2' \
+   || "$M55_R8_FRESH_BINDING_VERCEL_PROJECT_ID" != 'prj_xV9X6WGhIkBoowsrak8qQPJVJJbX' \
+   || "$M55_R8_FRESH_BINDING_ENVIRONMENT" != 'production' \
+   || "$M55_R8_FRESH_BINDING_BRANCH" != 'main' \
+   || "$M55_R8_FRESH_BINDING_SUPABASE_REF" != 'hsdxixvoijuujhpyxgdo' \
+   || "$M55_R8_FRESH_BINDING_DEPLOYMENT_ID" != "$M55_R8_BINDING_CLOSE_DEPLOYMENT_ID" \
+   || "$M55_R8_FRESH_BINDING_COMMIT" != "$M55_R8_BINDING_CLOSE_COMMIT" \
+   || "$M55_R8_FRESH_BINDING_HOSTNAME" != "$M55_R8_BINDING_CLOSE_HOSTNAME" \
+   || "$M55_R8_FRESH_BINDING_ENVIRONMENT" != "$M55_R8_BINDING_CLOSE_ENVIRONMENT" \
+   || "$M55_R8_FRESH_BINDING_SUPABASE_REF" != "$M55_R8_BINDING_CLOSE_SUPABASE_REF" ]]; then
+  printf 'HOLD_FRESH_IDENTITY_UNCONFIRMED\n' >&2
+  exit 1
+fi
+if [[ -z "${M55_R8_PROVIDER_PRODUCTION_STEP_GO:-}" \
+   || "$M55_R8_PROVIDER_PRODUCTION_STEP_GO" != 'STEP_1_P1_APPLY' ]]; then
+  printf 'HOLD_PRODUCTION_STEP_GO_MISSING\n' >&2
+  exit 1
+fi
+# Citation text and static pins are not Fresh Production proof.
+# Binding close consumption is not Production preapply or apply approval.
+printf 'BINDING_CLOSE_CONSUMED\n'
+SQL_BASE="$(git rev-parse --show-toplevel)/scripts/sql/production/r8"
+PSQL_BIN="/opt/homebrew/opt/libpq/bin/psql"
+unset PGHOST PGPORT PGUSER PGPASSWORD PGDATABASE PGSSLMODE PGSSLROOTCERT PGPASSFILE
+unset M55_R8_CONNECTION_SYNTAX_PROBE M55_R8_TEST_HARNESS M55_R8_PASSFILE M55_R8_PASSFILE_OWNED M55_R8_CA_FILE M55_R8_PSQL_CONN_ARGS M55_R8_PGOPTIONS
+umask 077
+source "$SQL_BASE/m55_r8_prod_execution_connection_acquire_v1.sh"
+if ! m55_r8_prod_reject_inherited_connection_state; then
+  exit 6
+fi
+LOG_FILE="$(mktemp -t m55_r8_step.XXXXXX)" || { printf 'HOLD_LOG_MKTEMP_FAILED\n' >&2; exit 8; }
+chmod 600 "$LOG_FILE" || true
+cleanup_step() {
+  m55_r8_prod_finalize_step_cleanup || true
+  rm -f -- "$LOG_FILE"
+}
+trap cleanup_step EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM HUP
+# KEY: copy from Mac Passwords, then Enter when prompted.
+if ! m55_r8_prod_acquire_pg_connection apply m55_r8_provider_p1_apply; then
+  printf 'HOLD_CREDENTIAL_ACQUISITION_FAILED\n' >&2
+  exit 5
+fi
+set +e
+set -o pipefail
+if [[ -n "${M55_R8_PGOPTIONS:-}" ]]; then
+  env -i PATH="/opt/homebrew/opt/libpq/bin:/usr/bin:/bin" \
+    PGPASSFILE="$M55_R8_PASSFILE" \
+    PGSSLROOTCERT="$M55_R8_CA_FILE" \
+    PGOPTIONS="$M55_R8_PGOPTIONS" \
+    "$PSQL_BIN" -X -w -v ON_ERROR_STOP=1 --pset=pager=off \
+    "$M55_R8_PSQL_CONN_ARGS" -v m55_r8_provider_binding_gate=RESOLVED -v m55_r8_provider_binding_evidence_ref="$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" -v m55_r8_provider_target_ref=hsdxixvoijuujhpyxgdo -v m55_r8_provider_apply_go=P1 \
+    -f "$SQL_BASE/m55_r8_prod_provider_p1_apply_v1.sql" \
+    2>&1 | tee "$LOG_FILE"
+else
+  env -i PATH="/opt/homebrew/opt/libpq/bin:/usr/bin:/bin" \
+    PGPASSFILE="$M55_R8_PASSFILE" \
+    PGSSLROOTCERT="$M55_R8_CA_FILE" \
+    "$PSQL_BIN" -X -w -v ON_ERROR_STOP=1 --pset=pager=off \
+    "$M55_R8_PSQL_CONN_ARGS" -v m55_r8_provider_binding_gate=RESOLVED -v m55_r8_provider_binding_evidence_ref="$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" -v m55_r8_provider_target_ref=hsdxixvoijuujhpyxgdo -v m55_r8_provider_apply_go=P1 \
+    -f "$SQL_BASE/m55_r8_prod_provider_p1_apply_v1.sql" \
+    2>&1 | tee "$LOG_FILE"
+fi
+_m55_r8_pipestatus=("${PIPESTATUS[@]}")
+PSQL_EXIT="${_m55_r8_pipestatus[0]:-99}"
+TEE_EXIT="${_m55_r8_pipestatus[1]:-99}"
+set -e
+if [[ "$PSQL_EXIT" -ne 0 || "$TEE_EXIT" -ne 0 ]]; then
+  m55_r8_prod_preserve_step_evidence "$LOG_FILE" "STOP_PSQL_TEE psql=$PSQL_EXIT tee=$TEE_EXIT" || true
+  printf 'STOP_PSQL_TEE psql=%s tee=%s\n' "$PSQL_EXIT" "$TEE_EXIT" >&2
+  exit 7
+fi
+if ! grep -E '^COMMIT$' "$LOG_FILE" >/dev/null; then
+  m55_r8_prod_preserve_step_evidence "$LOG_FILE" "HOLD_NO_DEFINITIVE_COMMIT_ACK" || true
+  printf 'HOLD_NO_DEFINITIVE_COMMIT_ACK\n' >&2
+  exit 3
+fi
+
+m55_r8_prod_finalize_step_cleanup || exit 9
+#
+# Step 2 (readonly AFTER_P1):
+cd "$(git rev-parse --show-toplevel)" || exit 1
+if ! shasum -a 256 -c scripts/sql/production/r8/m55_r8_prod_provider_p1_p2_sql_sha256_v1.txt; then
+  printf 'HOLD_SHA256_MISMATCH\n' >&2
+  exit 1
+fi
+ACQUIRE_SHA_EXPECTED='aaa1bc2b65faae664ad246c8fb1d62c00066c8e6dafbfa25a190d0fbf3a829e6'
+ACQUIRE_SHA_ACTUAL="$(shasum -a 256 scripts/sql/production/r8/m55_r8_prod_execution_connection_acquire_v1.sh | awk '{print $1}')"
+if [[ -z "$ACQUIRE_SHA_ACTUAL" || "$ACQUIRE_SHA_ACTUAL" != "$ACQUIRE_SHA_EXPECTED" ]]; then
+  printf 'HOLD_ACQUIRE_SCRIPT_SHA256_MISMATCH\n' >&2
+  exit 1
+fi
+if [[ -z "${M55_R8_PROVIDER_BINDING_EVIDENCE_REF:-}" ]]; then
+  printf 'HOLD_BINDING_EVIDENCE_REF_UNSET\n' >&2
+  exit 1
+fi
+if [[ "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == *'<'* || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == *'>'* \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == '<BINDING_CLOSE_EVIDENCE_ID>' \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == '<INDEPENDENT_BINDING_CLOSE_EVIDENCE_ID>' ]]; then
+  printf 'HOLD_BINDING_EVIDENCE_PLACEHOLDER_UNSUBSTITUTED\n' >&2
+  exit 1
+fi
+if [[ "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == 'RESOLVED' \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == 'UNKNOWN' \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == 'YES' \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == 'TRUE' \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == '1' \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == LOCAL_* \
+   || ${#M55_R8_PROVIDER_BINDING_EVIDENCE_REF} -lt 16 \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" != 'M55_R8_BINDING_CLOSE_dpl_6qjkR9SVoPUki24ujDUFBABGtZru' ]]; then
+  printf 'HOLD_BINDING_EVIDENCE_REF_NOT_INDEPENDENT_CITATION\n' >&2
+  exit 1
+fi
+# Static pins are not Fresh runtime proof. Structured close evidence and separate Fresh identity are required.
+if [[ -z "${M55_R8_BINDING_CLOSE_DEPLOYMENT_ID:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_COMMIT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_HOSTNAME:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_CANONICAL_ALIAS:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_VERCEL_TEAM:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_VERCEL_PROJECT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_VERCEL_PROJECT_ID:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_ENVIRONMENT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_BRANCH:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_SUPABASE_REF:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_SOURCE_IDENTITY:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_PREFLIGHT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_PRODUCTION_IDENTITY_EXACT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_SUPABASE_URL_EXACT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_CREDENTIAL_EXACT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_EXIT_CODE:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_CREDENTIAL_KIND:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_PROVENANCE:-}" ]]; then
+  printf 'HOLD_BINDING_CLOSE_EVIDENCE_MISSING\n' >&2
+  exit 1
+fi
+if [[ "$M55_R8_BINDING_CLOSE_SOURCE_IDENTITY" != 'GREEN' \
+   || "$M55_R8_BINDING_CLOSE_PREFLIGHT" != 'GREEN' \
+   || "$M55_R8_BINDING_CLOSE_PRODUCTION_IDENTITY_EXACT" != 'true' \
+   || "$M55_R8_BINDING_CLOSE_SUPABASE_URL_EXACT" != 'true' \
+   || "$M55_R8_BINDING_CLOSE_CREDENTIAL_EXACT" != 'true' \
+   || "$M55_R8_BINDING_CLOSE_EXIT_CODE" != '0' \
+   || "$M55_R8_BINDING_CLOSE_CREDENTIAL_KIND" != 'LEGACY_SERVICE_ROLE' ]]; then
+  printf 'HOLD_BINDING_CLOSE_RESULT_NOT_GREEN\n' >&2
+  exit 1
+fi
+if [[ "$M55_R8_BINDING_CLOSE_DEPLOYMENT_ID" != 'dpl_6qjkR9SVoPUki24ujDUFBABGtZru' \
+   || "$M55_R8_BINDING_CLOSE_COMMIT" != '11b086fc8d5466ea11435c746171b73de0515355' \
+   || "$M55_R8_BINDING_CLOSE_HOSTNAME" != 'm55-webv2-9nffj6uae-m55-official.vercel.app' \
+   || "$M55_R8_BINDING_CLOSE_CANONICAL_ALIAS" != 'm-55.jp' \
+   || "$M55_R8_BINDING_CLOSE_VERCEL_TEAM" != 'm55-official' \
+   || "$M55_R8_BINDING_CLOSE_VERCEL_PROJECT" != 'm55-webv2' \
+   || "$M55_R8_BINDING_CLOSE_VERCEL_PROJECT_ID" != 'prj_xV9X6WGhIkBoowsrak8qQPJVJJbX' \
+   || "$M55_R8_BINDING_CLOSE_ENVIRONMENT" != 'production' \
+   || "$M55_R8_BINDING_CLOSE_BRANCH" != 'main' \
+   || "$M55_R8_BINDING_CLOSE_SUPABASE_REF" != 'hsdxixvoijuujhpyxgdo' \
+   || "$M55_R8_BINDING_CLOSE_PROVENANCE" != 'HUMAN_TERMINAL_ACTUAL_EXECUTION_GPT_SCREENSHOT_GITHUB_VERCEL_IDENTITY' ]]; then
+  printf 'HOLD_BINDING_CLOSE_EVIDENCE_MISMATCH\n' >&2
+  exit 1
+fi
+if [[ -z "${M55_R8_FRESH_BINDING_DEPLOYMENT_ID:-}" \
+   || -z "${M55_R8_FRESH_BINDING_COMMIT:-}" \
+   || -z "${M55_R8_FRESH_BINDING_HOSTNAME:-}" \
+   || -z "${M55_R8_FRESH_BINDING_CANONICAL_ALIAS:-}" \
+   || -z "${M55_R8_FRESH_BINDING_VERCEL_TEAM:-}" \
+   || -z "${M55_R8_FRESH_BINDING_VERCEL_PROJECT:-}" \
+   || -z "${M55_R8_FRESH_BINDING_VERCEL_PROJECT_ID:-}" \
+   || -z "${M55_R8_FRESH_BINDING_ENVIRONMENT:-}" \
+   || -z "${M55_R8_FRESH_BINDING_BRANCH:-}" \
+   || -z "${M55_R8_FRESH_BINDING_SUPABASE_REF:-}" ]]; then
+  printf 'HOLD_FRESH_IDENTITY_UNCONFIRMED\n' >&2
+  exit 1
+fi
+if [[ "$M55_R8_FRESH_BINDING_DEPLOYMENT_ID" != 'dpl_6qjkR9SVoPUki24ujDUFBABGtZru' \
+   || "$M55_R8_FRESH_BINDING_COMMIT" != '11b086fc8d5466ea11435c746171b73de0515355' \
+   || "$M55_R8_FRESH_BINDING_HOSTNAME" != 'm55-webv2-9nffj6uae-m55-official.vercel.app' \
+   || "$M55_R8_FRESH_BINDING_CANONICAL_ALIAS" != 'm-55.jp' \
+   || "$M55_R8_FRESH_BINDING_VERCEL_TEAM" != 'm55-official' \
+   || "$M55_R8_FRESH_BINDING_VERCEL_PROJECT" != 'm55-webv2' \
+   || "$M55_R8_FRESH_BINDING_VERCEL_PROJECT_ID" != 'prj_xV9X6WGhIkBoowsrak8qQPJVJJbX' \
+   || "$M55_R8_FRESH_BINDING_ENVIRONMENT" != 'production' \
+   || "$M55_R8_FRESH_BINDING_BRANCH" != 'main' \
+   || "$M55_R8_FRESH_BINDING_SUPABASE_REF" != 'hsdxixvoijuujhpyxgdo' \
+   || "$M55_R8_FRESH_BINDING_DEPLOYMENT_ID" != "$M55_R8_BINDING_CLOSE_DEPLOYMENT_ID" \
+   || "$M55_R8_FRESH_BINDING_COMMIT" != "$M55_R8_BINDING_CLOSE_COMMIT" \
+   || "$M55_R8_FRESH_BINDING_HOSTNAME" != "$M55_R8_BINDING_CLOSE_HOSTNAME" \
+   || "$M55_R8_FRESH_BINDING_ENVIRONMENT" != "$M55_R8_BINDING_CLOSE_ENVIRONMENT" \
+   || "$M55_R8_FRESH_BINDING_SUPABASE_REF" != "$M55_R8_BINDING_CLOSE_SUPABASE_REF" ]]; then
+  printf 'HOLD_FRESH_IDENTITY_UNCONFIRMED\n' >&2
+  exit 1
+fi
+if [[ -z "${M55_R8_PROVIDER_PRODUCTION_STEP_GO:-}" \
+   || "$M55_R8_PROVIDER_PRODUCTION_STEP_GO" != 'STEP_2_AFTER_P1' ]]; then
+  printf 'HOLD_PRODUCTION_STEP_GO_MISSING\n' >&2
+  exit 1
+fi
+# Citation text and static pins are not Fresh Production proof.
+# Binding close consumption is not Production preapply or apply approval.
+printf 'BINDING_CLOSE_CONSUMED\n'
+SQL_BASE="$(git rev-parse --show-toplevel)/scripts/sql/production/r8"
+PSQL_BIN="/opt/homebrew/opt/libpq/bin/psql"
+unset PGHOST PGPORT PGUSER PGPASSWORD PGDATABASE PGSSLMODE PGSSLROOTCERT PGPASSFILE
+unset M55_R8_CONNECTION_SYNTAX_PROBE M55_R8_TEST_HARNESS M55_R8_PASSFILE M55_R8_PASSFILE_OWNED M55_R8_CA_FILE M55_R8_PSQL_CONN_ARGS M55_R8_PGOPTIONS
+umask 077
+source "$SQL_BASE/m55_r8_prod_execution_connection_acquire_v1.sh"
+if ! m55_r8_prod_reject_inherited_connection_state; then
+  exit 6
+fi
+LOG_FILE="$(mktemp -t m55_r8_step.XXXXXX)" || { printf 'HOLD_LOG_MKTEMP_FAILED\n' >&2; exit 8; }
+chmod 600 "$LOG_FILE" || true
+cleanup_step() {
+  m55_r8_prod_finalize_step_cleanup || true
+  rm -f -- "$LOG_FILE"
+}
+trap cleanup_step EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM HUP
+# KEY: copy from Mac Passwords, then Enter when prompted.
+if ! m55_r8_prod_acquire_pg_connection readonly m55_r8_provider_p1_p2_postcheck_after_p1; then
+  printf 'HOLD_CREDENTIAL_ACQUISITION_FAILED\n' >&2
+  exit 5
+fi
+set +e
+set -o pipefail
+if [[ -n "${M55_R8_PGOPTIONS:-}" ]]; then
+  env -i PATH="/opt/homebrew/opt/libpq/bin:/usr/bin:/bin" \
+    PGPASSFILE="$M55_R8_PASSFILE" \
+    PGSSLROOTCERT="$M55_R8_CA_FILE" \
+    PGOPTIONS="$M55_R8_PGOPTIONS" \
+    "$PSQL_BIN" -X -w -v ON_ERROR_STOP=1 --pset=pager=off \
+    "$M55_R8_PSQL_CONN_ARGS" -v m55_r8_provider_postcheck_phase=AFTER_P1 \
+    -f "$SQL_BASE/m55_r8_prod_provider_p1_p2_postcheck_readonly_v1.sql" \
+    2>&1 | tee "$LOG_FILE"
+else
+  env -i PATH="/opt/homebrew/opt/libpq/bin:/usr/bin:/bin" \
+    PGPASSFILE="$M55_R8_PASSFILE" \
+    PGSSLROOTCERT="$M55_R8_CA_FILE" \
+    "$PSQL_BIN" -X -w -v ON_ERROR_STOP=1 --pset=pager=off \
+    "$M55_R8_PSQL_CONN_ARGS" -v m55_r8_provider_postcheck_phase=AFTER_P1 \
+    -f "$SQL_BASE/m55_r8_prod_provider_p1_p2_postcheck_readonly_v1.sql" \
+    2>&1 | tee "$LOG_FILE"
+fi
+_m55_r8_pipestatus=("${PIPESTATUS[@]}")
+PSQL_EXIT="${_m55_r8_pipestatus[0]:-99}"
+TEE_EXIT="${_m55_r8_pipestatus[1]:-99}"
+set -e
+if [[ "$PSQL_EXIT" -ne 0 || "$TEE_EXIT" -ne 0 ]]; then
+  m55_r8_prod_preserve_step_evidence "$LOG_FILE" "STOP_PSQL_TEE psql=$PSQL_EXIT tee=$TEE_EXIT" || true
+  printf 'STOP_PSQL_TEE psql=%s tee=%s\n' "$PSQL_EXIT" "$TEE_EXIT" >&2
+  exit 7
+fi
+
+if ! grep -E 'M55_R8_POSTCHECK_VERDICT: PASS' "$LOG_FILE" >/dev/null; then
+  m55_r8_prod_preserve_step_evidence "$LOG_FILE" "HOLD_POSTCHECK_VERDICT_NOT_PASS" || true
+  printf 'HOLD_POSTCHECK_VERDICT_NOT_PASS\n' >&2
+  exit 4
+fi
+m55_r8_prod_finalize_step_cleanup || exit 9
+#
+# Step 3 (mutate P2 — separate Human apply GO):
+cd "$(git rev-parse --show-toplevel)" || exit 1
+if ! shasum -a 256 -c scripts/sql/production/r8/m55_r8_prod_provider_p1_p2_sql_sha256_v1.txt; then
+  printf 'HOLD_SHA256_MISMATCH\n' >&2
+  exit 1
+fi
+ACQUIRE_SHA_EXPECTED='aaa1bc2b65faae664ad246c8fb1d62c00066c8e6dafbfa25a190d0fbf3a829e6'
+ACQUIRE_SHA_ACTUAL="$(shasum -a 256 scripts/sql/production/r8/m55_r8_prod_execution_connection_acquire_v1.sh | awk '{print $1}')"
+if [[ -z "$ACQUIRE_SHA_ACTUAL" || "$ACQUIRE_SHA_ACTUAL" != "$ACQUIRE_SHA_EXPECTED" ]]; then
+  printf 'HOLD_ACQUIRE_SCRIPT_SHA256_MISMATCH\n' >&2
+  exit 1
+fi
+if [[ -z "${M55_R8_PROVIDER_BINDING_EVIDENCE_REF:-}" ]]; then
+  printf 'HOLD_BINDING_EVIDENCE_REF_UNSET\n' >&2
+  exit 1
+fi
+if [[ "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == *'<'* || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == *'>'* \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == '<BINDING_CLOSE_EVIDENCE_ID>' \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == '<INDEPENDENT_BINDING_CLOSE_EVIDENCE_ID>' ]]; then
+  printf 'HOLD_BINDING_EVIDENCE_PLACEHOLDER_UNSUBSTITUTED\n' >&2
+  exit 1
+fi
+if [[ "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == 'RESOLVED' \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == 'UNKNOWN' \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == 'YES' \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == 'TRUE' \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == '1' \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == LOCAL_* \
+   || ${#M55_R8_PROVIDER_BINDING_EVIDENCE_REF} -lt 16 \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" != 'M55_R8_BINDING_CLOSE_dpl_6qjkR9SVoPUki24ujDUFBABGtZru' ]]; then
+  printf 'HOLD_BINDING_EVIDENCE_REF_NOT_INDEPENDENT_CITATION\n' >&2
+  exit 1
+fi
+# Static pins are not Fresh runtime proof. Structured close evidence and separate Fresh identity are required.
+if [[ -z "${M55_R8_BINDING_CLOSE_DEPLOYMENT_ID:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_COMMIT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_HOSTNAME:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_CANONICAL_ALIAS:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_VERCEL_TEAM:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_VERCEL_PROJECT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_VERCEL_PROJECT_ID:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_ENVIRONMENT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_BRANCH:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_SUPABASE_REF:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_SOURCE_IDENTITY:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_PREFLIGHT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_PRODUCTION_IDENTITY_EXACT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_SUPABASE_URL_EXACT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_CREDENTIAL_EXACT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_EXIT_CODE:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_CREDENTIAL_KIND:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_PROVENANCE:-}" ]]; then
+  printf 'HOLD_BINDING_CLOSE_EVIDENCE_MISSING\n' >&2
+  exit 1
+fi
+if [[ "$M55_R8_BINDING_CLOSE_SOURCE_IDENTITY" != 'GREEN' \
+   || "$M55_R8_BINDING_CLOSE_PREFLIGHT" != 'GREEN' \
+   || "$M55_R8_BINDING_CLOSE_PRODUCTION_IDENTITY_EXACT" != 'true' \
+   || "$M55_R8_BINDING_CLOSE_SUPABASE_URL_EXACT" != 'true' \
+   || "$M55_R8_BINDING_CLOSE_CREDENTIAL_EXACT" != 'true' \
+   || "$M55_R8_BINDING_CLOSE_EXIT_CODE" != '0' \
+   || "$M55_R8_BINDING_CLOSE_CREDENTIAL_KIND" != 'LEGACY_SERVICE_ROLE' ]]; then
+  printf 'HOLD_BINDING_CLOSE_RESULT_NOT_GREEN\n' >&2
+  exit 1
+fi
+if [[ "$M55_R8_BINDING_CLOSE_DEPLOYMENT_ID" != 'dpl_6qjkR9SVoPUki24ujDUFBABGtZru' \
+   || "$M55_R8_BINDING_CLOSE_COMMIT" != '11b086fc8d5466ea11435c746171b73de0515355' \
+   || "$M55_R8_BINDING_CLOSE_HOSTNAME" != 'm55-webv2-9nffj6uae-m55-official.vercel.app' \
+   || "$M55_R8_BINDING_CLOSE_CANONICAL_ALIAS" != 'm-55.jp' \
+   || "$M55_R8_BINDING_CLOSE_VERCEL_TEAM" != 'm55-official' \
+   || "$M55_R8_BINDING_CLOSE_VERCEL_PROJECT" != 'm55-webv2' \
+   || "$M55_R8_BINDING_CLOSE_VERCEL_PROJECT_ID" != 'prj_xV9X6WGhIkBoowsrak8qQPJVJJbX' \
+   || "$M55_R8_BINDING_CLOSE_ENVIRONMENT" != 'production' \
+   || "$M55_R8_BINDING_CLOSE_BRANCH" != 'main' \
+   || "$M55_R8_BINDING_CLOSE_SUPABASE_REF" != 'hsdxixvoijuujhpyxgdo' \
+   || "$M55_R8_BINDING_CLOSE_PROVENANCE" != 'HUMAN_TERMINAL_ACTUAL_EXECUTION_GPT_SCREENSHOT_GITHUB_VERCEL_IDENTITY' ]]; then
+  printf 'HOLD_BINDING_CLOSE_EVIDENCE_MISMATCH\n' >&2
+  exit 1
+fi
+if [[ -z "${M55_R8_FRESH_BINDING_DEPLOYMENT_ID:-}" \
+   || -z "${M55_R8_FRESH_BINDING_COMMIT:-}" \
+   || -z "${M55_R8_FRESH_BINDING_HOSTNAME:-}" \
+   || -z "${M55_R8_FRESH_BINDING_CANONICAL_ALIAS:-}" \
+   || -z "${M55_R8_FRESH_BINDING_VERCEL_TEAM:-}" \
+   || -z "${M55_R8_FRESH_BINDING_VERCEL_PROJECT:-}" \
+   || -z "${M55_R8_FRESH_BINDING_VERCEL_PROJECT_ID:-}" \
+   || -z "${M55_R8_FRESH_BINDING_ENVIRONMENT:-}" \
+   || -z "${M55_R8_FRESH_BINDING_BRANCH:-}" \
+   || -z "${M55_R8_FRESH_BINDING_SUPABASE_REF:-}" ]]; then
+  printf 'HOLD_FRESH_IDENTITY_UNCONFIRMED\n' >&2
+  exit 1
+fi
+if [[ "$M55_R8_FRESH_BINDING_DEPLOYMENT_ID" != 'dpl_6qjkR9SVoPUki24ujDUFBABGtZru' \
+   || "$M55_R8_FRESH_BINDING_COMMIT" != '11b086fc8d5466ea11435c746171b73de0515355' \
+   || "$M55_R8_FRESH_BINDING_HOSTNAME" != 'm55-webv2-9nffj6uae-m55-official.vercel.app' \
+   || "$M55_R8_FRESH_BINDING_CANONICAL_ALIAS" != 'm-55.jp' \
+   || "$M55_R8_FRESH_BINDING_VERCEL_TEAM" != 'm55-official' \
+   || "$M55_R8_FRESH_BINDING_VERCEL_PROJECT" != 'm55-webv2' \
+   || "$M55_R8_FRESH_BINDING_VERCEL_PROJECT_ID" != 'prj_xV9X6WGhIkBoowsrak8qQPJVJJbX' \
+   || "$M55_R8_FRESH_BINDING_ENVIRONMENT" != 'production' \
+   || "$M55_R8_FRESH_BINDING_BRANCH" != 'main' \
+   || "$M55_R8_FRESH_BINDING_SUPABASE_REF" != 'hsdxixvoijuujhpyxgdo' \
+   || "$M55_R8_FRESH_BINDING_DEPLOYMENT_ID" != "$M55_R8_BINDING_CLOSE_DEPLOYMENT_ID" \
+   || "$M55_R8_FRESH_BINDING_COMMIT" != "$M55_R8_BINDING_CLOSE_COMMIT" \
+   || "$M55_R8_FRESH_BINDING_HOSTNAME" != "$M55_R8_BINDING_CLOSE_HOSTNAME" \
+   || "$M55_R8_FRESH_BINDING_ENVIRONMENT" != "$M55_R8_BINDING_CLOSE_ENVIRONMENT" \
+   || "$M55_R8_FRESH_BINDING_SUPABASE_REF" != "$M55_R8_BINDING_CLOSE_SUPABASE_REF" ]]; then
+  printf 'HOLD_FRESH_IDENTITY_UNCONFIRMED\n' >&2
+  exit 1
+fi
+if [[ -z "${M55_R8_PROVIDER_PRODUCTION_STEP_GO:-}" \
+   || "$M55_R8_PROVIDER_PRODUCTION_STEP_GO" != 'STEP_3_P2_APPLY' ]]; then
+  printf 'HOLD_PRODUCTION_STEP_GO_MISSING\n' >&2
+  exit 1
+fi
+# Citation text and static pins are not Fresh Production proof.
+# Binding close consumption is not Production preapply or apply approval.
+printf 'BINDING_CLOSE_CONSUMED\n'
+SQL_BASE="$(git rev-parse --show-toplevel)/scripts/sql/production/r8"
+PSQL_BIN="/opt/homebrew/opt/libpq/bin/psql"
+unset PGHOST PGPORT PGUSER PGPASSWORD PGDATABASE PGSSLMODE PGSSLROOTCERT PGPASSFILE
+unset M55_R8_CONNECTION_SYNTAX_PROBE M55_R8_TEST_HARNESS M55_R8_PASSFILE M55_R8_PASSFILE_OWNED M55_R8_CA_FILE M55_R8_PSQL_CONN_ARGS M55_R8_PGOPTIONS
+umask 077
+source "$SQL_BASE/m55_r8_prod_execution_connection_acquire_v1.sh"
+if ! m55_r8_prod_reject_inherited_connection_state; then
+  exit 6
+fi
+LOG_FILE="$(mktemp -t m55_r8_step.XXXXXX)" || { printf 'HOLD_LOG_MKTEMP_FAILED\n' >&2; exit 8; }
+chmod 600 "$LOG_FILE" || true
+cleanup_step() {
+  m55_r8_prod_finalize_step_cleanup || true
+  rm -f -- "$LOG_FILE"
+}
+trap cleanup_step EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM HUP
+# KEY: copy from Mac Passwords, then Enter when prompted.
+if ! m55_r8_prod_acquire_pg_connection apply m55_r8_provider_p2_apply; then
+  printf 'HOLD_CREDENTIAL_ACQUISITION_FAILED\n' >&2
+  exit 5
+fi
+set +e
+set -o pipefail
+if [[ -n "${M55_R8_PGOPTIONS:-}" ]]; then
+  env -i PATH="/opt/homebrew/opt/libpq/bin:/usr/bin:/bin" \
+    PGPASSFILE="$M55_R8_PASSFILE" \
+    PGSSLROOTCERT="$M55_R8_CA_FILE" \
+    PGOPTIONS="$M55_R8_PGOPTIONS" \
+    "$PSQL_BIN" -X -w -v ON_ERROR_STOP=1 --pset=pager=off \
+    "$M55_R8_PSQL_CONN_ARGS" -v m55_r8_provider_binding_gate=RESOLVED -v m55_r8_provider_binding_evidence_ref="$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" -v m55_r8_provider_target_ref=hsdxixvoijuujhpyxgdo -v m55_r8_provider_apply_go=P2 \
+    -f "$SQL_BASE/m55_r8_prod_provider_p2_apply_v1.sql" \
+    2>&1 | tee "$LOG_FILE"
+else
+  env -i PATH="/opt/homebrew/opt/libpq/bin:/usr/bin:/bin" \
+    PGPASSFILE="$M55_R8_PASSFILE" \
+    PGSSLROOTCERT="$M55_R8_CA_FILE" \
+    "$PSQL_BIN" -X -w -v ON_ERROR_STOP=1 --pset=pager=off \
+    "$M55_R8_PSQL_CONN_ARGS" -v m55_r8_provider_binding_gate=RESOLVED -v m55_r8_provider_binding_evidence_ref="$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" -v m55_r8_provider_target_ref=hsdxixvoijuujhpyxgdo -v m55_r8_provider_apply_go=P2 \
+    -f "$SQL_BASE/m55_r8_prod_provider_p2_apply_v1.sql" \
+    2>&1 | tee "$LOG_FILE"
+fi
+_m55_r8_pipestatus=("${PIPESTATUS[@]}")
+PSQL_EXIT="${_m55_r8_pipestatus[0]:-99}"
+TEE_EXIT="${_m55_r8_pipestatus[1]:-99}"
+set -e
+if [[ "$PSQL_EXIT" -ne 0 || "$TEE_EXIT" -ne 0 ]]; then
+  m55_r8_prod_preserve_step_evidence "$LOG_FILE" "STOP_PSQL_TEE psql=$PSQL_EXIT tee=$TEE_EXIT" || true
+  printf 'STOP_PSQL_TEE psql=%s tee=%s\n' "$PSQL_EXIT" "$TEE_EXIT" >&2
+  exit 7
+fi
+if ! grep -E '^COMMIT$' "$LOG_FILE" >/dev/null; then
+  m55_r8_prod_preserve_step_evidence "$LOG_FILE" "HOLD_NO_DEFINITIVE_COMMIT_ACK" || true
+  printf 'HOLD_NO_DEFINITIVE_COMMIT_ACK\n' >&2
+  exit 3
+fi
+
+m55_r8_prod_finalize_step_cleanup || exit 9
+#
+# Step 4 (readonly AFTER_P2):
+cd "$(git rev-parse --show-toplevel)" || exit 1
+if ! shasum -a 256 -c scripts/sql/production/r8/m55_r8_prod_provider_p1_p2_sql_sha256_v1.txt; then
+  printf 'HOLD_SHA256_MISMATCH\n' >&2
+  exit 1
+fi
+ACQUIRE_SHA_EXPECTED='aaa1bc2b65faae664ad246c8fb1d62c00066c8e6dafbfa25a190d0fbf3a829e6'
+ACQUIRE_SHA_ACTUAL="$(shasum -a 256 scripts/sql/production/r8/m55_r8_prod_execution_connection_acquire_v1.sh | awk '{print $1}')"
+if [[ -z "$ACQUIRE_SHA_ACTUAL" || "$ACQUIRE_SHA_ACTUAL" != "$ACQUIRE_SHA_EXPECTED" ]]; then
+  printf 'HOLD_ACQUIRE_SCRIPT_SHA256_MISMATCH\n' >&2
+  exit 1
+fi
+if [[ -z "${M55_R8_PROVIDER_BINDING_EVIDENCE_REF:-}" ]]; then
+  printf 'HOLD_BINDING_EVIDENCE_REF_UNSET\n' >&2
+  exit 1
+fi
+if [[ "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == *'<'* || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == *'>'* \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == '<BINDING_CLOSE_EVIDENCE_ID>' \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == '<INDEPENDENT_BINDING_CLOSE_EVIDENCE_ID>' ]]; then
+  printf 'HOLD_BINDING_EVIDENCE_PLACEHOLDER_UNSUBSTITUTED\n' >&2
+  exit 1
+fi
+if [[ "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == 'RESOLVED' \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == 'UNKNOWN' \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == 'YES' \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == 'TRUE' \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == '1' \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == LOCAL_* \
+   || ${#M55_R8_PROVIDER_BINDING_EVIDENCE_REF} -lt 16 \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" != 'M55_R8_BINDING_CLOSE_dpl_6qjkR9SVoPUki24ujDUFBABGtZru' ]]; then
+  printf 'HOLD_BINDING_EVIDENCE_REF_NOT_INDEPENDENT_CITATION\n' >&2
+  exit 1
+fi
+# Static pins are not Fresh runtime proof. Structured close evidence and separate Fresh identity are required.
+if [[ -z "${M55_R8_BINDING_CLOSE_DEPLOYMENT_ID:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_COMMIT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_HOSTNAME:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_CANONICAL_ALIAS:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_VERCEL_TEAM:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_VERCEL_PROJECT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_VERCEL_PROJECT_ID:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_ENVIRONMENT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_BRANCH:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_SUPABASE_REF:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_SOURCE_IDENTITY:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_PREFLIGHT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_PRODUCTION_IDENTITY_EXACT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_SUPABASE_URL_EXACT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_CREDENTIAL_EXACT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_EXIT_CODE:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_CREDENTIAL_KIND:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_PROVENANCE:-}" ]]; then
+  printf 'HOLD_BINDING_CLOSE_EVIDENCE_MISSING\n' >&2
+  exit 1
+fi
+if [[ "$M55_R8_BINDING_CLOSE_SOURCE_IDENTITY" != 'GREEN' \
+   || "$M55_R8_BINDING_CLOSE_PREFLIGHT" != 'GREEN' \
+   || "$M55_R8_BINDING_CLOSE_PRODUCTION_IDENTITY_EXACT" != 'true' \
+   || "$M55_R8_BINDING_CLOSE_SUPABASE_URL_EXACT" != 'true' \
+   || "$M55_R8_BINDING_CLOSE_CREDENTIAL_EXACT" != 'true' \
+   || "$M55_R8_BINDING_CLOSE_EXIT_CODE" != '0' \
+   || "$M55_R8_BINDING_CLOSE_CREDENTIAL_KIND" != 'LEGACY_SERVICE_ROLE' ]]; then
+  printf 'HOLD_BINDING_CLOSE_RESULT_NOT_GREEN\n' >&2
+  exit 1
+fi
+if [[ "$M55_R8_BINDING_CLOSE_DEPLOYMENT_ID" != 'dpl_6qjkR9SVoPUki24ujDUFBABGtZru' \
+   || "$M55_R8_BINDING_CLOSE_COMMIT" != '11b086fc8d5466ea11435c746171b73de0515355' \
+   || "$M55_R8_BINDING_CLOSE_HOSTNAME" != 'm55-webv2-9nffj6uae-m55-official.vercel.app' \
+   || "$M55_R8_BINDING_CLOSE_CANONICAL_ALIAS" != 'm-55.jp' \
+   || "$M55_R8_BINDING_CLOSE_VERCEL_TEAM" != 'm55-official' \
+   || "$M55_R8_BINDING_CLOSE_VERCEL_PROJECT" != 'm55-webv2' \
+   || "$M55_R8_BINDING_CLOSE_VERCEL_PROJECT_ID" != 'prj_xV9X6WGhIkBoowsrak8qQPJVJJbX' \
+   || "$M55_R8_BINDING_CLOSE_ENVIRONMENT" != 'production' \
+   || "$M55_R8_BINDING_CLOSE_BRANCH" != 'main' \
+   || "$M55_R8_BINDING_CLOSE_SUPABASE_REF" != 'hsdxixvoijuujhpyxgdo' \
+   || "$M55_R8_BINDING_CLOSE_PROVENANCE" != 'HUMAN_TERMINAL_ACTUAL_EXECUTION_GPT_SCREENSHOT_GITHUB_VERCEL_IDENTITY' ]]; then
+  printf 'HOLD_BINDING_CLOSE_EVIDENCE_MISMATCH\n' >&2
+  exit 1
+fi
+if [[ -z "${M55_R8_FRESH_BINDING_DEPLOYMENT_ID:-}" \
+   || -z "${M55_R8_FRESH_BINDING_COMMIT:-}" \
+   || -z "${M55_R8_FRESH_BINDING_HOSTNAME:-}" \
+   || -z "${M55_R8_FRESH_BINDING_CANONICAL_ALIAS:-}" \
+   || -z "${M55_R8_FRESH_BINDING_VERCEL_TEAM:-}" \
+   || -z "${M55_R8_FRESH_BINDING_VERCEL_PROJECT:-}" \
+   || -z "${M55_R8_FRESH_BINDING_VERCEL_PROJECT_ID:-}" \
+   || -z "${M55_R8_FRESH_BINDING_ENVIRONMENT:-}" \
+   || -z "${M55_R8_FRESH_BINDING_BRANCH:-}" \
+   || -z "${M55_R8_FRESH_BINDING_SUPABASE_REF:-}" ]]; then
+  printf 'HOLD_FRESH_IDENTITY_UNCONFIRMED\n' >&2
+  exit 1
+fi
+if [[ "$M55_R8_FRESH_BINDING_DEPLOYMENT_ID" != 'dpl_6qjkR9SVoPUki24ujDUFBABGtZru' \
+   || "$M55_R8_FRESH_BINDING_COMMIT" != '11b086fc8d5466ea11435c746171b73de0515355' \
+   || "$M55_R8_FRESH_BINDING_HOSTNAME" != 'm55-webv2-9nffj6uae-m55-official.vercel.app' \
+   || "$M55_R8_FRESH_BINDING_CANONICAL_ALIAS" != 'm-55.jp' \
+   || "$M55_R8_FRESH_BINDING_VERCEL_TEAM" != 'm55-official' \
+   || "$M55_R8_FRESH_BINDING_VERCEL_PROJECT" != 'm55-webv2' \
+   || "$M55_R8_FRESH_BINDING_VERCEL_PROJECT_ID" != 'prj_xV9X6WGhIkBoowsrak8qQPJVJJbX' \
+   || "$M55_R8_FRESH_BINDING_ENVIRONMENT" != 'production' \
+   || "$M55_R8_FRESH_BINDING_BRANCH" != 'main' \
+   || "$M55_R8_FRESH_BINDING_SUPABASE_REF" != 'hsdxixvoijuujhpyxgdo' \
+   || "$M55_R8_FRESH_BINDING_DEPLOYMENT_ID" != "$M55_R8_BINDING_CLOSE_DEPLOYMENT_ID" \
+   || "$M55_R8_FRESH_BINDING_COMMIT" != "$M55_R8_BINDING_CLOSE_COMMIT" \
+   || "$M55_R8_FRESH_BINDING_HOSTNAME" != "$M55_R8_BINDING_CLOSE_HOSTNAME" \
+   || "$M55_R8_FRESH_BINDING_ENVIRONMENT" != "$M55_R8_BINDING_CLOSE_ENVIRONMENT" \
+   || "$M55_R8_FRESH_BINDING_SUPABASE_REF" != "$M55_R8_BINDING_CLOSE_SUPABASE_REF" ]]; then
+  printf 'HOLD_FRESH_IDENTITY_UNCONFIRMED\n' >&2
+  exit 1
+fi
+if [[ -z "${M55_R8_PROVIDER_PRODUCTION_STEP_GO:-}" \
+   || "$M55_R8_PROVIDER_PRODUCTION_STEP_GO" != 'STEP_4_AFTER_P2' ]]; then
+  printf 'HOLD_PRODUCTION_STEP_GO_MISSING\n' >&2
+  exit 1
+fi
+# Citation text and static pins are not Fresh Production proof.
+# Binding close consumption is not Production preapply or apply approval.
+printf 'BINDING_CLOSE_CONSUMED\n'
+SQL_BASE="$(git rev-parse --show-toplevel)/scripts/sql/production/r8"
+PSQL_BIN="/opt/homebrew/opt/libpq/bin/psql"
+unset PGHOST PGPORT PGUSER PGPASSWORD PGDATABASE PGSSLMODE PGSSLROOTCERT PGPASSFILE
+unset M55_R8_CONNECTION_SYNTAX_PROBE M55_R8_TEST_HARNESS M55_R8_PASSFILE M55_R8_PASSFILE_OWNED M55_R8_CA_FILE M55_R8_PSQL_CONN_ARGS M55_R8_PGOPTIONS
+umask 077
+source "$SQL_BASE/m55_r8_prod_execution_connection_acquire_v1.sh"
+if ! m55_r8_prod_reject_inherited_connection_state; then
+  exit 6
+fi
+LOG_FILE="$(mktemp -t m55_r8_step.XXXXXX)" || { printf 'HOLD_LOG_MKTEMP_FAILED\n' >&2; exit 8; }
+chmod 600 "$LOG_FILE" || true
+cleanup_step() {
+  m55_r8_prod_finalize_step_cleanup || true
+  rm -f -- "$LOG_FILE"
+}
+trap cleanup_step EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM HUP
+# KEY: copy from Mac Passwords, then Enter when prompted.
+if ! m55_r8_prod_acquire_pg_connection readonly m55_r8_provider_p1_p2_postcheck_after_p2; then
+  printf 'HOLD_CREDENTIAL_ACQUISITION_FAILED\n' >&2
+  exit 5
+fi
+set +e
+set -o pipefail
+if [[ -n "${M55_R8_PGOPTIONS:-}" ]]; then
+  env -i PATH="/opt/homebrew/opt/libpq/bin:/usr/bin:/bin" \
+    PGPASSFILE="$M55_R8_PASSFILE" \
+    PGSSLROOTCERT="$M55_R8_CA_FILE" \
+    PGOPTIONS="$M55_R8_PGOPTIONS" \
+    "$PSQL_BIN" -X -w -v ON_ERROR_STOP=1 --pset=pager=off \
+    "$M55_R8_PSQL_CONN_ARGS" -v m55_r8_provider_postcheck_phase=AFTER_P2 \
+    -f "$SQL_BASE/m55_r8_prod_provider_p1_p2_postcheck_readonly_v1.sql" \
+    2>&1 | tee "$LOG_FILE"
+else
+  env -i PATH="/opt/homebrew/opt/libpq/bin:/usr/bin:/bin" \
+    PGPASSFILE="$M55_R8_PASSFILE" \
+    PGSSLROOTCERT="$M55_R8_CA_FILE" \
+    "$PSQL_BIN" -X -w -v ON_ERROR_STOP=1 --pset=pager=off \
+    "$M55_R8_PSQL_CONN_ARGS" -v m55_r8_provider_postcheck_phase=AFTER_P2 \
+    -f "$SQL_BASE/m55_r8_prod_provider_p1_p2_postcheck_readonly_v1.sql" \
+    2>&1 | tee "$LOG_FILE"
+fi
+_m55_r8_pipestatus=("${PIPESTATUS[@]}")
+PSQL_EXIT="${_m55_r8_pipestatus[0]:-99}"
+TEE_EXIT="${_m55_r8_pipestatus[1]:-99}"
+set -e
+if [[ "$PSQL_EXIT" -ne 0 || "$TEE_EXIT" -ne 0 ]]; then
+  m55_r8_prod_preserve_step_evidence "$LOG_FILE" "STOP_PSQL_TEE psql=$PSQL_EXIT tee=$TEE_EXIT" || true
+  printf 'STOP_PSQL_TEE psql=%s tee=%s\n' "$PSQL_EXIT" "$TEE_EXIT" >&2
+  exit 7
+fi
+
+if ! grep -E 'M55_R8_POSTCHECK_VERDICT: PASS' "$LOG_FILE" >/dev/null; then
+  m55_r8_prod_preserve_step_evidence "$LOG_FILE" "HOLD_POSTCHECK_VERDICT_NOT_PASS" || true
+  printf 'HOLD_POSTCHECK_VERDICT_NOT_PASS\n' >&2
+  exit 4
+fi
+m55_r8_prod_finalize_step_cleanup || exit 9
+#
+# Bounded local validation: node scripts/sql/production/r8/m55_r8_prod_provider_p1_p2_local_validation_v1.mjs

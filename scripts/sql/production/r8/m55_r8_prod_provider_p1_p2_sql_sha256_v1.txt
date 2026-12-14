@@ -1,0 +1,9 @@
+# P1/P2 provider SQL SHA-256 (bind before Production execution) m55.r8.provider-p1-p2.packet.final
+# sha_bind_working_directory: repository_root
+# Run from repository root:
+#   shasum -a 256 -c scripts/sql/production/r8/m55_r8_prod_provider_p1_p2_sql_sha256_v1.txt
+# binding_gate=RESOLVED alone is insufficient; binding_evidence_ref must cite independent close evidence.
+002d1521abf03ef755edcd206ce239762115646d6bc21d4c4f83ab9e1c9aa63b  scripts/sql/production/r8/m55_r8_prod_provider_p1_p2_preapply_readonly_v1.sql
+70a2ce0ff673d31be4bd5a2e7859ab09a50b719653840e3bd3eb721e090165ab  scripts/sql/production/r8/m55_r8_prod_provider_p1_apply_v1.sql
+d797065916815daafb3139e8fd001e82ceb7325999449189e9ea385e50a958d6  scripts/sql/production/r8/m55_r8_prod_provider_p2_apply_v1.sql
+41ead558d2ee83ec70641449f71760d379793a80d98854bfec6024c39a4e03f5  scripts/sql/production/r8/m55_r8_prod_provider_p1_p2_postcheck_readonly_v1.sql
