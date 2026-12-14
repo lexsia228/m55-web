@@ -6237,6 +6237,85 @@ describe('pair p5 HTTP route reuse and cutover mechanism inventory', () => {
     }
   });
 
+  it('141. initial observation reports only safe pre-connect diagnostics through the CLI', async (t) => {
+    const { runPairProductionHumanExecutorCli } = await import('./m55_pair_production_human_executor.ts');
+    const { tmpdir } = await import('node:os');
+    const output = join(tmpdir(), `m55-transport-diagnostic-${randomUUID()}.json`);
+    const featureHead = PAIR_P5_REVIEW_BASELINE_FEATURE_HEAD_PIN;
+    const privateText = 'synthetic private diagnostic data';
+    const coded = (code: string) => Object.assign(new Error(privateText), {
+      code, detail: privateText, cause: new Error(privateText),
+    });
+    const hostile = new Proxy(new Error(privateText), {
+      getOwnPropertyDescriptor() { throw new Error(privateText); },
+    });
+    let accessorRead = false;
+    const accessor = Object.defineProperty(new Error('HOLD_CREDENTIAL_METHOD_INVALID'), 'code', {
+      get() { accessorRead = true; return '28P01'; },
+    });
+    const cases = [
+      [new Error('HOLD_CREDENTIAL_METHOD_INVALID'), 'CLIENT_INITIALIZATION', true],
+      [coded('ERR_MODULE_NOT_FOUND'), 'CLIENT_INITIALIZATION', false],
+      [new Error('HOLD_CREDENTIAL_METHOD_INVALID'), 'AMBIENT_GUARD', false],
+      [coded('28P01'), 'AUTHENTICATION', false],
+      [coded('ENOTFOUND'), 'DNS', false],
+      [coded('ECONNREFUSED'), 'TCP', false],
+      [coded('ERR_TLS_CERT_ALTNAME_INVALID'), 'TLS', false],
+      [coded('ETIMEDOUT'), 'TIMEOUT', false],
+      [new Error('timeout expired'), 'TIMEOUT', false],
+      [coded(privateText), 'UNKNOWN', false],
+      [new Error('timeout expired ' + privateText), 'UNKNOWN', false],
+      [{ code: '28P01' }, 'UNKNOWN', false],
+      [null, 'UNKNOWN', false],
+      [hostile, 'UNKNOWN', false],
+      [accessor, 'UNKNOWN', false],
+    ] as const;
+    for (const [error, diagnostic, failInitialization] of cases) {
+      const client = new FakeExecutionPgClient({
+        host: PAIR_PRODUCTION_SESSION_POOLER_HOST, port: 5432, database: 'postgres',
+        user: PAIR_PRODUCTION_CONNECTION_USER, password: 'synthetic-only', sslmode: 'require',
+        tlsCaPem: pairProductionTestPinnedCaPem(), tlsTrustProfile: TLS_TRUST_PROFILE,
+        tlsServerName: PAIR_PRODUCTION_SESSION_POOLER_HOST, connectionTimeoutMillis: 1000,
+      });
+      client.connect = async () => { client.calls.push('connect'); throw error; };
+      const released: boolean[] = [];
+      const acquire = async () => {
+        const result = await acquireSecureStdinConnectionConfig({
+          readBytes: () => pairProductionTestStdinConfig(PAIR_PRODUCTION_SESSION_POOLER_HOST, PAIR_PRODUCTION_CONNECTION_USER),
+        });
+        assert.ok(result.ok);
+        const index = released.push(false) - 1;
+        return { ...result, cleanup() { result.cleanup(); released[index] = true; } };
+      };
+      const chunks: string[] = [];
+      const stdout = t.mock.method(process.stdout, 'write', (chunk: string) => { chunks.push(chunk); return true; });
+      try {
+        const status = await runPairProductionHumanExecutorCli([
+          'observe', '--initial-read-only-observation', '--human-production-read-only-session-authorized',
+          '--approved-feature-head', featureHead,
+          '--observed-production-deployment-commit', PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT,
+          '--pair-apply-observation-output', output,
+        ], {
+          gitHead: () => featureHead, synthetic_local_proof: true, acquireCredentials: acquire,
+          createClient: () => { if (failInitialization) throw error; return client; },
+        });
+        assert.equal(status, 1);
+      } finally {
+        stdout.mock.restore();
+      }
+      assert.deepEqual(JSON.parse(chunks.join('')), {
+        ok: false, live_socket_opened: false,
+        failed_flags: ['HOLD_PAIR_PRODUCTION_LIVE_TRANSPORT_FAILURE', 'HOLD_PAIR_INITIAL_OBSERVATION_TRANSPORT_' + diagnostic],
+      });
+      assert.deepEqual(client.calls, failInitialization ? [] : ['connect', 'close']);
+      assert.deepEqual(client.queries, []);
+      assert.equal(released.length, 2);
+      assert.equal(released[1], true);
+      assert.equal(existsSync(output), false);
+    }
+    assert.equal(accessorRead, false);
+  });
+
   it('139. initial read-only bootstrap exports evidence and cannot apply', async (t) => {
     const featureHead = PAIR_P5_REVIEW_BASELINE_FEATURE_HEAD_PIN;
     const sessionId = 'sess-cli-bootstrap-139';

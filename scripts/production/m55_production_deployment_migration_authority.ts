@@ -5311,6 +5311,57 @@ async function runPairProductionObservationSqlOnClient(
   }
 }
 
+// Use only own data properties and fixed output literals. Never read nested error details.
+function classifyPairInitialObservationTransportFailure(error: unknown, connectStarted: boolean): string {
+  const unknown = 'HOLD_PAIR_INITIAL_OBSERVATION_TRANSPORT_UNKNOWN';
+  try {
+    if (!(error instanceof Error)) return unknown;
+    const code = Object.getOwnPropertyDescriptor(error, 'code');
+    if (!code) {
+      const message = Object.getOwnPropertyDescriptor(error, 'message')?.value;
+      if (message === 'HOLD_CREDENTIAL_METHOD_INVALID') {
+        return connectStarted
+          ? 'HOLD_PAIR_INITIAL_OBSERVATION_TRANSPORT_AMBIENT_GUARD'
+          : 'HOLD_PAIR_INITIAL_OBSERVATION_TRANSPORT_CLIENT_INITIALIZATION';
+      }
+      if (connectStarted && message === 'timeout expired') {
+        return 'HOLD_PAIR_INITIAL_OBSERVATION_TRANSPORT_TIMEOUT';
+      }
+      return unknown;
+    }
+    if (!connectStarted) return unknown;
+    switch (code.value) {
+      case 'ERR_MODULE_NOT_FOUND':
+      case 'MODULE_NOT_FOUND':
+        return 'HOLD_PAIR_INITIAL_OBSERVATION_TRANSPORT_CLIENT_INITIALIZATION';
+      case '28P01':
+      case '28000':
+        return 'HOLD_PAIR_INITIAL_OBSERVATION_TRANSPORT_AUTHENTICATION';
+      case 'ENOTFOUND':
+      case 'EAI_AGAIN':
+        return 'HOLD_PAIR_INITIAL_OBSERVATION_TRANSPORT_DNS';
+      case 'ECONNREFUSED':
+      case 'ECONNRESET':
+      case 'EHOSTUNREACH':
+      case 'ENETUNREACH':
+        return 'HOLD_PAIR_INITIAL_OBSERVATION_TRANSPORT_TCP';
+      case 'ERR_TLS_CERT_ALTNAME_INVALID':
+      case 'UNABLE_TO_VERIFY_LEAF_SIGNATURE':
+      case 'UNABLE_TO_GET_ISSUER_CERT_LOCALLY':
+      case 'SELF_SIGNED_CERT_IN_CHAIN':
+      case 'DEPTH_ZERO_SELF_SIGNED_CERT':
+      case 'CERT_HAS_EXPIRED':
+        return 'HOLD_PAIR_INITIAL_OBSERVATION_TRANSPORT_TLS';
+      case 'ETIMEDOUT':
+        return 'HOLD_PAIR_INITIAL_OBSERVATION_TRANSPORT_TIMEOUT';
+      default:
+        return unknown;
+    }
+  } catch {
+    return unknown;
+  }
+}
+
 /**
  * Production observation seal from the real Session-pooler transport only.
  * Mock / caller-supplied rows cannot register a Production seal.
@@ -5392,6 +5443,7 @@ export async function sealPairProductionObservationViaLiveTransport(input: {
     failed.push('HOLD_PAIR_INJECTED_CLIENT_CANNOT_ISSUE_PRODUCTION_TRUST');
     return { ok: false, session: null, failed_flags: [...new Set(failed)], live_socket_opened: false };
   }
+  let connectStarted = false;
   try {
     const secrets = input.acquisition.releaseConnectionSecrets();
     const endpointFlags = classifyPairProductionEndpoint(secrets);
@@ -5409,6 +5461,7 @@ export async function sealPairProductionObservationViaLiveTransport(input: {
       };
     }
     client = createClient(built.config);
+    connectStarted = true;
     await client.connect();
     live_socket_opened = true;
     input.connect_plan.live_connect_invoked = true;
@@ -5494,11 +5547,15 @@ export async function sealPairProductionObservationViaLiveTransport(input: {
     };
     PAIR_PRODUCTION_SEALED_SESSIONS.add(sealedSession);
     return { ok: true, session: sealedSession };
-  } catch {
+  } catch (error) {
+    failed.push('HOLD_PAIR_PRODUCTION_LIVE_TRANSPORT_FAILURE');
+    if (initialObservation && !live_socket_opened) {
+      failed.push(classifyPairInitialObservationTransportFailure(error, connectStarted));
+    }
     return {
       ok: false,
       session: null,
-      failed_flags: [...new Set([...failed, 'HOLD_PAIR_PRODUCTION_LIVE_TRANSPORT_FAILURE'])],
+      failed_flags: [...new Set(failed)],
       live_socket_opened,
     };
   } finally {
