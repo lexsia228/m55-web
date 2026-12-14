@@ -33,6 +33,24 @@ export function git(...args) {
   if (result.status !== 0) return null;
   return result.stdout.trim();
 }
+const M55_REPOSITORY_IDENTITY = 'https://github.com/lexsia228/m55-web.git';
+const M55_HTTPS_ORIGIN =
+  /^https:\/\/(?:(?:[a-zA-Z0-9._~!$&'()*+,;=:-]|%[0-9a-fA-F]{2})+@)?github\.com(?::443)?\/lexsia228\/m55-web(?:\.git)?(?:[?#].*)?$/u;
+const M55_SSH_ORIGIN =
+  /^(?:ssh:\/\/(?:git@)?github\.com(?::22)?\/|(?:git@)?github\.com:)lexsia228\/m55-web(?:\.git)?$/u;
+
+// The remote selects a fixed identity. No part of it is copied into output.
+export function readRepositoryIdentity() {
+  const result = gitResult('remote', 'get-url', 'origin');
+  if (result.status !== 0) return 'unknown';
+
+  const remote = result.stdout.replace(/\r?\n$/u, '');
+  if (/[\s\\\u0000-\u001f\u007f]/u.test(remote)) return 'unknown';
+
+  return M55_HTTPS_ORIGIN.test(remote) || M55_SSH_ORIGIN.test(remote)
+    ? M55_REPOSITORY_IDENTITY
+    : 'unknown';
+}
 function read(rel) {
   return fs.readFileSync(path.join(ROOT, rel), 'utf8');
 }
@@ -114,7 +132,7 @@ function main() {
   );
 
   const context = {
-    repository: git('remote', 'get-url', 'origin') ?? 'unknown',
+    repository: readRepositoryIdentity(),
     worktree: ROOT,
     branch,
     head,

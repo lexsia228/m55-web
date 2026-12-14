@@ -20,6 +20,7 @@ import {
 import {
   git,
   parsePorcelainDirtyPaths,
+  readRepositoryIdentity,
 } from './m55-control-tower-context.mjs';
 
 export const HANDOFF_SCHEMA_VERSION = '1.0.0';
@@ -410,7 +411,7 @@ export function buildHandoff(options = {}) {
   const handoff = {
     schemaVersion: HANDOFF_SCHEMA_VERSION,
     generatedAt: new Date().toISOString(),
-    repository: git('remote', 'get-url', 'origin') ?? 'unknown',
+    repository: readRepositoryIdentity(),
     worktree: ROOT,
     branch,
     HEAD: head,
