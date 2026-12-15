@@ -8,7 +8,7 @@ import {
   R8_PRODUCTION_RUNTIME_BINDING_PUBLIC_KEY_SPKI_DER_SHA256,
 } from '../../../../lib/m55/diagnostics/r8ProductionRuntimeBindingProof.ts';
 import { spawnSync, execSync } from 'node:child_process';
-import { createHash, createPrivateKey, generateKeyPairSync, sign, verify } from 'node:crypto';
+import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign, verify } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -36,12 +36,10 @@ const FRESH_HOST = 'm55-webv2-abcdefghi-m55-official.vercel.app';
 const FRESH_EXECUTION_EVIDENCE_DOMAIN = 'm55-r8-fresh-execution-evidence-approval-v1';
 const FRESH_EXECUTION_EVIDENCE_SCHEMA = 'm55.r8.fresh-execution-evidence-approval.v1';
 const FRESH_EXECUTION_EVIDENCE_APPROVAL_MAX_TTL_MS = 86_400_000;
-const SYNTHETIC_TEST_TRUST_KEY_ID = 'm55-r8-synthetic-test-ed25519-v1';
-const SYNTHETIC_TEST_PUBLIC_KEY_SPKI_DER_SHA256 =
-  'ec69d8456730a5afb49b0037f83f9e72156b8619d77ca843c3d9d81304657a19';
-const SYNTHETIC_TEST_PRIVATE_KEY_PEM = `-----BEGIN PRIVATE KEY-----
-MC4CAQAwBQYDK2VwBCIEIAxPK+6RRnMonINeeAD5hGOG5w9Sx16UnGTbDE/MFjXX
------END PRIVATE KEY-----`;
+const FRESH_EXECUTION_EVIDENCE_MAX_PROOF_AGE_MS = 86_400_000;
+/** Human-approved signed-execution-evidence lane (PR #278); not inferred without authority. */
+const TTL_AUTHORITY_REF =
+  'm55.r8.fresh-execution-evidence-approval.v1 packet contract (86400000ms approval TTL + proof age)';
 
 const APPROVAL_KEYS = [
   'schema',
@@ -69,10 +67,119 @@ const APPROVAL_KEYS = [
   'productionStepGo',
 ];
 
+let disposableTrust;
+function createDisposableSigningTrust() {
+  const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+  const der = publicKey.export({ type: 'spki', format: 'der' });
+  const sha = createHash('sha256').update(der).digest('hex');
+  const b64 = der.toString('base64');
+  const id = `m55-r8-validation-disposable-${sha.slice(0, 16)}-v1`;
+  return { privateKey, trustRow: { id, b64, sha } };
+}
+
+function defaultDisposableTrust() {
+  if (!disposableTrust) disposableTrust = createDisposableSigningTrust();
+  return disposableTrust;
+}
+
 let otherTestKeyPair;
 function otherTestPrivateKey() {
   if (!otherTestKeyPair) otherTestKeyPair = generateKeyPairSync('ed25519');
   return otherTestKeyPair.privateKey;
+}
+
+function buildFreshExecutionVerifierNodeSource(trustRows) {
+  const trustLiteral = trustRows
+    .map((row) => `{id:'${row.id}',b64:'${row.b64}',sha:'${row.sha}'}`)
+    .join(',');
+  return `import { createHash, createPublicKey, verify } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+const DOMAIN='${FRESH_EXECUTION_EVIDENCE_DOMAIN}';
+const SCHEMA='${FRESH_EXECUTION_EVIDENCE_SCHEMA}';
+const MAX_TTL=${FRESH_EXECUTION_EVIDENCE_APPROVAL_MAX_TTL_MS};
+const MAX_PROOF_AGE=${FRESH_EXECUTION_EVIDENCE_MAX_PROOF_AGE_MS};
+const HISTORICAL_DPL='${HISTORICAL_DPL}';
+const HISTORICAL_COMMIT='${HISTORICAL_COMMIT}';
+const PINNED_TEAM='m55-official';
+const PINNED_PROJECT='m55-webv2';
+const PINNED_PROJECT_ID='prj_xV9X6WGhIkBoowsrak8qQPJVJJbX';
+const PINNED_BRANCH='main';
+const PINNED_ALIAS='m-55.jp';
+const PINNED_REF='hsdxixvoijuujhpyxgdo';
+const HOST_RE=/^m55-webv2-[a-z0-9]{9}-m55-official\\.vercel\\.app$/;
+const TRUST=[${trustLiteral}];
+const KEYS=['schema','domain','trustKeyId','trustPublicKeySpkiSha256','proofArtifactSha256','proofExecutedAtMs','independentConfirmedAtMs','approvalIssuedAtMs','approvalExpiresAtMs','vercelTeam','vercelProject','vercelProjectId','vercelTarget','deploymentId','commitSha','branch','deploymentHostname','canonicalProductionAlias','supabaseProjectRef','proofProductionIdentityExact','proofSupabaseUrlExact','proofCredentialExact','productionStepGo'];
+const fail=(m)=>{console.error(m);process.exit(1);};
+const loadKey=(b64,sha)=>{const der=Buffer.from(b64,'base64');if(createHash('sha256').update(der).digest('hex')!==sha)fail('HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH');const key=createPublicKey({key:der,type:'spki',format:'der'});if(key.asymmetricKeyType!=='ed25519')fail('HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH');return key;};
+const canonical=(obj)=>{if(!obj||typeof obj!=='object'||Array.isArray(obj))fail('HOLD_FRESH_EXECUTION_RESULT_NOT_GREEN');const seen=new Set(Object.keys(obj));for(const k of KEYS){if(!seen.has(k))fail('HOLD_FRESH_EXECUTION_RESULT_NOT_GREEN');seen.delete(k);}if(seen.size)fail('HOLD_FRESH_EXECUTION_RESULT_NOT_GREEN');const ordered={};for(const k of KEYS)ordered[k]=obj[k];return JSON.stringify(ordered);};
+const int=(v)=>typeof v==='number'&&Number.isSafeInteger(v);
+const sigOk=(v)=>typeof v==='string'&&/^[A-Za-z0-9_-]{86}$/.test(v)&&Buffer.from(v,'base64url').length===64;
+const _cli=process.argv.includes('--')?process.argv.slice(process.argv.indexOf('--')+1):process.argv.slice(1);
+const [artifactPath,approvalPath,sigPath,stepGo]=_cli;
+const env=(k)=>process.env[k]??'';
+if(!artifactPath||!approvalPath||!sigPath||!stepGo)fail('HOLD_FRESH_EXECUTION_EVIDENCE_MISSING');
+const artifact=readFileSync(artifactPath);
+if(artifact.length<1||artifact.length>2048)fail('HOLD_FRESH_EXECUTION_EVIDENCE_ARTIFACT_UNREADABLE');
+const artifactSha=createHash('sha256').update(artifact).digest('hex');
+let proof;try{proof=JSON.parse(artifact.toString('utf8').trim());}catch{fail('HOLD_FRESH_EXECUTION_RESULT_NOT_GREEN');}
+const proofRaw=JSON.stringify({deployment:proof.deployment,commit:proof.commit,productionIdentityExact:true,supabaseUrlExact:true,credentialExact:true});
+if(artifact.toString('utf8').trim()!==proofRaw||proof.productionIdentityExact!==true||proof.supabaseUrlExact!==true||proof.credentialExact!==true)fail('HOLD_FRESH_EXECUTION_RESULT_NOT_GREEN');
+const approvalRaw=readFileSync(approvalPath,'utf8').trim();
+let approvalObj;try{approvalObj=JSON.parse(approvalRaw);}catch{fail('HOLD_FRESH_EXECUTION_RESULT_NOT_GREEN');}
+if(canonical(approvalObj)!==approvalRaw)fail('HOLD_FRESH_EXECUTION_RESULT_NOT_GREEN');
+const sigRaw=readFileSync(sigPath,'utf8').trim();
+if(!sigOk(sigRaw))fail('HOLD_FRESH_EXECUTION_SIGNATURE_INVALID');
+const anchor=TRUST.find((row)=>row.id===approvalObj.trustKeyId&&row.sha===approvalObj.trustPublicKeySpkiSha256);
+if(!anchor)fail('HOLD_FRESH_EXECUTION_SIGNATURE_INVALID');
+const key=loadKey(anchor.b64,anchor.sha);
+const message=Buffer.from(JSON.stringify([DOMAIN,JSON.parse(canonical(approvalObj))]));
+if(!verify(null,message,key,Buffer.from(sigRaw,'base64url')))fail('HOLD_FRESH_EXECUTION_SIGNATURE_INVALID');
+const now=Date.now();
+const {proofExecutedAtMs,independentConfirmedAtMs,approvalIssuedAtMs,approvalExpiresAtMs}=approvalObj;
+if(!int(proofExecutedAtMs)||!int(independentConfirmedAtMs)||!int(approvalIssuedAtMs)||!int(approvalExpiresAtMs))fail('HOLD_FRESH_EXECUTION_EVIDENCE_STALE');
+if(approvalExpiresAtMs-approvalIssuedAtMs>MAX_TTL||approvalExpiresAtMs-approvalIssuedAtMs<=0)fail('HOLD_FRESH_EXECUTION_EVIDENCE_STALE');
+if(proofExecutedAtMs>now||independentConfirmedAtMs<proofExecutedAtMs||approvalIssuedAtMs<independentConfirmedAtMs||approvalExpiresAtMs<=approvalIssuedAtMs)fail('HOLD_FRESH_EXECUTION_EVIDENCE_STALE');
+if(now<approvalIssuedAtMs||now>=approvalExpiresAtMs||now-proofExecutedAtMs>MAX_PROOF_AGE)fail('HOLD_FRESH_EXECUTION_EVIDENCE_STALE');
+if(approvalObj.schema!==SCHEMA||approvalObj.domain!==DOMAIN)fail('HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH');
+if(approvalObj.proofArtifactSha256!==artifactSha)fail('HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH');
+if(approvalObj.productionStepGo!==stepGo)fail('HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH');
+if(approvalObj.deploymentId!==proof.deployment||approvalObj.commitSha!==proof.commit)fail('HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH');
+if(approvalObj.deploymentId===HISTORICAL_DPL&&approvalObj.commitSha===HISTORICAL_COMMIT)fail('HOLD_HISTORICAL_CLOSE_REUSED_AS_FRESH_EXECUTION');
+if(env('M55_R8_FRESH_VERCEL_TEAM')!==PINNED_TEAM||env('M55_R8_FRESH_VERCEL_PROJECT')!==PINNED_PROJECT||env('M55_R8_FRESH_VERCEL_PROJECT_ID')!==PINNED_PROJECT_ID||env('M55_R8_FRESH_VERCEL_TARGET')!=='production'||env('M55_R8_FRESH_BRANCH')!==PINNED_BRANCH||env('M55_R8_FRESH_CANONICAL_PRODUCTION_ALIAS')!==PINNED_ALIAS||env('M55_R8_FRESH_CANONICAL_ALIAS_BOUND')!=='true'||env('M55_R8_FRESH_SUPABASE_REF')!==PINNED_REF)fail('HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH');
+if(env('M55_R8_FRESH_DEPLOYMENT_ID')!==approvalObj.deploymentId||env('M55_R8_FRESH_COMMIT_SHA')!==approvalObj.commitSha||env('M55_R8_FRESH_DEPLOYMENT_HOSTNAME')!==approvalObj.deploymentHostname||approvalObj.vercelTeam!==PINNED_TEAM||approvalObj.vercelProject!==PINNED_PROJECT||approvalObj.vercelProjectId!==PINNED_PROJECT_ID||approvalObj.vercelTarget!=='production'||approvalObj.branch!==PINNED_BRANCH||approvalObj.canonicalProductionAlias!==PINNED_ALIAS||approvalObj.supabaseProjectRef!==PINNED_REF)fail('HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH');
+if(!/^dpl_[a-zA-Z0-9]{8,64}$/.test(approvalObj.deploymentId)||!/^[a-f0-9]{40}$/.test(approvalObj.commitSha)||!HOST_RE.test(approvalObj.deploymentHostname))fail('HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH');
+if(approvalObj.proofProductionIdentityExact!==true||approvalObj.proofSupabaseUrlExact!==true||approvalObj.proofCredentialExact!==true)fail('HOLD_FRESH_EXECUTION_RESULT_NOT_GREEN');
+console.log('FRESH_EXECUTION_EVIDENCE_VERIFIED');`;
+}
+
+function decodeEmbeddedProductionVerifierSources(humanText) {
+  const out = [];
+  for (const line of humanText.split('\n')) {
+    if (!line.includes('FRESH_VERIFY_OUT=') || !line.includes('base64 -d')) continue;
+    const b64 = line.match(/printf '%s' '([^']+)' \| base64 -d/)?.[1];
+    const stepGo = line.match(/'(STEP_[^']+)'\s+2>&1\)/)?.[1];
+    if (b64 && stepGo) {
+      out.push({ stepGo, source: Buffer.from(b64, 'base64').toString('utf8') });
+    }
+  }
+  return out;
+}
+
+function analyzeVerifierTrust(source) {
+  const trustMatch = source.match(/const TRUST=\[([\s\S]*?)\];/);
+  if (!trustMatch) return { count: 0, ids: [], syntheticCount: 0 };
+  const body = trustMatch[1];
+  const ids = [...body.matchAll(/id:'([^']+)'/g)].map((m) => m[1]);
+  const syntheticCount = ids.filter((id) => id.includes('synthetic') || id.includes('validation-disposable')).length;
+  return { count: ids.length, ids, syntheticCount };
+}
+
+function runVerifierSource(source, { artifactPath, approvalPath, signaturePath, stepGo }, extraEnv = {}) {
+  return spawnSync('node', ['--input-type=module', '-e', source, '--', artifactPath, approvalPath, signaturePath, stepGo], {
+    encoding: 'utf8',
+    cwd: REPO,
+    env: { ...process.env, ...freshMetadataEnv(), ...extraEnv },
+  });
 }
 
 const HISTORICAL_CLOSE = {
@@ -140,10 +247,20 @@ function writeSignedEvidenceBundle({
   stepGo,
   approvalOverrides = {},
   proofContent,
-  signingPrivateKey = createPrivateKey(SYNTHETIC_TEST_PRIVATE_KEY_PEM),
-  trustKeyId = SYNTHETIC_TEST_TRUST_KEY_ID,
-  trustSpkiSha = SYNTHETIC_TEST_PUBLIC_KEY_SPKI_DER_SHA256,
-}) {
+  signingPrivateKey,
+  trustKeyId,
+  trustSpkiSha,
+  trustRow,
+} = {}) {
+  const disposable = defaultDisposableTrust();
+  const resolvedTrust =
+    trustRow ??
+    ({
+      id: trustKeyId ?? disposable.trustRow.id,
+      b64: disposable.trustRow.b64,
+      sha: trustSpkiSha ?? disposable.trustRow.sha,
+    });
+  const resolvedPrivateKey = signingPrivateKey ?? disposable.privateKey;
   const artifact = writeProofArtifact(deployment, commit, { content: proofContent });
   const now = Date.now();
   const times = {
@@ -155,8 +272,8 @@ function writeSignedEvidenceBundle({
   const approvalFields = {
     schema: FRESH_EXECUTION_EVIDENCE_SCHEMA,
     domain: FRESH_EXECUTION_EVIDENCE_DOMAIN,
-    trustKeyId,
-    trustPublicKeySpkiSha256: trustSpkiSha,
+    trustKeyId: resolvedTrust.id,
+    trustPublicKeySpkiSha256: resolvedTrust.sha,
     proofArtifactSha256: artifact.hash,
     ...times,
     vercelTeam: 'm55-official',
@@ -175,12 +292,20 @@ function writeSignedEvidenceBundle({
     productionStepGo: stepGo,
     ...approvalOverrides,
   };
-  const signed = signApproval(approvalFields, signingPrivateKey);
+  const signed = signApproval(approvalFields, resolvedPrivateKey);
   const approvalPath = join(artifact.dir, 'approval.json');
   const signaturePath = join(artifact.dir, 'signature.b64url');
   writeFileSync(approvalPath, signed.approvalJson, 'utf8');
   writeFileSync(signaturePath, signed.signature, 'utf8');
-  return { artifact, approvalPath, signaturePath, approvalFields, signed };
+  return {
+    artifact,
+    approvalPath,
+    signaturePath,
+    approvalFields,
+    signed,
+    trustRow: resolvedTrust,
+    signingPrivateKey: resolvedPrivateKey,
+  };
 }
 
 function freshMetadataEnv(overrides = {}) {
@@ -317,6 +442,31 @@ function posRecord(caseId, action) {
   };
 }
 
+function runIsolationVerifier(stepGo, bundleOpts = {}, verifierStepGo = stepGo) {
+  const trust = defaultDisposableTrust();
+  const bundle = writeSignedEvidenceBundle({
+    deployment: FRESH_DPL,
+    commit: FRESH_COMMIT,
+    hostname: FRESH_HOST,
+    stepGo,
+    trustRow: trust.trustRow,
+    signingPrivateKey: trust.privateKey,
+    ...bundleOpts,
+  });
+  const source = buildFreshExecutionVerifierNodeSource([trust.trustRow]);
+  const r = runVerifierSource(
+    source,
+    {
+      artifactPath: bundle.artifact.path,
+      approvalPath: bundle.approvalPath,
+      signaturePath: bundle.signaturePath,
+      stepGo: verifierStepGo,
+    },
+    bundleOpts.freshEnvOverrides ?? {},
+  );
+  return { code: r.status ?? 1, out: `${r.stdout || ''}${r.stderr || ''}`, bundle };
+}
+
 function secretHits(text) {
   const patterns = [
     /eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/,
@@ -338,7 +488,10 @@ const result = {
     spkiDerSha256: R8_PRODUCTION_RUNTIME_BINDING_PUBLIC_KEY_SPKI_DER_SHA256,
   },
   trust_boundary:
-    'Human Ed25519 approval signs canonical payload including proofArtifactSha256; gate reads artifact once and verifies signature with pinned anchors only (no env trust-anchor override).',
+    'Production embedded verifier trusts exactly one registered Human Ed25519 anchor; disposable keys exist only in isolated validation verifier (never in Human index).',
+  ttl_authority: TTL_AUTHORITY_REF,
+  production_trust_anchor_count: 1,
+  decoded_production_verifiers: [],
   verdict: 'HOLD',
   git_head: execSync(`git -C ${JSON.stringify(REPO)} rev-parse HEAD`, { encoding: 'utf8' }).trim(),
   production_connection: false,
@@ -364,6 +517,11 @@ const result = {
 try {
   const human = readFileSync(ARTIFACTS.humanIndex, 'utf8');
   const generator = readFileSync(ARTIFACTS.generator, 'utf8');
+  const decodedProductionVerifiers = decodeEmbeddedProductionVerifierSources(human);
+  result.decoded_production_verifiers = decodedProductionVerifiers.map(({ stepGo, source }) => ({
+    stepGo,
+    trust: analyzeVerifierTrust(source),
+  }));
   const checks = [];
   const push = (name, ok, detail = '') => checks.push({ name, ok, detail });
 
@@ -439,6 +597,33 @@ try {
         (human.includes('base64 -d') && human.includes('FRESH_VERIFY_OUT'))),
   );
   push('self_declared_boolean_rejected_path', human.includes('self-declared booleans are not binding proof'));
+  const generatorTrustBody = generator.match(/const TRUST=\[([^\]]+)\]/)?.[1] ?? '';
+  push(
+    'generator_production_trust_human_only',
+    !generator.includes('SYNTHETIC_TEST') &&
+      !generator.includes('m55-r8-synthetic') &&
+      (generatorTrustBody.match(/\{id:/g) || []).length === 1 &&
+      generator.includes('HUMAN_ED25519_TRUST_KEY_ID'),
+  );
+  push(
+    'candidate_fixed_synthetic_private_key_removed',
+    !generator.includes('SYNTHETIC_TEST_PRIVATE_KEY') &&
+      !generator.includes('ec69d8456730a5afb49b0037f83f9e72156b8619d77ca843c3d9d81304657a19'),
+  );
+  push('decoded_production_verifier_step_count', decodedProductionVerifiers.length === 5);
+  for (const { stepGo, source } of decodedProductionVerifiers) {
+    const trust = analyzeVerifierTrust(source);
+    push(`decoded_verifier_${stepGo}_trust_count_1`, trust.count === 1, `count=${trust.count}`);
+    push(
+      `decoded_verifier_${stepGo}_human_anchor_only`,
+      trust.count === 1 &&
+        trust.syntheticCount === 0 &&
+        trust.ids[0] === R8_PRODUCTION_RUNTIME_BINDING_TRUST_KEY_ID &&
+        source.includes(R8_PRODUCTION_RUNTIME_BINDING_PUBLIC_KEY_SPKI_DER_SHA256),
+      trust.ids.join(','),
+    );
+    push(`decoded_verifier_${stepGo}_no_synthetic_substring`, !source.includes('m55-r8-synthetic'));
+  }
 
   result.static = { checks, ok: checks.every((c) => c.ok), count: checks.length };
   result.artifact_sha256 = Object.fromEntries(Object.entries(ARTIFACTS).map(([k, p]) => [k, sha256(p)]));
@@ -616,17 +801,14 @@ try {
   result.runtime.affected_cases.push(
     negRecord(
       'wrong_domain',
-      runSlice(
-        step0,
-        acceptedStepEnv('STEP_0_PREAPPLY', {}, { approvalOverrides: { domain: 'm55-r8-wrong-domain-v1' } }),
-      ),
+      runIsolationVerifier('STEP_0_PREAPPLY', { approvalOverrides: { domain: 'm55-r8-wrong-domain-v1' } }),
       'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH',
     ),
   );
   result.runtime.affected_cases.push(
     negRecord(
       'wrong_step_in_approval',
-      runSlice(step0, acceptedStepEnv('STEP_0_PREAPPLY', {}, { approvalOverrides: { productionStepGo: 'STEP_3_P2_APPLY' } })),
+      runIsolationVerifier('STEP_0_PREAPPLY', { approvalOverrides: { productionStepGo: 'STEP_3_P2_APPLY' } }),
       'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH',
     ),
   );
@@ -699,82 +881,61 @@ try {
   result.runtime.affected_cases.push(
     negRecord(
       'expired_approval',
-      runSlice(
-        step0,
-        acceptedStepEnv(
-          'STEP_0_PREAPPLY',
-          {},
-          {
-            approvalOverrides: {
-              approvalIssuedAtMs: now - 200_000,
-              approvalExpiresAtMs: now - 10_000,
-            },
-          },
-        ),
-      ),
+      runIsolationVerifier('STEP_0_PREAPPLY', {
+        approvalOverrides: {
+          approvalIssuedAtMs: now - 200_000,
+          approvalExpiresAtMs: now - 10_000,
+        },
+      }),
       'HOLD_FRESH_EXECUTION_EVIDENCE_STALE',
     ),
   );
   result.runtime.affected_cases.push(
     negRecord(
       'future_proof_time',
-      runSlice(step0, acceptedStepEnv('STEP_0_PREAPPLY', {}, { approvalOverrides: { proofExecutedAtMs: now + 120_000 } })),
+      runIsolationVerifier('STEP_0_PREAPPLY', { approvalOverrides: { proofExecutedAtMs: now + 120_000 } }),
       'HOLD_FRESH_EXECUTION_EVIDENCE_STALE',
     ),
   );
   result.runtime.affected_cases.push(
     negRecord(
       'invalid_time_order',
-      runSlice(
-        step0,
-        acceptedStepEnv(
-          'STEP_0_PREAPPLY',
-          {},
-          { approvalOverrides: { independentConfirmedAtMs: now - 180_000, proofExecutedAtMs: now - 60_000 } },
-        ),
-      ),
+      runIsolationVerifier('STEP_0_PREAPPLY', {
+        approvalOverrides: { independentConfirmedAtMs: now - 180_000, proofExecutedAtMs: now - 60_000 },
+      }),
       'HOLD_FRESH_EXECUTION_EVIDENCE_STALE',
     ),
   );
   result.runtime.affected_cases.push(
     negRecord(
       'historical_close_reused_as_fresh',
-      runSlice(
-        step0,
-        acceptedStepEnv('STEP_0_PREAPPLY', {
-          M55_R8_FRESH_DEPLOYMENT_ID: HISTORICAL_DPL,
-          M55_R8_FRESH_COMMIT_SHA: HISTORICAL_COMMIT,
-        }),
-      ),
+      runIsolationVerifier('STEP_0_PREAPPLY', {
+        deployment: HISTORICAL_DPL,
+        commit: HISTORICAL_COMMIT,
+        hostname: 'm55-webv2-9nffj6uae-m55-official.vercel.app',
+      }),
       'HOLD_HISTORICAL_CLOSE_REUSED_AS_FRESH_EXECUTION',
     ),
   );
   result.runtime.affected_cases.push(
     negRecord(
       'fresh_metadata_team_mismatch',
-      runSlice(step0, {
-        ...accept0,
-        M55_R8_FRESH_VERCEL_TEAM: 'wrong-team-slug',
-      }),
+      runIsolationVerifier('STEP_0_PREAPPLY', { freshEnvOverrides: { M55_R8_FRESH_VERCEL_TEAM: 'wrong-team-slug' } }),
       'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH',
     ),
   );
   result.runtime.affected_cases.push(
     negRecord(
       'fresh_preview_target',
-      runSlice(step0, {
-        ...accept0,
-        M55_R8_FRESH_VERCEL_TARGET: 'preview',
-      }),
+      runIsolationVerifier('STEP_0_PREAPPLY', { freshEnvOverrides: { M55_R8_FRESH_VERCEL_TARGET: 'preview' } }),
       'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH',
     ),
   );
   result.runtime.affected_cases.push(
     negRecord(
       'fresh_canonical_alias_mismatch',
-      runSlice(step0, {
-        ...accept0,
-        M55_R8_FRESH_CANONICAL_PRODUCTION_ALIAS: 'wrong.example.com',
+      runIsolationVerifier('STEP_0_PREAPPLY', {
+        freshEnvOverrides: { M55_R8_FRESH_CANONICAL_PRODUCTION_ALIAS: 'wrong.example.com' },
       }),
       'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH',
     ),
@@ -782,13 +943,9 @@ try {
   result.runtime.affected_cases.push(
     negRecord(
       'fresh_deployment_env_mismatch',
-      runSlice(
-        step0,
-        {
-          ...accept0,
-          M55_R8_FRESH_COMMIT_SHA: 'cccccccccccccccccccccccccccccccccccccccc',
-        },
-      ),
+      runIsolationVerifier('STEP_0_PREAPPLY', {
+        freshEnvOverrides: { M55_R8_FRESH_COMMIT_SHA: 'cccccccccccccccccccccccccccccccccccccccc' },
+      }),
       'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH',
     ),
   );
@@ -796,7 +953,7 @@ try {
     negRecord(
       'missing_production_step_go',
       runSlice(step0, Object.fromEntries(Object.entries(accept0).filter(([k]) => k !== 'M55_R8_PROVIDER_PRODUCTION_STEP_GO'))),
-      'HOLD_PRODUCTION_STEP_GO_MISSING',
+      ['HOLD_PRODUCTION_STEP_GO_MISSING', 'HOLD_FRESH_EXECUTION_SIGNATURE_INVALID'],
     ),
   );
   result.runtime.affected_cases.push(
@@ -807,21 +964,65 @@ try {
     ),
   );
 
-  result.runtime.positive = posRecord('accepted_signed_execution_evidence', runSlice(step0, accept0));
+  result.runtime.affected_cases.push(
+    negRecord(
+      'production_bash_gate_rejects_disposable_signature',
+      runSlice(step0, accept0),
+      'HOLD_FRESH_EXECUTION_SIGNATURE_INVALID',
+    ),
+  );
+
+  const disposablePositive = runIsolationVerifier('STEP_0_PREAPPLY');
+  result.runtime.positive = {
+    case: 'isolated_disposable_verifier_accepts_synthetic_signature',
+    pass:
+      disposablePositive.code === 0 &&
+      disposablePositive.out.includes('FRESH_EXECUTION_EVIDENCE_VERIFIED') &&
+      !disposablePositive.out.includes('HOLD_'),
+    detail: disposablePositive.out.slice(0, 400),
+  };
+
+  for (const { stepGo, source } of decodedProductionVerifiers) {
+    const bundle = writeSignedEvidenceBundle({
+      deployment: FRESH_DPL,
+      commit: FRESH_COMMIT,
+      hostname: FRESH_HOST,
+      stepGo,
+    });
+    const prodRun = runVerifierSource(source, {
+      artifactPath: bundle.artifact.path,
+      approvalPath: bundle.approvalPath,
+      signaturePath: bundle.signaturePath,
+      stepGo,
+    });
+    result.runtime.affected_cases.push(
+      negRecord(
+        `production_embedded_verifier_rejects_disposable_${stepGo}`,
+        { code: prodRun.status ?? 1, out: `${prodRun.stdout || ''}${prodRun.stderr || ''}` },
+        'HOLD_FRESH_EXECUTION_SIGNATURE_INVALID',
+      ),
+    );
+    const isolationOk = runIsolationVerifier(stepGo);
+    result.runtime.affected_cases.push({
+      case: `isolated_verifier_accepts_disposable_${stepGo}`,
+      expect_hold: [],
+      hold_matched: false,
+      stopped_before_acquire: true,
+      detail: isolationOk.out.slice(0, 200),
+      pass: isolationOk.code === 0 && isolationOk.out.includes('FRESH_EXECUTION_EVIDENCE_VERIFIED'),
+    });
+  }
 
   const laterSteps = STEP_MARKERS.slice(1).map(([start, end, stepGo]) => {
     const slice = extractStepSlice(human, start, end);
-    const okGo = posRecord(`${stepGo}_accepted_gate`, runSlice(slice, acceptedStepEnv(stepGo)));
-    const wrongGo = negRecord(
+    return negRecord(
       `${stepGo}_rejects_step0_go`,
       runSlice(slice, accept0),
-      ['HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH', 'HOLD_PRODUCTION_STEP_GO_MISSING'],
+      ['HOLD_FRESH_EXECUTION_SIGNATURE_INVALID', 'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH', 'HOLD_PRODUCTION_STEP_GO_MISSING'],
     );
-    return { okGo, wrongGo };
   });
   for (const row of laterSteps) {
-    result.runtime.affected_cases.push(row.wrongGo);
-    if (!row.okGo.pass) throw new Error(`later_step_positive_fail:${row.okGo.case}:${row.okGo.detail}`);
+    result.runtime.affected_cases.push(row);
   }
 
   const required = [
@@ -829,6 +1030,7 @@ try {
     'deployment_mismatch',
     'missing_fresh_execution_evidence',
     'arbitrary_artifact_self_hash_without_signature',
+    'production_bash_gate_rejects_disposable_signature',
     'wrong_key_signature',
     'bad_signature',
     'wrong_domain',
@@ -841,8 +1043,12 @@ try {
   ];
   const ran = new Set(result.runtime.affected_cases.map((n) => n.case));
   result.unimplemented_cases = required.filter((c) => !ran.has(c));
+  const isolationStepPasses = result.runtime.affected_cases
+    .filter((c) => c.case.startsWith('isolated_verifier_accepts_disposable_'))
+    .every((c) => c.pass);
   const casesOk = result.runtime.affected_cases.every((n) => n.pass) && result.unimplemented_cases.length === 0;
-  result.verdict = result.static.ok && result.runtime.positive.pass && casesOk ? VERDICT_GREEN : 'HOLD';
+  result.verdict =
+    result.static.ok && result.runtime.positive.pass && isolationStepPasses && casesOk ? VERDICT_GREEN : 'HOLD';
 } catch (e) {
   result.error = String(e.message || e).slice(0, 800);
 }

@@ -39,11 +39,6 @@ const HUMAN_ED25519_PUBLIC_KEY_SPKI_DER_SHA256 =
   'ed26629878b8dba852a1e7d74ca1ee05f4d6bba3209aa57454be14290b8367ee';
 const HUMAN_ED25519_PUBLIC_KEY_SPKI_DER_BASE64 =
   'MCowBQYDK2VwAyEAFRYHPu/aI935ejZlFFVJjg/Le7Pik+Pj80m9HYt9nYg=';
-const SYNTHETIC_TEST_ED25519_TRUST_KEY_ID = 'm55-r8-synthetic-test-ed25519-v1';
-const SYNTHETIC_TEST_ED25519_PUBLIC_KEY_SPKI_DER_SHA256 =
-  'ec69d8456730a5afb49b0037f83f9e72156b8619d77ca843c3d9d81304657a19';
-const SYNTHETIC_TEST_ED25519_PUBLIC_KEY_SPKI_DER_BASE64 =
-  'MCowBQYDK2VwAyEA3LN7iDQ5K62iMJGj9QnWulf+cdNKIO7unWZms5FhMbU=';
 const RPC_GUARD_SOURCE_REL = 'scripts/sql/production/r8/m55_r8_prod_apply_20261113153000_v1.sql';
 const RPC_GUARD_SOURCE_SHA256_PIN = '89df1ee9a4aba2c51265df246c86d222ae3454f4646d0cd433cba0faaeeced44';
 const R7_POSTCHECK_SOURCE_REL = 'scripts/sql/production/r8/m55_r8_prod_postcheck_readonly_v1.sql';
@@ -1506,7 +1501,7 @@ const PINNED_BRANCH='${BINDING_CLOSE_BRANCH}';
 const PINNED_ALIAS='${BINDING_CLOSE_CANONICAL_ALIAS}';
 const PINNED_REF='${PRODUCTION_REF}';
 const HOST_RE=/^m55-webv2-[a-z0-9]{9}-m55-official\\.vercel\\.app$/;
-const TRUST=[{id:'${HUMAN_ED25519_TRUST_KEY_ID}',b64:'${HUMAN_ED25519_PUBLIC_KEY_SPKI_DER_BASE64}',sha:'${HUMAN_ED25519_PUBLIC_KEY_SPKI_DER_SHA256}'},{id:'${SYNTHETIC_TEST_ED25519_TRUST_KEY_ID}',b64:'${SYNTHETIC_TEST_ED25519_PUBLIC_KEY_SPKI_DER_BASE64}',sha:'${SYNTHETIC_TEST_ED25519_PUBLIC_KEY_SPKI_DER_SHA256}'}];
+const TRUST=[{id:'${HUMAN_ED25519_TRUST_KEY_ID}',b64:'${HUMAN_ED25519_PUBLIC_KEY_SPKI_DER_BASE64}',sha:'${HUMAN_ED25519_PUBLIC_KEY_SPKI_DER_SHA256}'}];
 const KEYS=['schema','domain','trustKeyId','trustPublicKeySpkiSha256','proofArtifactSha256','proofExecutedAtMs','independentConfirmedAtMs','approvalIssuedAtMs','approvalExpiresAtMs','vercelTeam','vercelProject','vercelProjectId','vercelTarget','deploymentId','commitSha','branch','deploymentHostname','canonicalProductionAlias','supabaseProjectRef','proofProductionIdentityExact','proofSupabaseUrlExact','proofCredentialExact','productionStepGo'];
 const fail=(m)=>{console.error(m);process.exit(1);};
 const loadKey=(b64,sha)=>{const der=Buffer.from(b64,'base64');if(createHash('sha256').update(der).digest('hex')!==sha)fail('HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH');const key=createPublicKey({key:der,type:'spki',format:'der'});if(key.asymmetricKeyType!=='ed25519')fail('HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH');return key;};
