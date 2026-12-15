@@ -142,6 +142,7 @@ Machine-verifiable product facts: `lib/m55/contracts/m55CommercialFunnelContract
 
 ## Mandatory rules
 
+- **Completion-first / anti-micro-gate (Draft PR §J1)** — for bounded eligible work, apply `docs/ssot/M55_DRAFT_PR_FIRST_REVIEW_MODEL_SSOT.md` **§J1** (including **J1 補強 — 完了優先・過剰細分化防止**): fix formal lane completion blockers in consolidated units inside an existing Human GO; do not invent optional micro-gates or demand redundant re-approval inside that GO; aggregate independent review on the completion candidate with HEAD-scoped delta review; on chat handoff use Git-first recovery and `docs/ssot/M55_MULTI_AGENT_PARALLEL_OPERATING_MODEL_SSOT.md` §K1 — a new chat alone is not invalidation. Strict mode, §F3 HIGH RISK review, merge/Production Human GO, and safety gates are unchanged.
 - **GIT FIRST** — every M55 work unit establishes task-relevant Git identity before substantive reasoning or mutation; profile depth is task-scoped.
 - **TASK-RELEVANT AUTHORITY** — inspect the Git/SSOT/source owners for the actual task before deciding. Unrelated lane scans are prohibited by default.
 - **EXISTING CONTRACT FIRST** — search existing SSOT/source and relevant unmerged authority before creating a new contract or architecture.
