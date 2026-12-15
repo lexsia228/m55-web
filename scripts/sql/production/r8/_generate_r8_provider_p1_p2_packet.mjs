@@ -68,7 +68,9 @@ const P2 = {
 const R7_ISSUE_SIG = 'public.m55_r7_creator_referral_issue_or_get_v1(uuid,uuid,uuid,text)';
 const R7_ROTATE_SIG = 'public.m55_r7_creator_referral_rotate_v1(uuid,uuid,uuid,uuid,text)';
 
-assertCanonicalInputs();
+if (process.env.M55_R8_HUMAN_INDEX_ONLY !== '1') {
+  assertCanonicalInputs();
+}
 
 function pgQuote(s) {
   return "'" + s.replace(/'/g, "''") + "'";
@@ -1317,15 +1319,18 @@ ROLLBACK;
 `;
 }
 
-const p1Pack = buildMigrationApply(P1, {
-  includeProviderAbsent: true,
-  postApplySql: verifyP1PostObjects(),
-  applyGo: 'P1',
-});
-const p2Pack = buildMigrationApply(P2, {
-  includeProviderAbsent: false,
-  applyGo: 'P2',
-  preludeSql: `
+let p1Pack;
+let p2Pack;
+if (process.env.M55_R8_HUMAN_INDEX_ONLY !== '1') {
+  p1Pack = buildMigrationApply(P1, {
+    includeProviderAbsent: true,
+    postApplySql: verifyP1PostObjects(),
+    applyGo: 'P1',
+  });
+  p2Pack = buildMigrationApply(P2, {
+    includeProviderAbsent: false,
+    applyGo: 'P2',
+    preludeSql: `
 ${verifyPredecessorHistoryPack(P1.version, P1.name, p1Pack.statements)}
 ${verifyP2BackfillTargetsAbsent()}
 DO $$ BEGIN
@@ -1344,8 +1349,9 @@ DO $$ BEGIN
   END IF;
 END $$;
 ${verifyPgcryptoDigestApplyClosed()}`,
-  postApplySql: verifyP2PostObjects(),
-});
+    postApplySql: verifyP2PostObjects(),
+  });
+}
 
 const paths = {
   preapply: join(OUT, 'm55_r8_prod_provider_p1_p2_preapply_readonly_v1.sql'),
@@ -1357,7 +1363,10 @@ const paths = {
   humanIndex: join(OUT, 'm55_r8_prod_provider_p1_p2_execution_human_index_v1.txt'),
 };
 
+const HUMAN_INDEX_ONLY = process.env.M55_R8_HUMAN_INDEX_ONLY === '1';
+
 mkdirSync(OUT, { recursive: true });
+if (!HUMAN_INDEX_ONLY) {
 writeFileSync(paths.preapply, buildPreapplySql());
 writeFileSync(paths.applyP1, p1Pack.body);
 writeFileSync(paths.applyP2, p2Pack.body);
@@ -1401,6 +1410,7 @@ writeFileSync(
   paths.shaPins,
   `# P1/P2 provider SQL SHA-256 (bind before Production execution) ${PATCH}\n# sha_bind_working_directory: repository_root\n# Run from repository root:\n#   shasum -a 256 -c scripts/sql/production/r8/m55_r8_prod_provider_p1_p2_sql_sha256_v1.txt\n# binding_gate=RESOLVED alone is insufficient; binding_evidence_ref must cite independent close evidence.\n${shaBlock}\n`,
 );
+}
 
 function humanShaGate() {
   const acquireSha = sha256File(join(REPO, ACQUIRE_REL));
@@ -1574,49 +1584,204 @@ if [[ -z "\$M55_R8_NODE_EXEC_PATH" || "\$M55_R8_NODE_EXEC_PATH" != "\${M55_R8_TR
 fi`;
 }
 
-function humanFreshExecutionEvidenceSigningProcedureHeader() {
-  return `# Human execution-evidence signing procedure (fresh Production metadata immediately before each step):
-# Authority TTL: proof max age ${FRESH_EXECUTION_EVIDENCE_MAX_PROOF_AGE_MS}ms; approval span max ${FRESH_EXECUTION_EVIDENCE_APPROVAL_MAX_TTL_MS}ms; confirm-to-issue max ${FRESH_EXECUTION_EVIDENCE_MAX_CONFIRM_TO_ISSUE_MS}ms.
-# A) Independent Node identity (from Human+GPT session — not ad-hoc gate-time path+sha alone):
-#    export M55_R8_TRUSTED_NODE_BIN='/absolute/path/recorded/in/session'
-#    export M55_R8_TRUSTED_NODE_SHA256='<sha256-recorded-in-session>'
-#    test "\$M55_R8_TRUSTED_NODE_BIN" = "\$(cd "\$(dirname "\$M55_R8_TRUSTED_NODE_BIN")" && pwd)/\$(basename "\$M55_R8_TRUSTED_NODE_BIN")"
-#    /usr/bin/shasum -a 256 "\$M55_R8_TRUSTED_NODE_BIN" | /usr/bin/awk '{print \$1}'  # must match session record before gate
-# B) Fresh Production identity (dashboard — export before proof/signing; STOP on drift):
-#    export M55_R8_FRESH_VERCEL_TEAM='m55-official'
-#    export M55_R8_FRESH_VERCEL_PROJECT='m55-webv2'
-#    export M55_R8_FRESH_VERCEL_PROJECT_ID='prj_xV9X6WGhIkBoowsrak8qQPJVJJbX'
-#    export M55_R8_FRESH_VERCEL_TARGET='production'
-#    export M55_R8_FRESH_BRANCH='main'
-#    export M55_R8_FRESH_CANONICAL_PRODUCTION_ALIAS='m-55.jp'
-#    export M55_R8_FRESH_CANONICAL_ALIAS_BOUND='true'
-#    export M55_R8_FRESH_SUPABASE_REF='hsdxixvoijuujhpyxgdo'
-#    export M55_R8_FRESH_DEPLOYMENT_ID='<fresh production dpl_*>'
-#    export M55_R8_FRESH_COMMIT_SHA='<fresh 40-hex commit>'
-#    export M55_R8_FRESH_DEPLOYMENT_HOSTNAME='<fresh m55-webv2-*-m55-official.vercel.app>'
-# C) Runtime proof (exit 0; preserve stdout bytes exactly — no trailing transforms):
-#    umask 077
-#    REPO="\$(git rev-parse --show-toplevel)"
-#    export M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH="\${M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH:-\$HOME/.m55/private/r8-runtime-proof-\$\$.stdout.json}"
-#    "\$M55_R8_TRUSTED_NODE_BIN" "\$REPO/scripts/production/m55_r8_runtime_binding_proof.ts" >"\$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH"
-#    test \$? -eq 0
-#    chmod 600 "\$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH"
-# D) Artifact SHA-256 + times + step GO (milliseconds since epoch; step-specific GO):
-#    PROOF_SHA=\$(/usr/bin/shasum -a 256 "\$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" | /usr/bin/awk '{print \$1}')
-#    # Record proofExecutedAtMs, independentConfirmedAtMs (Human+GPT), approvalIssuedAtMs, approvalExpiresAtMs within TTL above.
-#    export M55_R8_PROVIDER_PRODUCTION_STEP_GO='<STEP_* for this session>'
-# E) Canonical approval JSON (schema ${FRESH_EXECUTION_EVIDENCE_SCHEMA}, domain ${FRESH_EXECUTION_EVIDENCE_DOMAIN}, fixed key order) then sign:
-#    export M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH="\${M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH:-\$HOME/.m55/private/r8-approval-\$\$.json}"
-#    export M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH="\${M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH:-\$HOME/.m55/private/r8-signature-\$\$.b64url}"
-#    "\$M55_R8_TRUSTED_NODE_BIN" --input-type=module -e "import{readFileSync,writeFileSync}from'node:fs';import{createPrivateKey,sign}from'node:crypto';const DOMAIN='${FRESH_EXECUTION_EVIDENCE_DOMAIN}';const KEYS=${JSON.stringify(['schema','domain','trustKeyId','trustPublicKeySpkiSha256','proofArtifactSha256','proofExecutedAtMs','independentConfirmedAtMs','approvalIssuedAtMs','approvalExpiresAtMs','vercelTeam','vercelProject','vercelProjectId','vercelTarget','deploymentId','commitSha','branch','deploymentHostname','canonicalProductionAlias','supabaseProjectRef','proofProductionIdentityExact','proofSupabaseUrlExact','proofCredentialExact','productionStepGo'])};const approval={schema:'${FRESH_EXECUTION_EVIDENCE_SCHEMA}',domain:DOMAIN,trustKeyId:'${HUMAN_ED25519_TRUST_KEY_ID}',trustPublicKeySpkiSha256:'${HUMAN_ED25519_PUBLIC_KEY_SPKI_DER_SHA256}',proofArtifactSha256:process.env.M55_R8_PROOF_ARTIFACT_SHA256,proofExecutedAtMs:Number(process.env.M55_R8_PROOF_EXECUTED_AT_MS),independentConfirmedAtMs:Number(process.env.M55_R8_INDEPENDENT_CONFIRMED_AT_MS),approvalIssuedAtMs:Number(process.env.M55_R8_APPROVAL_ISSUED_AT_MS),approvalExpiresAtMs:Number(process.env.M55_R8_APPROVAL_EXPIRES_AT_MS),vercelTeam:process.env.M55_R8_FRESH_VERCEL_TEAM,vercelProject:process.env.M55_R8_FRESH_VERCEL_PROJECT,vercelProjectId:process.env.M55_R8_FRESH_VERCEL_PROJECT_ID,vercelTarget:process.env.M55_R8_FRESH_VERCEL_TARGET,deploymentId:process.env.M55_R8_FRESH_DEPLOYMENT_ID,commitSha:process.env.M55_R8_FRESH_COMMIT_SHA,branch:process.env.M55_R8_FRESH_BRANCH,deploymentHostname:process.env.M55_R8_FRESH_DEPLOYMENT_HOSTNAME,canonicalProductionAlias:process.env.M55_R8_FRESH_CANONICAL_PRODUCTION_ALIAS,supabaseProjectRef:process.env.M55_R8_FRESH_SUPABASE_REF,proofProductionIdentityExact:true,proofSupabaseUrlExact:true,proofCredentialExact:true,productionStepGo:process.env.M55_R8_PROVIDER_PRODUCTION_STEP_GO};const ordered={};for(const k of KEYS)ordered[k]=approval[k];const json=JSON.stringify(ordered);if(json!==JSON.stringify(approval))process.exit(2);writeFileSync(process.env.M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH,json);const pem=readFileSync('${HUMAN_ED25519_SIGNING_KEY_PATH}');const key=createPrivateKey(pem);const sig=sign(null,Buffer.from(JSON.stringify([DOMAIN,ordered])),key).toString('base64url');writeFileSync(process.env.M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH,sig);" # requires Human key at ${HUMAN_ED25519_SIGNING_KEY_PATH}
-# F) Fingerprint check before step: approval.trustKeyId must be ${HUMAN_ED25519_TRUST_KEY_ID}; trustPublicKeySpkiSha256 must be ${HUMAN_ED25519_PUBLIC_KEY_SPKI_DER_SHA256}
-#    chmod 600 "\$M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH" "\$M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH"
-# G) Re-confirm Fresh Production identity + trusted Node SHA immediately before gate; STOP on HOLD; rm -f temp files only after safe abort.`;
+const SIGNING_PROCEDURE_BEGIN = '# BEGIN M55_R8_HUMAN_FRESH_EXECUTION_SIGNING_PROCEDURE_V1';
+const SIGNING_PROCEDURE_END = '# END M55_R8_HUMAN_FRESH_EXECUTION_SIGNING_PROCEDURE_V1';
+const SIGNING_APPROVAL_KEYS_JSON = JSON.stringify([
+  'schema',
+  'domain',
+  'trustKeyId',
+  'trustPublicKeySpkiSha256',
+  'proofArtifactSha256',
+  'proofExecutedAtMs',
+  'independentConfirmedAtMs',
+  'approvalIssuedAtMs',
+  'approvalExpiresAtMs',
+  'vercelTeam',
+  'vercelProject',
+  'vercelProjectId',
+  'vercelTarget',
+  'deploymentId',
+  'commitSha',
+  'branch',
+  'deploymentHostname',
+  'canonicalProductionAlias',
+  'supabaseProjectRef',
+  'proofProductionIdentityExact',
+  'proofSupabaseUrlExact',
+  'proofCredentialExact',
+  'productionStepGo',
+]);
+
+function freshExecutionEvidenceSigningProcedureShellSource() {
+  return `set -euo pipefail
+umask 077
+_m55_r8_sign_cleanup_partial() {
+  /bin/rm -f "\${M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH:-}" "\${M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH:-}" 2>/dev/null || true
+}
+_m55_r8_sign_abort() {
+  local _msg="\${1:-HOLD_FRESH_EXECUTION_SIGNING_PROCEDURE_FAILED}"
+  _m55_r8_sign_cleanup_partial
+  /usr/bin/printf '%s\\n' "\$_msg" >&2
+  exit 1
+}
+REPO="\$(git rev-parse --show-toplevel)"
+export M55_R8_HUMAN_ED25519_SIGNING_KEY_PATH="\${M55_R8_HUMAN_ED25519_SIGNING_KEY_PATH:-${HUMAN_ED25519_SIGNING_KEY_PATH}}"
+export M55_R8_REGISTERED_TRUST_KEY_ID="\${M55_R8_REGISTERED_TRUST_KEY_ID:-${HUMAN_ED25519_TRUST_KEY_ID}}"
+export M55_R8_REGISTERED_TRUST_SPKI_SHA256="\${M55_R8_REGISTERED_TRUST_SPKI_SHA256:-${HUMAN_ED25519_PUBLIC_KEY_SPKI_DER_SHA256}}"
+PROOF_CLI="\${M55_R8_RUNTIME_BINDING_PROOF_CLI:-\$REPO/scripts/production/m55_r8_runtime_binding_proof.ts}"
+for _v in M55_R8_TRUSTED_NODE_BIN M55_R8_TRUSTED_NODE_SHA256 M55_R8_FRESH_VERCEL_TEAM M55_R8_FRESH_VERCEL_PROJECT M55_R8_FRESH_VERCEL_PROJECT_ID M55_R8_FRESH_VERCEL_TARGET M55_R8_FRESH_DEPLOYMENT_ID M55_R8_FRESH_COMMIT_SHA M55_R8_FRESH_BRANCH M55_R8_FRESH_DEPLOYMENT_HOSTNAME M55_R8_FRESH_CANONICAL_PRODUCTION_ALIAS M55_R8_FRESH_CANONICAL_ALIAS_BOUND M55_R8_FRESH_SUPABASE_REF M55_R8_PROVIDER_PRODUCTION_STEP_GO M55_R8_PROOF_EXECUTED_AT_MS M55_R8_INDEPENDENT_CONFIRMED_AT_MS M55_R8_APPROVAL_ISSUED_AT_MS M55_R8_APPROVAL_EXPIRES_AT_MS; do
+  if [[ -z "\${!_v:-}" ]]; then
+    _m55_r8_sign_abort HOLD_FRESH_EXECUTION_SIGNING_INPUT_MISSING
+  fi
+done
+export M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH="\${M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH:-\$HOME/.m55/private/r8-runtime-proof-\$\$.stdout.json}"
+export M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH="\${M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH:-\$HOME/.m55/private/r8-approval-\$\$.json}"
+export M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH="\${M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH:-\$HOME/.m55/private/r8-signature-\$\$.b64url}"
+/bin/mkdir -p "\$(dirname "\$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH")" "\$(dirname "\$M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH")" "\$(dirname "\$M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH")"
+_m55_r8_sign_cleanup_partial
+PROOF_TMP="\$(mktemp -t m55r8proof.XXXXXX)"
+chmod 600 "\$PROOF_TMP" 2>/dev/null || true
+set +e
+"\$M55_R8_TRUSTED_NODE_BIN" "\$PROOF_CLI" --human-approved-once \\
+  "\$M55_R8_FRESH_DEPLOYMENT_ID" \\
+  "\$M55_R8_FRESH_COMMIT_SHA" \\
+  "\$M55_R8_FRESH_DEPLOYMENT_HOSTNAME" >"\$PROOF_TMP" 2>/dev/null
+PROOF_RC=\$?
+set -e
+if [[ \$PROOF_RC -ne 0 ]]; then
+  /bin/rm -f "\$PROOF_TMP"
+  _m55_r8_sign_abort HOLD_FRESH_EXECUTION_PROOF_CAPTURE_FAILED
+fi
+if [[ ! -s "\$PROOF_TMP" ]]; then
+  /bin/rm -f "\$PROOF_TMP"
+  _m55_r8_sign_abort HOLD_FRESH_EXECUTION_PROOF_CAPTURE_FAILED
+fi
+/bin/mv -f "\$PROOF_TMP" "\$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH"
+chmod 600 "\$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH"
+M55_R8_PROOF_ARTIFACT_SHA256_COMPUTED="\$(/usr/bin/shasum -a 256 "\$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" | /usr/bin/awk '{print \$1}')"
+if [[ -n "\${M55_R8_PROOF_ARTIFACT_SHA256:-}" && "\${M55_R8_PROOF_ARTIFACT_SHA256}" != "\${M55_R8_PROOF_ARTIFACT_SHA256_COMPUTED}" ]]; then
+  /bin/rm -f "\$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH"
+  _m55_r8_sign_abort HOLD_FRESH_EXECUTION_PROOF_DIGEST_MISMATCH
+fi
+export M55_R8_PROOF_ARTIFACT_SHA256="\${M55_R8_PROOF_ARTIFACT_SHA256_COMPUTED}"
+set +e
+"\$M55_R8_TRUSTED_NODE_BIN" --input-type=module <<'M55_R8_PROOF_VALIDATE_V1'
+import { readFileSync } from 'node:fs';
+const fail = () => process.exit(1);
+const artifact = readFileSync(process.env.M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH);
+if (artifact.length < 1 || artifact.length > 2048) fail();
+const raw = artifact.toString('utf8').trim();
+let proof;
+try { proof = JSON.parse(raw); } catch { fail(); }
+const canonical = JSON.stringify({ deployment: proof.deployment, commit: proof.commit, productionIdentityExact: true, supabaseUrlExact: true, credentialExact: true });
+if (raw !== canonical || proof.productionIdentityExact !== true || proof.supabaseUrlExact !== true || proof.credentialExact !== true) fail();
+if (proof.deployment !== process.env.M55_R8_FRESH_DEPLOYMENT_ID || proof.commit !== process.env.M55_R8_FRESH_COMMIT_SHA) fail();
+M55_R8_PROOF_VALIDATE_V1
+PROOF_VALIDATE_RC=\$?
+set -e
+if [[ \$PROOF_VALIDATE_RC -ne 0 ]]; then
+  /bin/rm -f "\$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH"
+  _m55_r8_sign_abort HOLD_FRESH_EXECUTION_PROOF_CAPTURE_FAILED
+fi
+set +e
+"\$M55_R8_TRUSTED_NODE_BIN" --input-type=module <<'M55_R8_FRESH_EXECUTION_SIGN_V1'
+import { createHash, createPrivateKey, createPublicKey, sign } from 'node:crypto';
+import { readFileSync, writeFileSync } from 'node:fs';
+const fail = () => process.exit(1);
+const int = (v) => typeof v === 'number' && Number.isSafeInteger(v);
+const DOMAIN = '${FRESH_EXECUTION_EVIDENCE_DOMAIN}';
+const SCHEMA = '${FRESH_EXECUTION_EVIDENCE_SCHEMA}';
+const KEYS = ${SIGNING_APPROVAL_KEYS_JSON};
+const MAX_TTL = ${FRESH_EXECUTION_EVIDENCE_APPROVAL_MAX_TTL_MS};
+const MAX_PROOF_AGE = ${FRESH_EXECUTION_EVIDENCE_MAX_PROOF_AGE_MS};
+const MAX_CONFIRM_TO_ISSUE = ${FRESH_EXECUTION_EVIDENCE_MAX_CONFIRM_TO_ISSUE_MS};
+const artifactPath = process.env.M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH;
+const artifact = readFileSync(artifactPath);
+const artifactSha = createHash('sha256').update(artifact).digest('hex');
+if (artifactSha !== process.env.M55_R8_PROOF_ARTIFACT_SHA256) fail();
+const proofExecutedAtMs = Number(process.env.M55_R8_PROOF_EXECUTED_AT_MS);
+const independentConfirmedAtMs = Number(process.env.M55_R8_INDEPENDENT_CONFIRMED_AT_MS);
+const approvalIssuedAtMs = Number(process.env.M55_R8_APPROVAL_ISSUED_AT_MS);
+const approvalExpiresAtMs = Number(process.env.M55_R8_APPROVAL_EXPIRES_AT_MS);
+if (![proofExecutedAtMs, independentConfirmedAtMs, approvalIssuedAtMs, approvalExpiresAtMs].every(int)) fail();
+const now = Date.now();
+if (approvalExpiresAtMs - approvalIssuedAtMs > MAX_TTL || approvalExpiresAtMs - approvalIssuedAtMs <= 0) fail();
+if (approvalIssuedAtMs - independentConfirmedAtMs > MAX_CONFIRM_TO_ISSUE) fail();
+if (proofExecutedAtMs > now || independentConfirmedAtMs < proofExecutedAtMs || approvalIssuedAtMs < independentConfirmedAtMs || approvalExpiresAtMs <= approvalIssuedAtMs) fail();
+if (now < approvalIssuedAtMs || now >= approvalExpiresAtMs || now - proofExecutedAtMs > MAX_PROOF_AGE) fail();
+const pem = readFileSync(process.env.M55_R8_HUMAN_ED25519_SIGNING_KEY_PATH);
+const privateKey = createPrivateKey(pem);
+const publicKey = createPublicKey(privateKey);
+if (publicKey.asymmetricKeyType !== 'ed25519') fail();
+const der = publicKey.export({ type: 'spki', format: 'der' });
+const derivedSha = createHash('sha256').update(der).digest('hex');
+const expectedSha = process.env.M55_R8_REGISTERED_TRUST_SPKI_SHA256;
+const expectedKeyId = process.env.M55_R8_REGISTERED_TRUST_KEY_ID;
+if (!expectedSha || !expectedKeyId || derivedSha !== expectedSha) fail();
+const approval = {
+  schema: SCHEMA,
+  domain: DOMAIN,
+  trustKeyId: expectedKeyId,
+  trustPublicKeySpkiSha256: expectedSha,
+  proofArtifactSha256: artifactSha,
+  proofExecutedAtMs,
+  independentConfirmedAtMs,
+  approvalIssuedAtMs,
+  approvalExpiresAtMs,
+  vercelTeam: process.env.M55_R8_FRESH_VERCEL_TEAM,
+  vercelProject: process.env.M55_R8_FRESH_VERCEL_PROJECT,
+  vercelProjectId: process.env.M55_R8_FRESH_VERCEL_PROJECT_ID,
+  vercelTarget: process.env.M55_R8_FRESH_VERCEL_TARGET,
+  deploymentId: process.env.M55_R8_FRESH_DEPLOYMENT_ID,
+  commitSha: process.env.M55_R8_FRESH_COMMIT_SHA,
+  branch: process.env.M55_R8_FRESH_BRANCH,
+  deploymentHostname: process.env.M55_R8_FRESH_DEPLOYMENT_HOSTNAME,
+  canonicalProductionAlias: process.env.M55_R8_FRESH_CANONICAL_PRODUCTION_ALIAS,
+  supabaseProjectRef: process.env.M55_R8_FRESH_SUPABASE_REF,
+  proofProductionIdentityExact: true,
+  proofSupabaseUrlExact: true,
+  proofCredentialExact: true,
+  productionStepGo: process.env.M55_R8_PROVIDER_PRODUCTION_STEP_GO,
+};
+const ordered = {};
+for (const key of KEYS) ordered[key] = approval[key];
+const approvalJson = JSON.stringify(ordered);
+if (approvalJson !== JSON.stringify(approval)) fail();
+const message = Buffer.from(JSON.stringify([DOMAIN, ordered]));
+const signature = sign(null, message, privateKey).toString('base64url');
+writeFileSync(process.env.M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH, approvalJson);
+writeFileSync(process.env.M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH, signature);
+M55_R8_FRESH_EXECUTION_SIGN_V1
+SIGN_RC=\$?
+set -e
+if [[ \$SIGN_RC -ne 0 ]]; then
+  _m55_r8_sign_cleanup_partial
+  _m55_r8_sign_abort HOLD_FRESH_EXECUTION_SIGNING_PROCEDURE_FAILED
+fi
+chmod 600 "\$M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH" "\$M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH"
+if [[ ! -s "\$M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH" || ! -s "\$M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH" ]]; then
+  _m55_r8_sign_cleanup_partial
+  _m55_r8_sign_abort HOLD_FRESH_EXECUTION_SIGNING_PROCEDURE_FAILED
+fi
+/usr/bin/printf 'M55_R8_FRESH_EXECUTION_SIGNING_PROCEDURE_COMPLETE\\n'`;
+}
+
+function commentWrapProcedureShell(shell) {
+  return shell
+    .split('\n')
+    .map((line) => (line.length ? '# ' + line : '#'))
+    .join('\n');
+}
+
+function humanFreshExecutionEvidenceSigningProcedureBlock() {
+  return `${SIGNING_PROCEDURE_BEGIN}
+${commentWrapProcedureShell(freshExecutionEvidenceSigningProcedureShellSource())}
+${SIGNING_PROCEDURE_END}`;
 }
 
 function humanFreshExecutionEvidenceGate(stepGo) {
   const verifySrcB64 = Buffer.from(freshExecutionEvidenceVerifierNodeSource(), 'utf8').toString('base64');
-  return `# Follow Human execution-evidence signing procedure in the index header before this gate.
+  return `# Execute ${SIGNING_PROCEDURE_BEGIN} block before this gate (single Human signing SSOT).
 # Fresh execution evidence route: scripts/production/m55_r8_runtime_binding_proof.ts
 # Human Ed25519 approval (domain ${FRESH_EXECUTION_EVIDENCE_DOMAIN}) binds artifact SHA-256, proof times, metadata, and step GO.
 # This is independent Human approval — not Production server-issued signed proof.
@@ -1786,8 +1951,7 @@ const humanBindVars =
 writeFileSync(
   paths.humanIndex,
   `# M55 R8 provider P1/P2 — Human execution index ${PATCH}
-${humanFreshExecutionEvidenceSigningProcedureHeader()}
-# Trusted Node: export M55_R8_TRUSTED_NODE_BIN + M55_R8_TRUSTED_NODE_SHA256 from independent Human+GPT Node identity confirmation (see procedure A); gate re-checks file bytes + process.execPath self-consistency (not a substitute for independent confirmation).
+${humanFreshExecutionEvidenceSigningProcedureBlock()}
 # Historical binding close remains pinned to deployment dpl_6qjkR9SVoPUki24ujDUFBABGtZru and is not current Production proof.
 # Fresh execution evidence uses scripts/production/m55_r8_runtime_binding_proof.ts with Human Ed25519 signed approval (domain ${FRESH_EXECUTION_EVIDENCE_DOMAIN}); not Production server issuance.
 # Fresh authoritative Production metadata and independent Human/GPT confirmation are required immediately before each Production step.
@@ -1859,6 +2023,10 @@ ${humanStepBlock({
 `,
 );
 
-console.log('provider_p1_p2_packet_generated', OUT);
-console.log('p1_statements', p1Pack.manifest.statement_count);
-console.log('p2_statements', p2Pack.manifest.statement_count);
+if (HUMAN_INDEX_ONLY) {
+  console.log('human_index_only_generated', paths.humanIndex);
+} else {
+  console.log('provider_p1_p2_packet_generated', OUT);
+  console.log('p1_statements', p1Pack.manifest.statement_count);
+  console.log('p2_statements', p2Pack.manifest.statement_count);
+}
