@@ -1552,7 +1552,9 @@ console.log('FRESH_EXECUTION_EVIDENCE_VERIFIED');`;
 }
 
 function humanFreshExecutionEvidenceTrustedNodePinBlock() {
-  return `if [[ -z "\${M55_R8_TRUSTED_NODE_BIN:-}" || -z "\${M55_R8_TRUSTED_NODE_SHA256:-}" ]]; then
+  return `# Trusted Node: path + SHA-256 must match an independent Human+GPT Node identity confirmation record for this wave.
+# Runtime checks below prove file/execPath self-consistency only; ad-hoc path+sha chosen only at gate time is not independent approval.
+if [[ -z "\${M55_R8_TRUSTED_NODE_BIN:-}" || -z "\${M55_R8_TRUSTED_NODE_SHA256:-}" ]]; then
   printf 'HOLD_FRESH_EXECUTION_NODE_BIN_UNTRUSTED\\n' >&2
   exit 1
 fi
@@ -1574,16 +1576,42 @@ fi`;
 
 function humanFreshExecutionEvidenceSigningProcedureHeader() {
   return `# Human execution-evidence signing procedure (fresh Production metadata immediately before each step):
-# 1) Confirm all M55_R8_FRESH_* values against Vercel Production + Supabase dashboard; STOP on identity drift.
-# 2) Run scripts/production/m55_r8_runtime_binding_proof.ts using pinned absolute Node (\${M55_R8_TRUSTED_NODE_BIN}); confirm productionIdentityExact/supabaseUrlExact/credentialExact true in stdout JSON.
-# 3) Persist proof stdout bytes to M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH (private, chmod 600); compute SHA-256 over those bytes for approval proofArtifactSha256.
-# 4) Record independent Human + GPT confirmation time (independentConfirmedAtMs).
-# 5) Build canonical approval JSON (schema ${FRESH_EXECUTION_EVIDENCE_SCHEMA}, domain ${FRESH_EXECUTION_EVIDENCE_DOMAIN}) with proof times and step-specific M55_R8_PROVIDER_PRODUCTION_STEP_GO.
-#    Human Authority TTL: proof max age ${FRESH_EXECUTION_EVIDENCE_MAX_PROOF_AGE_MS}ms; approval span max ${FRESH_EXECUTION_EVIDENCE_APPROVAL_MAX_TTL_MS}ms; independent confirm to approval issue max ${FRESH_EXECUTION_EVIDENCE_MAX_CONFIRM_TO_ISSUE_MS}ms.
-# 6) Sign JSON.stringify([domain, approval]) with registered Human key (${HUMAN_ED25519_TRUST_KEY_ID}) using existing key path ${HUMAN_ED25519_SIGNING_KEY_PATH}; not runtime challenge domain.
-# 7) Verify approval trustKeyId ${HUMAN_ED25519_TRUST_KEY_ID} and trustPublicKeySpkiSha256 ${HUMAN_ED25519_PUBLIC_KEY_SPKI_DER_SHA256} before export.
-# 8) Write approval JSON + base64url signature to M55_R8_FRESH_EXECUTION_EVIDENCE_* paths; restrict permissions; never reuse runtime challenge signatures as step approval.
-# 9) Re-confirm Fresh Production identity and trusted Node SHA immediately before gate; STOP on any HOLD. Compromised host/shell is out of scope.`;
+# Authority TTL: proof max age ${FRESH_EXECUTION_EVIDENCE_MAX_PROOF_AGE_MS}ms; approval span max ${FRESH_EXECUTION_EVIDENCE_APPROVAL_MAX_TTL_MS}ms; confirm-to-issue max ${FRESH_EXECUTION_EVIDENCE_MAX_CONFIRM_TO_ISSUE_MS}ms.
+# A) Independent Node identity (from Human+GPT session — not ad-hoc gate-time path+sha alone):
+#    export M55_R8_TRUSTED_NODE_BIN='/absolute/path/recorded/in/session'
+#    export M55_R8_TRUSTED_NODE_SHA256='<sha256-recorded-in-session>'
+#    test "\$M55_R8_TRUSTED_NODE_BIN" = "\$(cd "\$(dirname "\$M55_R8_TRUSTED_NODE_BIN")" && pwd)/\$(basename "\$M55_R8_TRUSTED_NODE_BIN")"
+#    /usr/bin/shasum -a 256 "\$M55_R8_TRUSTED_NODE_BIN" | /usr/bin/awk '{print \$1}'  # must match session record before gate
+# B) Fresh Production identity (dashboard — export before proof/signing; STOP on drift):
+#    export M55_R8_FRESH_VERCEL_TEAM='m55-official'
+#    export M55_R8_FRESH_VERCEL_PROJECT='m55-webv2'
+#    export M55_R8_FRESH_VERCEL_PROJECT_ID='prj_xV9X6WGhIkBoowsrak8qQPJVJJbX'
+#    export M55_R8_FRESH_VERCEL_TARGET='production'
+#    export M55_R8_FRESH_BRANCH='main'
+#    export M55_R8_FRESH_CANONICAL_PRODUCTION_ALIAS='m-55.jp'
+#    export M55_R8_FRESH_CANONICAL_ALIAS_BOUND='true'
+#    export M55_R8_FRESH_SUPABASE_REF='hsdxixvoijuujhpyxgdo'
+#    export M55_R8_FRESH_DEPLOYMENT_ID='<fresh production dpl_*>'
+#    export M55_R8_FRESH_COMMIT_SHA='<fresh 40-hex commit>'
+#    export M55_R8_FRESH_DEPLOYMENT_HOSTNAME='<fresh m55-webv2-*-m55-official.vercel.app>'
+# C) Runtime proof (exit 0; preserve stdout bytes exactly — no trailing transforms):
+#    umask 077
+#    REPO="\$(git rev-parse --show-toplevel)"
+#    export M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH="\${M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH:-\$HOME/.m55/private/r8-runtime-proof-\$\$.stdout.json}"
+#    "\$M55_R8_TRUSTED_NODE_BIN" "\$REPO/scripts/production/m55_r8_runtime_binding_proof.ts" >"\$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH"
+#    test \$? -eq 0
+#    chmod 600 "\$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH"
+# D) Artifact SHA-256 + times + step GO (milliseconds since epoch; step-specific GO):
+#    PROOF_SHA=\$(/usr/bin/shasum -a 256 "\$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" | /usr/bin/awk '{print \$1}')
+#    # Record proofExecutedAtMs, independentConfirmedAtMs (Human+GPT), approvalIssuedAtMs, approvalExpiresAtMs within TTL above.
+#    export M55_R8_PROVIDER_PRODUCTION_STEP_GO='<STEP_* for this session>'
+# E) Canonical approval JSON (schema ${FRESH_EXECUTION_EVIDENCE_SCHEMA}, domain ${FRESH_EXECUTION_EVIDENCE_DOMAIN}, fixed key order) then sign:
+#    export M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH="\${M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH:-\$HOME/.m55/private/r8-approval-\$\$.json}"
+#    export M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH="\${M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH:-\$HOME/.m55/private/r8-signature-\$\$.b64url}"
+#    "\$M55_R8_TRUSTED_NODE_BIN" --input-type=module -e "import{readFileSync,writeFileSync}from'node:fs';import{createPrivateKey,sign}from'node:crypto';const DOMAIN='${FRESH_EXECUTION_EVIDENCE_DOMAIN}';const KEYS=${JSON.stringify(['schema','domain','trustKeyId','trustPublicKeySpkiSha256','proofArtifactSha256','proofExecutedAtMs','independentConfirmedAtMs','approvalIssuedAtMs','approvalExpiresAtMs','vercelTeam','vercelProject','vercelProjectId','vercelTarget','deploymentId','commitSha','branch','deploymentHostname','canonicalProductionAlias','supabaseProjectRef','proofProductionIdentityExact','proofSupabaseUrlExact','proofCredentialExact','productionStepGo'])};const approval={schema:'${FRESH_EXECUTION_EVIDENCE_SCHEMA}',domain:DOMAIN,trustKeyId:'${HUMAN_ED25519_TRUST_KEY_ID}',trustPublicKeySpkiSha256:'${HUMAN_ED25519_PUBLIC_KEY_SPKI_DER_SHA256}',proofArtifactSha256:process.env.M55_R8_PROOF_ARTIFACT_SHA256,proofExecutedAtMs:Number(process.env.M55_R8_PROOF_EXECUTED_AT_MS),independentConfirmedAtMs:Number(process.env.M55_R8_INDEPENDENT_CONFIRMED_AT_MS),approvalIssuedAtMs:Number(process.env.M55_R8_APPROVAL_ISSUED_AT_MS),approvalExpiresAtMs:Number(process.env.M55_R8_APPROVAL_EXPIRES_AT_MS),vercelTeam:process.env.M55_R8_FRESH_VERCEL_TEAM,vercelProject:process.env.M55_R8_FRESH_VERCEL_PROJECT,vercelProjectId:process.env.M55_R8_FRESH_VERCEL_PROJECT_ID,vercelTarget:process.env.M55_R8_FRESH_VERCEL_TARGET,deploymentId:process.env.M55_R8_FRESH_DEPLOYMENT_ID,commitSha:process.env.M55_R8_FRESH_COMMIT_SHA,branch:process.env.M55_R8_FRESH_BRANCH,deploymentHostname:process.env.M55_R8_FRESH_DEPLOYMENT_HOSTNAME,canonicalProductionAlias:process.env.M55_R8_FRESH_CANONICAL_PRODUCTION_ALIAS,supabaseProjectRef:process.env.M55_R8_FRESH_SUPABASE_REF,proofProductionIdentityExact:true,proofSupabaseUrlExact:true,proofCredentialExact:true,productionStepGo:process.env.M55_R8_PROVIDER_PRODUCTION_STEP_GO};const ordered={};for(const k of KEYS)ordered[k]=approval[k];const json=JSON.stringify(ordered);if(json!==JSON.stringify(approval))process.exit(2);writeFileSync(process.env.M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH,json);const pem=readFileSync('${HUMAN_ED25519_SIGNING_KEY_PATH}');const key=createPrivateKey(pem);const sig=sign(null,Buffer.from(JSON.stringify([DOMAIN,ordered])),key).toString('base64url');writeFileSync(process.env.M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH,sig);" # requires Human key at ${HUMAN_ED25519_SIGNING_KEY_PATH}
+# F) Fingerprint check before step: approval.trustKeyId must be ${HUMAN_ED25519_TRUST_KEY_ID}; trustPublicKeySpkiSha256 must be ${HUMAN_ED25519_PUBLIC_KEY_SPKI_DER_SHA256}
+#    chmod 600 "\$M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH" "\$M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH"
+# G) Re-confirm Fresh Production identity + trusted Node SHA immediately before gate; STOP on HOLD; rm -f temp files only after safe abort.`;
 }
 
 function humanFreshExecutionEvidenceGate(stepGo) {
@@ -1615,9 +1643,25 @@ if [[ ! -f "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" || ! -f "$M55_R8_FRESH_EX
   printf 'HOLD_FRESH_EXECUTION_EVIDENCE_ARTIFACT_UNREADABLE\\n' >&2
   exit 1
 fi
-FRESH_VERIFY_STDERR="$(mktemp -t m55r8fv.XXXXXX)"
+FRESH_VERIFY_STDOUT="$(mktemp -t m55r8fv.out.XXXXXX)"
+FRESH_VERIFY_STDERR="$(mktemp -t m55r8fv.err.XXXXXX)"
+chmod 600 "\$FRESH_VERIFY_STDOUT" "\$FRESH_VERIFY_STDERR" 2>/dev/null || true
+_m55_r8_fresh_verify_cleanup() {
+  /bin/rm -f "\$FRESH_VERIFY_STDOUT" "\$FRESH_VERIFY_STDERR"
+}
+_m55_r8_fresh_verify_fail() {
+  local _combined
+  _combined="\$(/bin/cat "\$FRESH_VERIFY_STDERR" "\$FRESH_VERIFY_STDOUT" 2>/dev/null || true)"
+  _m55_r8_fresh_verify_cleanup
+  if /usr/bin/printf '%s' "\$_combined" | /usr/bin/grep -Eq 'HOLD_[A-Z0-9_]+'; then
+    /usr/bin/printf '%s\\n' "\$(/usr/bin/printf '%s' "\$_combined" | /usr/bin/grep -Eo 'HOLD_[A-Z0-9_]+' | /usr/bin/tail -n 1)" >&2
+  else
+    printf 'HOLD_FRESH_EXECUTION_VERIFY_OUTPUT_MISMATCH\\n' >&2
+  fi
+  exit 1
+}
 set +e
-FRESH_VERIFY_OUT="$(/usr/bin/env -i \\
+/usr/bin/env -i \\
   "M55_R8_FRESH_VERCEL_TEAM=\${M55_R8_FRESH_VERCEL_TEAM}" \\
   "M55_R8_FRESH_VERCEL_PROJECT=\${M55_R8_FRESH_VERCEL_PROJECT}" \\
   "M55_R8_FRESH_VERCEL_PROJECT_ID=\${M55_R8_FRESH_VERCEL_PROJECT_ID}" \\
@@ -1633,23 +1677,20 @@ FRESH_VERIFY_OUT="$(/usr/bin/env -i \\
   "\$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" \\
   "\$M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH" \\
   "\$M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH" \\
-  '${stepGo}' 2>"\$FRESH_VERIFY_STDERR")"
+  '${stepGo}' >"\$FRESH_VERIFY_STDOUT" 2>"\$FRESH_VERIFY_STDERR"
 FRESH_VERIFY_RC=$?
-FRESH_VERIFY_ERR="$(/bin/cat "\$FRESH_VERIFY_STDERR" 2>/dev/null || true)"
-/bin/rm -f "\$FRESH_VERIFY_STDERR"
 set -e
-if [[ \$FRESH_VERIFY_RC -ne 0 || -n "\$FRESH_VERIFY_ERR" ]]; then
-  if /usr/bin/printf '%s' "\$FRESH_VERIFY_ERR\$FRESH_VERIFY_OUT" | /usr/bin/grep -Eq 'HOLD_[A-Z0-9_]+'; then
-    /usr/bin/printf '%s\\n' "\$(/usr/bin/printf '%s' "\$FRESH_VERIFY_ERR\$FRESH_VERIFY_OUT" | /usr/bin/grep -Eo 'HOLD_[A-Z0-9_]+' | /usr/bin/tail -n 1)" >&2
-  else
-    printf 'HOLD_FRESH_EXECUTION_VERIFY_OUTPUT_MISMATCH\\n' >&2
-  fi
-  exit 1
+FRESH_VERIFY_STDERR_BYTES="\$(/usr/bin/wc -c <"\$FRESH_VERIFY_STDERR" | /usr/bin/tr -d '[:space:]')"
+if [[ \$FRESH_VERIFY_RC -ne 0 ]]; then
+  _m55_r8_fresh_verify_fail
 fi
-if [[ "\$FRESH_VERIFY_OUT" != \$'FRESH_EXECUTION_EVIDENCE_VERIFIED\\n' ]]; then
-  printf 'HOLD_FRESH_EXECUTION_VERIFY_OUTPUT_MISMATCH\\n' >&2
-  exit 1
+if [[ -z "\$FRESH_VERIFY_STDERR_BYTES" || "\$FRESH_VERIFY_STDERR_BYTES" -ne 0 ]]; then
+  _m55_r8_fresh_verify_fail
 fi
+if ! /usr/bin/printf '%s' \$'FRESH_EXECUTION_EVIDENCE_VERIFIED\\n' | /usr/bin/cmp -s - "\$FRESH_VERIFY_STDOUT"; then
+  _m55_r8_fresh_verify_fail
+fi
+_m55_r8_fresh_verify_cleanup
 printf 'FRESH_EXECUTION_EVIDENCE_ACCEPTED\\n'`;
 }
 
@@ -1746,7 +1787,7 @@ writeFileSync(
   paths.humanIndex,
   `# M55 R8 provider P1/P2 — Human execution index ${PATCH}
 ${humanFreshExecutionEvidenceSigningProcedureHeader()}
-# Trusted Node: set M55_R8_TRUSTED_NODE_BIN to absolute executable path and M55_R8_TRUSTED_NODE_SHA256 to SHA-256 of that file (shasum -a 256); gate re-checks bytes + process.execPath before verifier.
+# Trusted Node: export M55_R8_TRUSTED_NODE_BIN + M55_R8_TRUSTED_NODE_SHA256 from independent Human+GPT Node identity confirmation (see procedure A); gate re-checks file bytes + process.execPath self-consistency (not a substitute for independent confirmation).
 # Historical binding close remains pinned to deployment dpl_6qjkR9SVoPUki24ujDUFBABGtZru and is not current Production proof.
 # Fresh execution evidence uses scripts/production/m55_r8_runtime_binding_proof.ts with Human Ed25519 signed approval (domain ${FRESH_EXECUTION_EVIDENCE_DOMAIN}); not Production server issuance.
 # Fresh authoritative Production metadata and independent Human/GPT confirmation are required immediately before each Production step.

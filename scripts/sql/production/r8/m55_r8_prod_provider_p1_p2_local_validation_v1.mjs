@@ -160,7 +160,7 @@ console.log('FRESH_EXECUTION_EVIDENCE_VERIFIED');`;
 function decodeEmbeddedProductionVerifierSources(humanText) {
   const out = [];
   const re =
-    /\/usr\/bin\/printf '%s' '([^']+)' \| \/usr\/bin\/base64 -d[\s\S]*?'(STEP_[A-Z0-9_]+)'\s+2>/g;
+    /\/usr\/bin\/printf '%s' '([^']+)' \| \/usr\/bin\/base64 -d[\s\S]*?'(STEP_[A-Z0-9_]+)'\s*>/g;
   for (const m of humanText.matchAll(re)) {
     out.push({ stepGo: m[2], source: Buffer.from(m[1], 'base64').toString('utf8') });
   }
@@ -344,6 +344,134 @@ function trustedNodeEnvForValidation() {
   return {
     M55_R8_TRUSTED_NODE_BIN: nodeBin,
     M55_R8_TRUSTED_NODE_SHA256: sha,
+  };
+}
+
+/** Test-harness fixture node only — bytes baked in (Production verifier launch uses env -i without validation vars). */
+function writeValidationFixtureNodeScript(binPath, { stdoutPath, stderrPath, rc }) {
+  const safeOut = stdoutPath.replace(/'/g, "'\\''");
+  const safeErr = stderrPath.replace(/'/g, "'\\''");
+  const script = `#!/bin/sh
+M55_R8_TRUSTED_NODE_SELF='${
+    binPath.replace(/'/g, "'\\''")
+  }'
+if [ "$1" = "-p" ] && [ "$2" = "process.execPath" ]; then
+  printf '%s' "$M55_R8_TRUSTED_NODE_SELF"
+  exit 0
+fi
+if [ "$1" = "--input-type=module" ]; then
+  if [ -f '${safeOut}' ]; then
+    /bin/cat '${safeOut}'
+  fi
+  if [ -s '${safeErr}' ]; then
+    /bin/cat '${safeErr}' >&2
+  fi
+  exit ${rc}
+fi
+exit 127
+`;
+  writeFileSync(binPath, script, { mode: 0o700 });
+}
+
+function productionWrapperBaseEnv(stepGo, fixtureNodePath) {
+  return {
+    ...acceptedStepEnv(stepGo),
+    M55_R8_TRUSTED_NODE_BIN: fixtureNodePath,
+    M55_R8_TRUSTED_NODE_SHA256: sha256(fixtureNodePath),
+  };
+}
+
+const PRODUCTION_WRAPPER_FIXTURE_CASES = [
+  {
+    case: 'stdout_exact_bytes',
+    stdout: FRESH_VERIFY_SUCCESS_STDOUT,
+    stderr: '',
+    rc: 0,
+    positive: true,
+    expectHold: null,
+  },
+  {
+    case: 'stdout_prefix_extra_char',
+    stdout: `X${FRESH_VERIFY_SUCCESS_STDOUT}`,
+    stderr: '',
+    rc: 0,
+    positive: false,
+    expectHold: 'HOLD_FRESH_EXECUTION_VERIFY_OUTPUT_MISMATCH',
+  },
+  {
+    case: 'stdout_suffix_extra_char',
+    stdout: `${FRESH_VERIFY_SUCCESS_STDOUT}X`,
+    stderr: '',
+    rc: 0,
+    positive: false,
+    expectHold: 'HOLD_FRESH_EXECUTION_VERIFY_OUTPUT_MISMATCH',
+  },
+  {
+    case: 'stdout_extra_trailing_newline',
+    stdout: `${FRESH_VERIFY_SUCCESS_STDOUT}\n`,
+    stderr: '',
+    rc: 0,
+    positive: false,
+    expectHold: 'HOLD_FRESH_EXECUTION_VERIFY_OUTPUT_MISMATCH',
+  },
+  {
+    case: 'stdout_missing_trailing_lf',
+    stdout: 'FRESH_EXECUTION_EVIDENCE_VERIFIED',
+    stderr: '',
+    rc: 0,
+    positive: false,
+    expectHold: 'HOLD_FRESH_EXECUTION_VERIFY_OUTPUT_MISMATCH',
+  },
+  {
+    case: 'stderr_nonempty',
+    stdout: FRESH_VERIFY_SUCCESS_STDOUT,
+    stderr: 'fixture-verifier-stderr-bytes\n',
+    rc: 0,
+    positive: false,
+    expectHold: 'HOLD_FRESH_EXECUTION_VERIFY_OUTPUT_MISMATCH',
+  },
+  {
+    case: 'nonzero_exit',
+    stdout: FRESH_VERIFY_SUCCESS_STDOUT,
+    stderr: '',
+    rc: 1,
+    positive: false,
+    expectHold: 'HOLD_FRESH_EXECUTION_VERIFY_OUTPUT_MISMATCH',
+  },
+];
+
+function runProductionWrapperFixtureCase(stepSlice, stepGo, spec) {
+  const dir = mkdtempSync(join(tmpdir(), 'm55-r8-wrapper-fixture-'));
+  const stdoutPath = join(dir, 'stdout.fixture');
+  const stderrPath = join(dir, 'stderr.fixture');
+  const fixtureNodePath = join(dir, 'm55_r8_validation_fixture_node.sh');
+  writeFileSync(stdoutPath, spec.stdout);
+  writeFileSync(stderrPath, spec.stderr);
+  writeValidationFixtureNodeScript(fixtureNodePath, {
+    stdoutPath,
+    stderrPath,
+    rc: spec.rc,
+  });
+  const action = runSlice(stepSlice, productionWrapperBaseEnv(stepGo, fixtureNodePath));
+  const stoppedBeforeAcquire = !/m55_r8_prod_acquire_pg_connection|Confirm the fresh Supabase Dashboard identity|SQL_BASE=/.test(
+    action.out,
+  );
+  if (spec.positive) {
+    const markersOk = POSITIVE_MARKERS.every((m) => action.out.includes(m));
+    return {
+      case: `${stepGo}_${spec.case}`,
+      pass: action.code === 0 && markersOk && stoppedBeforeAcquire && !/HOLD_/.test(action.out),
+      stopped_before_acquire: stoppedBeforeAcquire,
+      detail: action.out.slice(0, 300),
+    };
+  }
+  const holdOk = action.code !== 0 && action.out.includes(spec.expectHold);
+  return {
+    case: `${stepGo}_${spec.case}`,
+    pass: holdOk && stoppedBeforeAcquire,
+    expect_hold: spec.expectHold,
+    stopped_before_acquire: stoppedBeforeAcquire,
+    detail: action.out.slice(0, 300),
   };
 }
 
@@ -531,6 +659,8 @@ const result = {
   },
   static: null,
   runtime: { affected_cases: [], positive: null },
+  wrapper_validation: [],
+  synthetic_signing_procedure: null,
   unimplemented_cases: [],
   artifact_sha256: {},
   secret_hits: {},
@@ -617,16 +747,24 @@ try {
     'node_signature_verifier_embedded',
     generator.includes('HOLD_FRESH_EXECUTION_SIGNATURE_INVALID') &&
       (human.includes('HOLD_FRESH_EXECUTION_SIGNATURE_INVALID') ||
-        (human.includes('base64 -d') && human.includes('FRESH_VERIFY_OUT'))),
+        (human.includes('base64 -d') && human.includes('FRESH_VERIFY_STDOUT'))),
   );
   push('self_declared_boolean_rejected_path', human.includes('self-declared booleans are not binding proof'));
   push(
     'human_signing_procedure_executable',
     human.includes('Human execution-evidence signing procedure') &&
       human.includes(HUMAN_SIGNING_KEY_PATH) &&
-      human.includes('independent confirm to approval issue max 300000ms') &&
+      human.includes('confirm-to-issue max 300000ms') &&
       human.includes('approval span max 900000ms') &&
-      human.includes('proof max age 86400000ms'),
+      human.includes('proof max age 86400000ms') &&
+      human.includes('A) Independent Node identity') &&
+      human.includes('m55_r8_runtime_binding_proof.ts') &&
+      human.includes('M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH'),
+  );
+  push(
+    'trusted_node_independent_confirmation_contract',
+    human.includes('not ad-hoc gate-time path+sha alone') &&
+      generator.includes('ad-hoc path+sha chosen only at gate time is not independent approval'),
   );
   push(
     'generator_ttl_authority_constants',
@@ -640,8 +778,11 @@ try {
   );
   push(
     'human_exact_success_stdout_contract',
-    human.includes("!= $'FRESH_EXECUTION_EVIDENCE_VERIFIED\\n'") &&
-      human.includes('HOLD_FRESH_EXECUTION_VERIFY_OUTPUT_MISMATCH'),
+    human.includes('FRESH_VERIFY_STDOUT') &&
+      human.includes('/usr/bin/cmp -s - "$FRESH_VERIFY_STDOUT"') &&
+      human.includes('FRESH_VERIFY_STDERR_BYTES') &&
+      human.includes('HOLD_FRESH_EXECUTION_VERIFY_OUTPUT_MISMATCH') &&
+      (human.match(/FRESH_VERIFY_STDOUT=/g) || []).length >= 5,
   );
   push(
     'human_trusted_node_pin_all_steps',
@@ -1188,6 +1329,36 @@ try {
     });
   }
 
+  for (const [start, end, stepGo] of STEP_MARKERS) {
+    const stepSlice = extractStepSlice(human, start, end);
+    for (const spec of PRODUCTION_WRAPPER_FIXTURE_CASES) {
+      result.wrapper_validation.push(runProductionWrapperFixtureCase(stepSlice, stepGo, spec));
+    }
+  }
+  const disposableForSigning = defaultDisposableTrust();
+  const signingBundle = writeSignedEvidenceBundle({
+    deployment: FRESH_DPL,
+    commit: FRESH_COMMIT,
+    hostname: FRESH_HOST,
+    stepGo: 'STEP_0_PREAPPLY',
+    trustRow: disposableForSigning.trustRow,
+    signingPrivateKey: disposableForSigning.privateKey,
+  });
+  const signingVerify = runIsolationVerifier('STEP_0_PREAPPLY', {
+    signingPrivateKey: disposableForSigning.privateKey,
+    trustKeyId: disposableForSigning.trustRow.id,
+    trustSpkiSha: disposableForSigning.trustRow.sha,
+  });
+  result.synthetic_signing_procedure = {
+    pass:
+      signingVerify.code === 0 &&
+      signingVerify.out === FRESH_VERIFY_SUCCESS_STDOUT &&
+      signingBundle.signed.approvalJson === canonicalApprovalJson(signingBundle.approvalFields),
+    domain: FRESH_EXECUTION_EVIDENCE_DOMAIN,
+    trust_key_isolated: disposableForSigning.trustRow.id.includes('validation-disposable'),
+    production_human_key_path_not_used_in_validation: true,
+  };
+
   const laterSteps = STEP_MARKERS.slice(1).map(([start, end, stepGo]) => {
     const slice = extractStepSlice(human, start, end);
     return negRecord(
@@ -1227,8 +1398,22 @@ try {
     .filter((c) => c.case.startsWith('isolated_verifier_accepts_disposable_'))
     .every((c) => c.pass);
   const casesOk = result.runtime.affected_cases.every((n) => n.pass) && result.unimplemented_cases.length === 0;
+  const wrapperOk =
+    result.wrapper_validation.length === STEP_MARKERS.length * PRODUCTION_WRAPPER_FIXTURE_CASES.length &&
+    result.wrapper_validation.every((row) => row.pass);
+  const wrapperPositiveOk = STEP_MARKERS.every(([, , stepGo]) =>
+    result.wrapper_validation.some((row) => row.case === `${stepGo}_stdout_exact_bytes` && row.pass),
+  );
   result.verdict =
-    result.static.ok && result.runtime.positive.pass && isolationStepPasses && casesOk ? VERDICT_GREEN : 'HOLD';
+    result.static.ok &&
+    result.runtime.positive.pass &&
+    isolationStepPasses &&
+    casesOk &&
+    wrapperOk &&
+    wrapperPositiveOk &&
+    result.synthetic_signing_procedure?.pass
+      ? VERDICT_GREEN
+      : 'HOLD';
 } catch (e) {
   result.error = String(e.message || e).slice(0, 800);
 }
