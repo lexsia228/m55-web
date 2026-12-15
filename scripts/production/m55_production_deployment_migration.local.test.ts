@@ -6203,6 +6203,10 @@ describe('pair p5 HTTP route reuse and cutover mechanism inventory', () => {
   });
 
   it('140. accepts only exact reviewed Production commits and deltas', () => {
+    const postCompletionFirst = '196ff1e1d1ea5bdb5a09fbbfc60014760cb8c1bf';
+    assert.deepEqual(verifyPairProductionAppIdentityAgainstMain(ROOT, postCompletionFirst), {
+      ok: true, main_commit: postCompletionFirst,
+    });
     const readmeOnly = 'fff0cdc283093533ae2ee3ab1dae931ad7def1ef';
     assert.deepEqual(verifyPairProductionAppIdentityAgainstMain(ROOT, readmeOnly), {
       ok: true, main_commit: readmeOnly,
@@ -6889,3 +6893,159 @@ describe('pair p5 operational OLD_APP_NEW_SCHEMA disposable proof', () => {
     },
   );
 });
+
+type PairRaceResult = {
+  ok: boolean;
+  mode?: string;
+  status?: string;
+  error_code?: string;
+  attempt_token?: string;
+  consumption_applied?: boolean;
+};
+
+async function pairRaceSnapshot(
+  client: Client,
+  owner: string,
+  fixture: { reportId: string; threadId: string },
+) {
+  const snapshot = await client.query<{ buckets: Record<string, unknown[]> }>(
+    `SELECT jsonb_build_object(
+      'contexts', (SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY t.id), '[]') FROM public.compatibility_purchase_contexts t WHERE owner_user_id = $1),
+      'reports', (SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY t.id), '[]') FROM public.compatibility_owned_reports t WHERE owner_user_id = $1 OR id = $2),
+      'links', (SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY t.report_id), '[]') FROM public.compatibility_owned_report_identity_links t WHERE owner_user_id = $1 OR report_id = $2),
+      'threads', (SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY t.id), '[]') FROM public.compatibility_consult_threads t WHERE owner_user_id = $1 OR id = $3),
+      'messages', (SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY t.id), '[]') FROM public.compatibility_consult_messages t WHERE thread_id = $3),
+      'commits', (SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY t.id), '[]') FROM public.compatibility_consult_send_commits t WHERE user_id = $1 OR owned_report_id = $2 OR thread_id = $3)
+    ) AS buckets`,
+    [owner, fixture.reportId, fixture.threadId],
+  );
+  return snapshot.rows[0].buckets;
+}
+
+for (const operation of ['reserve', 'commit'] as const) {
+  for (const deletionFirst of [false, true]) {
+    const order = deletionFirst ? 'deletion first' : operation + ' first';
+    it(`P5 isolated account deletion race: ${operation}, ${order}`, {
+      skip: !pairP5DockerAvailable() ? 'loopback_docker_unavailable' : false,
+      timeout: 180_000,
+    }, async () => {
+      await pairP5WithDisposablePgClient(async (observer, endpoint) => {
+        await pairP5MaterializePreIdentityBaseline(observer);
+        for (const version of PAIR_CANONICAL_VERSIONS) {
+          await applyPairP5RecordedMigration(observer, ROOT, version);
+        }
+        const owner = `local_delete_race_${randomUUID()}`;
+        const other = `local_other_race_${randomUUID()}`;
+        const target = await pairP5SeedPairConsultWithSendCommit(observer, owner);
+        const unrelated = await pairP5SeedPairConsultWithSendCommit(observer, other);
+        // The shared Production-shaped fixture intentionally uses the legacy checkout path.
+        // Exercise identity-link cascade with the corresponding legacy-owned link for each owner.
+        await observer.query(
+          `INSERT INTO public.compatibility_owned_report_identity_links
+             (report_id, owner_user_id, pair_identity_id, identity_version, source)
+           VALUES ($1, $2, gen_random_uuid(), 'pair_owned_state_identity_v1', 'legacy_user_bound_v1'),
+                  ($3, $4, gen_random_uuid(), 'pair_owned_state_identity_v1', 'legacy_user_bound_v1')`,
+          [target.reportId, owner, unrelated.reportId, other],
+        );
+        await observer.query(
+          `INSERT INTO public.compatibility_consult_messages (thread_id, role, content)
+           VALUES ($1, 'user', 'local synthetic'), ($2, 'user', 'local synthetic')`, [target.threadId, unrelated.threadId],
+        );
+        const otherBefore = await pairRaceSnapshot(observer, other, unrelated);
+        const targetBefore = await pairRaceSnapshot(observer, owner, target);
+        for (const bucket of Object.values(targetBefore)) assert.equal(bucket.length, 1);
+        for (const bucket of Object.values(otherBefore)) assert.equal(bucket.length, 1);
+
+        const args = [owner, target.reportId, target.threadId, `idem_${randomUUID()}`, 'local synthetic question'];
+        const reserve = async (client: Client) => (await client.query<{ result: PairRaceResult }>(
+          'SELECT public.m55_compatibility_consult_send_reserve_v1($1,$2,$3,$4,$5) AS result', args,
+        )).rows[0].result;
+        const reserved = operation === 'commit' ? await reserve(observer) : null;
+        if (reserved) {
+          assert.equal(reserved.ok, true);
+          assert.equal(reserved.mode, 'reserved');
+          assert.match(reserved.attempt_token ?? '', /^[0-9a-f-]{36}$/);
+        }
+        const send = operation === 'reserve' ? reserve : async (client: Client) => (
+          await client.query<{ result: PairRaceResult }>(
+            'SELECT public.m55_compatibility_consult_reply_commit($1,$2,$3,$4,$5,$6,$7) AS result',
+            [...args, 'local synthetic answer', reserved?.attempt_token],
+          )
+        ).rows[0].result;
+        const eventId = `svix_${randomUUID()}`;
+        const deleteOwner = async (client: Client) => (await client.query<{ result: PairRaceResult }>(
+          "SELECT public.m55_account_deletion_process_v1($1, 'user.deleted', $2, $3) AS result",
+          [eventId, owner, 'c'.repeat(16)],
+        )).rows[0].result;
+        const connect = () => new Client({
+          host: endpoint.host, port: endpoint.port, user: 'postgres', password: 'm55local',
+          database: 'postgres', connectionTimeoutMillis: 5_000, statement_timeout: 15_000,
+        });
+        const first = connect();
+        const second = connect();
+        try {
+          await first.connect();
+          await second.connect();
+          await pairP5AssertLoopbackDisposableClient(first, endpoint);
+          await pairP5AssertLoopbackDisposableClient(second, endpoint);
+          const backendPid = async (client: Client) => (await client.query<{ pid: number }>(
+            'SELECT pg_backend_pid() AS pid',
+          )).rows[0].pid;
+          const firstPid = await backendPid(first);
+          const secondPid = await backendPid(second);
+          assert.notEqual(firstPid, secondPid);
+          await first.query('BEGIN');
+          const firstResult = await (deletionFirst ? deleteOwner(first) : send(first));
+          assert.equal(firstResult.ok, true, JSON.stringify(firstResult));
+          if (deletionFirst) {
+            assert.equal(firstResult.status, 'succeeded');
+          } else {
+            assert.equal(firstResult.mode, operation === 'reserve' ? 'reserved' : 'commit');
+            if (operation === 'commit') assert.equal(firstResult.consumption_applied, true);
+          }
+
+          await second.query('BEGIN');
+          const pending = (deletionFirst ? send(second) : deleteOwner(second))
+            .then((result) => ({ result }), (error: unknown) => ({ error }));
+          let observedBlocking = false;
+          try {
+            const deadline = performance.now() + 5_000;
+            while (performance.now() < deadline) {
+              const status = await observer.query<{ blocked: boolean }>(
+                'SELECT $1::int = ANY(pg_blocking_pids($2::int)) AS blocked', [firstPid, secondPid],
+              );
+              if (status.rows[0].blocked) {
+                observedBlocking = true;
+                break;
+              }
+              await new Promise((resolve) => setTimeout(resolve, 20));
+            }
+            assert.equal(observedBlocking, true, 'second RPC did not wait on the first transaction');
+            assert.equal((await first.query('COMMIT')).command, 'COMMIT');
+            const settled = await pending;
+            if ('error' in settled) throw settled.error;
+            if (deletionFirst) {
+              assert.equal(settled.result.ok, false);
+              assert.equal(settled.result.error_code, 'REPORT_NOT_OWNED');
+            } else {
+              assert.equal(settled.result.ok, true, JSON.stringify(settled.result));
+              assert.equal(settled.result.status, 'succeeded');
+            }
+            assert.equal((await second.query('COMMIT')).command, 'COMMIT');
+          } finally {
+            // Release the first session before awaiting a possibly blocked second RPC.
+            await first.query('ROLLBACK');
+            await pending;
+            await second.query('ROLLBACK');
+          }
+
+          const targetAfter = await pairRaceSnapshot(observer, owner, target);
+          for (const bucket of Object.values(targetAfter)) assert.deepEqual(bucket, []);
+          assert.deepEqual(await pairRaceSnapshot(observer, other, unrelated), otherBefore);
+        } finally {
+          await Promise.all([first.end(), second.end()]);
+        }
+      });
+    });
+  }
+}
