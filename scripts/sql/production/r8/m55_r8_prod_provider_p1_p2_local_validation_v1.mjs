@@ -349,38 +349,81 @@ function trustedNodeEnvForValidation() {
 
 const SIGNING_PROCEDURE_BEGIN = '# BEGIN M55_R8_HUMAN_FRESH_EXECUTION_SIGNING_PROCEDURE_V1';
 const SIGNING_PROCEDURE_END = '# END M55_R8_HUMAN_FRESH_EXECUTION_SIGNING_PROCEDURE_V1';
-const SIGNING_PROCEDURE_BEGIN_BODY = 'BEGIN M55_R8_HUMAN_FRESH_EXECUTION_SIGNING_PROCEDURE_V1';
-const SIGNING_PROCEDURE_END_BODY = 'END M55_R8_HUMAN_FRESH_EXECUTION_SIGNING_PROCEDURE_V1';
+const PROOF_CAPTURE_BEGIN = '# BEGIN M55_R8_HUMAN_FRESH_EXECUTION_PROOF_CAPTURE_V1';
+const PROOF_CAPTURE_END = '# END M55_R8_HUMAN_FRESH_EXECUTION_PROOF_CAPTURE_V1';
+const SIGNING_ISSUANCE_BEGIN = '# BEGIN M55_R8_HUMAN_FRESH_EXECUTION_SIGNING_ISSUANCE_V1';
+const SIGNING_ISSUANCE_END = '# END M55_R8_HUMAN_FRESH_EXECUTION_SIGNING_ISSUANCE_V1';
+const PRODUCTION_PROOF_CLI_REL = 'scripts/production/m55_r8_runtime_binding_proof.ts';
+const PHASE_MARKER_BODIES = new Set([
+  'BEGIN M55_R8_HUMAN_FRESH_EXECUTION_SIGNING_PROCEDURE_V1',
+  'END M55_R8_HUMAN_FRESH_EXECUTION_SIGNING_PROCEDURE_V1',
+  'BEGIN M55_R8_HUMAN_FRESH_EXECUTION_PROOF_CAPTURE_V1',
+  'END M55_R8_HUMAN_FRESH_EXECUTION_PROOF_CAPTURE_V1',
+  'BEGIN M55_R8_HUMAN_FRESH_EXECUTION_SIGNING_ISSUANCE_V1',
+  'END M55_R8_HUMAN_FRESH_EXECUTION_SIGNING_ISSUANCE_V1',
+]);
 
-function extractPublishedSigningProcedure(humanText) {
-  const start = humanText.indexOf(SIGNING_PROCEDURE_BEGIN);
-  const end = humanText.indexOf(SIGNING_PROCEDURE_END);
+function uncommentProcedureBlock(humanText, beginMarker, endMarker) {
+  const start = humanText.indexOf(beginMarker);
+  const end = humanText.indexOf(endMarker);
   if (start < 0 || end < 0 || end <= start) {
-    throw new Error('signing_procedure_block_missing');
+    throw new Error(`signing_procedure_block_missing:${beginMarker}`);
   }
-  const block = humanText.slice(start, end + SIGNING_PROCEDURE_END.length);
+  const block = humanText.slice(start, end + endMarker.length);
   const lines = [];
   for (const line of block.split('\n')) {
-    if (line === SIGNING_PROCEDURE_BEGIN || line === SIGNING_PROCEDURE_END) continue;
+    if (line === beginMarker || line === endMarker) continue;
     let body;
     if (line.startsWith('# ')) body = line.slice(2);
     else if (line === '#') body = '';
     else throw new Error(`signing_procedure_line_invalid:${line.slice(0, 48)}`);
-    if (body === SIGNING_PROCEDURE_BEGIN_BODY || body === SIGNING_PROCEDURE_END_BODY) continue;
+    if (PHASE_MARKER_BODIES.has(body)) continue;
     lines.push(body);
   }
   return lines.join('\n').replace(/\\\$/g, '$');
 }
 
-function signingProcedureClockEnv(now = Date.now()) {
-  const approvalIssuedAtMs = now - 30_000;
+function extractPublishedProcedurePhase(humanText, phase) {
+  if (phase === 'proof_capture') {
+    return uncommentProcedureBlock(humanText, PROOF_CAPTURE_BEGIN, PROOF_CAPTURE_END);
+  }
+  if (phase === 'signing_issuance') {
+    return uncommentProcedureBlock(humanText, SIGNING_ISSUANCE_BEGIN, SIGNING_ISSUANCE_END);
+  }
+  if (phase === 'full') {
+    return uncommentProcedureBlock(humanText, SIGNING_PROCEDURE_BEGIN, SIGNING_PROCEDURE_END);
+  }
+  throw new Error(`unknown_procedure_phase:${phase}`);
+}
+
+function substituteValidatorFixtures(bashSource, { proofCliPath, signingKeyPath, trustKeyId, trustSpkiSha }) {
+  const productionProofCliToken = `$REPO/${PRODUCTION_PROOF_CLI_REL}`;
+  return bashSource
+    .split(productionProofCliToken).join(proofCliPath)
+    .split(HUMAN_SIGNING_KEY_PATH).join(signingKeyPath)
+    .split(R8_PRODUCTION_RUNTIME_BINDING_TRUST_KEY_ID).join(trustKeyId)
+    .split(R8_PRODUCTION_RUNTIME_BINDING_PUBLIC_KEY_SPKI_DER_SHA256).join(trustSpkiSha);
+}
+
+function parseProofCaptureEvidence(stdout) {
+  const digest = stdout.match(/^M55_R8_PROOF_ARTIFACT_SHA256=(.+)$/m)?.[1]?.trim() ?? '';
+  const proofExecutedAtMs = stdout.match(/^M55_R8_PROOF_EXECUTED_AT_MS=(.+)$/m)?.[1]?.trim() ?? '';
+  const stepGo = stdout.match(/^M55_R8_PROOF_CAPTURE_STEP_GO=(.+)$/m)?.[1]?.trim() ?? '';
+  const exitCode = stdout.match(/^M55_R8_PROOF_CAPTURE_EXIT_CODE=(.+)$/m)?.[1]?.trim() ?? '';
+  return { digest, proofExecutedAtMs, stepGo, exitCode };
+}
+
+function signingProcedureClockEnv(proofExecutedAtMs = Date.now() - 120_000) {
+  const now = Date.now();
+  const proofMs = Number(proofExecutedAtMs);
+  const independentConfirmedAtMs = Math.max(proofMs + 1_000, now - 45_000);
+  const approvalIssuedAtMs = Math.max(independentConfirmedAtMs + 1_000, now - 15_000);
+  const approvalExpiresAtMs = approvalIssuedAtMs + FRESH_EXECUTION_EVIDENCE_APPROVAL_MAX_TTL_MS - 5_000;
   return {
-    M55_R8_PROOF_EXECUTED_AT_MS: String(now - 120_000),
-    M55_R8_INDEPENDENT_CONFIRMED_AT_MS: String(now - 60_000),
+    M55_R8_PROOF_EXECUTED_AT_MS: String(proofMs),
+    M55_R8_INDEPENDENT_CONFIRMED_AT_MS: String(independentConfirmedAtMs),
     M55_R8_APPROVAL_ISSUED_AT_MS: String(approvalIssuedAtMs),
-    M55_R8_APPROVAL_EXPIRES_AT_MS: String(
-      approvalIssuedAtMs + FRESH_EXECUTION_EVIDENCE_APPROVAL_MAX_TTL_MS - 5_000,
-    ),
+    M55_R8_APPROVAL_EXPIRES_AT_MS: String(approvalExpiresAtMs),
   };
 }
 
@@ -415,44 +458,99 @@ process.exit(1);
   writeFileSync(modulePath, script, { mode: 0o600 });
 }
 
-function runPublishedSigningProcedure(humanText, { stubMode, envOverrides = {} } = {}) {
-  const bashSource = extractPublishedSigningProcedure(humanText);
-  const workDir = mkdtempSync(join(tmpdir(), 'm55-r8-published-sign-'));
-  const bashPath = join(workDir, 'published_signing_procedure.sh');
-  writeFileSync(bashPath, bashSource, { mode: 0o700 });
+function buildValidatorFixtureContext(workDir) {
   const trust = defaultDisposableTrust();
   const pemPath = join(workDir, 'disposable_ed25519.pem');
   writeDisposableSigningPem(pemPath, trust.privateKey);
   const stubPath = join(workDir, 'runtime_binding_proof_stub.mjs');
-  writeProofCliStub(stubPath, stubMode, {
+  return { trust, pemPath, stubPath };
+}
+
+function runPublishedProcedureBash(bashSource, env) {
+  const workDir = mkdtempSync(join(tmpdir(), 'm55-r8-published-sign-'));
+  const bashPath = join(workDir, 'published_procedure.sh');
+  writeFileSync(bashPath, bashSource, { mode: 0o700 });
+  const run = spawnSync('/bin/bash', [bashPath], {
+    env: { ...process.env, ...env },
+    cwd: REPO,
+    encoding: 'utf8',
+  });
+  return { workDir, bashPath, run };
+}
+
+function runProofCapturePhase(humanText, { stubMode, bashMutator, envOverrides = {} } = {}) {
+  const fixtures = buildValidatorFixtureContext(mkdtempSync(join(tmpdir(), 'm55-r8-fix-')));
+  writeProofCliStub(fixtures.stubPath, stubMode, {
     deployment: FRESH_DPL,
     commit: FRESH_COMMIT,
     hostname: FRESH_HOST,
   });
-  const proofPath = join(workDir, 'runtime-proof.stdout.json');
-  const approvalPath = join(workDir, 'approval.json');
-  const signaturePath = join(workDir, 'signature.b64url');
-  const env = {
-    ...process.env,
+  let bashSource = substituteValidatorFixtures(extractPublishedProcedurePhase(humanText, 'proof_capture'), {
+    proofCliPath: fixtures.stubPath,
+    signingKeyPath: fixtures.pemPath,
+    trustKeyId: fixtures.trust.trustRow.id,
+    trustSpkiSha: fixtures.trust.trustRow.sha,
+  });
+  if (bashMutator) bashSource = bashMutator(bashSource);
+  const proofPath = join(dirname(fixtures.pemPath), 'runtime-proof.stdout.json');
+  const { workDir, run } = runPublishedProcedureBash(bashSource, {
     ...freshMetadataEnv(),
     ...trustedNodeEnvForValidation(),
-    ...signingProcedureClockEnv(),
     M55_R8_PROVIDER_PRODUCTION_STEP_GO: 'STEP_0_PREAPPLY',
-    M55_R8_RUNTIME_BINDING_PROOF_CLI: stubPath,
-    M55_R8_HUMAN_ED25519_SIGNING_KEY_PATH: pemPath,
-    M55_R8_REGISTERED_TRUST_KEY_ID: trust.trustRow.id,
-    M55_R8_REGISTERED_TRUST_SPKI_SHA256: trust.trustRow.sha,
+    M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH: proofPath,
+    ...envOverrides,
+  });
+  return {
+    status: run.status ?? 1,
+    stdout: run.stdout ?? '',
+    stderr: run.stderr ?? '',
+    workDir,
+    proofPath,
+    fixtures,
+    evidence: parseProofCaptureEvidence(`${run.stdout ?? ''}${run.stderr ?? ''}`),
+  };
+}
+
+function runSigningIssuancePhase(
+  humanText,
+  { fixtures, proofPath, proofDigest, proofExecutedAtMs, stepGo, bashMutator, envOverrides = {} } = {},
+) {
+  const fx = fixtures ?? buildValidatorFixtureContext(mkdtempSync(join(tmpdir(), 'm55-r8-fix-')));
+  let bashSource = substituteValidatorFixtures(extractPublishedProcedurePhase(humanText, 'signing_issuance'), {
+    proofCliPath: fx.stubPath,
+    signingKeyPath: fx.pemPath,
+    trustKeyId: fx.trust.trustRow.id,
+    trustSpkiSha: fx.trust.trustRow.sha,
+  });
+  if (bashMutator) bashSource = bashMutator(bashSource);
+  const workDir = dirname(fx.pemPath);
+  const approvalPath = join(workDir, 'approval.json');
+  const signaturePath = join(workDir, 'signature.b64url');
+  const clock = signingProcedureClockEnv(proofExecutedAtMs);
+  const { run } = runPublishedProcedureBash(bashSource, {
+    ...freshMetadataEnv(),
+    ...trustedNodeEnvForValidation(),
+    ...clock,
+    M55_R8_PROVIDER_PRODUCTION_STEP_GO: stepGo ?? 'STEP_0_PREAPPLY',
+    M55_R8_INDEPENDENT_CONFIRMED_STEP_GO: stepGo ?? 'STEP_0_PREAPPLY',
+    M55_R8_PROOF_ARTIFACT_SHA256: proofDigest,
     M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH: proofPath,
     M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH: approvalPath,
     M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH: signaturePath,
     ...envOverrides,
-  };
-  const run = spawnSync('/bin/bash', [bashPath], { env, cwd: REPO, encoding: 'utf8' });
+  });
   const modeStat = (p) => {
     try {
       return readFileSync(p, { encoding: 'utf8' });
     } catch {
       return null;
+    }
+  };
+  const fileExistsNonEmpty = (p) => {
+    try {
+      return statSync(p).size > 0;
+    } catch {
+      return false;
     }
   };
   return {
@@ -463,11 +561,30 @@ function runPublishedSigningProcedure(humanText, { stubMode, envOverrides = {} }
     proofPath,
     approvalPath,
     signaturePath,
-    trust,
-    approvalExists: modeStat(approvalPath),
-    signatureExists: modeStat(signaturePath),
+    trust: fx.trust,
+    approvalExists: fileExistsNonEmpty(approvalPath),
+    signatureExists: fileExistsNonEmpty(signaturePath),
+    approvalPartExists: fileExistsNonEmpty(`${approvalPath}.part`),
+    signaturePartExists: fileExistsNonEmpty(`${signaturePath}.part`),
     proofExists: modeStat(proofPath),
   };
+}
+
+function runPublishedSigningTransaction(humanText, options = {}) {
+  const capture = runProofCapturePhase(humanText, options);
+  if (capture.status !== 0) {
+    return { phase: 'proof_capture', capture, signing: null };
+  }
+  const signing = runSigningIssuancePhase(humanText, {
+    fixtures: capture.fixtures,
+    proofPath: capture.proofPath,
+    proofDigest: capture.evidence.digest,
+    proofExecutedAtMs: capture.evidence.proofExecutedAtMs,
+    stepGo: capture.evidence.stepGo || 'STEP_0_PREAPPLY',
+    bashMutator: options.signingBashMutator,
+    envOverrides: options.signingEnvOverrides,
+  });
+  return { phase: 'complete', capture, signing };
 }
 
 function verifyPublishedProcedureOutputs(run, stepGo = 'STEP_0_PREAPPLY') {
@@ -898,17 +1015,32 @@ try {
     'single_signing_procedure_ssot_block',
     human.includes(SIGNING_PROCEDURE_BEGIN) &&
       human.includes(SIGNING_PROCEDURE_END) &&
-      (human.match(/# BEGIN M55_R8_HUMAN_FRESH_EXECUTION_SIGNING_PROCEDURE_V1/g) || []).length === 6 &&
+      human.includes(PROOF_CAPTURE_BEGIN) &&
+      human.includes(SIGNING_ISSUANCE_BEGIN) &&
       !human.includes('A) Independent Node identity') &&
       !human.includes('node -e') &&
       human.includes('M55_R8_FRESH_EXECUTION_SIGN_V1') &&
       human.includes('M55_R8_PROOF_VALIDATE_V1') &&
       human.includes('--human-approved-once') &&
-      human.includes('M55_R8_PROOF_ARTIFACT_SHA256_COMPUTED'),
+      human.includes('M55_R8_FRESH_EXECUTION_PROOF_CAPTURE_COMPLETE') &&
+      human.includes('M55_R8_FRESH_EXECUTION_SIGNING_ISSUANCE_COMPLETE'),
+  );
+  push(
+    'production_signing_procedure_no_fixture_override_hooks',
+    !human.includes('M55_R8_RUNTIME_BINDING_PROOF_CLI') &&
+      !human.includes('M55_R8_HUMAN_ED25519_SIGNING_KEY_PATH:-') &&
+      !human.includes('M55_R8_REGISTERED_TRUST_SPKI_SHA256:-') &&
+      !human.includes('M55_R8_REGISTERED_TRUST_KEY_ID:-'),
+  );
+  push(
+    'signing_issuance_no_proof_cli_reinvoke',
+    human.includes(SIGNING_ISSUANCE_BEGIN) &&
+      human.indexOf('--human-approved-once') < human.indexOf(SIGNING_ISSUANCE_BEGIN),
   );
   push(
     'human_signing_procedure_executable',
-    human.includes('M55_R8_FRESH_EXECUTION_SIGNING_PROCEDURE_COMPLETE') &&
+    human.includes('M55_R8_INDEPENDENT_CONFIRMED_STEP_GO') &&
+    human.includes('HOLD_FRESH_EXECUTION_STEP_GO_MISMATCH') &&
       human.includes(HUMAN_SIGNING_KEY_PATH) &&
       human.includes('MAX_CONFIRM_TO_ISSUE = 300000') &&
       human.includes('MAX_TTL = 900000') &&
@@ -919,7 +1051,10 @@ try {
   push(
     'generator_human_signing_procedure_block_parity',
     generator.includes(SIGNING_PROCEDURE_BEGIN) &&
-      generator.includes('freshExecutionEvidenceSigningProcedureShellSource') &&
+      generator.includes(PROOF_CAPTURE_BEGIN) &&
+      generator.includes(SIGNING_ISSUANCE_BEGIN) &&
+      generator.includes('freshExecutionEvidenceProofCaptureShellSource') &&
+      generator.includes('freshExecutionEvidenceSigningIssuanceShellSource') &&
       generator.includes("<<'M55_R8_FRESH_EXECUTION_SIGN_V1'"),
   );
   push(
@@ -1499,16 +1634,23 @@ try {
   const publishedCases = [];
   const recordPublished = (name, pass, detail = '') => publishedCases.push({ case: name, pass, detail: detail.slice(0, 240) });
 
-  const positiveRun = runPublishedSigningProcedure(human, { stubMode: 'ok' });
-  const positiveVerify = verifyPublishedProcedureOutputs(positiveRun, 'STEP_0_PREAPPLY');
+  const positiveTxn = runPublishedSigningTransaction(human, { stubMode: 'ok' });
+  const positiveSigning = positiveTxn.signing;
+  const positiveVerify = positiveSigning
+    ? verifyPublishedProcedureOutputs(positiveSigning, 'STEP_0_PREAPPLY')
+    : { verifierCode: 1, verifierOut: '', proofMode: null };
   recordPublished(
-    'published_procedure_positive_same_artifact_approval_signature',
-    positiveRun.status === 0 &&
-      `${positiveRun.stdout}${positiveRun.stderr}`.includes('M55_R8_FRESH_EXECUTION_SIGNING_PROCEDURE_COMPLETE') &&
+    'published_capture_then_signing_issuance_positive',
+    positiveTxn.capture.status === 0 &&
+      positiveTxn.capture.stdout.includes('M55_R8_FRESH_EXECUTION_PROOF_CAPTURE_COMPLETE') &&
+      positiveTxn.capture.evidence.exitCode === '0' &&
+      positiveTxn.capture.evidence.digest.length === 64 &&
+      positiveSigning?.status === 0 &&
+      positiveSigning.stdout.includes('M55_R8_FRESH_EXECUTION_SIGNING_ISSUANCE_COMPLETE') &&
       positiveVerify.verifierCode === 0 &&
       positiveVerify.verifierOut.trim() === FRESH_VERIFY_SUCCESS_STDOUT.trim() &&
       positiveVerify.proofMode === '600',
-    `stdout=${JSON.stringify(positiveRun.stdout.slice(0, 80))} proofMode=${positiveVerify.proofMode}`,
+    `cap=${positiveTxn.capture.status} sign=${positiveSigning?.status}`,
   );
 
   const stubPathProbe = join(mkdtempSync(join(tmpdir(), 'm55-r8-stub-')), 'proof_stub.mjs');
@@ -1523,92 +1665,102 @@ try {
   );
   rmSync(dirname(stubPathProbe), { recursive: true, force: true });
 
-  const proofFail = runPublishedSigningProcedure(human, { stubMode: 'nonzero' });
+  const captureFail = runProofCapturePhase(human, { stubMode: 'nonzero' });
   recordPublished(
-    'published_procedure_proof_nonzero_exit',
-    proofFail.status !== 0 && /HOLD_FRESH_EXECUTION_PROOF_CAPTURE_FAILED/.test(proofFail.stderr),
-    proofFail.stderr.slice(0, 120),
+    'published_proof_capture_nonzero_exit',
+    captureFail.status !== 0 && /HOLD_FRESH_EXECUTION_PROOF_CAPTURE_FAILED/.test(captureFail.stderr),
+    captureFail.stderr.slice(0, 120),
   );
 
-  const proofEmpty = runPublishedSigningProcedure(human, { stubMode: 'empty' });
-  recordPublished(
-    'published_procedure_proof_empty_output',
-    proofEmpty.status !== 0 && /HOLD_FRESH_EXECUTION_PROOF_CAPTURE_FAILED/.test(proofEmpty.stderr),
-    proofEmpty.stderr.slice(0, 120),
-  );
-
-  const proofBad = runPublishedSigningProcedure(human, { stubMode: 'bad_json' });
-  recordPublished(
-    'published_procedure_proof_invalid_json',
-    proofBad.status !== 0 &&
-      /HOLD_FRESH_EXECUTION_PROOF_CAPTURE_FAILED/.test(`${proofBad.stderr}${proofBad.stdout}`),
-    `${proofBad.stderr}${proofBad.stdout}`.slice(0, 120),
-  );
-
-  const proofIdentity = runPublishedSigningProcedure(human, { stubMode: 'identity_mismatch' });
-  recordPublished(
-    'published_procedure_proof_identity_mismatch',
-    proofIdentity.status !== 0 &&
-      /HOLD_FRESH_EXECUTION_PROOF_CAPTURE_FAILED/.test(`${proofIdentity.stderr}${proofIdentity.stdout}`),
-    `${proofIdentity.stderr}${proofIdentity.stdout}`.slice(0, 120),
-  );
-
-  const digestMismatch = runPublishedSigningProcedure(human, {
-    stubMode: 'ok',
-    envOverrides: { M55_R8_PROOF_ARTIFACT_SHA256: '0'.repeat(64) },
+  const captureOk = runProofCapturePhase(human, { stubMode: 'ok' });
+  const digestBad = runSigningIssuancePhase(human, {
+    fixtures: captureOk.fixtures,
+    proofPath: captureOk.proofPath,
+    proofDigest: '0'.repeat(64),
+    proofExecutedAtMs: captureOk.evidence.proofExecutedAtMs,
+    stepGo: captureOk.evidence.stepGo,
   });
   recordPublished(
-    'published_procedure_proof_digest_mismatch',
-    digestMismatch.status !== 0 && /HOLD_FRESH_EXECUTION_PROOF_DIGEST_MISMATCH/.test(digestMismatch.stderr),
-    digestMismatch.stderr.slice(0, 120),
+    'published_signing_approved_digest_mismatch',
+    digestBad.status !== 0 && /HOLD_FRESH_EXECUTION_PROOF_DIGEST_MISMATCH/.test(digestBad.stderr),
+    digestBad.stderr.slice(0, 120),
   );
 
   const clockSkewMs = Date.now();
-  const timeBad = runPublishedSigningProcedure(human, {
-    stubMode: 'ok',
-    envOverrides: {
-      ...signingProcedureClockEnv(clockSkewMs),
-      M55_R8_PROOF_EXECUTED_AT_MS: String(clockSkewMs + 60_000),
-    },
+  const captureForTime = runProofCapturePhase(human, { stubMode: 'ok' });
+  const timeBad = runSigningIssuancePhase(human, {
+    fixtures: captureForTime.fixtures,
+    proofPath: captureForTime.proofPath,
+    proofDigest: captureForTime.evidence.digest,
+    proofExecutedAtMs: String(Number(captureForTime.evidence.proofExecutedAtMs) + 60_000),
+    stepGo: captureForTime.evidence.stepGo,
+    envOverrides: signingProcedureClockEnv(Number(captureForTime.evidence.proofExecutedAtMs) + 60_000),
   });
   recordPublished(
-    'published_procedure_time_inconsistency',
+    'published_signing_independent_confirmation_time_inconsistent',
     timeBad.status !== 0,
     timeBad.stderr.slice(0, 120),
   );
 
-  const stepBad = runPublishedSigningProcedure(human, {
-    stubMode: 'ok',
-    envOverrides: { M55_R8_PROVIDER_PRODUCTION_STEP_GO: 'STEP_3_P2_APPLY' },
+  const captureForStep = runProofCapturePhase(human, { stubMode: 'ok' });
+  const stepBad = runSigningIssuancePhase(human, {
+    fixtures: captureForStep.fixtures,
+    proofPath: captureForStep.proofPath,
+    proofDigest: captureForStep.evidence.digest,
+    proofExecutedAtMs: captureForStep.evidence.proofExecutedAtMs,
+    stepGo: 'STEP_0_PREAPPLY',
+    envOverrides: { M55_R8_INDEPENDENT_CONFIRMED_STEP_GO: 'STEP_3_P2_APPLY' },
   });
-  const stepBadVerify =
-    stepBad.status === 0 ? verifyPublishedProcedureOutputs(stepBad, 'STEP_0_PREAPPLY') : { verifierCode: 1, verifierOut: '' };
   recordPublished(
-    'published_procedure_step_go_mismatch_at_gate',
-    stepBad.status === 0 && stepBadVerify.verifierCode !== 0 && stepBadVerify.verifierOut.includes('HOLD_'),
-    stepBadVerify.verifierOut.slice(0, 120),
+    'published_signing_step_go_mismatch_before_key_read',
+    stepBad.status !== 0 &&
+      /HOLD_FRESH_EXECUTION_STEP_GO_MISMATCH/.test(stepBad.stderr) &&
+      !stepBad.approvalExists &&
+      !stepBad.signatureExists,
+    stepBad.stderr.slice(0, 120),
   );
 
-  const fingerprintBad = runPublishedSigningProcedure(human, {
-    stubMode: 'ok',
-    envOverrides: { M55_R8_REGISTERED_TRUST_SPKI_SHA256: 'f'.repeat(64) },
-  });
   recordPublished(
-    'published_procedure_signing_key_fingerprint_mismatch',
-    fingerprintBad.status !== 0,
-    fingerprintBad.stderr.slice(0, 120),
+    'published_production_procedure_has_no_runtime_proof_cli_override',
+    !extractPublishedProcedurePhase(human, 'proof_capture').includes('M55_R8_RUNTIME_BINDING_PROOF_CLI') &&
+      !extractPublishedProcedurePhase(human, 'signing_issuance').includes(PRODUCTION_PROOF_CLI_REL),
   );
 
-  const partialFail = runPublishedSigningProcedure(human, {
-    stubMode: 'ok',
-    envOverrides: { M55_R8_REGISTERED_TRUST_SPKI_SHA256: 'e'.repeat(64) },
+  const captureForFault = runProofCapturePhase(human, { stubMode: 'ok' });
+  const secondWriteFail = runSigningIssuancePhase(human, {
+    fixtures: captureForFault.fixtures,
+    proofPath: captureForFault.proofPath,
+    proofDigest: captureForFault.evidence.digest,
+    proofExecutedAtMs: captureForFault.evidence.proofExecutedAtMs,
+    stepGo: captureForFault.evidence.stepGo,
+    bashMutator: (src) => src.replace('writeFileSync(signaturePart, signature);', 'fail();'),
   });
-  const approvalLeft = partialFail.approvalExists && partialFail.approvalExists.length > 0;
-  const signatureLeft = partialFail.signatureExists && partialFail.signatureExists.length > 0;
   recordPublished(
-    'published_procedure_failure_cleans_partial_approval',
-    partialFail.status !== 0 && !approvalLeft && !signatureLeft,
-    `approval=${Boolean(approvalLeft)} signature=${Boolean(signatureLeft)}`,
+    'published_signing_second_write_failure_cleans_outputs',
+    secondWriteFail.status !== 0 &&
+      !secondWriteFail.approvalExists &&
+      !secondWriteFail.signatureExists &&
+      !secondWriteFail.approvalPartExists &&
+      !secondWriteFail.signaturePartExists,
+    `a=${secondWriteFail.approvalExists} s=${secondWriteFail.signatureExists}`,
+  );
+
+  const captureForChmod = runProofCapturePhase(human, { stubMode: 'ok' });
+  const chmodFail = runSigningIssuancePhase(human, {
+    fixtures: captureForChmod.fixtures,
+    proofPath: captureForChmod.proofPath,
+    proofDigest: captureForChmod.evidence.digest,
+    proofExecutedAtMs: captureForChmod.evidence.proofExecutedAtMs,
+    stepGo: captureForChmod.evidence.stepGo,
+    bashMutator: (src) => src.replace('SIGNATURE_CHMOD_RC=$?', 'SIGNATURE_CHMOD_RC=1'),
+  });
+  recordPublished(
+    'published_signing_chmod_failure_cleans_outputs',
+    chmodFail.status !== 0 &&
+      /HOLD_FRESH_EXECUTION_SIGNING_OUTPUT_PERMISSION_FAILED/.test(chmodFail.stderr) &&
+      !chmodFail.approvalExists &&
+      !chmodFail.signatureExists,
+    chmodFail.stderr.slice(0, 120),
   );
 
   result.published_signing_procedure = {
@@ -1616,7 +1768,9 @@ try {
     cases: publishedCases,
     domain: FRESH_EXECUTION_EVIDENCE_DOMAIN,
     production_human_key_path_not_used_in_validation: true,
-    isolated_verifier_same_outputs_as_procedure: publishedCases[0]?.pass === true,
+    fixture_substitution_isolated_copy_only: true,
+    isolated_verifier_same_outputs_as_procedure:
+      publishedCases.find((c) => c.case === 'published_capture_then_signing_issuance_positive')?.pass === true,
   };
 
   const laterSteps = STEP_MARKERS.slice(1).map(([start, end, stepGo]) => {

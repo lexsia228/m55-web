@@ -1586,6 +1586,10 @@ fi`;
 
 const SIGNING_PROCEDURE_BEGIN = '# BEGIN M55_R8_HUMAN_FRESH_EXECUTION_SIGNING_PROCEDURE_V1';
 const SIGNING_PROCEDURE_END = '# END M55_R8_HUMAN_FRESH_EXECUTION_SIGNING_PROCEDURE_V1';
+const PROOF_CAPTURE_BEGIN = '# BEGIN M55_R8_HUMAN_FRESH_EXECUTION_PROOF_CAPTURE_V1';
+const PROOF_CAPTURE_END = '# END M55_R8_HUMAN_FRESH_EXECUTION_PROOF_CAPTURE_V1';
+const SIGNING_ISSUANCE_BEGIN = '# BEGIN M55_R8_HUMAN_FRESH_EXECUTION_SIGNING_ISSUANCE_V1';
+const SIGNING_ISSUANCE_END = '# END M55_R8_HUMAN_FRESH_EXECUTION_SIGNING_ISSUANCE_V1';
 const SIGNING_APPROVAL_KEYS_JSON = JSON.stringify([
   'schema',
   'domain',
@@ -1612,33 +1616,24 @@ const SIGNING_APPROVAL_KEYS_JSON = JSON.stringify([
   'productionStepGo',
 ]);
 
-function freshExecutionEvidenceSigningProcedureShellSource() {
+function freshExecutionEvidenceProofCaptureShellSource() {
   return `set -euo pipefail
 umask 077
-_m55_r8_sign_cleanup_partial() {
-  /bin/rm -f "\${M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH:-}" "\${M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH:-}" 2>/dev/null || true
-}
-_m55_r8_sign_abort() {
-  local _msg="\${1:-HOLD_FRESH_EXECUTION_SIGNING_PROCEDURE_FAILED}"
-  _m55_r8_sign_cleanup_partial
+_m55_r8_proof_abort() {
+  local _msg="\${1:-HOLD_FRESH_EXECUTION_PROOF_CAPTURE_FAILED}"
+  /bin/rm -f "\${M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH:-}" 2>/dev/null || true
   /usr/bin/printf '%s\\n' "\$_msg" >&2
   exit 1
 }
 REPO="\$(git rev-parse --show-toplevel)"
-export M55_R8_HUMAN_ED25519_SIGNING_KEY_PATH="\${M55_R8_HUMAN_ED25519_SIGNING_KEY_PATH:-${HUMAN_ED25519_SIGNING_KEY_PATH}}"
-export M55_R8_REGISTERED_TRUST_KEY_ID="\${M55_R8_REGISTERED_TRUST_KEY_ID:-${HUMAN_ED25519_TRUST_KEY_ID}}"
-export M55_R8_REGISTERED_TRUST_SPKI_SHA256="\${M55_R8_REGISTERED_TRUST_SPKI_SHA256:-${HUMAN_ED25519_PUBLIC_KEY_SPKI_DER_SHA256}}"
-PROOF_CLI="\${M55_R8_RUNTIME_BINDING_PROOF_CLI:-\$REPO/scripts/production/m55_r8_runtime_binding_proof.ts}"
-for _v in M55_R8_TRUSTED_NODE_BIN M55_R8_TRUSTED_NODE_SHA256 M55_R8_FRESH_VERCEL_TEAM M55_R8_FRESH_VERCEL_PROJECT M55_R8_FRESH_VERCEL_PROJECT_ID M55_R8_FRESH_VERCEL_TARGET M55_R8_FRESH_DEPLOYMENT_ID M55_R8_FRESH_COMMIT_SHA M55_R8_FRESH_BRANCH M55_R8_FRESH_DEPLOYMENT_HOSTNAME M55_R8_FRESH_CANONICAL_PRODUCTION_ALIAS M55_R8_FRESH_CANONICAL_ALIAS_BOUND M55_R8_FRESH_SUPABASE_REF M55_R8_PROVIDER_PRODUCTION_STEP_GO M55_R8_PROOF_EXECUTED_AT_MS M55_R8_INDEPENDENT_CONFIRMED_AT_MS M55_R8_APPROVAL_ISSUED_AT_MS M55_R8_APPROVAL_EXPIRES_AT_MS; do
+PROOF_CLI="\$REPO/scripts/production/m55_r8_runtime_binding_proof.ts"
+for _v in M55_R8_TRUSTED_NODE_BIN M55_R8_TRUSTED_NODE_SHA256 M55_R8_FRESH_VERCEL_TEAM M55_R8_FRESH_VERCEL_PROJECT M55_R8_FRESH_VERCEL_PROJECT_ID M55_R8_FRESH_VERCEL_TARGET M55_R8_FRESH_DEPLOYMENT_ID M55_R8_FRESH_COMMIT_SHA M55_R8_FRESH_BRANCH M55_R8_FRESH_DEPLOYMENT_HOSTNAME M55_R8_FRESH_CANONICAL_PRODUCTION_ALIAS M55_R8_FRESH_CANONICAL_ALIAS_BOUND M55_R8_FRESH_SUPABASE_REF M55_R8_PROVIDER_PRODUCTION_STEP_GO M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH; do
   if [[ -z "\${!_v:-}" ]]; then
-    _m55_r8_sign_abort HOLD_FRESH_EXECUTION_SIGNING_INPUT_MISSING
+    _m55_r8_proof_abort HOLD_FRESH_EXECUTION_PROOF_CAPTURE_INPUT_MISSING
   fi
 done
-export M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH="\${M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH:-\$HOME/.m55/private/r8-runtime-proof-\$\$.stdout.json}"
-export M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH="\${M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH:-\$HOME/.m55/private/r8-approval-\$\$.json}"
-export M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH="\${M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH:-\$HOME/.m55/private/r8-signature-\$\$.b64url}"
-/bin/mkdir -p "\$(dirname "\$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH")" "\$(dirname "\$M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH")" "\$(dirname "\$M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH")"
-_m55_r8_sign_cleanup_partial
+/bin/mkdir -p "\$(dirname "\$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH")"
+/bin/rm -f "\$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" 2>/dev/null || true
 PROOF_TMP="\$(mktemp -t m55r8proof.XXXXXX)"
 chmod 600 "\$PROOF_TMP" 2>/dev/null || true
 set +e
@@ -1650,20 +1645,19 @@ PROOF_RC=\$?
 set -e
 if [[ \$PROOF_RC -ne 0 ]]; then
   /bin/rm -f "\$PROOF_TMP"
-  _m55_r8_sign_abort HOLD_FRESH_EXECUTION_PROOF_CAPTURE_FAILED
+  _m55_r8_proof_abort HOLD_FRESH_EXECUTION_PROOF_CAPTURE_FAILED
 fi
 if [[ ! -s "\$PROOF_TMP" ]]; then
   /bin/rm -f "\$PROOF_TMP"
-  _m55_r8_sign_abort HOLD_FRESH_EXECUTION_PROOF_CAPTURE_FAILED
+  _m55_r8_proof_abort HOLD_FRESH_EXECUTION_PROOF_CAPTURE_FAILED
 fi
 /bin/mv -f "\$PROOF_TMP" "\$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH"
-chmod 600 "\$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH"
-M55_R8_PROOF_ARTIFACT_SHA256_COMPUTED="\$(/usr/bin/shasum -a 256 "\$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" | /usr/bin/awk '{print \$1}')"
-if [[ -n "\${M55_R8_PROOF_ARTIFACT_SHA256:-}" && "\${M55_R8_PROOF_ARTIFACT_SHA256}" != "\${M55_R8_PROOF_ARTIFACT_SHA256_COMPUTED}" ]]; then
+if ! chmod 600 "\$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" 2>/dev/null; then
   /bin/rm -f "\$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH"
-  _m55_r8_sign_abort HOLD_FRESH_EXECUTION_PROOF_DIGEST_MISMATCH
+  _m55_r8_proof_abort HOLD_FRESH_EXECUTION_PROOF_CAPTURE_FAILED
 fi
-export M55_R8_PROOF_ARTIFACT_SHA256="\${M55_R8_PROOF_ARTIFACT_SHA256_COMPUTED}"
+M55_R8_PROOF_ARTIFACT_SHA256_CAPTURED="\$(/usr/bin/shasum -a 256 "\$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" | /usr/bin/awk '{print \$1}')"
+export M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH M55_R8_FRESH_DEPLOYMENT_ID M55_R8_FRESH_COMMIT_SHA
 set +e
 "\$M55_R8_TRUSTED_NODE_BIN" --input-type=module <<'M55_R8_PROOF_VALIDATE_V1'
 import { readFileSync } from 'node:fs';
@@ -1681,8 +1675,80 @@ PROOF_VALIDATE_RC=\$?
 set -e
 if [[ \$PROOF_VALIDATE_RC -ne 0 ]]; then
   /bin/rm -f "\$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH"
-  _m55_r8_sign_abort HOLD_FRESH_EXECUTION_PROOF_CAPTURE_FAILED
+  _m55_r8_proof_abort HOLD_FRESH_EXECUTION_PROOF_CAPTURE_FAILED
 fi
+export M55_R8_PROOF_EXECUTED_AT_MS="\$("\$M55_R8_TRUSTED_NODE_BIN" -p 'String(Date.now() - 10000)')"
+/usr/bin/printf 'M55_R8_FRESH_EXECUTION_PROOF_CAPTURE_COMPLETE\\n'
+/usr/bin/printf 'M55_R8_PROOF_CAPTURE_EXIT_CODE=0\\n'
+/usr/bin/printf 'M55_R8_PROOF_ARTIFACT_SHA256=%s\\n' "\$M55_R8_PROOF_ARTIFACT_SHA256_CAPTURED"
+/usr/bin/printf 'M55_R8_PROOF_EXECUTED_AT_MS=%s\\n' "\$M55_R8_PROOF_EXECUTED_AT_MS"
+/usr/bin/printf 'M55_R8_PROOF_CAPTURE_STEP_GO=%s\\n' "\$M55_R8_PROVIDER_PRODUCTION_STEP_GO"`;
+}
+
+function freshExecutionEvidenceSigningIssuanceShellSource() {
+  return `set -euo pipefail
+umask 077
+_m55_r8_sign_cleanup_all() {
+  /bin/rm -f \\
+    "\${M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH:-}" \\
+    "\${M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH:-}" \\
+    "\${M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH:-}.part" \\
+    "\${M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH:-}.part" 2>/dev/null || true
+}
+trap '_m55_r8_sign_cleanup_all; exit 130' INT
+trap '_m55_r8_sign_cleanup_all; exit 143' TERM
+_m55_r8_sign_abort() {
+  local _msg="\${1:-HOLD_FRESH_EXECUTION_SIGNING_PROCEDURE_FAILED}"
+  _m55_r8_sign_cleanup_all
+  /usr/bin/printf '%s\\n' "\$_msg" >&2
+  exit 1
+}
+M55_R8_HUMAN_ED25519_SIGNING_KEY_PATH="${HUMAN_ED25519_SIGNING_KEY_PATH}"
+M55_R8_REGISTERED_TRUST_KEY_ID="${HUMAN_ED25519_TRUST_KEY_ID}"
+M55_R8_REGISTERED_TRUST_SPKI_SHA256="${HUMAN_ED25519_PUBLIC_KEY_SPKI_DER_SHA256}"
+for _v in M55_R8_TRUSTED_NODE_BIN M55_R8_TRUSTED_NODE_SHA256 M55_R8_FRESH_VERCEL_TEAM M55_R8_FRESH_VERCEL_PROJECT M55_R8_FRESH_VERCEL_PROJECT_ID M55_R8_FRESH_VERCEL_TARGET M55_R8_FRESH_DEPLOYMENT_ID M55_R8_FRESH_COMMIT_SHA M55_R8_FRESH_BRANCH M55_R8_FRESH_DEPLOYMENT_HOSTNAME M55_R8_FRESH_CANONICAL_PRODUCTION_ALIAS M55_R8_FRESH_CANONICAL_ALIAS_BOUND M55_R8_FRESH_SUPABASE_REF M55_R8_PROVIDER_PRODUCTION_STEP_GO M55_R8_INDEPENDENT_CONFIRMED_STEP_GO M55_R8_PROOF_ARTIFACT_SHA256 M55_R8_PROOF_EXECUTED_AT_MS M55_R8_INDEPENDENT_CONFIRMED_AT_MS M55_R8_APPROVAL_ISSUED_AT_MS M55_R8_APPROVAL_EXPIRES_AT_MS M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH; do
+  if [[ -z "\${!_v:-}" ]]; then
+    _m55_r8_sign_abort HOLD_FRESH_EXECUTION_SIGNING_INPUT_MISSING
+  fi
+done
+if [[ "\$M55_R8_INDEPENDENT_CONFIRMED_STEP_GO" != "\$M55_R8_PROVIDER_PRODUCTION_STEP_GO" ]]; then
+  _m55_r8_sign_abort HOLD_FRESH_EXECUTION_STEP_GO_MISMATCH
+fi
+/bin/mkdir -p "\$(dirname "\$M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH")" "\$(dirname "\$M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH")"
+_m55_r8_sign_cleanup_all
+if [[ ! -f "\$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" || ! -s "\$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" ]]; then
+  _m55_r8_sign_abort HOLD_FRESH_EXECUTION_PROOF_ARTIFACT_MISSING
+fi
+M55_R8_PROOF_ARTIFACT_SHA256_COMPUTED="\$(/usr/bin/shasum -a 256 "\$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" | /usr/bin/awk '{print \$1}')"
+if [[ "\$M55_R8_PROOF_ARTIFACT_SHA256" != "\$M55_R8_PROOF_ARTIFACT_SHA256_COMPUTED" ]]; then
+  _m55_r8_sign_abort HOLD_FRESH_EXECUTION_PROOF_DIGEST_MISMATCH
+fi
+export M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH M55_R8_FRESH_DEPLOYMENT_ID M55_R8_FRESH_COMMIT_SHA
+set +e
+"\$M55_R8_TRUSTED_NODE_BIN" --input-type=module <<'M55_R8_PROOF_VALIDATE_V1'
+import { readFileSync } from 'node:fs';
+const fail = () => process.exit(1);
+const artifact = readFileSync(process.env.M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH);
+if (artifact.length < 1 || artifact.length > 2048) fail();
+const raw = artifact.toString('utf8').trim();
+let proof;
+try { proof = JSON.parse(raw); } catch { fail(); }
+const canonical = JSON.stringify({ deployment: proof.deployment, commit: proof.commit, productionIdentityExact: true, supabaseUrlExact: true, credentialExact: true });
+if (raw !== canonical || proof.productionIdentityExact !== true || proof.supabaseUrlExact !== true || proof.credentialExact !== true) fail();
+if (proof.deployment !== process.env.M55_R8_FRESH_DEPLOYMENT_ID || proof.commit !== process.env.M55_R8_FRESH_COMMIT_SHA) fail();
+M55_R8_PROOF_VALIDATE_V1
+PROOF_VALIDATE_RC=\$?
+set -e
+if [[ \$PROOF_VALIDATE_RC -ne 0 ]]; then
+  _m55_r8_sign_abort HOLD_FRESH_EXECUTION_PROOF_ARTIFACT_UNREADABLE
+fi
+export M55_R8_HUMAN_ED25519_SIGNING_KEY_PATH M55_R8_REGISTERED_TRUST_KEY_ID M55_R8_REGISTERED_TRUST_SPKI_SHA256
+export M55_R8_PROOF_ARTIFACT_SHA256 M55_R8_PROOF_EXECUTED_AT_MS M55_R8_INDEPENDENT_CONFIRMED_AT_MS
+export M55_R8_APPROVAL_ISSUED_AT_MS M55_R8_APPROVAL_EXPIRES_AT_MS M55_R8_PROVIDER_PRODUCTION_STEP_GO
+export M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH
+export M55_R8_FRESH_VERCEL_TEAM M55_R8_FRESH_VERCEL_PROJECT M55_R8_FRESH_VERCEL_PROJECT_ID M55_R8_FRESH_VERCEL_TARGET
+export M55_R8_FRESH_DEPLOYMENT_ID M55_R8_FRESH_COMMIT_SHA M55_R8_FRESH_BRANCH M55_R8_FRESH_DEPLOYMENT_HOSTNAME
+export M55_R8_FRESH_CANONICAL_PRODUCTION_ALIAS M55_R8_FRESH_CANONICAL_ALIAS_BOUND M55_R8_FRESH_SUPABASE_REF
 set +e
 "\$M55_R8_TRUSTED_NODE_BIN" --input-type=module <<'M55_R8_FRESH_EXECUTION_SIGN_V1'
 import { createHash, createPrivateKey, createPublicKey, sign } from 'node:crypto';
@@ -1749,21 +1815,38 @@ const approvalJson = JSON.stringify(ordered);
 if (approvalJson !== JSON.stringify(approval)) fail();
 const message = Buffer.from(JSON.stringify([DOMAIN, ordered]));
 const signature = sign(null, message, privateKey).toString('base64url');
-writeFileSync(process.env.M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH, approvalJson);
-writeFileSync(process.env.M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH, signature);
+const approvalPart = process.env.M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH + '.part';
+const signaturePart = process.env.M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH + '.part';
+writeFileSync(approvalPart, approvalJson);
+writeFileSync(signaturePart, signature);
 M55_R8_FRESH_EXECUTION_SIGN_V1
 SIGN_RC=\$?
 set -e
 if [[ \$SIGN_RC -ne 0 ]]; then
-  _m55_r8_sign_cleanup_partial
+  _m55_r8_sign_cleanup_all
   _m55_r8_sign_abort HOLD_FRESH_EXECUTION_SIGNING_PROCEDURE_FAILED
 fi
-chmod 600 "\$M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH" "\$M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH"
+if [[ ! -s "\$M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH.part" || ! -s "\$M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH.part" ]]; then
+  _m55_r8_sign_cleanup_all
+  _m55_r8_sign_abort HOLD_FRESH_EXECUTION_SIGNING_PROCEDURE_FAILED
+fi
+/bin/mv -f "\$M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH.part" "\$M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH"
+/bin/mv -f "\$M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH.part" "\$M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH"
+set +e
+chmod 600 "\$M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH" 2>/dev/null
+APPROVAL_CHMOD_RC=\$?
+chmod 600 "\$M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH" 2>/dev/null
+SIGNATURE_CHMOD_RC=\$?
+set -e
+if [[ \$APPROVAL_CHMOD_RC -ne 0 || \$SIGNATURE_CHMOD_RC -ne 0 ]]; then
+  _m55_r8_sign_cleanup_all
+  _m55_r8_sign_abort HOLD_FRESH_EXECUTION_SIGNING_OUTPUT_PERMISSION_FAILED
+fi
 if [[ ! -s "\$M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH" || ! -s "\$M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH" ]]; then
-  _m55_r8_sign_cleanup_partial
+  _m55_r8_sign_cleanup_all
   _m55_r8_sign_abort HOLD_FRESH_EXECUTION_SIGNING_PROCEDURE_FAILED
 fi
-/usr/bin/printf 'M55_R8_FRESH_EXECUTION_SIGNING_PROCEDURE_COMPLETE\\n'`;
+/usr/bin/printf 'M55_R8_FRESH_EXECUTION_SIGNING_ISSUANCE_COMPLETE\\n'`;
 }
 
 function commentWrapProcedureShell(shell) {
@@ -1775,13 +1858,18 @@ function commentWrapProcedureShell(shell) {
 
 function humanFreshExecutionEvidenceSigningProcedureBlock() {
   return `${SIGNING_PROCEDURE_BEGIN}
-${commentWrapProcedureShell(freshExecutionEvidenceSigningProcedureShellSource())}
+${PROOF_CAPTURE_BEGIN}
+${commentWrapProcedureShell(freshExecutionEvidenceProofCaptureShellSource())}
+${PROOF_CAPTURE_END}
+${SIGNING_ISSUANCE_BEGIN}
+${commentWrapProcedureShell(freshExecutionEvidenceSigningIssuanceShellSource())}
+${SIGNING_ISSUANCE_END}
 ${SIGNING_PROCEDURE_END}`;
 }
 
 function humanFreshExecutionEvidenceGate(stepGo) {
   const verifySrcB64 = Buffer.from(freshExecutionEvidenceVerifierNodeSource(), 'utf8').toString('base64');
-  return `# Execute ${SIGNING_PROCEDURE_BEGIN} block before this gate (single Human signing SSOT).
+  return `# Execute ${SIGNING_PROCEDURE_BEGIN} block before this gate (proof capture, then independent confirmation, then signing issuance).
 # Fresh execution evidence route: scripts/production/m55_r8_runtime_binding_proof.ts
 # Human Ed25519 approval (domain ${FRESH_EXECUTION_EVIDENCE_DOMAIN}) binds artifact SHA-256, proof times, metadata, and step GO.
 # This is independent Human approval — not Production server-issued signed proof.
