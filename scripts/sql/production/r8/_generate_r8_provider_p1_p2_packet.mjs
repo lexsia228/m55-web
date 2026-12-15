@@ -32,8 +32,11 @@ const BINDING_CLOSE_PROVENANCE =
 const BINDING_CLOSE_CREDENTIAL_KIND = 'LEGACY_SERVICE_ROLE';
 const FRESH_EXECUTION_EVIDENCE_DOMAIN = 'm55-r8-fresh-execution-evidence-approval-v1';
 const FRESH_EXECUTION_EVIDENCE_SCHEMA = 'm55.r8.fresh-execution-evidence-approval.v1';
-const FRESH_EXECUTION_EVIDENCE_APPROVAL_MAX_TTL_MS = 86_400_000;
+const FRESH_EXECUTION_EVIDENCE_APPROVAL_MAX_TTL_MS = 900_000;
 const FRESH_EXECUTION_EVIDENCE_MAX_PROOF_AGE_MS = 86_400_000;
+const FRESH_EXECUTION_EVIDENCE_MAX_CONFIRM_TO_ISSUE_MS = 300_000;
+const HUMAN_ED25519_SIGNING_KEY_PATH =
+  '/Volumes/M55_PAIR_P5_SIGNING_KEY/M55_PAIR_P5_ED25519_PRIVATE.pem';
 const HUMAN_ED25519_TRUST_KEY_ID = 'm55-pair-p5-human-ed25519-v1';
 const HUMAN_ED25519_PUBLIC_KEY_SPKI_DER_SHA256 =
   'ed26629878b8dba852a1e7d74ca1ee05f4d6bba3209aa57454be14290b8367ee';
@@ -1492,6 +1495,7 @@ const DOMAIN='${FRESH_EXECUTION_EVIDENCE_DOMAIN}';
 const SCHEMA='${FRESH_EXECUTION_EVIDENCE_SCHEMA}';
 const MAX_TTL=${FRESH_EXECUTION_EVIDENCE_APPROVAL_MAX_TTL_MS};
 const MAX_PROOF_AGE=${FRESH_EXECUTION_EVIDENCE_MAX_PROOF_AGE_MS};
+const MAX_CONFIRM_TO_ISSUE=${FRESH_EXECUTION_EVIDENCE_MAX_CONFIRM_TO_ISSUE_MS};
 const HISTORICAL_DPL='${BINDING_CLOSE_DEPLOYMENT_ID}';
 const HISTORICAL_COMMIT='${BINDING_CLOSE_COMMIT}';
 const PINNED_TEAM='${BINDING_CLOSE_VERCEL_TEAM}';
@@ -1532,6 +1536,7 @@ const now=Date.now();
 const {proofExecutedAtMs,independentConfirmedAtMs,approvalIssuedAtMs,approvalExpiresAtMs}=approvalObj;
 if(!int(proofExecutedAtMs)||!int(independentConfirmedAtMs)||!int(approvalIssuedAtMs)||!int(approvalExpiresAtMs))fail('HOLD_FRESH_EXECUTION_EVIDENCE_STALE');
 if(approvalExpiresAtMs-approvalIssuedAtMs>MAX_TTL||approvalExpiresAtMs-approvalIssuedAtMs<=0)fail('HOLD_FRESH_EXECUTION_EVIDENCE_STALE');
+if(approvalIssuedAtMs-independentConfirmedAtMs>MAX_CONFIRM_TO_ISSUE)fail('HOLD_FRESH_EXECUTION_EVIDENCE_STALE');
 if(proofExecutedAtMs>now||independentConfirmedAtMs<proofExecutedAtMs||approvalIssuedAtMs<independentConfirmedAtMs||approvalExpiresAtMs<=approvalIssuedAtMs)fail('HOLD_FRESH_EXECUTION_EVIDENCE_STALE');
 if(now<approvalIssuedAtMs||now>=approvalExpiresAtMs||now-proofExecutedAtMs>MAX_PROOF_AGE)fail('HOLD_FRESH_EXECUTION_EVIDENCE_STALE');
 if(approvalObj.schema!==SCHEMA||approvalObj.domain!==DOMAIN)fail('HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH');
@@ -1546,12 +1551,49 @@ if(approvalObj.proofProductionIdentityExact!==true||approvalObj.proofSupabaseUrl
 console.log('FRESH_EXECUTION_EVIDENCE_VERIFIED');`;
 }
 
+function humanFreshExecutionEvidenceTrustedNodePinBlock() {
+  return `if [[ -z "\${M55_R8_TRUSTED_NODE_BIN:-}" || -z "\${M55_R8_TRUSTED_NODE_SHA256:-}" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_NODE_BIN_UNTRUSTED\\n' >&2
+  exit 1
+fi
+if [[ "\${M55_R8_TRUSTED_NODE_BIN}" != /* || ! -f "\${M55_R8_TRUSTED_NODE_BIN}" || ! -x "\${M55_R8_TRUSTED_NODE_BIN}" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_NODE_BIN_UNTRUSTED\\n' >&2
+  exit 1
+fi
+M55_R8_NODE_SHA_ACTUAL="$(/usr/bin/shasum -a 256 "\${M55_R8_TRUSTED_NODE_BIN}" | /usr/bin/awk '{print $1}')"
+if [[ -z "\$M55_R8_NODE_SHA_ACTUAL" || "\$M55_R8_NODE_SHA_ACTUAL" != "\${M55_R8_TRUSTED_NODE_SHA256}" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_NODE_BIN_MISMATCH\\n' >&2
+  exit 1
+fi
+M55_R8_NODE_EXEC_PATH="$(/usr/bin/env -i "\${M55_R8_TRUSTED_NODE_BIN}" -p 'process.execPath' 2>/dev/null || true)"
+if [[ -z "\$M55_R8_NODE_EXEC_PATH" || "\$M55_R8_NODE_EXEC_PATH" != "\${M55_R8_TRUSTED_NODE_BIN}" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_NODE_EXEC_MISMATCH\\n' >&2
+  exit 1
+fi`;
+}
+
+function humanFreshExecutionEvidenceSigningProcedureHeader() {
+  return `# Human execution-evidence signing procedure (fresh Production metadata immediately before each step):
+# 1) Confirm all M55_R8_FRESH_* values against Vercel Production + Supabase dashboard; STOP on identity drift.
+# 2) Run scripts/production/m55_r8_runtime_binding_proof.ts using pinned absolute Node (\${M55_R8_TRUSTED_NODE_BIN}); confirm productionIdentityExact/supabaseUrlExact/credentialExact true in stdout JSON.
+# 3) Persist proof stdout bytes to M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH (private, chmod 600); compute SHA-256 over those bytes for approval proofArtifactSha256.
+# 4) Record independent Human + GPT confirmation time (independentConfirmedAtMs).
+# 5) Build canonical approval JSON (schema ${FRESH_EXECUTION_EVIDENCE_SCHEMA}, domain ${FRESH_EXECUTION_EVIDENCE_DOMAIN}) with proof times and step-specific M55_R8_PROVIDER_PRODUCTION_STEP_GO.
+#    Human Authority TTL: proof max age ${FRESH_EXECUTION_EVIDENCE_MAX_PROOF_AGE_MS}ms; approval span max ${FRESH_EXECUTION_EVIDENCE_APPROVAL_MAX_TTL_MS}ms; independent confirm to approval issue max ${FRESH_EXECUTION_EVIDENCE_MAX_CONFIRM_TO_ISSUE_MS}ms.
+# 6) Sign JSON.stringify([domain, approval]) with registered Human key (${HUMAN_ED25519_TRUST_KEY_ID}) using existing key path ${HUMAN_ED25519_SIGNING_KEY_PATH}; not runtime challenge domain.
+# 7) Verify approval trustKeyId ${HUMAN_ED25519_TRUST_KEY_ID} and trustPublicKeySpkiSha256 ${HUMAN_ED25519_PUBLIC_KEY_SPKI_DER_SHA256} before export.
+# 8) Write approval JSON + base64url signature to M55_R8_FRESH_EXECUTION_EVIDENCE_* paths; restrict permissions; never reuse runtime challenge signatures as step approval.
+# 9) Re-confirm Fresh Production identity and trusted Node SHA immediately before gate; STOP on any HOLD. Compromised host/shell is out of scope.`;
+}
+
 function humanFreshExecutionEvidenceGate(stepGo) {
   const verifySrcB64 = Buffer.from(freshExecutionEvidenceVerifierNodeSource(), 'utf8').toString('base64');
-  return `# Fresh execution evidence route: scripts/production/m55_r8_runtime_binding_proof.ts
+  return `# Follow Human execution-evidence signing procedure in the index header before this gate.
+# Fresh execution evidence route: scripts/production/m55_r8_runtime_binding_proof.ts
 # Human Ed25519 approval (domain ${FRESH_EXECUTION_EVIDENCE_DOMAIN}) binds artifact SHA-256, proof times, metadata, and step GO.
 # This is independent Human approval — not Production server-issued signed proof.
-# Human signing: build canonical approval JSON, sign JSON.stringify([domain, approval]), store approval + base64url signature files.
+# Verifier launch: absolute pinned Node SHA + process.execPath match; env -i allowlist only; exact stdout success token (no partial match).
+${humanFreshExecutionEvidenceTrustedNodePinBlock()}
 if [[ -z "\${M55_R8_FRESH_VERCEL_TEAM:-}" \\
    || -z "\${M55_R8_FRESH_VERCEL_PROJECT:-}" \\
    || -z "\${M55_R8_FRESH_VERCEL_PROJECT_ID:-}" \\
@@ -1573,20 +1615,39 @@ if [[ ! -f "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" || ! -f "$M55_R8_FRESH_EX
   printf 'HOLD_FRESH_EXECUTION_EVIDENCE_ARTIFACT_UNREADABLE\\n' >&2
   exit 1
 fi
+FRESH_VERIFY_STDERR="$(mktemp -t m55r8fv.XXXXXX)"
 set +e
-FRESH_VERIFY_OUT="$(node --input-type=module -e "$(printf '%s' '${verifySrcB64}' | base64 -d)" -- "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" "$M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH" "$M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH" '${stepGo}' 2>&1)"
+FRESH_VERIFY_OUT="$(/usr/bin/env -i \\
+  "M55_R8_FRESH_VERCEL_TEAM=\${M55_R8_FRESH_VERCEL_TEAM}" \\
+  "M55_R8_FRESH_VERCEL_PROJECT=\${M55_R8_FRESH_VERCEL_PROJECT}" \\
+  "M55_R8_FRESH_VERCEL_PROJECT_ID=\${M55_R8_FRESH_VERCEL_PROJECT_ID}" \\
+  "M55_R8_FRESH_VERCEL_TARGET=\${M55_R8_FRESH_VERCEL_TARGET}" \\
+  "M55_R8_FRESH_DEPLOYMENT_ID=\${M55_R8_FRESH_DEPLOYMENT_ID}" \\
+  "M55_R8_FRESH_COMMIT_SHA=\${M55_R8_FRESH_COMMIT_SHA}" \\
+  "M55_R8_FRESH_BRANCH=\${M55_R8_FRESH_BRANCH}" \\
+  "M55_R8_FRESH_DEPLOYMENT_HOSTNAME=\${M55_R8_FRESH_DEPLOYMENT_HOSTNAME}" \\
+  "M55_R8_FRESH_CANONICAL_PRODUCTION_ALIAS=\${M55_R8_FRESH_CANONICAL_PRODUCTION_ALIAS}" \\
+  "M55_R8_FRESH_CANONICAL_ALIAS_BOUND=\${M55_R8_FRESH_CANONICAL_ALIAS_BOUND}" \\
+  "M55_R8_FRESH_SUPABASE_REF=\${M55_R8_FRESH_SUPABASE_REF}" \\
+  "\${M55_R8_TRUSTED_NODE_BIN}" --input-type=module -e "\$(/usr/bin/printf '%s' '${verifySrcB64}' | /usr/bin/base64 -d)" -- \\
+  "\$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" \\
+  "\$M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH" \\
+  "\$M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH" \\
+  '${stepGo}' 2>"\$FRESH_VERIFY_STDERR")"
 FRESH_VERIFY_RC=$?
+FRESH_VERIFY_ERR="$(/bin/cat "\$FRESH_VERIFY_STDERR" 2>/dev/null || true)"
+/bin/rm -f "\$FRESH_VERIFY_STDERR"
 set -e
-if [[ $FRESH_VERIFY_RC -ne 0 ]]; then
-  if printf '%s' "$FRESH_VERIFY_OUT" | grep -Eq 'HOLD_[A-Z0-9_]+'; then
-    printf '%s\\n' "$(printf '%s' "$FRESH_VERIFY_OUT" | grep -Eo 'HOLD_[A-Z0-9_]+' | tail -n 1)" >&2
+if [[ \$FRESH_VERIFY_RC -ne 0 || -n "\$FRESH_VERIFY_ERR" ]]; then
+  if /usr/bin/printf '%s' "\$FRESH_VERIFY_ERR\$FRESH_VERIFY_OUT" | /usr/bin/grep -Eq 'HOLD_[A-Z0-9_]+'; then
+    /usr/bin/printf '%s\\n' "\$(/usr/bin/printf '%s' "\$FRESH_VERIFY_ERR\$FRESH_VERIFY_OUT" | /usr/bin/grep -Eo 'HOLD_[A-Z0-9_]+' | /usr/bin/tail -n 1)" >&2
   else
-    printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH\\n' >&2
+    printf 'HOLD_FRESH_EXECUTION_VERIFY_OUTPUT_MISMATCH\\n' >&2
   fi
   exit 1
 fi
-if ! printf '%s' "$FRESH_VERIFY_OUT" | grep -Fq 'FRESH_EXECUTION_EVIDENCE_VERIFIED'; then
-  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISMATCH\\n' >&2
+if [[ "\$FRESH_VERIFY_OUT" != \$'FRESH_EXECUTION_EVIDENCE_VERIFIED\\n' ]]; then
+  printf 'HOLD_FRESH_EXECUTION_VERIFY_OUTPUT_MISMATCH\\n' >&2
   exit 1
 fi
 printf 'FRESH_EXECUTION_EVIDENCE_ACCEPTED\\n'`;
@@ -1684,6 +1745,8 @@ const humanBindVars =
 writeFileSync(
   paths.humanIndex,
   `# M55 R8 provider P1/P2 — Human execution index ${PATCH}
+${humanFreshExecutionEvidenceSigningProcedureHeader()}
+# Trusted Node: set M55_R8_TRUSTED_NODE_BIN to absolute executable path and M55_R8_TRUSTED_NODE_SHA256 to SHA-256 of that file (shasum -a 256); gate re-checks bytes + process.execPath before verifier.
 # Historical binding close remains pinned to deployment dpl_6qjkR9SVoPUki24ujDUFBABGtZru and is not current Production proof.
 # Fresh execution evidence uses scripts/production/m55_r8_runtime_binding_proof.ts with Human Ed25519 signed approval (domain ${FRESH_EXECUTION_EVIDENCE_DOMAIN}); not Production server issuance.
 # Fresh authoritative Production metadata and independent Human/GPT confirmation are required immediately before each Production step.
