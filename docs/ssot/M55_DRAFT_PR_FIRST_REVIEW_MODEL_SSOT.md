@@ -318,6 +318,24 @@ DB・決済・認証・Security・Entitlement・Legal・provider・Production・
 
 COMPLETE → SELL → GROW → THEN DECIDE
 
+#### J1 補強 — 完了優先・過剰細分化防止（2026-12-15 Human-approved persistence）
+
+以下は §J1 の継続適用規範。§F3（HIGH RISK review requirements）、§J2（Grok Merge Manager batch authorization）、§M（Persistence / change rule）、および `docs/ssot/M55_MULTI_AGENT_PARALLEL_OPERATING_MODEL_SSOT.md` §K1（引継ぎ・Authority 復元契約）は変更・弱体化しない。同義規範の重複新設はしない。
+
+| 定数 | 規範 |
+|---|---|
+| `COMPLETION_FIRST` | 正式な lane 完了条件を先に確定する。個別 GREEN 取得を目的化しない。現在の完了に必要な残存阻害を、許可された機能単位で一括処理する。 |
+| `NO_UNNECESSARY_MICRO_GATES` | 必須でない確認項目・コマンド・個別欠陥ごとの独立 gate 新設を禁止する。必須確認は省略せず、可能な範囲で既存 gate 内部の確認として実行する。 |
+| `NO_REDUNDANT_APPROVALS` | 既存 Human GO で明示承認済みの操作について、理由なく再承認を要求しない。GO の scope・operation・identity・期限・失効条件は維持する。承認を次の未承認工程へ自動継承しない。 |
+| `CONSOLIDATED_REMEDIATION` | 関連する残存欠陥を一括整理し、承認範囲内でまとめて修正する。同じ問題の修正・レビューが繰り返される場合、根本原因と未解決の完了条件を整理し、個別の対症療法を反復しない。実在する新規の重大欠陥は無視しない。 |
+| `RISK_WEIGHTED_DELTA_REVIEW` | 必要な独立レビューは完成候補単位に集約する。HEAD 変更時は新しい exact HEAD を確認し、変更依存と影響を受ける契約のみ再レビューする（§D・§F3 と整合）。具体的な invalidator がない限り、過去 GREEN の全面再監査を行わない。 |
+| `REUSE_FIRST_COMPLETION` | 既存認証経路、Authority 発行機構、実装、validator、証拠、テスト、引継ぎ機構を優先再利用する。新規機構を作ること自体を目的化しない。 |
+| `COMPLETION_BLOCKER_DISCIPLINE` | 正式完了を妨げる真正な阻害と、後続の改善候補を区別する。現行契約上必須でない改善を理由に完了を無期限に遅延させない。未解決の必須安全条件、セキュリティ欠陥、資金・DB・provider リスクを非阻害として扱わない。 |
+| `HANDOFF_CONTINUITY` | チャット引継ぎ時は Git-first recovery と受理済み `CONTINUATION_HANDOFF` を利用する（§K1）。正式完了条件・受理済み証拠・残存阻害・既存承認範囲を引き継ぐ。新規チャットであること自体を再監査・再計画・gate 再開の理由にしない。不足・矛盾・失効のある Authority は推測せず、現行 STOP 条件に従う。 |
+| `HUMAN_INTERACTION_COMPRESSION` | Human への報告を完成候補・必要な承認境界・重要な商品判断・真正な STOP に集約する。必要な Human 承認は省略しない。本来の開発を進めず、計画・報告・監査だけを繰り返すことを禁止する。 |
+
+厳格モード（DB・決済・認証・Security・Entitlement・Legal・provider・Production・規範 SSOT・GLOBAL・商品契約）と過剰細分化は別問題である。§J1 段落の厳格モード要件および §F3 の HIGH RISK review stack は維持する。新規の自動承認・自動 merge 権限は作らない。本補強は特定 PR の mutation authorization ではない。
+
 ### J2. Grok Merge Manager — multi-PR batch (cross-reference)
 
 When multiple **already pushed** PRs are in scope, Human may freeze one **batch authorization packet** (pinned PR/HEAD, allowed operations, merge order, acceptance, dependencies, STOP conditions) and delegate continuous execution to Grok Bot Merge Manager per `docs/ssot/M55_MULTI_AGENT_PARALLEL_OPERATING_MODEL_SSOT.md` §Q.
