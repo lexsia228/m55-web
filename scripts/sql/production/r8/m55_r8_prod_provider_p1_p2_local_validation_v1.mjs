@@ -413,17 +413,53 @@ function parseProofCaptureEvidence(stdout) {
   return { digest, proofExecutedAtMs, stepGo, exitCode };
 }
 
-function signingProcedureClockEnv(proofExecutedAtMs = Date.now() - 120_000) {
-  const now = Date.now();
+/** Independent confirmation and issue timestamps are set after proof capture (capture → confirm → issue). */
+function signingProcedureClockEnv(proofExecutedAtMs) {
   const proofMs = Number(proofExecutedAtMs);
-  const independentConfirmedAtMs = Math.max(proofMs + 1_000, now - 45_000);
-  const approvalIssuedAtMs = Math.max(independentConfirmedAtMs + 1_000, now - 15_000);
+  const now = Date.now();
+  const independentConfirmedAtMs = Math.min(now - 2, Math.max(proofMs + 1, now - 45_000));
+  const approvalIssuedAtMs = Math.min(now - 1, Math.max(independentConfirmedAtMs + 1, now - 15_000));
   const approvalExpiresAtMs = approvalIssuedAtMs + FRESH_EXECUTION_EVIDENCE_APPROVAL_MAX_TTL_MS - 5_000;
   return {
     M55_R8_PROOF_EXECUTED_AT_MS: String(proofMs),
     M55_R8_INDEPENDENT_CONFIRMED_AT_MS: String(independentConfirmedAtMs),
     M55_R8_APPROVAL_ISSUED_AT_MS: String(approvalIssuedAtMs),
     M55_R8_APPROVAL_EXPIRES_AT_MS: String(approvalExpiresAtMs),
+  };
+}
+
+function signingPrivateOutputPaths(approvalPath, signaturePath) {
+  return [approvalPath, signaturePath, `${approvalPath}.part`, `${signaturePath}.part`];
+}
+
+function signingPrivateOutputResidue(approvalPath, signaturePath) {
+  return signingPrivateOutputPaths(approvalPath, signaturePath).some((p) => {
+    try {
+      statSync(p);
+      return true;
+    } catch {
+      return false;
+    }
+  });
+}
+
+function runBashSourceWithTimeoutSync(bashSource, env, timeoutMs = 500) {
+  const workDir = mkdtempSync(join(tmpdir(), 'm55-r8-bash-timeout-'));
+  const bashPath = join(workDir, 'procedure.sh');
+  writeFileSync(bashPath, bashSource, { mode: 0o700 });
+  const r = spawnSync('/bin/bash', [bashPath], {
+    env: { ...process.env, ...env },
+    cwd: REPO,
+    encoding: 'utf8',
+    timeout: timeoutMs,
+  });
+  return {
+    status: r.status ?? 1,
+    stdout: r.stdout ?? '',
+    stderr: r.stderr ?? '',
+    timedOut: r.error?.code === 'ETIMEDOUT',
+    workDir,
+    bashPath,
   };
 }
 
@@ -526,7 +562,7 @@ function runSigningIssuancePhase(
   const workDir = dirname(fx.pemPath);
   const approvalPath = join(workDir, 'approval.json');
   const signaturePath = join(workDir, 'signature.b64url');
-  const clock = signingProcedureClockEnv(proofExecutedAtMs);
+  const clock = signingProcedureClockEnv(Number(proofExecutedAtMs));
   const { run } = runPublishedProcedureBash(bashSource, {
     ...freshMetadataEnv(),
     ...trustedNodeEnvForValidation(),
@@ -566,6 +602,7 @@ function runSigningIssuancePhase(
     signatureExists: fileExistsNonEmpty(signaturePath),
     approvalPartExists: fileExistsNonEmpty(`${approvalPath}.part`),
     signaturePartExists: fileExistsNonEmpty(`${signaturePath}.part`),
+    privateOutputResidue: signingPrivateOutputResidue(approvalPath, signaturePath),
     proofExists: modeStat(proofPath),
   };
 }
@@ -1036,6 +1073,10 @@ try {
     'signing_issuance_no_proof_cli_reinvoke',
     human.includes(SIGNING_ISSUANCE_BEGIN) &&
       human.indexOf('--human-approved-once') < human.indexOf(SIGNING_ISSUANCE_BEGIN),
+  );
+  push(
+    'proof_capture_uses_measured_execution_time',
+    human.includes("String(Date.now())") && !human.includes('Date.now() - 10000'),
   );
   push(
     'human_signing_procedure_executable',
@@ -1634,8 +1675,13 @@ try {
   const publishedCases = [];
   const recordPublished = (name, pass, detail = '') => publishedCases.push({ case: name, pass, detail: detail.slice(0, 240) });
 
+  const positiveTxnStartedMs = Date.now();
   const positiveTxn = runPublishedSigningTransaction(human, { stubMode: 'ok' });
   const positiveSigning = positiveTxn.signing;
+  const measuredProofMs = Number(positiveTxn.capture?.evidence?.proofExecutedAtMs ?? 0);
+  const confirmIssueClock = signingProcedureClockEnv(measuredProofMs);
+  const confirmMs = Number(confirmIssueClock.M55_R8_INDEPENDENT_CONFIRMED_AT_MS);
+  const issueMs = Number(confirmIssueClock.M55_R8_APPROVAL_ISSUED_AT_MS);
   const positiveVerify = positiveSigning
     ? verifyPublishedProcedureOutputs(positiveSigning, 'STEP_0_PREAPPLY')
     : { verifierCode: 1, verifierOut: '', proofMode: null };
@@ -1645,6 +1691,12 @@ try {
       positiveTxn.capture.stdout.includes('M55_R8_FRESH_EXECUTION_PROOF_CAPTURE_COMPLETE') &&
       positiveTxn.capture.evidence.exitCode === '0' &&
       positiveTxn.capture.evidence.digest.length === 64 &&
+      measuredProofMs > 0 &&
+      measuredProofMs >= positiveTxnStartedMs - 15_000 &&
+      measuredProofMs <= Date.now() + 1_000 &&
+      confirmMs >= measuredProofMs + 1 &&
+      issueMs >= confirmMs + 1 &&
+      issueMs < Date.now() + 1_000 &&
       positiveSigning?.status === 0 &&
       positiveSigning.stdout.includes('M55_R8_FRESH_EXECUTION_SIGNING_ISSUANCE_COMPLETE') &&
       positiveVerify.verifierCode === 0 &&
@@ -1686,15 +1738,15 @@ try {
     digestBad.stderr.slice(0, 120),
   );
 
-  const clockSkewMs = Date.now();
   const captureForTime = runProofCapturePhase(human, { stubMode: 'ok' });
+  const futureProofMs = Number(captureForTime.evidence.proofExecutedAtMs) + 60_000;
   const timeBad = runSigningIssuancePhase(human, {
     fixtures: captureForTime.fixtures,
     proofPath: captureForTime.proofPath,
     proofDigest: captureForTime.evidence.digest,
-    proofExecutedAtMs: String(Number(captureForTime.evidence.proofExecutedAtMs) + 60_000),
+    proofExecutedAtMs: String(futureProofMs),
     stepGo: captureForTime.evidence.stepGo,
-    envOverrides: signingProcedureClockEnv(Number(captureForTime.evidence.proofExecutedAtMs) + 60_000),
+    envOverrides: signingProcedureClockEnv(futureProofMs),
   });
   recordPublished(
     'published_signing_independent_confirmation_time_inconsistent',
@@ -1715,8 +1767,7 @@ try {
     'published_signing_step_go_mismatch_before_key_read',
     stepBad.status !== 0 &&
       /HOLD_FRESH_EXECUTION_STEP_GO_MISMATCH/.test(stepBad.stderr) &&
-      !stepBad.approvalExists &&
-      !stepBad.signatureExists,
+      !stepBad.privateOutputResidue,
     stepBad.stderr.slice(0, 120),
   );
 
@@ -1737,11 +1788,7 @@ try {
   });
   recordPublished(
     'published_signing_second_write_failure_cleans_outputs',
-    secondWriteFail.status !== 0 &&
-      !secondWriteFail.approvalExists &&
-      !secondWriteFail.signatureExists &&
-      !secondWriteFail.approvalPartExists &&
-      !secondWriteFail.signaturePartExists,
+    secondWriteFail.status !== 0 && !secondWriteFail.privateOutputResidue,
     `a=${secondWriteFail.approvalExists} s=${secondWriteFail.signatureExists}`,
   );
 
@@ -1758,9 +1805,60 @@ try {
     'published_signing_chmod_failure_cleans_outputs',
     chmodFail.status !== 0 &&
       /HOLD_FRESH_EXECUTION_SIGNING_OUTPUT_PERMISSION_FAILED/.test(chmodFail.stderr) &&
-      !chmodFail.approvalExists &&
-      !chmodFail.signatureExists,
+      !chmodFail.privateOutputResidue,
     chmodFail.stderr.slice(0, 120),
+  );
+
+  const captureForRename = runProofCapturePhase(human, { stubMode: 'ok' });
+  const renameFail = runSigningIssuancePhase(human, {
+    fixtures: captureForRename.fixtures,
+    proofPath: captureForRename.proofPath,
+    proofDigest: captureForRename.evidence.digest,
+    proofExecutedAtMs: captureForRename.evidence.proofExecutedAtMs,
+    stepGo: captureForRename.evidence.stepGo,
+    bashMutator: (src) =>
+      src.replace(
+        '/bin/mv -f "$M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH.part" "$M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH"',
+        'false',
+      ),
+  });
+  recordPublished(
+    'published_signing_rename_failure_cleans_outputs',
+    renameFail.status !== 0 && !renameFail.privateOutputResidue,
+    renameFail.stderr.slice(0, 120),
+  );
+
+  const captureForInterrupt = runProofCapturePhase(human, { stubMode: 'ok' });
+  const fxInt = captureForInterrupt.fixtures;
+  let interruptBash = substituteValidatorFixtures(extractPublishedProcedurePhase(human, 'signing_issuance'), {
+    proofCliPath: fxInt.stubPath,
+    signingKeyPath: fxInt.pemPath,
+    trustKeyId: fxInt.trust.trustRow.id,
+    trustSpkiSha: fxInt.trust.trustRow.sha,
+  });
+  interruptBash = interruptBash.replace(
+    "trap '_m55_r8_sign_cleanup_all; exit 130' INT",
+    "trap '_m55_r8_sign_cleanup_all; exit 130' INT\n/bin/sleep 3",
+  );
+  const intWorkDir = dirname(fxInt.pemPath);
+  const intApproval = join(intWorkDir, 'interrupt-approval.json');
+  const intSignature = join(intWorkDir, 'interrupt-signature.b64url');
+  const intClock = signingProcedureClockEnv(Number(captureForInterrupt.evidence.proofExecutedAtMs));
+  const interruptRun = runBashSourceWithTimeoutSync(interruptBash, {
+    ...freshMetadataEnv(),
+    ...trustedNodeEnvForValidation(),
+    ...intClock,
+    M55_R8_PROVIDER_PRODUCTION_STEP_GO: 'STEP_0_PREAPPLY',
+    M55_R8_INDEPENDENT_CONFIRMED_STEP_GO: 'STEP_0_PREAPPLY',
+    M55_R8_PROOF_ARTIFACT_SHA256: captureForInterrupt.evidence.digest,
+    M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH: captureForInterrupt.proofPath,
+    M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH: intApproval,
+    M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH: intSignature,
+  });
+  recordPublished(
+    'published_signing_interrupt_cleans_private_outputs',
+    (interruptRun.timedOut || interruptRun.status !== 0) && !signingPrivateOutputResidue(intApproval, intSignature),
+  `status=${interruptRun.status} timedOut=${interruptRun.timedOut} residue=${signingPrivateOutputResidue(intApproval, intSignature)}`,
   );
 
   result.published_signing_procedure = {
