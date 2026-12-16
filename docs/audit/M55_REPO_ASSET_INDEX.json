@@ -1,5 +1,5 @@
 {
-  "generated_at_utc": "2026-12-15T15:24:10.124914+00:00",
+  "generated_at_utc": "2026-12-16T09:29:48.372805+00:00",
   "count": 726,
   "records": [
     {
@@ -145,7 +145,7 @@
     {
       "path": "docs/ssot/M55_DRAFT_PR_FIRST_REVIEW_MODEL_SSOT.md",
       "category": "ssot",
-      "bytes": 14162
+      "bytes": 17744
     },
     {
       "path": "docs/ssot/M55_DTR_BASE_PREVIEW_GREEN_CHECKPOINT_2026-05-12.md",

@@ -1,6 +1,6 @@
 # M55_REPO_ASSET_INDEX
 
-Generated: 2026-12-15T15:24:10.127424+00:00
+Generated: 2026-12-16T09:29:48.375618+00:00
 Total records: 726
 
 - [ssot] `docs/ssot/CHECKPOINT_2026-03-02.md` (1717 bytes)
@@ -31,7 +31,7 @@ Total records: 726
 - [ssot] `docs/ssot/M55_DECISION_LOG.md` (113150 bytes)
 - [ssot] `docs/ssot/M55_DEPRECATION_MAP_20260330.md` (6382 bytes)
 - [ssot] `docs/ssot/M55_DIVINATION_RESULT_PARITY_P0_CLOSEOUT_2026-05-26.md` (8508 bytes)
-- [ssot] `docs/ssot/M55_DRAFT_PR_FIRST_REVIEW_MODEL_SSOT.md` (14162 bytes)
+- [ssot] `docs/ssot/M55_DRAFT_PR_FIRST_REVIEW_MODEL_SSOT.md` (17744 bytes)
 - [ssot] `docs/ssot/M55_DTR_BASE_PREVIEW_GREEN_CHECKPOINT_2026-05-12.md` (3141 bytes)
 - [ssot] `docs/ssot/M55_DTR_BASE_PREVIEW_PHASE2_WALLET_LINK_GREEN_2026-05-12.md` (3379 bytes)
 - [ssot] `docs/ssot/M55_DTR_BASE_PREVIEW_PHASE3_INCLUDED_REPLY_E2E_GREEN_2026-05-12.md` (3288 bytes)
