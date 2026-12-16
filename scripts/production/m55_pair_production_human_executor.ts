@@ -18,6 +18,7 @@ import {
   type PairProductionExecutionLatchReconciliationEvidence,
   buildPairProductionObservationSqlManifest,
   computePairRegistrySha256,
+  computePairApplySetFromObservation,
   computeProductionDeploymentAuthorityMaterialSha256,
   releasePairProductionExecutionLatchAfterHumanReconciliation,
   decidePairProductionMigrationStep,
@@ -36,6 +37,7 @@ import {
   PAIR_PRODUCTION_STRIPE_WEBHOOK_URL,
   PAIR_CANONICAL_VERSIONS,
   PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT,
+  PAIR_P5_PRODUCTION_DEPLOYMENT_MIGRATION_GATE_TITLE,
   PAIR_SELECTED_CUTOVER_SOLUTION,
   PAIR_VERCEL_CUTOVER_CLERK_RULE_NAME,
   PAIR_VERCEL_CUTOVER_STRIPE_RULE_NAME,
@@ -61,6 +63,14 @@ import {
 } from './m55_production_deployment_migration_authority.ts';
 import { createDefaultExecutionPgClient } from '../../lib/m55/previewRemoteApply/remoteExecutionPgTransport.ts';
 import type { ExecutionCredentialAcquisitionResult } from '../../lib/m55/previewRemoteApply/remoteExecutionCredentialAcquirer.ts';
+import {
+  pairProductionAuthorityNonceFile,
+  pairProductionAuthorityNonceSpent,
+  readPairProductionPrivateJson,
+  signPairProductionAuthorityLocally,
+  verifyPairProductionAuthoritySignature,
+} from './m55_pair_production_authority_signature.ts';
+
 
 export { PAIR_PRODUCTION_HUMAN_EXECUTOR_MODULE_ID };
 
@@ -220,11 +230,17 @@ async function acquireProductionCredentials(
 function loadAuthorityJson(
   root: string,
   path: string | null,
+  nowMs: number,
 ): ProductionDeploymentMigrationAuthority | { error: string } {
   if (!path) return { error: 'HOLD_PAIR_AUTHORITY_PATH_MISSING' };
   try {
     const authorityPath = isAbsolute(path) ? path : join(root, path);
-    return JSON.parse(readFileSync(authorityPath, 'utf8')) as ProductionDeploymentMigrationAuthority;
+    const verified = verifyPairProductionAuthoritySignature(readPairProductionPrivateJson(authorityPath), nowMs);
+    if ('error' in verified) return verified;
+    if (verified.authority.gate_title !== PAIR_P5_PRODUCTION_DEPLOYMENT_MIGRATION_GATE_TITLE) {
+      return { error: 'HOLD_PAIR_AUTHORITY_GATE_TITLE_MISMATCH' };
+    }
+    return verified.authority;
   } catch {
     return { error: 'HOLD_PAIR_AUTHORITY_JSON_UNREADABLE' };
   }
@@ -362,15 +378,72 @@ export async function runPairProductionHumanExecutorCli(
     return finish({ ok: false, failed_flags: ['HOLD_PAIR_EXECUTOR_COMMAND_MISSING'] });
   }
 
+  if (command === 'sign-authority') {
+    const authorityPath = flagString(flags, 'unsigned-authority-json');
+    const observationPath = flagString(flags, 'pair-apply-observation-json');
+    const output = flagString(flags, 'output');
+    const observedProduction = flagString(flags, 'observed-production-deployment-commit');
+    if (!flagTrue(flags, 'human-production-authority-signing-authorized') || !authorityPath || !observationPath ||
+        !output || !observedProduction || ![authorityPath, observationPath, output].every(isAbsolute)) {
+      return finish({ ok: false, failed_flags: ['HOLD_PAIR_PRODUCTION_AUTHORITY_SIGNING_INPUT'] });
+    }
+    // This command only issues Human-local evidence. It never acquires database credentials.
+    try {
+      const authority = readPairProductionPrivateJson(authorityPath) as ProductionDeploymentMigrationAuthority;
+      const nowMs = Date.now();
+      const observed = validatePairApplyObservationEnvelopeForAuthorityPreparation(readPairProductionPrivateJson(observationPath));
+      if (!observed.ok) return finish({ ok: false, failed_flags: observed.failed_flags });
+      const { envelope } = observed;
+      const manifest = buildPairProductionObservationSqlManifest(root);
+      const plan = computePairApplySetFromObservation(envelope.pair_apply_observation);
+      const main = verifyPairProductionAppIdentityAgainstMain(root);
+      if (!main.ok || main.main_commit !== observedProduction ||
+          envelope.acquisition_evidence_class !== 'PRODUCTION_HUMAN_AUTHORITY' ||
+          envelope.observed_feature_head !== authority.approved_feature_head ||
+          envelope.observed_production_deployment_commit !== observedProduction ||
+          envelope.manifest_preflight_sha256 !== manifest.preflight.sha256 ||
+          envelope.manifest_postcheck_sha256 !== manifest.postcheck.sha256 ||
+          plan.stop_required || plan.required_apply_versions.length === 0 ||
+          !Number.isFinite(Date.parse(authority.issued_at)) || Date.parse(authority.issued_at) > nowMs ||
+          !Number.isFinite(Date.parse(authority.expires_at)) || Date.parse(authority.expires_at) <= nowMs ||
+          authority.gate_title !== PAIR_P5_PRODUCTION_DEPLOYMENT_MIGRATION_GATE_TITLE ||
+          authority.approved_feature_head !== gitHeadDefault(root) ||
+          authority.approved_main_commit !== observedProduction ||
+          authority.current_production_deployment_commit !== observedProduction ||
+          !/^[a-f0-9]{64}$/.test(authority.execution_nonce_hash) ||
+          !/^[a-f0-9]{64}$/.test(authority.human_approval_phrase_hash)) {
+        return finish({ ok: false, failed_flags: ['HOLD_PAIR_PRODUCTION_AUTHORITY_SIGNING_BINDING'] });
+      }
+      const validation = validateProductionDeploymentMigrationAuthority(authority, {
+        now: new Date(nowMs), root, observedMainCommit: main.main_commit,
+        observedProductionDeploymentCommit: observedProduction,
+        observedFeatureHead: envelope.observed_feature_head,
+        observedRegistrySha256: computePairRegistrySha256(buildPairMigrationRegistryFromFiles(root)),
+        observedPreflightIdentity: plan.preflight_identity,
+        observedSchemaIdentity: plan.preflight_identity,
+        observedRequiredApplyVersions: plan.required_apply_versions,
+      });
+      if (!validation.ready) return finish({ ok: false, failed_flags: validation.failed_flags });
+      if (pairProductionAuthorityNonceSpent(pairProductionAuthorityNonceFile(root, authority.execution_nonce_hash))) {
+        return finish({ ok: false, failed_flags: ['HOLD_PAIR_PRODUCTION_AUTHORITY_NONCE_USED'] });
+      }
+      signPairProductionAuthorityLocally(authority, output, nowMs);
+      return finish({ ok: true, command: 'sign-authority' });
+    } catch {
+      return finish({ ok: false, failed_flags: ['HOLD_PAIR_PRODUCTION_AUTHORITY_SIGNING_FAILED'] });
+    }
+  }
+
   if (command === 'validate-authority') {
     const path = positional[0] ?? flagString(flags, 'authority-path');
-    if (!path) return finish({ ok: false, failed_flags: ['HOLD_PAIR_AUTHORITY_PATH_MISSING'] });
-    let authority: ProductionDeploymentMigrationAuthority;
+    const authority = loadAuthorityJson(root, path, deps.nowMs?.() ?? Date.now());
+    if ('error' in authority) return finish({ ok: false, failed_flags: [authority.error] });
     try {
-      const authorityPath = isAbsolute(path) ? path : join(root, path);
-      authority = JSON.parse(readFileSync(authorityPath, 'utf8')) as ProductionDeploymentMigrationAuthority;
+      if (pairProductionAuthorityNonceSpent(pairProductionAuthorityNonceFile(root, authority.execution_nonce_hash))) {
+        return finish({ ok: false, failed_flags: ['HOLD_PAIR_PRODUCTION_AUTHORITY_NONCE_USED'] });
+      }
     } catch {
-      return finish({ ok: false, failed_flags: ['HOLD_PAIR_AUTHORITY_JSON_UNREADABLE'] });
+      return finish({ ok: false, failed_flags: ['HOLD_PAIR_PRODUCTION_AUTHORITY_NONCE_STORAGE'] });
     }
     const approvedFeatureHead = flagString(flags, 'approved-feature-head');
     const featureHeadObserved = (deps.gitHead ?? (() => gitHeadDefault(root)))();
@@ -466,7 +539,7 @@ export async function runPairProductionHumanExecutorCli(
     const prepOutPath = flagString(flags, 'output');
     if (prepOutPath) {
       const resolvedPrepOut = isAbsolute(prepOutPath) ? prepOutPath : join(root, prepOutPath);
-      writeFileSync(resolvedPrepOut, prepJson, 'utf8');
+      writeFileSync(resolvedPrepOut, prepJson, { encoding: 'utf8', mode: 0o600 });
     }
     if (!prep.preparation_ready) {
       return finish({ ok: false, failed_flags: [...prep.failed_flags] });
@@ -479,13 +552,9 @@ export async function runPairProductionHumanExecutorCli(
     if (!authorityPath) {
       return finish({ ok: false, failed_flags: ['HOLD_PAIR_AUTHORITY_PATH_MISSING'] });
     }
-    let authority: ProductionDeploymentMigrationAuthority;
     const resolvedAuthorityPath = isAbsolute(authorityPath) ? authorityPath : join(root, authorityPath);
-    try {
-      authority = JSON.parse(readFileSync(resolvedAuthorityPath, 'utf8')) as ProductionDeploymentMigrationAuthority;
-    } catch {
-      return finish({ ok: false, failed_flags: ['HOLD_PAIR_AUTHORITY_JSON_UNREADABLE'] });
-    }
+    const authority = loadAuthorityJson(root, resolvedAuthorityPath, deps.nowMs?.() ?? Date.now());
+    if ('error' in authority) return finish({ ok: false, failed_flags: [authority.error] });
     const recoveryApproved = flagTrue(flags, 'human-pair-production-execution-recovery-approved');
     const latchReleaseApproved = flagTrue(
       flags,
@@ -683,11 +752,7 @@ export async function runPairProductionHumanExecutorCli(
   const passwordSource = flagString(flags, 'password-source') ?? 'stdin';
   const syntheticProof = deps.synthetic_local_proof === true;
   const authorityPath = flagString(flags, 'authority-json');
-  let credentialCache =
-    command !== 'observe' && passwordSource === 'macos-clipboard' ? buildCredentialCache(deps, root, passwordSource) : null;
-  if (credentialCache && 'error' in credentialCache) {
-    return finish({ ok: false, failed_flags: [credentialCache.error] });
-  }
+  let credentialCache: ReturnType<typeof buildCredentialCache> | null = null;
   const productionEvidenceClass = evidenceClassForRun(syntheticProof);
   const humanExecutionRecoveryApproved = flagTrue(
     flags,
@@ -818,7 +883,7 @@ export async function runPairProductionHumanExecutorCli(
       }
       authorityBinding = bindingIssued.binding;
     } else if (!initialObservation && !syntheticProof) {
-      const loaded = loadAuthorityJson(root, authorityPath);
+      const loaded = loadAuthorityJson(root, authorityPath, deps.nowMs?.() ?? Date.now());
       if ('error' in loaded) return finish({ ok: false, failed_flags: [loaded.error] });
       authorityDoc = loaded;
       const gate = issuePairProductionHumanExecutorAuthorityGate({
@@ -1113,8 +1178,16 @@ export async function runPairProductionHumanExecutorCli(
     let authorityDocApply: ProductionDeploymentMigrationAuthority | null = null;
     let authorityBinding: PairProductionHumanExecutorAuthorityBinding;
     if (!syntheticProof) {
-      const loaded = loadAuthorityJson(root, authorityPath!);
+      const loaded = loadAuthorityJson(root, authorityPath, deps.nowMs?.() ?? Date.now());
       if ('error' in loaded) return finish({ ok: false, failed_flags: [loaded.error] });
+      try {
+        const nonceFile = pairProductionAuthorityNonceFile(root, loaded.execution_nonce_hash);
+        if (pairProductionAuthorityNonceSpent(nonceFile)) {
+          return finish({ ok: false, failed_flags: ['HOLD_PAIR_PRODUCTION_AUTHORITY_NONCE_USED'] });
+        }
+      } catch {
+        return finish({ ok: false, failed_flags: ['HOLD_PAIR_PRODUCTION_AUTHORITY_NONCE_STORAGE'] });
+      }
       authorityDocApply = loaded;
       const gateApply = issuePairProductionHumanExecutorAuthorityGate({
         authority: authorityDocApply,
@@ -1170,6 +1243,10 @@ export async function runPairProductionHumanExecutorCli(
     });
     if (typeof liveSession === 'number') return liveSession;
 
+    if (passwordSource === 'macos-clipboard') {
+      credentialCache = buildCredentialCache(deps, root, passwordSource);
+      if ('error' in credentialCache) return finish({ ok: false, failed_flags: [credentialCache.error] });
+    }
     const cache =
       credentialCache && !('error' in credentialCache) ? credentialCache : null;
     const acquisitionPlan = await acquireProductionCredentials(deps, cache, passwordSource);

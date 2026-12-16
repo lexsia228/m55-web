@@ -16,6 +16,13 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
+import {
+  claimPairProductionAuthorityNonce,
+  pairProductionAuthorityNonceFile,
+  pairProductionAuthorityNonceSpent,
+  pairProductionVerifiedAuthorityExpiry,
+} from './m55_pair_production_authority_signature.ts';
+
 
 import {
   readPairP5MigrationNormalizedStatements,
@@ -3983,6 +3990,7 @@ export type PairProductionHumanExecutorAuthorityBinding = {
   readonly observation_evidence_bound: boolean;
 };
 
+const signedProductionBindings = new WeakMap<PairProductionHumanExecutorAuthorityBinding, number>();
 const PAIR_PRODUCTION_HUMAN_EXECUTOR_AUTHORITY_BINDINGS =
   new WeakSet<PairProductionHumanExecutorAuthorityBinding>();
 const PAIR_PRODUCTION_AMBIGUOUS_COMMIT_ACK_NONCES = new Set<string>();
@@ -4461,12 +4469,14 @@ export function issuePairProductionHumanExecutorAuthorityGate(input: {
     manifest_postcheck_sha256: '0'.repeat(64),
     pair_registry_sha256: '0'.repeat(64),
     approved_preflight_identity: authority.approved_preflight_identity,
-    approved_required_apply_versions: [...authority.approved_required_apply_versions],
+    approved_required_apply_versions: Object.freeze([...authority.approved_required_apply_versions]),
     approved_next_version: authority.approved_required_apply_versions[0] ?? null,
     evidence_class: 'PRODUCTION_HUMAN_AUTHORITY',
     observation_evidence_bound: false,
   });
   PAIR_PRODUCTION_HUMAN_EXECUTOR_AUTHORITY_BINDINGS.add(binding);
+  const signedExpiry = pairProductionVerifiedAuthorityExpiry(authority);
+  if (signedExpiry !== undefined) signedProductionBindings.set(binding, signedExpiry);
   return { ok: true, binding };
 }
 
@@ -4588,12 +4598,14 @@ export function issuePairProductionHumanExecutorAuthorityBinding(input: {
     manifest_postcheck_sha256: input.manifest_postcheck_sha256,
     pair_registry_sha256: input.observed_registry_sha256,
     approved_preflight_identity: authority.approved_preflight_identity,
-    approved_required_apply_versions: [...authority.approved_required_apply_versions],
+    approved_required_apply_versions: Object.freeze([...authority.approved_required_apply_versions]),
     approved_next_version: approvedNext,
     evidence_class: 'PRODUCTION_HUMAN_AUTHORITY',
     observation_evidence_bound: true,
   });
   PAIR_PRODUCTION_HUMAN_EXECUTOR_AUTHORITY_BINDINGS.add(binding);
+  const signedExpiry = pairProductionVerifiedAuthorityExpiry(authority);
+  if (signedExpiry !== undefined) signedProductionBindings.set(binding, signedExpiry);
   return { ok: true, binding };
 }
 
@@ -5427,6 +5439,8 @@ export async function sealPairProductionObservationViaLiveTransport(input: {
     authorityBinding.evidence_class !== 'PRODUCTION_HUMAN_AUTHORITY'
   ) {
     failed.push('HOLD_PAIR_EXECUTOR_AUTHORITY_BINDING_MISSING');
+  } else if (usingDefaultLiveClient && (signedProductionBindings.get(authorityBinding) ?? 0) <= Date.now()) {
+    failed.push('HOLD_PAIR_PRODUCTION_AUTHORITY_SIGNATURE_REQUIRED');
   }
   if (!input.acquisition.ok) {
     failed.push('HOLD_PAIR_PRODUCTION_CREDENTIAL_ACQUISITION_FAILED');
@@ -5964,6 +5978,7 @@ export async function runPairProductionLockedOneVersionApply(input: {
     readonly evidence: PairProductionTrafficProtectionEvidence | null;
     readonly executor_session_id: string;
   };
+  authority_expires_at_ms?: number;
   nowMs?: () => number;
   mutation_wall_clock_ms?: number;
   root?: string;
@@ -6032,6 +6047,9 @@ export async function runPairProductionLockedOneVersionApply(input: {
       boundaryFailed.push('HOLD_PAIR_DDL_BOUNDARY_TRAFFIC_BINDING_MISSING');
     } else {
       const ddlBoundaryWallMs = input.nowMs?.() ?? Date.now();
+      if (input.authority_expires_at_ms !== undefined && Date.now() >= input.authority_expires_at_ms) {
+        boundaryFailed.push('HOLD_PAIR_PRODUCTION_AUTHORITY_SIGNATURE_TIME');
+      }
       boundaryFailed.push(
         ...validatePairProductionTrafficProtectionEvidence({
           exact_version: applyPlan.version,
@@ -6402,6 +6420,37 @@ export async function executePairProductionOneVersionViaLiveTransport(input: {
       live_socket_opened: false,
     };
   }
+  const signedExpiry = authorityBinding ? signedProductionBindings.get(authorityBinding) : undefined;
+  if (!sealSynthetic) {
+    let claimHold: string | null = null;
+    if (!authorityBinding || signedExpiry === undefined || signedExpiry <= Date.now()) {
+      claimHold = 'HOLD_PAIR_PRODUCTION_AUTHORITY_SIGNATURE_REQUIRED';
+    } else {
+      try {
+        const nonceFile = pairProductionAuthorityNonceFile(root, authorityBinding.execution_nonce_hash);
+        if (pairProductionAuthorityNonceSpent(nonceFile)) {
+          claimHold = 'HOLD_PAIR_PRODUCTION_AUTHORITY_NONCE_USED';
+        } else {
+          try {
+            claimPairProductionAuthorityNonce(nonceFile);
+          } catch {
+            claimHold = pairProductionAuthorityNonceSpent(nonceFile)
+              ? 'HOLD_PAIR_PRODUCTION_AUTHORITY_NONCE_USED'
+              : 'HOLD_PAIR_PRODUCTION_AUTHORITY_NONCE_STORAGE';
+          }
+        }
+      } catch {
+        claimHold = 'HOLD_PAIR_PRODUCTION_AUTHORITY_NONCE_STORAGE';
+      }
+    }
+    if (claimHold) {
+      input.acquisition.cleanup();
+      return {
+        ok: false, commit_ack_class: 'NOT_STARTED', post_commit_verification: 'NOT_RUN',
+        failed_flags: [claimHold], live_socket_opened: false,
+      };
+    }
+  }
   const applyPlan = applyPlanRaw;
   const binding = input.decision.binding;
   let client: ExecutionPgClient | null = null;
@@ -6448,6 +6497,7 @@ export async function executePairProductionOneVersionViaLiveTransport(input: {
               executor_session_id: input.traffic_executor_session_id,
             }
           : undefined,
+      authority_expires_at_ms: signedExpiry,
       nowMs: input.nowMs,
       mutation_wall_clock_ms: input.mutation_wall_clock_ms,
       root,

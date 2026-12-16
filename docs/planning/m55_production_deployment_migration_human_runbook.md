@@ -369,6 +369,15 @@ node --experimental-strip-types scripts/production/m55_pair_production_human_exe
   --observed-production-deployment-commit "<40-hex-live-production-app-commit>" \
   --observed-preflight-identity "<32-hex-must-match-computed-observation-preflight>"
 
+# After completing the unsigned draft from exact evidence and actual Human approval:
+# Use a private local directory and mode 0600. Run signing in the Human Mac Terminal.
+node --experimental-strip-types scripts/production/m55_pair_production_human_executor.ts sign-authority \
+  --human-production-authority-signing-authorized \
+  --unsigned-authority-json /private/path/to/authority-unsigned.json \
+  --pair-apply-observation-json /private/path/to/observation.json \
+  --observed-production-deployment-commit "<40-hex-live-production-app-commit>" \
+  --output /private/path/to/authority.json
+
 node --experimental-strip-types scripts/production/m55_pair_production_human_executor.ts validate-authority /path/to/authority.json \
   --observed-main-commit "<40-hex-approved-main>" \
   --observed-production-deployment-commit "<40-hex-live-production-app-commit>" \
@@ -379,6 +388,10 @@ node --experimental-strip-types scripts/production/m55_pair_production_human_exe
 ```
 
 Authority JSON must use gate title **`CATEGORY-1-M55-PAIR-P5-PRODUCTION-MIGRATION-EXECUTION`**, **32-hex** `approved_preflight_identity`, and the **five-entry Pair registry** (`sha256` fields must equal Pair `sha256_pin` values). Do not reuse legacy P1–P7 authority templates. Observed registry SHA for validate / observe / post-seal binding is **`computePairRegistrySha256(buildPairMigrationRegistryFromFiles())`** — not the legacy seven-version `computeRegistrySha256`.
+
+Human signs the completed Production draft through `sign-authority` in a local Mac Terminal with the existing Pair P5 vault mounted. The command matches the vault key to the registered ACTIVE Ed25519 public key, signs all authority fields under `m55-pair-p5-production-migration-authority:v1`, self-verifies, and exclusively creates the signed envelope with mode 0600. Keep the unsigned candidate, signed envelope and signing key in their existing private custody. The first READ-ONLY observation still uses the initial observation flow. Validation, subsequent binding, recovery and apply take the signed envelope. The executor rejects unsigned, invalid, cross-domain and expired envelopes before Production credential acquisition.
+
+The mutation transport exclusively claims the signed execution nonce in the Git common directory before opening the mutation connection. Linked worktrees share that nonce record. A claimed nonce remains spent after a failed attempt. Existing live re-binding, advisory lock, fresh DDL-boundary checks and the execution latch still apply. P1/P2 require fresh version/session traffic evidence with the no-provider-disable attestation and no Deny probe.
 
 Pair P5 Production observation with re-binding and one-version apply require **`--authority-json`** on the signed Human authority document (not CLI flags alone). Use one **`--password-source macos-clipboard`** (or stdin once) per command — the executor reuses the cached config for plan / seal / apply within the same process. **`production_evidence_class`** in JSON output is `PRODUCTION_HUMAN_AUTHORITY` for live Human runs (never mix with synthetic proof).
 

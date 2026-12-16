@@ -4974,14 +4974,14 @@ describe('pair p5 HTTP route reuse and cutover mechanism inventory', () => {
     const { tmpdir } = await import('node:os');
     const tmpAuthority = join(tmpdir(), `m55-authority-${randomUUID()}.json`);
     const authorityObj = pairP5FutureAuthority();
-    writeFileSync(tmpAuthority, JSON.stringify(authorityObj), 'utf8');
+    writeFileSync(tmpAuthority, JSON.stringify(authorityObj), { mode: 0o600 });
     try {
       const fullValidation = validateProductionDeploymentMigrationAuthority(
         authorityObj,
         pairFullValidationCtx(),
       );
       assert.equal(fullValidation.ready, true, fullValidation.failed_flags.join(','));
-      const validateOk = await runPairProductionHumanExecutorCli(
+      const unsignedCli = await runPairProductionHumanExecutorCli(
         [
           'validate-authority',
           tmpAuthority,
@@ -5000,7 +5000,7 @@ describe('pair p5 HTTP route reuse and cutover mechanism inventory', () => {
           gitHead: () => PAIR_P5_REVIEW_BASELINE_FEATURE_HEAD_PIN,
         },
       );
-      assert.equal(validateOk, 0);
+      assert.equal(unsignedCli, 1);
       const tmpLegacy = join(tmpdir(), `m55-legacy-authority-${randomUUID()}.json`);
       writeFileSync(tmpLegacy, JSON.stringify(futureAuthority()), 'utf8');
       const legacyPairPath = validateProductionDeploymentMigrationAuthority(
@@ -6494,7 +6494,7 @@ describe('pair p5 HTTP route reuse and cutover mechanism inventory', () => {
           { gitHead: () => featureHead },
         );
         assert.equal(unsigned.code, 1);
-        assert.ok(unsigned.result.failed_flags.includes('HOLD_APPROVAL_HASH_MISSING'));
+        assert.deepEqual(unsigned.result.failed_flags, ['HOLD_PAIR_PRODUCTION_AUTHORITY_SIGNATURE_MISSING']);
         assert.equal(draft.preparation_ready, true);
         assert.equal(draft.authority_draft.human_approval_phrase_hash, '');
         assert.deepEqual(draft.authority_draft.approved_required_apply_versions, PAIR_CANONICAL_VERSIONS);
