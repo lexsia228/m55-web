@@ -621,15 +621,15 @@ function runPublishedProcedureBashInPty(bashSource, env) {
   writeFileSync(
     helperPath,
     `#!/usr/bin/env python3
-import json, os, pty, select, sys
-bash_path, env_json, cwd = sys.argv[1:4]
-merged = os.environ.copy()
-merged.update(json.loads(env_json))
+import os, pty, select, sys
+bash_path, cwd = sys.argv[1:3]
 pid, fd = pty.fork()
 if pid == 0:
     os.chdir(cwd)
-    os.execve('/bin/bash', ['bash', bash_path], merged)
+    os.execve('/bin/bash', ['bash', bash_path], os.environ)
 buf = b''
+status = 1
+reaped = False
 while True:
     r, _, _ = select.select([fd], [], [], 0.25)
     if r:
@@ -640,18 +640,25 @@ while True:
             buf += chunk
         except OSError:
             break
-    else:
-        finished, _ = os.waitpid(pid, os.WNOHANG)
-        if finished != 0:
+    try:
+        wp, st = os.waitpid(pid, os.WNOHANG)
+        if wp != 0:
+            status = st
+            reaped = True
             break
-_, status = os.waitpid(pid, 0)
+    except ChildProcessError:
+        reaped = True
+        break
+if not reaped:
+    _, status = os.waitpid(pid, 0)
 sys.stdout.buffer.write(buf)
 sys.exit(status >> 8 if os.WIFEXITED(status) else 1)
 `,
     { mode: 0o700 },
   );
   const mergedEnv = { ...process.env, ...env };
-  const run = spawnSync('/usr/bin/env', ['python3', helperPath, bashPath, JSON.stringify(mergedEnv), REPO], {
+  const run = spawnSync('/usr/bin/env', ['python3', helperPath, bashPath, REPO], {
+    env: mergedEnv,
     encoding: 'utf8',
     maxBuffer: 20 * 1024 * 1024,
   });
@@ -730,6 +737,12 @@ function runProofCapturePhase(humanText, { stubMode, bashMutator, envOverrides =
     M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH: proofPath,
     ...envOverrides,
   });
+  let artifactExists = false;
+  try {
+    artifactExists = statSync(proofPath).size > 0;
+  } catch {
+    artifactExists = false;
+  }
   return {
     status: run.status ?? 1,
     stdout: run.stdout ?? '',
@@ -737,6 +750,7 @@ function runProofCapturePhase(humanText, { stubMode, bashMutator, envOverrides =
     workDir,
     proofPath,
     fixtures,
+    artifactExists,
     evidence: parseProofCaptureEvidence(`${run.stdout ?? ''}${run.stderr ?? ''}`),
   };
 }
@@ -1970,6 +1984,7 @@ try {
     capturePtyOk.status === 0 &&
       capturePtyOk.artifactParseOk &&
       !capturePtyOk.artifactContainsPrompt &&
+      capturePtyOk.stdout.includes('SYNTHETIC_TTY_CREDENTIAL_PROMPT') &&
       capturePtyOk.evidence.exitCode === '0' &&
       capturePtyOk.stdout.includes('M55_R8_FRESH_EXECUTION_PROOF_CAPTURE_COMPLETE'),
     `status=${capturePtyOk.status} artifact=${capturePtyOk.artifactParseOk}`,
