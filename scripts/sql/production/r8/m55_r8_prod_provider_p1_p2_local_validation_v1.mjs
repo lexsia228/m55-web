@@ -1971,7 +1971,7 @@ try {
     M55_R8_VALIDATION_INTERRUPT_HANG_V1: '1',
   });
   const intResidue = signingPrivateOutputResidue(intApproval, intSignature);
-  const intTrapExit = interruptRun.status === 130 || interruptRun.signal === 'SIGINT';
+  const intTrapExit = interruptRun.status === 130;
   recordPublished(
     'published_signing_interrupt_cleans_private_outputs',
     interruptRun.sawNonemptyApprovalPartBeforeExit === true &&
