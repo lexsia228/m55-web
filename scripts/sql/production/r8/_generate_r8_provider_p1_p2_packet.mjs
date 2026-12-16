@@ -1588,8 +1588,12 @@ const SIGNING_PROCEDURE_BEGIN = '# BEGIN M55_R8_HUMAN_FRESH_EXECUTION_SIGNING_PR
 const SIGNING_PROCEDURE_END = '# END M55_R8_HUMAN_FRESH_EXECUTION_SIGNING_PROCEDURE_V1';
 const PROOF_CAPTURE_BEGIN = '# BEGIN M55_R8_HUMAN_FRESH_EXECUTION_PROOF_CAPTURE_V1';
 const PROOF_CAPTURE_END = '# END M55_R8_HUMAN_FRESH_EXECUTION_PROOF_CAPTURE_V1';
+const HANDOFF_BEGIN = '# BEGIN M55_R8_HUMAN_GPT_INDEPENDENT_CONFIRMATION_HANDOFF_V1';
+const HANDOFF_END = '# END M55_R8_HUMAN_GPT_INDEPENDENT_CONFIRMATION_HANDOFF_V1';
 const SIGNING_ISSUANCE_BEGIN = '# BEGIN M55_R8_HUMAN_FRESH_EXECUTION_SIGNING_ISSUANCE_V1';
 const SIGNING_ISSUANCE_END = '# END M55_R8_HUMAN_FRESH_EXECUTION_SIGNING_ISSUANCE_V1';
+const SIGNING_APPROVAL_EXPIRES_OFFSET_MS =
+  FRESH_EXECUTION_EVIDENCE_APPROVAL_MAX_TTL_MS - 5_000;
 const SIGNING_APPROVAL_KEYS_JSON = JSON.stringify([
   'schema',
   'domain',
@@ -1862,11 +1866,42 @@ function commentWrapProcedureShell(shell) {
     .join('\n');
 }
 
+function humanGptIndependentConfirmationHandoffBlock() {
+  return `${HANDOFF_BEGIN}
+# Human/GPT independent confirmation between proof capture and signing issuance (reuse existing Human+GPT session record; no new authority).
+# Do not re-run scripts/production/m55_r8_runtime_binding_proof.ts in this handoff or in signing issuance.
+#
+# A) Confirm proof capture stdout (exact lines) and exit code 0 from the capture session:
+#    M55_R8_FRESH_EXECUTION_PROOF_CAPTURE_COMPLETE
+#    M55_R8_PROOF_CAPTURE_EXIT_CODE=0
+#    M55_R8_PROOF_ARTIFACT_SHA256=<64-hex>
+#    M55_R8_PROOF_EXECUTED_AT_MS=<safe-integer-ms>
+#    M55_R8_PROOF_CAPTURE_STEP_GO=<production step GO for this gate>
+#
+# B) Independently verify the private proof artifact bytes at M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH:
+#    CAPTURE_DIGEST="\$(/usr/bin/shasum -a 256 "\$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" | /usr/bin/awk '{print \$1}')"
+#    test "\$CAPTURE_DIGEST" = "<M55_R8_PROOF_ARTIFACT_SHA256 from capture stdout>"
+#    test -s "\$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH"
+#
+# C) After Human+GPT agreement, export confirmation time and transcribe capture values to signing inputs (same shell session or sourced env before issuance):
+#    export M55_R8_INDEPENDENT_CONFIRMED_AT_MS="\$("\$M55_R8_TRUSTED_NODE_BIN" -p 'String(Date.now())')"
+#    export M55_R8_PROOF_ARTIFACT_SHA256="<digest from capture stdout>"
+#    export M55_R8_PROOF_EXECUTED_AT_MS="<ms from capture stdout>"
+#    export M55_R8_INDEPENDENT_CONFIRMED_STEP_GO="<step from M55_R8_PROOF_CAPTURE_STEP_GO>"
+#    export M55_R8_PROVIDER_PRODUCTION_STEP_GO="<same step required by this Production gate>"
+#    export M55_R8_APPROVAL_ISSUED_AT_MS="\$("\$M55_R8_TRUSTED_NODE_BIN" -p 'String(Date.now())')"
+#    export M55_R8_APPROVAL_EXPIRES_AT_MS="\$("\$M55_R8_TRUSTED_NODE_BIN" -p 'String(Number(process.env.M55_R8_APPROVAL_ISSUED_AT_MS)+${SIGNING_APPROVAL_EXPIRES_OFFSET_MS})')"
+#
+# D) Execute only ${SIGNING_ISSUANCE_BEGIN} … ${SIGNING_ISSUANCE_END} (signing issuance does not invoke proof CLI).
+${HANDOFF_END}`;
+}
+
 function humanFreshExecutionEvidenceSigningProcedureBlock() {
   return `${SIGNING_PROCEDURE_BEGIN}
 ${PROOF_CAPTURE_BEGIN}
 ${commentWrapProcedureShell(freshExecutionEvidenceProofCaptureShellSource())}
 ${PROOF_CAPTURE_END}
+${humanGptIndependentConfirmationHandoffBlock()}
 ${SIGNING_ISSUANCE_BEGIN}
 ${commentWrapProcedureShell(freshExecutionEvidenceSigningIssuanceShellSource())}
 ${SIGNING_ISSUANCE_END}

@@ -68,6 +68,33 @@
 # /usr/bin/printf 'M55_R8_PROOF_EXECUTED_AT_MS=%s\n' "$M55_R8_PROOF_EXECUTED_AT_MS"
 # /usr/bin/printf 'M55_R8_PROOF_CAPTURE_STEP_GO=%s\n' "$M55_R8_PROVIDER_PRODUCTION_STEP_GO"
 # END M55_R8_HUMAN_FRESH_EXECUTION_PROOF_CAPTURE_V1
+# BEGIN M55_R8_HUMAN_GPT_INDEPENDENT_CONFIRMATION_HANDOFF_V1
+# Human/GPT independent confirmation between proof capture and signing issuance (reuse existing Human+GPT session record; no new authority).
+# Do not re-run scripts/production/m55_r8_runtime_binding_proof.ts in this handoff or in signing issuance.
+#
+# A) Confirm proof capture stdout (exact lines) and exit code 0 from the capture session:
+#    M55_R8_FRESH_EXECUTION_PROOF_CAPTURE_COMPLETE
+#    M55_R8_PROOF_CAPTURE_EXIT_CODE=0
+#    M55_R8_PROOF_ARTIFACT_SHA256=<64-hex>
+#    M55_R8_PROOF_EXECUTED_AT_MS=<safe-integer-ms>
+#    M55_R8_PROOF_CAPTURE_STEP_GO=<production step GO for this gate>
+#
+# B) Independently verify the private proof artifact bytes at M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH:
+#    CAPTURE_DIGEST="$(/usr/bin/shasum -a 256 "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" | /usr/bin/awk '{print $1}')"
+#    test "$CAPTURE_DIGEST" = "<M55_R8_PROOF_ARTIFACT_SHA256 from capture stdout>"
+#    test -s "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH"
+#
+# C) After Human+GPT agreement, export confirmation time and transcribe capture values to signing inputs (same shell session or sourced env before issuance):
+#    export M55_R8_INDEPENDENT_CONFIRMED_AT_MS="$("$M55_R8_TRUSTED_NODE_BIN" -p 'String(Date.now())')"
+#    export M55_R8_PROOF_ARTIFACT_SHA256="<digest from capture stdout>"
+#    export M55_R8_PROOF_EXECUTED_AT_MS="<ms from capture stdout>"
+#    export M55_R8_INDEPENDENT_CONFIRMED_STEP_GO="<step from M55_R8_PROOF_CAPTURE_STEP_GO>"
+#    export M55_R8_PROVIDER_PRODUCTION_STEP_GO="<same step required by this Production gate>"
+#    export M55_R8_APPROVAL_ISSUED_AT_MS="$("$M55_R8_TRUSTED_NODE_BIN" -p 'String(Date.now())')"
+#    export M55_R8_APPROVAL_EXPIRES_AT_MS="$("$M55_R8_TRUSTED_NODE_BIN" -p 'String(Number(process.env.M55_R8_APPROVAL_ISSUED_AT_MS)+895000)')"
+#
+# D) Execute only # BEGIN M55_R8_HUMAN_FRESH_EXECUTION_SIGNING_ISSUANCE_V1 … # END M55_R8_HUMAN_FRESH_EXECUTION_SIGNING_ISSUANCE_V1 (signing issuance does not invoke proof CLI).
+# END M55_R8_HUMAN_GPT_INDEPENDENT_CONFIRMATION_HANDOFF_V1
 # BEGIN M55_R8_HUMAN_FRESH_EXECUTION_SIGNING_ISSUANCE_V1
 # set -euo pipefail
 # umask 077

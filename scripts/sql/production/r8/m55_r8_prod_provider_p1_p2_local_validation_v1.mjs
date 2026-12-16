@@ -7,7 +7,7 @@ import {
   R8_PRODUCTION_RUNTIME_BINDING_TRUST_KEY_ID,
   R8_PRODUCTION_RUNTIME_BINDING_PUBLIC_KEY_SPKI_DER_SHA256,
 } from '../../../../lib/m55/diagnostics/r8ProductionRuntimeBindingProof.ts';
-import { spawnSync, execSync } from 'node:child_process';
+import { spawn, spawnSync, execSync } from 'node:child_process';
 import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign, verify } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -351,6 +351,8 @@ const SIGNING_PROCEDURE_BEGIN = '# BEGIN M55_R8_HUMAN_FRESH_EXECUTION_SIGNING_PR
 const SIGNING_PROCEDURE_END = '# END M55_R8_HUMAN_FRESH_EXECUTION_SIGNING_PROCEDURE_V1';
 const PROOF_CAPTURE_BEGIN = '# BEGIN M55_R8_HUMAN_FRESH_EXECUTION_PROOF_CAPTURE_V1';
 const PROOF_CAPTURE_END = '# END M55_R8_HUMAN_FRESH_EXECUTION_PROOF_CAPTURE_V1';
+const HANDOFF_BEGIN = '# BEGIN M55_R8_HUMAN_GPT_INDEPENDENT_CONFIRMATION_HANDOFF_V1';
+const HANDOFF_END = '# END M55_R8_HUMAN_GPT_INDEPENDENT_CONFIRMATION_HANDOFF_V1';
 const SIGNING_ISSUANCE_BEGIN = '# BEGIN M55_R8_HUMAN_FRESH_EXECUTION_SIGNING_ISSUANCE_V1';
 const SIGNING_ISSUANCE_END = '# END M55_R8_HUMAN_FRESH_EXECUTION_SIGNING_ISSUANCE_V1';
 const PRODUCTION_PROOF_CLI_REL = 'scripts/production/m55_r8_runtime_binding_proof.ts';
@@ -361,11 +363,13 @@ const PHASE_MARKER_BODIES = new Set([
   'END M55_R8_HUMAN_FRESH_EXECUTION_PROOF_CAPTURE_V1',
   'BEGIN M55_R8_HUMAN_FRESH_EXECUTION_SIGNING_ISSUANCE_V1',
   'END M55_R8_HUMAN_FRESH_EXECUTION_SIGNING_ISSUANCE_V1',
+  'BEGIN M55_R8_HUMAN_GPT_INDEPENDENT_CONFIRMATION_HANDOFF_V1',
+  'END M55_R8_HUMAN_GPT_INDEPENDENT_CONFIRMATION_HANDOFF_V1',
 ]);
 
-function uncommentProcedureBlock(humanText, beginMarker, endMarker) {
-  const start = humanText.indexOf(beginMarker);
-  const end = humanText.indexOf(endMarker);
+function uncommentProcedureBlock(humanText, beginMarker, endMarker, searchFrom = 0) {
+  const start = humanText.indexOf(beginMarker, searchFrom);
+  const end = humanText.indexOf(endMarker, start < 0 ? searchFrom : start);
   if (start < 0 || end < 0 || end <= start) {
     throw new Error(`signing_procedure_block_missing:${beginMarker}`);
   }
@@ -388,7 +392,9 @@ function extractPublishedProcedurePhase(humanText, phase) {
     return uncommentProcedureBlock(humanText, PROOF_CAPTURE_BEGIN, PROOF_CAPTURE_END);
   }
   if (phase === 'signing_issuance') {
-    return uncommentProcedureBlock(humanText, SIGNING_ISSUANCE_BEGIN, SIGNING_ISSUANCE_END);
+    const handoffEnd = humanText.indexOf(HANDOFF_END);
+    const searchFrom = handoffEnd >= 0 ? handoffEnd + HANDOFF_END.length : 0;
+    return uncommentProcedureBlock(humanText, SIGNING_ISSUANCE_BEGIN, SIGNING_ISSUANCE_END, searchFrom);
   }
   if (phase === 'full') {
     return uncommentProcedureBlock(humanText, SIGNING_PROCEDURE_BEGIN, SIGNING_PROCEDURE_END);
@@ -443,23 +449,109 @@ function signingPrivateOutputResidue(approvalPath, signaturePath) {
   });
 }
 
-function runBashSourceWithTimeoutSync(bashSource, env, timeoutMs = 500) {
-  const workDir = mkdtempSync(join(tmpdir(), 'm55-r8-bash-timeout-'));
-  const bashPath = join(workDir, 'procedure.sh');
+function signingIssuanceInterruptMidWriteMutator(bashSource) {
+  return bashSource.replace(
+    'writeFileSync(approvalPart, approvalJson);\nwriteFileSync(signaturePart, signature);',
+    `writeFileSync(approvalPart, approvalJson);
+if (process.env.M55_R8_VALIDATION_INTERRUPT_HANG_V1 === '1') {
+  setInterval(() => {}, 2_147_483_647);
+}
+writeFileSync(signaturePart, signature);`,
+  );
+}
+
+function runSigningIssuanceInterruptMidWriteSync(bashSource, env) {
+  const workDir = mkdtempSync(join(tmpdir(), 'm55-r8-sign-int-'));
+  const bashPath = join(workDir, 'interrupt_procedure.sh');
   writeFileSync(bashPath, bashSource, { mode: 0o700 });
-  const r = spawnSync('/bin/bash', [bashPath], {
-    env: { ...process.env, ...env },
-    cwd: REPO,
-    encoding: 'utf8',
-    timeout: timeoutMs,
+  const approvalPath = env.M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH;
+  const signaturePath = env.M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH;
+  const approvalPart = `${approvalPath}.part`;
+  const signaturePart = `${signaturePath}.part`;
+  const mergedEnv = { ...process.env, ...env };
+  const helperPath = join(workDir, 'interrupt_runner.mjs');
+  writeFileSync(
+    helperPath,
+    `import { spawn } from 'node:child_process';
+import { statSync } from 'node:fs';
+const bashPath = process.argv[2];
+const cfg = JSON.parse(process.argv[3]);
+let sawNonemptyApprovalPart = false;
+let approvalPartSizeBeforeExit = 0;
+let sigIntSent = false;
+let finished = false;
+const child = spawn('/bin/bash', [bashPath], { env: cfg.env, cwd: cfg.cwd, stdio: 'ignore', detached: true });
+const finish = (payload) => {
+  if (finished) return;
+  finished = true;
+  clearInterval(poll);
+  clearTimeout(hardStop);
+  process.stdout.write(JSON.stringify(payload));
+};
+const poll = setInterval(() => {
+  try {
+    const sz = statSync(cfg.approvalPart).size;
+    if (sz > 0) {
+      sawNonemptyApprovalPart = true;
+      approvalPartSizeBeforeExit = sz;
+      if (!sigIntSent) {
+        sigIntSent = true;
+        try {
+          process.kill(-child.pid, 'SIGINT');
+        } catch {
+          child.kill('SIGINT');
+        }
+      }
+    }
+  } catch {}
+}, 10);
+const hardStop = setTimeout(() => {
+  try {
+    process.kill(-child.pid, 'SIGKILL');
+  } catch {
+    child.kill('SIGKILL');
+  }
+  finish({
+    status: null,
+    signal: 'TIMEOUT',
+    sawNonemptyApprovalPartBeforeExit: sawNonemptyApprovalPart,
+    approvalPartSizeBeforeExit,
+    sigIntSent,
   });
+}, 20_000);
+child.on('close', (code, signal) => {
+  finish({
+    status: code,
+    signal,
+    sawNonemptyApprovalPartBeforeExit: sawNonemptyApprovalPart,
+    approvalPartSizeBeforeExit,
+    sigIntSent,
+  });
+});
+`,
+    { mode: 0o600 },
+  );
+  const r = spawnSync(
+    process.execPath,
+    [helperPath, bashPath, JSON.stringify({ env: mergedEnv, cwd: REPO, approvalPart })],
+    { encoding: 'utf8', maxBuffer: 10 * 1024 * 1024 },
+  );
+  let parsed = { status: 1, sawNonemptyApprovalPartBeforeExit: false, approvalPartSizeBeforeExit: 0 };
+  try {
+    parsed = { ...parsed, ...JSON.parse((r.stdout || '').trim() || '{}') };
+  } catch {
+    /* keep defaults */
+  }
   return {
-    status: r.status ?? 1,
-    stdout: r.stdout ?? '',
-    stderr: r.stderr ?? '',
-    timedOut: r.error?.code === 'ETIMEDOUT',
     workDir,
     bashPath,
+    approvalPath,
+    signaturePath,
+    approvalPart,
+    signaturePart,
+    helperStdout: r.stdout ?? '',
+    helperStderr: r.stderr ?? '',
+    ...parsed,
   };
 }
 
@@ -1048,11 +1140,18 @@ try {
         (human.includes('base64 -d') && human.includes('FRESH_VERIFY_STDOUT'))),
   );
   push('self_declared_boolean_rejected_path', human.includes('self-declared booleans are not binding proof'));
+  const handoffEndIdx = human.indexOf(HANDOFF_END);
+  const signingIssuanceBeginAfterHandoff =
+    handoffEndIdx >= 0 ? human.indexOf(SIGNING_ISSUANCE_BEGIN, handoffEndIdx + HANDOFF_END.length) : -1;
   push(
     'single_signing_procedure_ssot_block',
     human.includes(SIGNING_PROCEDURE_BEGIN) &&
       human.includes(SIGNING_PROCEDURE_END) &&
       human.includes(PROOF_CAPTURE_BEGIN) &&
+      human.includes(HANDOFF_BEGIN) &&
+      human.includes(HANDOFF_END) &&
+      human.indexOf(HANDOFF_BEGIN) > human.indexOf(PROOF_CAPTURE_END) &&
+      signingIssuanceBeginAfterHandoff > handoffEndIdx &&
       human.includes(SIGNING_ISSUANCE_BEGIN) &&
       !human.includes('A) Independent Node identity') &&
       !human.includes('node -e') &&
@@ -1071,8 +1170,26 @@ try {
   );
   push(
     'signing_issuance_no_proof_cli_reinvoke',
-    human.includes(SIGNING_ISSUANCE_BEGIN) &&
-      human.indexOf('--human-approved-once') < human.indexOf(SIGNING_ISSUANCE_BEGIN),
+    signingIssuanceBeginAfterHandoff > 0 &&
+      human.indexOf('--human-approved-once') < signingIssuanceBeginAfterHandoff &&
+      !extractPublishedProcedurePhase(human, 'signing_issuance').includes('--human-approved-once'),
+  );
+  push(
+    'human_gpt_handoff_between_capture_and_signing',
+    human.includes(HANDOFF_BEGIN) &&
+      human.includes('Do not re-run scripts/production/m55_r8_runtime_binding_proof.ts') &&
+      human.includes('M55_R8_PROOF_ARTIFACT_SHA256') &&
+      human.includes('M55_R8_INDEPENDENT_CONFIRMED_AT_MS') &&
+      human.includes('M55_R8_APPROVAL_ISSUED_AT_MS') &&
+      human.includes('M55_R8_APPROVAL_EXPIRES_AT_MS') &&
+      human.includes('/usr/bin/shasum -a 256') &&
+      human.includes(SIGNING_ISSUANCE_BEGIN),
+  );
+  push(
+    'generator_human_gpt_handoff_block_parity',
+    generator.includes(HANDOFF_BEGIN) &&
+      generator.includes('humanGptIndependentConfirmationHandoffBlock') &&
+      generator.includes('HANDOFF_BEGIN'),
   );
   push(
     'proof_capture_uses_measured_execution_time',
@@ -1836,15 +1953,12 @@ try {
     trustKeyId: fxInt.trust.trustRow.id,
     trustSpkiSha: fxInt.trust.trustRow.sha,
   });
-  interruptBash = interruptBash.replace(
-    "trap '_m55_r8_sign_cleanup_all; exit 130' INT",
-    "trap '_m55_r8_sign_cleanup_all; exit 130' INT\n/bin/sleep 3",
-  );
+  interruptBash = signingIssuanceInterruptMidWriteMutator(interruptBash);
   const intWorkDir = dirname(fxInt.pemPath);
   const intApproval = join(intWorkDir, 'interrupt-approval.json');
   const intSignature = join(intWorkDir, 'interrupt-signature.b64url');
   const intClock = signingProcedureClockEnv(Number(captureForInterrupt.evidence.proofExecutedAtMs));
-  const interruptRun = runBashSourceWithTimeoutSync(interruptBash, {
+  const interruptRun = runSigningIssuanceInterruptMidWriteSync(interruptBash, {
     ...freshMetadataEnv(),
     ...trustedNodeEnvForValidation(),
     ...intClock,
@@ -1854,11 +1968,18 @@ try {
     M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH: captureForInterrupt.proofPath,
     M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH: intApproval,
     M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH: intSignature,
+    M55_R8_VALIDATION_INTERRUPT_HANG_V1: '1',
   });
+  const intResidue = signingPrivateOutputResidue(intApproval, intSignature);
+  const intTrapExit = interruptRun.status === 130 || interruptRun.signal === 'SIGINT';
   recordPublished(
     'published_signing_interrupt_cleans_private_outputs',
-    (interruptRun.timedOut || interruptRun.status !== 0) && !signingPrivateOutputResidue(intApproval, intSignature),
-  `status=${interruptRun.status} timedOut=${interruptRun.timedOut} residue=${signingPrivateOutputResidue(intApproval, intSignature)}`,
+    interruptRun.sawNonemptyApprovalPartBeforeExit === true &&
+      interruptRun.approvalPartSizeBeforeExit > 0 &&
+      interruptRun.sigIntSent === true &&
+      intTrapExit &&
+      !intResidue,
+    `status=${interruptRun.status} signal=${interruptRun.signal ?? ''} sawPart=${interruptRun.sawNonemptyApprovalPartBeforeExit} partBytes=${interruptRun.approvalPartSizeBeforeExit} residue=${intResidue}`,
   );
 
   result.published_signing_procedure = {
