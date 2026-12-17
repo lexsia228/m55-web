@@ -7180,6 +7180,8 @@ const PAIR_P5_ACCEPTED_PRODUCTION_DELTAS: ReadonlyMap<string, string> = new Map(
   ['0713a4d3e3860a64b728e091f650ec150b68ad95', 'd4cbe6e31041dfae0b5daa203ec45d55f43281754b692ce866d83090093d3a98'],
   // 72dfaca: accepted only as 0713a4d3 plus two R8 strip-only-compat proof CLI files.
   ['72dfaca96d79aed5db25dffeae927e0aadedefde', '66ed2d815d10c30efa51b66038cfe84cccf01087d2c9aae4e3b3c677e515640d'],
+  // 17b3811: accepted only as 72dfaca plus #283 devops handoff CI/test delta (no app routes).
+  ['17b3811dd8713ab13ebe93fe6bc92ef4a663b383', '43080f604a1bb1932ac0f791af6ab5c57c3f3948d3e4334a3296e9d410bd5b83'],
 ]);
 
 export function verifyPairProductionAppIdentityAgainstMain(

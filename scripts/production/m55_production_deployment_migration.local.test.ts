@@ -6204,6 +6204,14 @@ describe('pair p5 HTTP route reuse and cutover mechanism inventory', () => {
   });
 
   it('140. accepts only exact reviewed Production commits and deltas', () => {
+    const postDevopsHandoffCi = '17b3811dd8713ab13ebe93fe6bc92ef4a663b383';
+    assert.deepEqual(verifyPairProductionAppIdentityAgainstMain(ROOT, postDevopsHandoffCi), {
+      ok: true, main_commit: postDevopsHandoffCi,
+    });
+    assert.deepEqual(
+      verifyPairProductionAppIdentityAgainstMain(ROOT, '72d29aaf76bb03ab2587c1d3c068fd5c206e0188'),
+      { ok: false, failed_flags: ['HOLD_PAIR_PRODUCTION_APP_MAIN_RUNTIME_DELTA'] },
+    );
     const postR8StripOnlyCompat = '72dfaca96d79aed5db25dffeae927e0aadedefde';
     assert.deepEqual(verifyPairProductionAppIdentityAgainstMain(ROOT, postR8StripOnlyCompat), {
       ok: true, main_commit: postR8StripOnlyCompat,
