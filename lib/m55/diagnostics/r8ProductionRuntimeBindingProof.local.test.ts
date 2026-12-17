@@ -7,6 +7,7 @@ import { readFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash, createPublicKey, generateKeyPairSync, sign } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
@@ -330,6 +331,21 @@ test('sources do not access DB, provider, secrets output, or Preview modules', (
   assert.match(client, /https:\/\/' \+ hostname \+ '\/api\/diagnostics\/build'/);
   assert.doesNotMatch(client, /console\.log\(credential/);
   assert.doesNotMatch(client, /argv.*credential|credential.*argv/);
+});
+
+test('Human script parses under approved Node strip-only direct execution (invalid argv)', () => {
+  const client = readFileSync('scripts/production/m55_r8_runtime_binding_proof.ts', 'utf8');
+  assert.doesNotMatch(client, /constructor\s*\(\s*readonly\s+/);
+  const trustedNode =
+    process.env.M55_R8_TRUSTED_NODE_BIN ??
+    '/Users/lexsia/.m55/r8-isolated-trusted-node/v24.24.0/root/node-v24.24.0-darwin-arm64/bin/node';
+  const run = spawnSync(trustedNode, ['scripts/production/m55_r8_runtime_binding_proof.ts'], {
+    cwd: process.cwd(),
+    encoding: 'utf8',
+  });
+  assert.equal(run.stderr.includes('ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX'), false);
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /HOLD: runtime binding proof unavailable/);
 });
 
 async function runClient(options: {

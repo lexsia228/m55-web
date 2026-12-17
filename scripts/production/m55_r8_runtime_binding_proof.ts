@@ -15,9 +15,12 @@ import {
 const COMMON_HOLD = 'HOLD: runtime binding proof unavailable';
 
 class ProofStageFailure extends Error {
-  constructor(readonly stageCode: string) {
+  readonly stageCode: string;
+
+  constructor(stageCode: string) {
     super();
     this.name = 'ProofStageFailure';
+    this.stageCode = stageCode;
   }
 }
 
