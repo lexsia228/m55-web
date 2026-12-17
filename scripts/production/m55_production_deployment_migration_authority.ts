@@ -7109,6 +7109,9 @@ const PAIR_P5_ACCEPTED_PRODUCTION_DELTAS: ReadonlyMap<string, string> = new Map(
   ['fff0cdc283093533ae2ee3ab1dae931ad7def1ef', 'c33dda3108cd5ac401dbcdc584a18e630beab8a7f12712a5659347313caef323'],
   ['196ff1e1d1ea5bdb5a09fbbfc60014760cb8c1bf', '9b77cf0f60d1ec8488c25b1269c67f4523552083b0c4fb78d510c6cc5ff7ffb7'],
   ['51793052c6b046dc4ffa58d2bf4712f47b9b71fb', '3ec4daff8f8688e273d2a7898a508c9ed86cf51881aa30692749b4b4b3a6d4bd'],
+  // df9ae623: accepted only as 51793052 plus the three R8 proof-capture files.
+  // Traffic-gate blobs stay identical to the review baseline.
+  ['df9ae6230bf4b5c08236d7e414503c8b8c959671', '5d2e391aa8d1105ca208bb6566f348d27e9165bee2004d86e0b513ddbea9b8d8'],
 ]);
 
 export function verifyPairProductionAppIdentityAgainstMain(
