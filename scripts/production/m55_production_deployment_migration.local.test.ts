@@ -4743,7 +4743,7 @@ async function pairP5SeedPairConsultWithSendCommit(
 }
 
 describe('pair p5 HTTP route reuse and cutover mechanism inventory', () => {
-  it('135a0. Vercel custom-rule JSON deny is strict; legacy plaintext deny stays', () => {
+  it('135a0. Vercel JSON, plaintext custom-rule, and legacy deny paths stay fail-closed', () => {
     const now = Date.now();
     const legacy = {
       request_method: 'POST' as const,
@@ -4792,6 +4792,79 @@ describe('pair p5 HTTP route reuse and cutover mechanism inventory', () => {
         PAIR_PRODUCTION_CLERK_WEBHOOK_URL,
       ),
       true,
+    );
+    const plaintextBody = `Forbidden\n\nForbidden\n${vercelId}`;
+    const plaintextProbe = {
+      request_method: 'POST' as const,
+      request_url: PAIR_PRODUCTION_STRIPE_WEBHOOK_URL,
+      http_status: 403,
+      response_headers: {
+        'content-type': 'text/plain; charset=utf-8',
+        'x-vercel-id': vercelId,
+        'x-vercel-mitigated': 'deny',
+      },
+      response_body_prefix: plaintextBody,
+      executor_session_id: 'sess-apply-01',
+      acquired_at_ms: now,
+    };
+    assert.equal(
+      pairProductionVercelDenyProbeIndicatesEdgeFirewallDeny(
+        plaintextProbe,
+        PAIR_PRODUCTION_STRIPE_WEBHOOK_URL,
+      ),
+      true,
+    );
+    assert.equal(
+      pairProductionVercelDenyProbeIndicatesEdgeFirewallDeny(
+        {
+          ...plaintextProbe,
+          request_url: PAIR_PRODUCTION_CLERK_WEBHOOK_URL,
+          response_body_prefix: `Forbidden\n\nForbidden\n${vercelId}`,
+        },
+        PAIR_PRODUCTION_CLERK_WEBHOOK_URL,
+      ),
+      true,
+    );
+    assert.equal(
+      pairProductionVercelDenyProbeIndicatesEdgeFirewallDeny(
+        {
+          ...plaintextProbe,
+          response_headers: {
+            'content-type': 'text/plain; charset=utf-8',
+            'x-vercel-id': vercelId,
+          },
+          response_body_prefix: plaintextBody,
+        },
+        PAIR_PRODUCTION_STRIPE_WEBHOOK_URL,
+      ),
+      false,
+    );
+    assert.equal(
+      pairProductionVercelDenyProbeIndicatesEdgeFirewallDeny(
+        {
+          ...plaintextProbe,
+          response_body_prefix: `Forbidden\n\nForbidden\nother::id-mismatch`,
+        },
+        PAIR_PRODUCTION_STRIPE_WEBHOOK_URL,
+      ),
+      false,
+    );
+    assert.equal(
+      pairProductionVercelDenyProbeIndicatesEdgeFirewallDeny(
+        {
+          ...plaintextProbe,
+          http_status: 403,
+          response_headers: {
+            'content-type': 'text/plain',
+            'x-vercel-id': vercelId,
+            'x-vercel-mitigated': 'deny',
+            'x-matched-path': '/api/stripe/webhook',
+          },
+          response_body_prefix: plaintextBody,
+        },
+        PAIR_PRODUCTION_STRIPE_WEBHOOK_URL,
+      ),
+      false,
     );
     const reject = (
       patch: Partial<typeof customRuleProbe>,

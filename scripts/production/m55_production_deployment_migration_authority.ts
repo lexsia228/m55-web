@@ -4009,6 +4009,26 @@ function pairProductionVercelCustomRuleJsonDenyEnvelope(
   return true;
 }
 
+/** Production Custom Rule deny body: `Forbidden`, optional blank lines, optional repeat `Forbidden`, then `<x-vercel-id>`. */
+function pairProductionVercelCustomRulePlaintextDenyEnvelope(
+  body: string,
+  vercelId: string,
+): boolean {
+  if (body.includes('Missing signature')) return false;
+  const normalized = body.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+  const lines = normalized.split('\n');
+  while (lines.length > 0 && lines[lines.length - 1] === '') lines.pop();
+  if (lines.length < 2) return false;
+  const bodyId = lines[lines.length - 1];
+  if (typeof bodyId !== 'string' || bodyId !== vercelId || !bodyId.includes('::')) return false;
+  const prefix = lines.slice(0, -1);
+  if (!prefix.some((line) => line === 'Forbidden')) return false;
+  for (const line of prefix) {
+    if (line !== '' && line !== 'Forbidden') return false;
+  }
+  return true;
+}
+
 /** Vercel Firewall deny at edge — affirmative firewall/WAF evidence only (no generic 403/404/500 GREEN). */
 export function pairProductionVercelDenyProbeIndicatesEdgeFirewallDeny(
   probe: PairProductionVercelDenyProbeEvidence,
@@ -4033,6 +4053,24 @@ export function pairProductionVercelDenyProbeIndicatesEdgeFirewallDeny(
     if (body.includes('__NEXT_DATA__') || body.includes('Next.js')) return false;
     if (/<!DOCTYPE html/i.test(body) || /<html[\s>]/i.test(body)) return false;
     return pairProductionVercelCustomRuleJsonDenyEnvelope(body, vercelId);
+  }
+  const plainMedia =
+    typeof contentType === 'string' && contentType.toLowerCase().includes('text/plain');
+  if (plainMedia) {
+    if (probe.http_status !== 403) return false;
+    const vercelId = headerLookup(probe.response_headers, 'x-vercel-id');
+    if (typeof vercelId !== 'string' || vercelId.length === 0) return false;
+    const mitigated = headerLookup(probe.response_headers, 'x-vercel-mitigated');
+    if (typeof mitigated !== 'string' || mitigated.toLowerCase() !== 'deny') return false;
+    const poweredBy = headerLookup(probe.response_headers, 'x-powered-by');
+    if (typeof poweredBy === 'string' && poweredBy.toLowerCase().includes('next')) return false;
+    const matchedPath = headerLookup(probe.response_headers, 'x-matched-path');
+    if (typeof matchedPath === 'string' && matchedPath.length > 0) return false;
+    const body = probe.response_body_prefix;
+    if (body.includes('__NEXT_DATA__') || body.includes('Next.js')) return false;
+    if (/^\s*\{/.test(body) && body.includes('"')) return false;
+    if (/<!DOCTYPE html/i.test(body) || /<html[\s>]/i.test(body)) return false;
+    return pairProductionVercelCustomRulePlaintextDenyEnvelope(body, vercelId);
   }
   if (probe.http_status === 404 || probe.http_status === 500 || probe.http_status === 502) {
     return false;

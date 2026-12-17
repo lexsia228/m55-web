@@ -378,6 +378,64 @@ export async function runPairProductionHumanExecutorCli(
     return finish({ ok: false, failed_flags: ['HOLD_PAIR_EXECUTOR_COMMAND_MISSING'] });
   }
 
+  if (command === 'preflight-traffic-hold-probes') {
+    const trafficExactVersion = flagString(flags, 'traffic-exact-version');
+    if (!trafficExactVersion || !PAIR_CANONICAL_VERSIONS.includes(trafficExactVersion)) {
+      return finish({ ok: false, failed_flags: ['HOLD_PAIR_TRAFFIC_EXACT_VERSION_INVALID'] });
+    }
+    const trafficProtectionWindow = pairProductionTrafficProtectionRequiredForVersion(trafficExactVersion);
+    const targets: Array<'stripe' | 'clerk'> = [];
+    if (trafficProtectionWindow.stripe_hold_required) targets.push('stripe');
+    if (trafficProtectionWindow.clerk_hold_required) targets.push('clerk');
+    if (targets.length === 0) {
+      return finish({
+        ok: true,
+        command: 'preflight-traffic-hold-probes',
+        probes_required: 0,
+        traffic_exact_version: trafficExactVersion,
+      });
+    }
+    const failed: string[] = [];
+    const acquiredAtMs = deps.nowMs?.() ?? Date.now();
+    for (const target of targets) {
+      const url =
+        target === 'stripe' ? PAIR_PRODUCTION_STRIPE_WEBHOOK_URL : PAIR_PRODUCTION_CLERK_WEBHOOK_URL;
+      let probe: UrlProbeResult;
+      try {
+        probe = deps.probePostUrl?.(url) ?? probePostUrlWithCurl(url);
+      } catch {
+        failed.push(
+          target === 'stripe'
+            ? 'HOLD_PAIR_TRAFFIC_STRIPE_EDGE_DENY_UNPROVEN'
+            : 'HOLD_PAIR_TRAFFIC_CLERK_EDGE_DENY_UNPROVEN',
+        );
+        continue;
+      }
+      const denyProbe = buildProbeEvidence(url, 'preflight-traffic-diagnostic', acquiredAtMs, probe);
+      if (!pairProductionVercelDenyProbeIndicatesEdgeFirewallDeny(denyProbe, url)) {
+        failed.push(
+          target === 'stripe'
+            ? 'HOLD_PAIR_TRAFFIC_STRIPE_EDGE_DENY_UNPROVEN'
+            : 'HOLD_PAIR_TRAFFIC_CLERK_EDGE_DENY_UNPROVEN',
+        );
+      }
+    }
+    if (failed.length > 0) {
+      return finish({
+        ok: false,
+        failed_flags: [...new Set(failed)],
+        command: 'preflight-traffic-hold-probes',
+        traffic_exact_version: trafficExactVersion,
+      });
+    }
+    return finish({
+      ok: true,
+      command: 'preflight-traffic-hold-probes',
+      probes_required: targets.length,
+      traffic_exact_version: trafficExactVersion,
+    });
+  }
+
   if (command === 'sign-authority') {
     const authorityPath = flagString(flags, 'unsigned-authority-json');
     const observationPath = flagString(flags, 'pair-apply-observation-json');
