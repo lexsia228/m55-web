@@ -7,6 +7,9 @@ on:
       - 'scripts/product-authority/**'
       - 'scripts/verify-m55-commercial-ssot.mjs'
       - 'scripts/verify-m55-control-tower.mjs'
+      - 'scripts/m55-control-tower-*.mjs'
+      - 'docs/ssot/M55_EXECUTION_STATE.json'
+      - 'lib/commercialQuality/contentIntegrity*.ts'
       - 'scripts/verify-m55-commercial-ssot.worktree-preflight.local.test.mjs'
       - '.github/workflows/verify-product-authority-pack.yml'
       - '.github/CODEOWNERS'
@@ -53,6 +56,8 @@ jobs:
         run: npm run verify:product-authority
       - name: Product Authority tests
         run: npm run test:product-authority
+      - name: Control Tower handoff tests
+        run: npm run test:m55-control-tower-handoff
       - name: Deterministic generation verification
         run: |
           npm run generate:product-authority
