@@ -4743,6 +4743,99 @@ async function pairP5SeedPairConsultWithSendCommit(
 }
 
 describe('pair p5 HTTP route reuse and cutover mechanism inventory', () => {
+  it('135a0. Vercel custom-rule JSON deny is strict; legacy plaintext deny stays', () => {
+    const now = Date.now();
+    const legacy = {
+      request_method: 'POST' as const,
+      request_url: PAIR_PRODUCTION_STRIPE_WEBHOOK_URL,
+      http_status: 403,
+      response_headers: {
+        'x-vercel-id': 'probe_test',
+        'x-vercel-error': 'Forbidden',
+        'x-vercel-mitigated-by': 'Firewall',
+      },
+      response_body_prefix: 'Forbidden',
+      executor_session_id: 'sess-apply-01',
+      acquired_at_ms: now,
+    };
+    assert.equal(
+      pairProductionVercelDenyProbeIndicatesEdgeFirewallDeny(legacy, PAIR_PRODUCTION_STRIPE_WEBHOOK_URL),
+      true,
+    );
+    const vercelId = 'kix1::w92ld-1797521835511-ec86e3ac9882';
+    const customRuleBody = JSON.stringify({
+      error: { code: '403', message: 'Forbidden', id: vercelId },
+    });
+    const customRuleProbe = {
+      request_method: 'POST' as const,
+      request_url: PAIR_PRODUCTION_STRIPE_WEBHOOK_URL,
+      http_status: 403,
+      response_headers: {
+        'content-type': 'application/json',
+        'x-vercel-id': vercelId,
+        'x-vercel-mitigated': 'deny',
+      },
+      response_body_prefix: customRuleBody,
+      executor_session_id: 'sess-apply-01',
+      acquired_at_ms: now,
+    };
+    assert.equal(
+      pairProductionVercelDenyProbeIndicatesEdgeFirewallDeny(
+        customRuleProbe,
+        PAIR_PRODUCTION_STRIPE_WEBHOOK_URL,
+      ),
+      true,
+    );
+    assert.equal(
+      pairProductionVercelDenyProbeIndicatesEdgeFirewallDeny(
+        { ...customRuleProbe, request_url: PAIR_PRODUCTION_CLERK_WEBHOOK_URL },
+        PAIR_PRODUCTION_CLERK_WEBHOOK_URL,
+      ),
+      true,
+    );
+    const reject = (
+      patch: Partial<typeof customRuleProbe>,
+      url: string = PAIR_PRODUCTION_STRIPE_WEBHOOK_URL,
+    ) =>
+      assert.equal(
+        pairProductionVercelDenyProbeIndicatesEdgeFirewallDeny({ ...customRuleProbe, ...patch }, url),
+        false,
+      );
+    reject({ request_method: 'GET' });
+    reject({ request_url: PAIR_PRODUCTION_CLERK_WEBHOOK_URL });
+    reject({ http_status: 401 });
+    reject({ response_headers: { ...customRuleProbe.response_headers, 'x-vercel-id': '' } });
+    reject({
+      response_headers: {
+        'content-type': 'application/json',
+        'x-vercel-id': vercelId,
+      },
+    });
+    reject({
+      response_headers: {
+        ...customRuleProbe.response_headers,
+        'x-matched-path': '/api/stripe/webhook',
+      },
+    });
+    reject({
+      response_headers: {
+        ...customRuleProbe.response_headers,
+        'x-powered-by': 'Next.js',
+      },
+    });
+    reject({ response_body_prefix: '{"error":{"code":"403","message":"Forbidd' });
+    reject({ response_body_prefix: '{not-json' });
+    reject({ response_body_prefix: '{"error":"Missing signature"}' });
+    reject({ response_body_prefix: '{"error":true}' });
+    reject({
+      response_body_prefix: JSON.stringify({
+        error: { code: '403', message: 'Forbidden', id: 'other::id' },
+      }),
+    });
+    reject({ response_body_prefix: `${customRuleBody}<html>` });
+    reject({ response_body_prefix: `${customRuleBody.slice(0, -1)}` });
+  });
+
   it('135a. Production HTTP route blobs match pins; checkout remains create/attach; reused route tests PASS', () => {
     const http = assessPairProductionHttpRouteEvidence(ROOT);
     assert.equal(http.production_app_commit, PAIR_P5_REVIEW_BASELINE_PRODUCTION_APP_COMMIT);

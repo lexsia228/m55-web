@@ -3982,6 +3982,33 @@ function headerLookup(headers: Readonly<Record<string, string>>, name: string): 
   return null;
 }
 
+/** Production Custom Rule deny body: `{"error":{"code":"403","message":"Forbidden","id":"<x-vercel-id>"}}`. */
+function pairProductionVercelCustomRuleJsonDenyEnvelope(
+  body: string,
+  vercelId: string,
+): boolean {
+  if (body.includes('Missing signature')) return false;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(body);
+  } catch {
+    return false;
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return false;
+  const top = parsed as Record<string, unknown>;
+  if (Object.keys(top).length !== 1 || !Object.prototype.hasOwnProperty.call(top, 'error')) return false;
+  const error = top.error;
+  if (!error || typeof error !== 'object' || Array.isArray(error)) return false;
+  const err = error as Record<string, unknown>;
+  const errKeys = Object.keys(err).sort();
+  if (errKeys.length !== 3 || errKeys[0] !== 'code' || errKeys[1] !== 'id' || errKeys[2] !== 'message') {
+    return false;
+  }
+  if (err.code !== '403' || err.message !== 'Forbidden') return false;
+  if (typeof err.id !== 'string' || !err.id.includes('::') || err.id !== vercelId) return false;
+  return true;
+}
+
 /** Vercel Firewall deny at edge — affirmative firewall/WAF evidence only (no generic 403/404/500 GREEN). */
 export function pairProductionVercelDenyProbeIndicatesEdgeFirewallDeny(
   probe: PairProductionVercelDenyProbeEvidence,
@@ -3989,16 +4016,30 @@ export function pairProductionVercelDenyProbeIndicatesEdgeFirewallDeny(
 ): boolean {
   if (probe.request_method !== 'POST') return false;
   if (probe.request_url !== expectedUrl) return false;
+  const contentType = headerLookup(probe.response_headers, 'content-type');
+  const jsonMedia =
+    typeof contentType === 'string' && contentType.toLowerCase().includes('application/json');
+  if (jsonMedia) {
+    if (probe.http_status !== 403) return false;
+    const vercelId = headerLookup(probe.response_headers, 'x-vercel-id');
+    if (typeof vercelId !== 'string' || vercelId.length === 0) return false;
+    const mitigated = headerLookup(probe.response_headers, 'x-vercel-mitigated');
+    if (typeof mitigated !== 'string' || mitigated.toLowerCase() !== 'deny') return false;
+    const poweredBy = headerLookup(probe.response_headers, 'x-powered-by');
+    if (typeof poweredBy === 'string' && poweredBy.toLowerCase().includes('next')) return false;
+    const matchedPath = headerLookup(probe.response_headers, 'x-matched-path');
+    if (typeof matchedPath === 'string' && matchedPath.length > 0) return false;
+    const body = probe.response_body_prefix;
+    if (body.includes('__NEXT_DATA__') || body.includes('Next.js')) return false;
+    if (/<!DOCTYPE html/i.test(body) || /<html[\s>]/i.test(body)) return false;
+    return pairProductionVercelCustomRuleJsonDenyEnvelope(body, vercelId);
+  }
   if (probe.http_status === 404 || probe.http_status === 500 || probe.http_status === 502) {
     return false;
   }
   if (probe.http_status < 401) return false;
   const vercelId = headerLookup(probe.response_headers, 'x-vercel-id');
   if (typeof vercelId !== 'string' || vercelId.length === 0) return false;
-  const contentType = headerLookup(probe.response_headers, 'content-type');
-  if (typeof contentType === 'string' && contentType.toLowerCase().includes('application/json')) {
-    return false;
-  }
   const poweredBy = headerLookup(probe.response_headers, 'x-powered-by');
   if (typeof poweredBy === 'string' && poweredBy.toLowerCase().includes('next')) return false;
   const matchedPath = headerLookup(probe.response_headers, 'x-matched-path');
