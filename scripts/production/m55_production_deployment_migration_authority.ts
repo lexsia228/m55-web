@@ -2463,6 +2463,70 @@ export function buildPairP5HumanAuthorityPreparationDraft(input: {
   };
 }
 
+/** Human-bound compatibility evidence (Final RC + preview deletion + matrix) — not observation auto-trust. */
+export type PairP5HumanApprovedCompatibilityEvidence = {
+  compatibility_classification: CompatibilityClassification;
+  selected_rollout_order: RolloutOrder;
+  old_app_new_schema_compatible: boolean;
+  new_app_old_schema_compatible: boolean;
+};
+
+/**
+ * Observation drafts always carry cutover HOLD; Human template supplies reviewed compatibility
+ * only when CLOSED_GREEN smoke evidence is already bound on the authority envelope.
+ */
+export function applyPairP5HumanApprovedCompatibilityCarryforward(
+  authority: ProductionDeploymentMigrationAuthority,
+  human: PairP5HumanApprovedCompatibilityEvidence,
+): { ok: true; authority: ProductionDeploymentMigrationAuthority } | { ok: false; failed_flags: string[] } {
+  const failed: string[] = [];
+  if (!productionDeploymentMigrationAuthorityIsPairP5Program(authority)) {
+    failed.push('HOLD_PAIR_AUTHORITY_GATE_TITLE_MISMATCH');
+    return { ok: false, failed_flags: failed };
+  }
+  if (authority.compatibility_classification !== 'HOLD_COMPATIBILITY_UNPROVEN') {
+    failed.push('HOLD_PAIR_COMPATIBILITY_CARRYFORWARD_UNEXPECTED_BASE');
+  }
+  if (human.compatibility_classification === 'HOLD_COMPATIBILITY_UNPROVEN') {
+    failed.push('HOLD_PAIR_HUMAN_COMPATIBILITY_UNPROVEN');
+  }
+  if (
+    authority.approved_preflight_classification !== 'GREENFIELD_READY' &&
+    authority.approved_preflight_classification !== 'ALREADY_APPLIED'
+  ) {
+    failed.push('HOLD_PAIR_COMPATIBILITY_CARRYFORWARD_PREFLIGHT_NOT_READY');
+  }
+  if (authority.final_rc_verdict !== 'CLOSED_GREEN' || authority.preview_deletion_smoke_verdict !== 'CLOSED_GREEN') {
+    failed.push('HOLD_PAIR_COMPATIBILITY_CARRYFORWARD_HUMAN_EVIDENCE_INCOMPLETE');
+  }
+  const matrix = classifySchemaCompatibility({
+    old_app_new_schema: human.old_app_new_schema_compatible,
+    new_app_old_schema: human.new_app_old_schema_compatible,
+  });
+  if (matrix.classification !== human.compatibility_classification) {
+    failed.push('HOLD_PAIR_HUMAN_COMPATIBILITY_MATRIX_MISMATCH');
+  }
+  if (!selectedOrderMatchesMatrix(human.compatibility_classification, human.selected_rollout_order)) {
+    failed.push('HOLD_ROLLOUT_ORDER_MATRIX_MISMATCH');
+  }
+  if (human.selected_rollout_order !== PAIR_P5_PROVISIONAL_ROLLOUT_ORDER) {
+    failed.push('HOLD_PAIR_ROLLOUT_ORDER_MISMATCH');
+  }
+  if (failed.length > 0) {
+    return { ok: false, failed_flags: [...new Set(failed)] };
+  }
+  return {
+    ok: true,
+    authority: {
+      ...authority,
+      compatibility_classification: human.compatibility_classification,
+      selected_rollout_order: human.selected_rollout_order,
+      old_app_new_schema_compatible: human.old_app_new_schema_compatible,
+      new_app_old_schema_compatible: human.new_app_old_schema_compatible,
+    },
+  };
+}
+
 export function validatePairProductionAssembledTrafficEvidenceImmutability(input: {
   evidence: PairProductionTrafficProtectionEvidence;
   executor_session_id: string;

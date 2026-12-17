@@ -188,6 +188,7 @@ import {
   validatePairAuthorityApprovedMigrationRegistryExact,
   buildPairApplyObservationEnvelope,
   buildPairP5HumanAuthorityPreparationDraft,
+  applyPairP5HumanApprovedCompatibilityCarryforward,
   pairP5AcceptedHumanAuthorityPreparationEvidence,
   parsePairApplyObservationEnvelopeForPreparation,
   validatePairApplyObservationEnvelopeForAuthorityPreparation,
@@ -6267,6 +6268,61 @@ describe('pair p5 HTTP route reuse and cutover mechanism inventory', () => {
         ok: false, failed_flags: ['HOLD_PAIR_PRODUCTION_APP_MAIN_RUNTIME_DELTA'],
       });
     }
+  });
+
+  it('140b. Human Terminal sign-authority HOLD reproduces; reviewed compatibility carryforward passes validator', () => {
+    const fixturePath = join(
+      ROOT,
+      'scripts/production/fixtures/pair_p5_sign_authority_hold_human_terminal_20261217.fixture.json',
+    );
+    const fixture = JSON.parse(readFileSync(fixturePath, 'utf8')) as {
+      failed_flags_observed: string[];
+      human_compatibility_evidence: Parameters<typeof applyPairP5HumanApprovedCompatibilityCarryforward>[1];
+      validation_pins: {
+        observed_main_commit: string;
+        observed_feature_head: string;
+        observed_production_deployment_commit: string;
+        observed_preflight_identity: string;
+        observed_required_apply_versions: string[];
+      };
+    };
+    const pins = fixture.validation_pins;
+    const authority = pairP5FutureAuthority({
+      approved_main_commit: pins.observed_main_commit,
+      approved_deployment_commit: pins.observed_main_commit,
+      approved_feature_head: pins.observed_feature_head,
+      approved_preflight_identity: pins.observed_preflight_identity,
+      current_schema_identity: pins.observed_preflight_identity,
+      current_production_deployment_commit: pins.observed_production_deployment_commit,
+      candidate_main_commit: pins.observed_main_commit,
+      approved_required_apply_versions: pins.observed_required_apply_versions,
+      compatibility_classification: 'HOLD_COMPATIBILITY_UNPROVEN',
+      selected_rollout_order: 'MIGRATE_THEN_DEPLOY',
+      old_app_new_schema_compatible: true,
+      new_app_old_schema_compatible: false,
+      execution_nonce_hash: '1b200bc9d0ecad3013cb1909151ca2869c42bd692aecb23b21e1fadde8b09451',
+      expires_at: '2099-12-31T23:59:59.000Z',
+    });
+    const ctx = pairFullValidationCtx({
+      observedMainCommit: pins.observed_main_commit,
+      observedFeatureHead: pins.observed_feature_head,
+      observedProductionDeploymentCommit: pins.observed_production_deployment_commit,
+      observedPreflightIdentity: pins.observed_preflight_identity,
+      observedSchemaIdentity: pins.observed_preflight_identity,
+      observedRequiredApplyVersions: pins.observed_required_apply_versions,
+    });
+    const before = validateProductionDeploymentMigrationAuthority(authority, ctx);
+    assert.equal(before.ready, false);
+    for (const flag of fixture.failed_flags_observed) {
+      assert.equal(before.failed_flags.includes(flag), true, before.failed_flags.join(','));
+    }
+    const carry = applyPairP5HumanApprovedCompatibilityCarryforward(
+      authority,
+      fixture.human_compatibility_evidence,
+    );
+    assert.equal(carry.ok, true, !carry.ok ? carry.failed_flags.join(',') : '');
+    const after = validateProductionDeploymentMigrationAuthority(carry.authority, ctx);
+    assert.equal(after.ready, true, after.failed_flags.join(','));
   });
 
   it('141. initial observation reports only safe pre-connect diagnostics through the CLI', async (t) => {
