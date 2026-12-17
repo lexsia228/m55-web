@@ -1644,7 +1644,7 @@ set +e
 "\$M55_R8_TRUSTED_NODE_BIN" "\$PROOF_CLI" --human-approved-once \\
   "\$M55_R8_FRESH_DEPLOYMENT_ID" \\
   "\$M55_R8_FRESH_COMMIT_SHA" \\
-  "\$M55_R8_FRESH_DEPLOYMENT_HOSTNAME" >"\$PROOF_TMP" 2>/dev/null
+  "\$M55_R8_FRESH_DEPLOYMENT_HOSTNAME" >"\$PROOF_TMP"
 PROOF_RC=\$?
 set -e
 if [[ \$PROOF_RC -ne 0 ]]; then

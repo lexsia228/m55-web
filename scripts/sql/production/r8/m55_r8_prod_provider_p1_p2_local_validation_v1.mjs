@@ -581,6 +581,12 @@ if (mode === 'ok') {
   process.stdout.write(${JSON.stringify(okJson)});
   process.exit(0);
 }
+if (mode === 'tty_contract') {
+  if (!process.stdin.isTTY || !process.stderr.isTTY) process.exit(91);
+  process.stderr.write('SYNTHETIC_TTY_CREDENTIAL_PROMPT\\n');
+  process.stdout.write(${JSON.stringify(okJson)});
+  process.exit(0);
+}
 process.exit(1);
 `;
   writeFileSync(modulePath, script, { mode: 0o600 });
@@ -606,6 +612,109 @@ function runPublishedProcedureBash(bashSource, env) {
   return { workDir, bashPath, run };
 }
 
+/** Published proof-capture procedure under isolated PTY (synthetic stub only). */
+function runPublishedProcedureBashInPty(bashSource, env) {
+  const workDir = mkdtempSync(join(tmpdir(), 'm55-r8-published-pty-'));
+  const bashPath = join(workDir, 'published_procedure_pty.sh');
+  const helperPath = join(workDir, 'pty_runner.py');
+  writeFileSync(bashPath, bashSource, { mode: 0o700 });
+  writeFileSync(
+    helperPath,
+    `#!/usr/bin/env python3
+import os, pty, select, sys
+bash_path, cwd = sys.argv[1:3]
+pid, fd = pty.fork()
+if pid == 0:
+    os.chdir(cwd)
+    os.execve('/bin/bash', ['bash', bash_path], os.environ)
+buf = b''
+status = 1
+reaped = False
+while True:
+    r, _, _ = select.select([fd], [], [], 0.25)
+    if r:
+        try:
+            chunk = os.read(fd, 4096)
+            if not chunk:
+                break
+            buf += chunk
+        except OSError:
+            break
+    try:
+        wp, st = os.waitpid(pid, os.WNOHANG)
+        if wp != 0:
+            status = st
+            reaped = True
+            break
+    except ChildProcessError:
+        reaped = True
+        break
+if not reaped:
+    _, status = os.waitpid(pid, 0)
+sys.stdout.buffer.write(buf)
+sys.exit(status >> 8 if os.WIFEXITED(status) else 1)
+`,
+    { mode: 0o700 },
+  );
+  const mergedEnv = { ...process.env, ...env };
+  const run = spawnSync('/usr/bin/env', ['python3', helperPath, bashPath, REPO], {
+    env: mergedEnv,
+    encoding: 'utf8',
+    maxBuffer: 20 * 1024 * 1024,
+  });
+  return { workDir, bashPath, run };
+}
+
+function runProofCapturePhaseInPty(humanText, { stubMode, envOverrides = {} } = {}) {
+  const fixtures = buildValidatorFixtureContext(mkdtempSync(join(tmpdir(), 'm55-r8-pty-fix-')));
+  writeProofCliStub(fixtures.stubPath, stubMode, {
+    deployment: FRESH_DPL,
+    commit: FRESH_COMMIT,
+    hostname: FRESH_HOST,
+  });
+  const bashSource = substituteValidatorFixtures(extractPublishedProcedurePhase(humanText, 'proof_capture'), {
+    proofCliPath: fixtures.stubPath,
+    signingKeyPath: fixtures.pemPath,
+    trustKeyId: fixtures.trust.trustRow.id,
+    trustSpkiSha: fixtures.trust.trustRow.sha,
+  });
+  const proofPath = join(dirname(fixtures.pemPath), 'runtime-proof.stdout.json');
+  const { workDir, run } = runPublishedProcedureBashInPty(bashSource, {
+    ...freshMetadataEnv(),
+    ...trustedNodeEnvForValidation(),
+    M55_R8_PROVIDER_PRODUCTION_STEP_GO: 'STEP_0_PREAPPLY',
+    M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH: proofPath,
+    ...envOverrides,
+  });
+  let artifactExists = false;
+  let artifactParseOk = false;
+  let artifactContainsPrompt = false;
+  try {
+    const body = readFileSync(proofPath, 'utf8');
+    artifactExists = body.length > 0;
+    artifactContainsPrompt = body.includes('SYNTHETIC_TTY_CREDENTIAL_PROMPT');
+    const parsed = JSON.parse(body.trim());
+    artifactParseOk =
+      parsed.deployment === FRESH_DPL &&
+      parsed.commit === FRESH_COMMIT &&
+      parsed.productionIdentityExact === true;
+  } catch {
+    /* keep false */
+  }
+  return {
+    status: run.status ?? 1,
+    stdout: run.stdout ?? '',
+    stderr: run.stderr ?? '',
+    workDir,
+    proofPath,
+    fixtures,
+    artifactExists,
+    artifactParseOk,
+    artifactContainsPrompt,
+    evidence: parseProofCaptureEvidence(`${run.stdout ?? ''}${run.stderr ?? ''}`),
+  };
+}
+
 function runProofCapturePhase(humanText, { stubMode, bashMutator, envOverrides = {} } = {}) {
   const fixtures = buildValidatorFixtureContext(mkdtempSync(join(tmpdir(), 'm55-r8-fix-')));
   writeProofCliStub(fixtures.stubPath, stubMode, {
@@ -628,6 +737,12 @@ function runProofCapturePhase(humanText, { stubMode, bashMutator, envOverrides =
     M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH: proofPath,
     ...envOverrides,
   });
+  let artifactExists = false;
+  try {
+    artifactExists = statSync(proofPath).size > 0;
+  } catch {
+    artifactExists = false;
+  }
   return {
     status: run.status ?? 1,
     stdout: run.stdout ?? '',
@@ -635,6 +750,7 @@ function runProofCapturePhase(humanText, { stubMode, bashMutator, envOverrides =
     workDir,
     proofPath,
     fixtures,
+    artifactExists,
     evidence: parseProofCaptureEvidence(`${run.stdout ?? ''}${run.stderr ?? ''}`),
   };
 }
@@ -929,7 +1045,8 @@ function isolatedEnv(extra = {}) {
     if (
       key.startsWith('M55_R8_PROVIDER_') ||
       key.startsWith('M55_R8_BINDING_CLOSE_') ||
-      key.startsWith('M55_R8_FRESH_')
+      key.startsWith('M55_R8_FRESH_') ||
+      key.startsWith('M55_R8_TRUSTED_NODE_')
     ) {
       if (!(key in extra)) delete env[key];
     }
@@ -1194,6 +1311,17 @@ try {
   push(
     'proof_capture_uses_measured_execution_time',
     human.includes("String(Date.now())") && !human.includes('Date.now() - 10000'),
+  );
+  const proofCaptureShell = extractPublishedProcedurePhase(human, 'proof_capture');
+  push(
+    'proof_capture_cli_stderr_tty_connected',
+    proofCaptureShell.includes('"$M55_R8_FRESH_DEPLOYMENT_HOSTNAME" >"$PROOF_TMP"') &&
+      !proofCaptureShell.includes('>"$PROOF_TMP" 2>/dev/null'),
+  );
+  push(
+    'generator_proof_capture_cli_stderr_tty_connected',
+    generator.includes('>"\\$PROOF_TMP"') &&
+      !generator.includes('>"\\$PROOF_TMP" 2>/dev/null'),
   );
   push(
     'human_signing_procedure_executable',
@@ -1839,6 +1967,42 @@ try {
     'published_proof_capture_nonzero_exit',
     captureFail.status !== 0 && /HOLD_FRESH_EXECUTION_PROOF_CAPTURE_FAILED/.test(captureFail.stderr),
     captureFail.stderr.slice(0, 120),
+  );
+
+  const captureNoPty = runProofCapturePhase(human, { stubMode: 'tty_contract' });
+  recordPublished(
+    'published_proof_capture_tty_required_without_pty',
+    captureNoPty.status !== 0 &&
+      /HOLD_FRESH_EXECUTION_PROOF_CAPTURE_FAILED/.test(captureNoPty.stderr) &&
+      !captureNoPty.artifactExists,
+    `status=${captureNoPty.status}`,
+  );
+
+  const capturePtyOk = runProofCapturePhaseInPty(human, { stubMode: 'tty_contract' });
+  recordPublished(
+    'published_proof_capture_isolated_pty_positive',
+    capturePtyOk.status === 0 &&
+      capturePtyOk.artifactParseOk &&
+      !capturePtyOk.artifactContainsPrompt &&
+      capturePtyOk.stdout.includes('SYNTHETIC_TTY_CREDENTIAL_PROMPT') &&
+      capturePtyOk.evidence.exitCode === '0' &&
+      capturePtyOk.stdout.includes('M55_R8_FRESH_EXECUTION_PROOF_CAPTURE_COMPLETE'),
+    `status=${capturePtyOk.status} artifact=${capturePtyOk.artifactParseOk}`,
+  );
+
+  const capturePtyFail = runProofCapturePhaseInPty(human, { stubMode: 'nonzero' });
+  let capturePtyFailResidue = false;
+  try {
+    capturePtyFailResidue = statSync(capturePtyFail.proofPath).size >= 0;
+  } catch {
+    capturePtyFailResidue = false;
+  }
+  recordPublished(
+    'published_proof_capture_isolated_pty_failure_cleanup',
+    capturePtyFail.status !== 0 &&
+      /HOLD_FRESH_EXECUTION_PROOF_CAPTURE_FAILED/.test(`${capturePtyFail.stdout}${capturePtyFail.stderr}`) &&
+      !capturePtyFailResidue,
+    `status=${capturePtyFail.status} residue=${capturePtyFailResidue}`,
   );
 
   const captureOk = runProofCapturePhase(human, { stubMode: 'ok' });
