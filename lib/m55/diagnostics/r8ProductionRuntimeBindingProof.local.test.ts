@@ -34,6 +34,29 @@ import {
 } from './r8ProductionRuntimeBindingProof.ts';
 
 const fixtureHostname = 'm55-webv2-abcdef123-m55-official.vercel.app';
+const COMMON_HOLD = 'HOLD: runtime binding proof unavailable';
+
+function stderrText(result: { errors: string[] }) {
+  return result.errors.join('\n');
+}
+
+function assertStageFailure(
+  result: { errors: string[]; exitCode: number; credential?: string; logs?: string[]; stderrWrites?: string[] },
+  stage: string | RegExp,
+) {
+  assert.equal(result.exitCode, 1);
+  const err = stderrText(result);
+  assert.equal(err.includes(COMMON_HOLD), true);
+  if (typeof stage === 'string') assert.equal(err.includes(stage), true);
+  else assert.match(err, stage);
+  const blob = `${err}\n${(result.logs ?? []).join('\n')}\n${(result.stderrWrites ?? []).join('\n')}`;
+  if (result.credential) assert.equal(blob.includes(result.credential), false);
+}
+
+function assertPreconditionFailure(result: { errors: string[]; exitCode: number }) {
+  assert.equal(result.exitCode, 1);
+  assert.deepEqual(result.errors, [COMMON_HOLD]);
+}
 
 function fixtureMetadata(overrides: Record<string, unknown> = {}) {
   return {
@@ -312,6 +335,8 @@ test('sources do not access DB, provider, secrets output, or Preview modules', (
 async function runClient(options: {
   tty?: boolean;
   credential?: string;
+  shortCredentialRead?: boolean;
+  signThrows?: boolean;
   fetchMode?: 'ok' | 'redirect' | 'status' | 'cache' | 'shape' | 'url-mismatch' | 'credential-mismatch';
   hostname?: string;
   env?: Record<string, string>;
@@ -362,11 +387,27 @@ async function runClient(options: {
           },
           readSync: (_fd: number, input: Buffer) => {
             credentialReads += 1;
+            if (options.shortCredentialRead) {
+              input[0] = 10;
+              return 1;
+            }
             const bytes = Buffer.from(credential + '\n');
             bytes.copy(input);
             return bytes.length;
           },
         };
+      }
+      if (id === 'node:crypto') {
+        const crypto = require('node:crypto');
+        if (options.signThrows) {
+          return {
+            ...crypto,
+            sign: () => {
+              throw new Error('sign');
+            },
+          };
+        }
+        return crypto;
       }
       if (id === 'node:child_process') {
         return {
@@ -457,23 +498,36 @@ test('Human script uses hidden input, destination limits, and rejects redirect o
 
   const hiddenAbsent = await runClient({ tty: false });
   assert.equal(hiddenAbsent.fetches.length, 0);
-  assert.equal(hiddenAbsent.exitCode, 1);
-  assert.equal(hiddenAbsent.errors[0], 'HOLD: runtime binding proof unavailable');
+  assertStageFailure(hiddenAbsent, 'HOLD_CREDENTIAL_INPUT');
+
+  const shortRead = await runClient({ shortCredentialRead: true });
+  assert.equal(shortRead.fetches.length, 0);
+  assertStageFailure(shortRead, 'HOLD_CREDENTIAL_INPUT');
+
+  const badFormat = await runClient({ credential: 'not-a-valid-credential-shape' });
+  assert.equal(badFormat.fetches.length, 0);
+  assertStageFailure(badFormat, 'HOLD_CREDENTIAL_FORMAT');
+
+  const signFail = await runClient({ signThrows: true });
+  assert.equal(signFail.fetches.length, 0);
+  assertStageFailure(signFail, 'HOLD_PROOF_SIGNING');
 
   const redirected = await runClient({ fetchMode: 'redirect' });
-  assert.equal(redirected.exitCode, 1);
-  assert.equal(redirected.errors[0], 'HOLD: runtime binding proof unavailable');
+  assert.equal(redirected.fetches.length, 1);
+  assertStageFailure(redirected, 'HOLD_FETCH_FAILED');
 
   const abnormal = await runClient({ fetchMode: 'status' });
-  assert.equal(abnormal.exitCode, 1);
+  assertStageFailure(abnormal, 'HOLD_HTTP_STATUS=503');
+
   const cache = await runClient({ fetchMode: 'cache' });
-  assert.equal(cache.exitCode, 1);
+  assertStageFailure(cache, 'HOLD_HTTP_CACHE');
+
   const shape = await runClient({ fetchMode: 'shape' });
-  assert.equal(shape.exitCode, 1);
+  assertStageFailure(shape, 'HOLD_RESPONSE_PARSE');
 
   const badHost = await runClient({ hostname: 'm-55.jp/evil' });
   assert.equal(badHost.fetches.length, 0);
-  assert.equal(badHost.exitCode, 1);
+  assertPreconditionFailure(badHost);
 });
 
 test('Human script accepts only M55 deployment hostnames and binds Fresh metadata exactly', async () => {
@@ -573,8 +627,7 @@ test('Human script binds the current challenge nonce and rejects non-canonical r
       credentialExact: true,
     }),
   });
-  assert.equal(stale.exitCode, 1);
-  assert.equal(stale.errors[0], 'HOLD: runtime binding proof unavailable');
+  assertStageFailure(stale, 'HOLD_RESPONSE_PARSE');
 
   const missingNonce = await runClient({
     fetchMode: 'ok',
