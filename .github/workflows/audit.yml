@@ -77,6 +77,9 @@ jobs:
       - name: M55 commercial quality negative fixtures
         run: npm run test:m55-commercial-quality-control-plane
 
+      - name: M55 Control Tower handoff tests
+        run: npm run test:m55-control-tower-handoff
+
       # Real browser gates. Static contracts and unit fixtures are not a
       # substitute: these specs measure the eight required viewports for
       # overflow, clipping, fixed overlap, contrast, focus, desktop width,
