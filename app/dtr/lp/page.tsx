@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { auth } from "@clerk/nextjs/server";
+import { PublicOrganicDiscoveryGuide } from "../../_components/PublicOrganicDiscoveryGuide";
 import { PublicShell } from "../../_components/PublicShell";
 import {
   DTR_OWNED_RECOVERY_PROCESSING_PATH,
@@ -345,6 +346,13 @@ export default async function DtrLpPage({
               </div>
             ))}
           </div>
+        </section>
+
+        <section aria-labelledby="dtr-lp-discovery-guide" className={styles.lpSection}>
+          <h2 id="dtr-lp-discovery-guide" className={styles.lpH2}>
+            読み解きの入口
+          </h2>
+          <PublicOrganicDiscoveryGuide testId="m55-dtr-lp-discovery-guide" />
         </section>
       </div>
     </PublicShell>

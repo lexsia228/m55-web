@@ -263,6 +263,37 @@ describe('G4 organic discovery — hard non-changes', () => {
     assert.match(intake, /href:\s*'\/home'/);
     assert.match(intake, /href:\s*'\/self-understanding'/);
   });
+
+  it('indexed acquisition surfaces mount one SSR discovery guide without core layout duplication', () => {
+    const guide = read('app/_components/PublicOrganicDiscoveryGuide.tsx');
+    const anchor = '自己理解について読む';
+    assert.match(guide, /href=\{M55_METHOD_CANONICAL_ROUTE\}/);
+    assert.match(guide, /href="\/self-understanding"/);
+    assert.equal((guide.match(new RegExp(anchor, 'g')) ?? []).length, 1);
+
+    for (const page of ['app/synastry/page.tsx', 'app/dtr/lp/page.tsx']) {
+      const src = read(page);
+      assert.equal((src.match(/<PublicOrganicDiscoveryGuide/g) ?? []).length, 1, page);
+      assert.equal((src.match(/href="\/self-understanding"/g) ?? []).length, 0, page);
+    }
+    assert.doesNotMatch(read('app/core/layout.tsx'), /PublicOrganicDiscoveryGuide/);
+  });
+
+  it('synastry exposes one editorial link to people-fatigue discovery', () => {
+    const page = read('app/synastry/page.tsx');
+    const guide = read('app/_components/PublicOrganicDiscoveryGuide.tsx');
+    const anchor = '人といると疲れるときの整理方法';
+    assert.match(page, /includePeopleFatigueLink/);
+    assert.equal((guide.match(/href="\/self-understanding\/people-fatigue"/g) ?? []).length, 1);
+    assert.equal((guide.match(new RegExp(anchor, 'g')) ?? []).length, 1);
+  });
+
+  it('favicon.ico redirects to an existing icon asset', () => {
+    const config = read('next.config.mjs');
+    assert.match(config, /source:\s*['"]\/favicon\.ico['"]/);
+    assert.match(config, /destination:\s*['"]\/icons\/icon-192\.png['"]/);
+    assert.equal(exists('public/icons/icon-192.png'), true);
+  });
 });
 
 describe('G4 organic discovery — people-fatigue search intent', () => {
