@@ -104,6 +104,28 @@ Authority surface: `scripts/production/m55_production_deployment_migration_autho
 
 Pair P5 SQL outputs are **SELECT-only**; they document readiness labels only. **This appendix does not authorize Production apply.**
 
+### Pair P5 Production migration apply closure record (2026-12-18 — historical; no replay)
+
+**Status:** All five canonical Production migrations **CLOSED GREEN** on live `m55-soul-core` (Human Terminal executor). **Permanent no-replay** on versions `20261009000000` through `20261115175500`.
+
+| Ver | Ordinal | Apply artifact SHA-256 (ART) |
+|-----|---------|------------------------------|
+| `20261009000000` | P1 | `5c26f66924e727397eb628d44c065de84daac3f4ec9b024bcc2d1d16dad456a3` |
+| `20261010000000` | P2 | `125d5cc53f30dfb7b1451ed011c896157eb154c53a1e5254a0820a3e2332f0a0` |
+| `20261013110000` | P3 | `d794ae5902fd1d816a49d3b2bacd3b51df49b96150700f6286c0ed17e745a1e8` |
+| `20261030180000` | P4 | `3fe958b96dec2fa587cd4e4d532c1749a63bbb1d118c6f74c12dc0f37d25c9bf` |
+| `20261115175500` | P5 | `29b835e434e65383ca0fb4140dc0001ce037d2a5be18ff1fdb9a5c3a9adc0fe2` |
+
+Each: `commit_ack_class=DEFINITIVE_COMMIT_ACK`, `post_commit_verification=PASS`. Evidence root: `/private/tmp/m55-p5-production-signed.jK09Ko`. Coordination: GitHub Issue **#263**, Draft PR **#251** (`feat/m55-pair-p5-owned-state-identity-v1` @ `64a5e536…`).
+
+**Vercel firewall steady state (contract):** `M55-Pair-P5-Stripe-Hold` and `M55-Pair-P5-Clerk-Hold` both **OFF** after P5 Human visual ack. Recovery: webhook POSTs must **not** satisfy edge-deny contract; provider endpoints stay enabled.
+
+**Not authorized by this closure record:** `main` merge, ruleset `22868284` lift, Production deploy of feat code, Stripe/Clerk event replay, purchase/checkout smoke — each requires **separate Human GO**.
+
+**Provider event triage (read-only checklist):** Human reviews Stripe/Clerk dashboards for failed deliveries during hold windows; whether redelivery/replay is needed is a **separate** decision (no automatic replay).
+
+**Main-merge HOLD release pack:** Lane migration gates satisfied; GitHub ruleset / merge Manager HOLD remains until explicit Human lane-release GO (see ART `p5-remaining-batch-manifest.json` → `main_merge_hold_release_evidence_pack`).
+
 ### Pair P5 Production observation SQL (byte-bound @ feature HEAD)
 
 | Role | Path | SHA256 (bind at Human approval) | Bytes |
