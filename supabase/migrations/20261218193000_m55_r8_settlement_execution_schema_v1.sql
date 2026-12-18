@@ -934,6 +934,31 @@ grant execute on function public.m55_r8_lock_payout_batch_v1(
   uuid, timestamptz, text, text, bigint, uuid, timestamptz, timestamptz
 ) to service_role;
 
+-- PATCH-2: helper EXECUTE contract (batch-B completion; Human 2026-12-19).
+-- H1: service_role may EXECUTE for CHECK-constrained funding INSERT; H2–H8: lock-internal only.
+
+revoke all on function public.m55_r8_compute_funding_economic_canon_key_v1(
+  text, text, text, text
+) from public, anon, authenticated;
+grant execute on function public.m55_r8_compute_funding_economic_canon_key_v1(
+  text, text, text, text
+) to service_role;
+
+revoke all on function public.m55_r8_compute_standard_payout_fee_jpy_v1(bigint)
+  from public, anon, authenticated;
+revoke all on function public.m55_r8_compute_tail_payout_fee_jpy_v1(bigint)
+  from public, anon, authenticated;
+revoke all on function public.m55_r8_jst_ymd_v1(timestamptz)
+  from public, anon, authenticated;
+revoke all on function public.m55_r8_classify_jst_bank_day_v1(timestamptz)
+  from public, anon, authenticated;
+revoke all on function public.m55_r8_adjust_next_japanese_bank_business_day_v1(timestamptz)
+  from public, anon, authenticated;
+revoke all on function public.m55_r8_standard_payout_due_utc_v1(timestamptz)
+  from public, anon, authenticated;
+revoke all on function public.m55_r8_build_lock_result_json_v1(uuid)
+  from public, anon, authenticated;
+
 -- Transaction invariants (apply via RPC in future R8 tranche):
 -- 1) lock batch + instruction + fee charge + batch lines atomically
 -- 2) commission_event_id allocation at-most-once

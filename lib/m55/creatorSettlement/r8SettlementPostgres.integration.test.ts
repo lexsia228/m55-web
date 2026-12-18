@@ -187,14 +187,55 @@ async function applySql(client: pg.Client, relativePath: string): Promise<void> 
   await client.query(sql);
 }
 
+const DISPOSABLE_SERVICE_ROLE_PASSWORD = 'disposable_sr_fixture_only';
+
 async function bootstrapSchema(client: pg.Client): Promise<void> {
   await client.query('drop schema if exists public cascade; create schema public;');
-  await client.query(
-    `create role anon nologin; create role authenticated nologin; create role service_role nologin superuser;`,
-  );
+  await client.query(`
+    do $bootstrap$
+    begin
+      if not exists (select 1 from pg_roles where rolname = 'anon') then
+        create role anon nologin nosuperuser nobypassrls;
+      else
+        alter role anon nologin nosuperuser nobypassrls;
+      end if;
+      if not exists (select 1 from pg_roles where rolname = 'authenticated') then
+        create role authenticated nologin nosuperuser nobypassrls;
+      else
+        alter role authenticated nologin nosuperuser nobypassrls;
+      end if;
+      if not exists (select 1 from pg_roles where rolname = 'service_role') then
+        create role service_role login nosuperuser nobypassrls password '${DISPOSABLE_SERVICE_ROLE_PASSWORD}';
+      else
+        alter role service_role login nosuperuser nobypassrls password '${DISPOSABLE_SERVICE_ROLE_PASSWORD}';
+      end if;
+    end $bootstrap$;
+    grant usage on schema public to anon, authenticated, service_role;
+  `);
   await applySql(client, 'supabase/migrations/20261218193000_m55_r8_settlement_execution_schema_v1.sql');
   await applySql(client, 'docs/planning/M55_R8_SETTLEMENT_DB_INTEGRATION_R6_SCHEMA_MIRROR.sql');
   await applySql(client, 'docs/planning/M55_R8_SETTLEMENT_DB_INTEGRATION_R6_CHAIN_FIXTURE.sql');
+}
+
+function serviceRoleConnectionString(adminConnectionString: string): string {
+  const url = new URL(adminConnectionString.replace(/^postgresql:/, 'postgres:'));
+  url.username = 'service_role';
+  url.password = DISPOSABLE_SERVICE_ROLE_PASSWORD;
+  return url.toString().replace(/^postgres:/, 'postgresql:');
+}
+
+async function expectPgError(
+  fn: () => Promise<unknown>,
+  code: string,
+  opts?: { sqlstateOnly?: boolean },
+): Promise<void> {
+  try {
+    await fn();
+    assert.fail(`expected_postgres_error_${code}`);
+  } catch (err: unknown) {
+    const pg = err as { code?: string };
+    assert.equal(pg.code, code, opts?.sqlstateOnly ? undefined : String(err));
+  }
 }
 
 async function seedFundingSource(
@@ -596,6 +637,118 @@ describe('R8 settlement postgres integration', { skip: !INTEGRATION_URL_CONFIGUR
       });
       assert.equal(lockPending.ok, false);
       assert.equal(lockPending.reason, 'INSUFFICIENT_CASH_COVERAGE');
+    } finally {
+      await admin.end();
+    }
+  });
+
+  it('enforces non-superuser service_role effective privileges', async () => {
+    const guard = assertR8IntegrationPreConnectGuardV1({
+      M55_R8_INTEGRATION_ALLOW_DESTRUCTIVE: process.env[M55_R8_INTEGRATION_ALLOW_DESTRUCTIVE_ENV],
+      M55_R8_INTEGRATION_DATABASE_URL: process.env.M55_R8_INTEGRATION_DATABASE_URL,
+      M55_R8_INTEGRATION_INSTANCE_ID: process.env[M55_R8_INTEGRATION_INSTANCE_ID_ENV],
+    });
+
+    const admin = new Client({
+      connectionString: guard.connectionString,
+      connectionTimeoutMillis: CONNECT_TIMEOUT_MS,
+    });
+    await admin.connect();
+    try {
+      await runDestructiveIntegrationBootstrapV1(admin, guard);
+
+      const creatorId = randomUUID();
+      const originId = randomUUID();
+      const profileId = randomUUID();
+      const payableAt = new Date(Date.now() - 3 * 86_400_000).toISOString();
+      const cutoff = new Date(Date.now() - 86_400_000).toISOString();
+      await admin.query(`select public.m55_r8_test_seed_r6_payable_chain_v1($1,$2,$3,$4,$5::timestamptz)`, [
+        originId,
+        creatorId,
+        profileId,
+        25_000,
+        payableAt,
+      ]);
+      await seedBankDayForStandardDue(admin, cutoff);
+
+      const sr = new Client({
+        connectionString: serviceRoleConnectionString(guard.connectionString),
+        connectionTimeoutMillis: CONNECT_TIMEOUT_MS,
+      });
+      await sr.connect();
+      try {
+        const { rows: roleShape } = await sr.query(
+          `select rolname, rolsuper, rolbypassrls from pg_roles where rolname = current_user`,
+        );
+        assert.equal(roleShape[0].rolname, 'service_role');
+        assert.equal(roleShape[0].rolsuper, false);
+        assert.equal(roleShape[0].rolbypassrls, false);
+
+        const scopeRef = 'acct_privilege_sr_v1';
+        const fundingId = randomUUID();
+        const economicKey = `STRIPE:${scopeRef}:JPY:AVAILABLE`;
+        await sr.query(
+          `insert into public.m55_r8_platform_liquidity_funding_sources_v1 (
+            funding_source_id, proof_kind, verified_evidence_digest, stripe_platform_scope_ref,
+            balance_currency_code, balance_segment, economic_canon_key
+          ) values ($1, 'STRIPE_BALANCE_SNAPSHOT', $2, $3, 'JPY', 'AVAILABLE', $4)`,
+          [fundingId, VERIFIED_EVIDENCE_DIGEST, scopeRef, economicKey],
+        );
+        const coverageId = await seedCoverage(sr, fundingId, 500_000);
+
+        await sr.query(`select 1 from public.m55_r8_japanese_bank_calendar_days_v1 limit 1`);
+        await expectPgError(
+          () =>
+            sr.query(
+              `insert into public.m55_r8_japanese_bank_calendar_days_v1 (jst_year,jst_month,jst_day,classification)
+               values (2099, 1, 1, 'BUSINESS')`,
+            ),
+          '42501',
+        );
+
+        await expectPgError(
+          () => sr.query(`select public.m55_r8_compute_standard_payout_fee_jpy_v1($1::bigint) as fee`, [25_000]),
+          '42501',
+        );
+
+        const lock = await lockBatch(sr, {
+          creatorId,
+          cutoff,
+          batchKey: `batch:priv:${creatorId.slice(0, 8)}`,
+          feeKey: `fee:priv:${creatorId.slice(0, 8)}`,
+          coverageId,
+          asOf: new Date().toISOString(),
+        });
+        assert.equal(lock.ok, true);
+      } finally {
+        await sr.end();
+      }
+
+      await admin.query(`alter role anon login password 'disposable_anon_fixture'`);
+      const anon = new Client({
+        connectionString: (() => {
+          const url = new URL(guard.connectionString.replace(/^postgresql:/, 'postgres:'));
+          url.username = 'anon';
+          url.password = 'disposable_anon_fixture';
+          return url.toString().replace(/^postgres:/, 'postgresql:');
+        })(),
+        connectionTimeoutMillis: CONNECT_TIMEOUT_MS,
+      });
+      await anon.connect();
+      try {
+        await expectPgError(() => anon.query(`select 1 from public.m55_r8_payout_batches_v1 limit 1`), '42501');
+        await expectPgError(
+          () =>
+            anon.query(
+              `select public.m55_r8_lock_payout_batch_v1($1::uuid, now(), 'x', 'y', 0, $2::uuid, null, now())`,
+              [randomUUID(), randomUUID()],
+            ),
+          '42501',
+        );
+      } finally {
+        await anon.end();
+        await admin.query(`alter role anon nologin password null`);
+      }
     } finally {
       await admin.end();
     }
