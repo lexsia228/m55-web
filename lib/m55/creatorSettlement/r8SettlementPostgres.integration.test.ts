@@ -192,7 +192,7 @@ async function bootstrapSchema(client: pg.Client): Promise<void> {
   await client.query(
     `create role anon nologin; create role authenticated nologin; create role service_role nologin superuser;`,
   );
-  await applySql(client, 'docs/planning/M55_R8_SETTLEMENT_EXECUTION_SCHEMA_PROPOSAL_2026-10-30.sql');
+  await applySql(client, 'supabase/migrations/20261218193000_m55_r8_settlement_execution_schema_v1.sql');
   await applySql(client, 'docs/planning/M55_R8_SETTLEMENT_DB_INTEGRATION_R6_SCHEMA_MIRROR.sql');
   await applySql(client, 'docs/planning/M55_R8_SETTLEMENT_DB_INTEGRATION_R6_CHAIN_FIXTURE.sql');
 }
