@@ -217,7 +217,70 @@ Between deployment READY and `PRODUCTION_CHAIN_GREEN`:
 
 Policy class: **B — no real traffic path invokes new schema before migration GREEN**
 
-Protected cutover is **path-scoped** via `derivePairProtectedCutoverControls`. Live Production has **no in-app gates** for the three remaining controls; selected solution `VERCEL_PRODUCTION_CUSTOM_RULES_V1` (`M55-Pair-P5-Stripe-Hold` Deny POST `https://m55-webv2.vercel.app/api/stripe/webhook`; `M55-Pair-P5-Clerk-Hold` Deny POST `https://m-55.jp/api/clerk/webhook`; Stripe/Clerk endpoints remain enabled at providers). Clerk hold before P4 apply through P5 postcheck; Stripe hold during P3/P4 apply windows. Executor requires traffic-evidence JSON with edge deny proof (headers + body shape; status alone insufficient). `traffic_controls_confirmed_usable=false` until rules are active and machine-verified (Human attestation alone ≠ GREEN). Draft PR cannot protect live Production.
+Protected cutover is **path-scoped** via `derivePairProtectedCutoverControls`. Live Production has **no in-app gates** for the three remaining controls; selected solution `VERCEL_PRODUCTION_CUSTOM_RULES_V1` (see **Vercel Production Firewall Hold registry** below). Executor requires traffic-evidence JSON with edge deny proof (headers + body shape; status alone insufficient). `traffic_controls_confirmed_usable=false` until rules are active and machine-verified (Human attestation alone ≠ GREEN). Draft PR cannot protect live Production.
+
+### Vercel Production Firewall Hold registry (Pair P5 — durable operations)
+
+**Normative machine contract:** `scripts/production/m55_production_deployment_migration_authority.ts` (`PAIR_SELECTED_CUTOVER_SOLUTION`, `PAIR_VERCEL_CUTOVER_*_RULE_NAME`, `PAIR_PRODUCTION_*_WEBHOOK_URL`, `pairProductionTrafficProtectionRequiredForVersion`).
+
+**Team / project (Vercel):** `m55-official` / `m55-webv2` · **Environment scope:** `Production` only.
+
+**Duplicate creation:** **PROHIBITED.** Maintain exactly **one** enabled-or-disabled rule per name below; toggle **Enabled** only—do not clone, rename, or add parallel rules.
+
+#### Contract expected state (steady operations)
+
+| Rule name | Steady (between migration windows) |
+|---|---|
+| `M55-Pair-P5-Stripe-Hold` | **OFF** (disabled) |
+| `M55-Pair-P5-Clerk-Hold` | **OFF** (disabled) |
+
+Stripe/Clerk **provider endpoints remain enabled**; protection is Vercel edge Deny only (`--no-provider-endpoint-disable-attested`).
+
+#### Live operational state (Human dashboard — not machine SSOT)
+
+Record toggle state only from **Human Vercel Production → Firewall / Custom Rules** observation at execution time. Cursor/agents **do not** mutate provider rules. **Do not** infer ON/OFF from chat or executor JSON alone.
+
+#### Rule definitions (four predicates — **all AND**, action **Deny**)
+
+| Field | `M55-Pair-P5-Stripe-Hold` | `M55-Pair-P5-Clerk-Hold` |
+|---|---|---|
+| **Environment** | `Production` | `Production` |
+| **Hostname** | `m55-webv2.vercel.app` | `m-55.jp` |
+| **Path** | `/api/stripe/webhook` | `/api/clerk/webhook` |
+| **Method** | `POST` | `POST` |
+| **Action** | Deny | Deny |
+| **Probe URL (executor)** | `https://m55-webv2.vercel.app/api/stripe/webhook` | `https://m-55.jp/api/clerk/webhook` |
+
+#### Creation purpose
+
+Deny provider webhook `POST`s at the **Vercel edge** during bounded Production migration apply windows so **new-schema webhook handlers do not receive live deliveries** before that version’s postcheck PASS. Complements in-app lack of purchase/deletion/replay gates on Production during the Pair P5 program.
+
+#### Applicable migrations (canonical versions)
+
+| Version | Stripe hold required | Clerk hold required |
+|---|---|---|
+| `20261013110000` (P3) | yes | no |
+| `20261030180000` (P4) | yes | yes |
+| `20261115175500` (P5) | no | yes |
+| P1 / P2 / between windows | no | no |
+
+#### ON / OFF conditions (minimize blocking time)
+
+1. **Default / between windows:** both rules **OFF**.
+2. **P3:** enable **Stripe** immediately before Human orchestrator `20261013110000`; **OFF** after P3 postcheck PASS (no replay).
+3. **P4:** enable **Stripe + Clerk** immediately before orchestrator `20261030180000`; after P4 postcheck PASS **disable Stripe**, **keep Clerk ON** through P5 postcheck.
+4. **P5:** **Clerk ON** (Stripe OFF) for orchestrator `20261115175500`; **disable Clerk** after P5 postcheck PASS.
+5. Orchestrator: Step **2c** `preflight-traffic-hold-probes`, Step **5** `traffic-probe` + `assemble-traffic-evidence` (see `run-p5-remaining-migration.zsh`).
+
+#### Machine verification (hold ON — edge deny required)
+
+Affirmative edge evidence only (generic 403 ≠ GREEN): e.g. `x-vercel-mitigated: deny`, forbidden body shapes documented in authority (`pairProductionVercelDenyProbeIndicatesEdgeFirewallDeny`), **no** app route `x-matched-path` on deny probes. Hold **OFF** recovery: probes must **not** satisfy edge-deny contract (Stripe hold off → app-layer response such as missing-signature path, not edge deny).
+
+#### Reuse conditions
+
+- Reuse **existing** rule names and predicate set; **no** new rules for P4/P5.
+- Re-enable only inside the version window above; fresh observe / sign / nonce / session per orchestrator cycle (no `M55_P5_RESUME_STEP5_ONLY`).
+- After lane completion (P5 CLOSED GREEN), both rules **OFF** unless a **new** Human-authorized migration window says otherwise.
 
 ## Required Production env key names (values forbidden in evidence)
 
