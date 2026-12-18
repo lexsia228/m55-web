@@ -12,9 +12,27 @@ import {
   validTarget,
 } from '../../lib/m55/diagnostics/r8ProductionRuntimeBindingProof.ts';
 
+const COMMON_HOLD = 'HOLD: runtime binding proof unavailable';
+
+class ProofStageFailure extends Error {
+  readonly stageCode: string;
+
+  constructor(stageCode: string) {
+    super();
+    this.name = 'ProofStageFailure';
+    this.stageCode = stageCode;
+  }
+}
+
+function failProof(stageCode?: string) {
+  if (stageCode) console.error(stageCode);
+  console.error(COMMON_HOLD);
+  process.exitCode = 1;
+}
+
 function hiddenCredential(): string {
   const tty = process.stdin;
-  if (!tty.isTTY || !process.stderr.isTTY || tty.isRaw) throw new Error();
+  if (!tty.isTTY || !process.stderr.isTTY || tty.isRaw) throw new ProofStageFailure('HOLD_CREDENTIAL_INPUT');
   const fd = openSync('/dev/tty', 'r');
   const input = Buffer.alloc(4096);
   const stty = (...args: string[]) => execFileSync('/bin/stty', args, {
@@ -27,12 +45,15 @@ function hiddenCredential(): string {
       stty('-echo', '-echonl', 'icanon');
       process.stderr.write('Production secret credential (hidden, Enter to finish): ');
       const count = readSync(fd, input, 0, input.length, null);
-      if (count < 2 || input[count - 1] !== 10) throw new Error();
+      if (count < 2 || input[count - 1] !== 10) throw new ProofStageFailure('HOLD_CREDENTIAL_INPUT');
       return input.toString('utf8', 0, count - 1);
     } finally {
       stty(original);
       process.stderr.write('\n');
     }
+  } catch (err) {
+    if (err instanceof ProofStageFailure) throw err;
+    throw new ProofStageFailure('HOLD_CREDENTIAL_INPUT');
   } finally {
     input.fill(0);
     closeSync(fd);
@@ -66,7 +87,7 @@ async function main() {
   if (!createPublicKey(key).equals(registeredKey())) throw new Error();
   const credential = hiddenCredential();
   // Format acceptance is not project-identity proof.
-  if (!credentialFormatAccepted(credential)) throw new Error();
+  if (!credentialFormatAccepted(credential)) throw new ProofStageFailure('HOLD_CREDENTIAL_FORMAT');
   const issued = Date.now();
   const challenge = {
     ...target,
@@ -74,17 +95,31 @@ async function main() {
     issued,
     expires: issued + 60_000,
   };
-  const proof = sign(null, credentialMessage(challenge, credential), key).toString('base64url');
-  const auth = sign(null, authenticationMessage(challenge, proof), key).toString('base64url');
-  const response = await fetch('https://' + hostname + '/api/diagnostics/build', {
-    method: 'POST',
-    redirect: 'error',
-    signal: AbortSignal.timeout(30_000),
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ challenge, proof, auth }),
-  });
-  if (response.status !== 200 || response.headers.get('cache-control') !== 'no-store') {
-    throw new Error();
+  let proof: string;
+  let auth: string;
+  try {
+    proof = sign(null, credentialMessage(challenge, credential), key).toString('base64url');
+    auth = sign(null, authenticationMessage(challenge, proof), key).toString('base64url');
+  } catch {
+    throw new ProofStageFailure('HOLD_PROOF_SIGNING');
+  }
+  let response: Response;
+  try {
+    response = await fetch('https://' + hostname + '/api/diagnostics/build', {
+      method: 'POST',
+      redirect: 'error',
+      signal: AbortSignal.timeout(30_000),
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ challenge, proof, auth }),
+    });
+  } catch {
+    throw new ProofStageFailure('HOLD_FETCH_FAILED');
+  }
+  if (response.status !== 200) {
+    throw new ProofStageFailure(`HOLD_HTTP_STATUS=${response.status}`);
+  }
+  if (response.headers.get('cache-control') !== 'no-store') {
+    throw new ProofStageFailure('HOLD_HTTP_CACHE');
   }
   const raw = await response.text();
   const result = parseCanonicalBindingResponse(raw, {
@@ -92,7 +127,7 @@ async function main() {
     commit,
     nonce: challenge.nonce,
   });
-  if (!result) throw new Error();
+  if (!result) throw new ProofStageFailure('HOLD_RESPONSE_PARSE');
   const { supabaseUrlExact, credentialExact } = result;
   console.log(JSON.stringify({
     deployment,
@@ -104,7 +139,10 @@ async function main() {
   if (!supabaseUrlExact || !credentialExact) process.exitCode = 1;
 }
 
-main().catch(() => {
-  console.error('HOLD: runtime binding proof unavailable');
-  process.exitCode = 1;
+main().catch((err) => {
+  if (err instanceof ProofStageFailure) {
+    failProof(err.stageCode);
+    return;
+  }
+  failProof();
 });

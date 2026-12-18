@@ -157,22 +157,28 @@ test('fresh session recovers Creator Revenue / E2C2E contract from execution sta
     handoff.CREATOR_REVENUE_E2C2E.contractReference,
     'docs/ssot/M55_CREATOR_REVENUE_E2C2E_SSOT.md',
   );
-  assert.equal(handoff.CREATOR_REVENUE_E2C2E.fourSurfaceCreatorReadiness, 'CLOSED_GREEN');
-  assert.equal(handoff.CREATOR_REVENUE_E2C2E.productWorkAfterControlTower, 'CREATOR_DASHBOARD');
-  assert.equal(handoff.CREATOR_REVENUE_E2C2E.currentStage, 'CREATOR_DASHBOARD');
-  assert.equal(handoff.CREATOR_REVENUE_E2C2E.creatorReferralStatus, 'NOT_IMPLEMENTED');
-  assert.equal(handoff.CREATOR_REVENUE_E2C2E.attributionStatus, 'CLOSED_GREEN');
-  assert.equal(handoff.CREATOR_REVENUE_E2C2E.commissionLedgerStatus, 'CLOSED_GREEN');
-  assert.equal(handoff.CREATOR_REVENUE_E2C2E.creatorDashboardStatus, 'SELECTED');
-  assert.equal(handoff.CREATOR_REVENUE_E2C2E.payoutSettlementStatus, 'NOT_IMPLEMENTED');
-  assert.equal(handoff.CREATOR_REVENUE_E2C2E.stripePayoutProviderStatus, 'UNSELECTED');
-  assert.equal(handoff.CREATOR_REVENUE_E2C2E.nextDelta, 'CREATOR_DASHBOARD');
+  const authority = state.creatorRevenueRoadmapAuthority;
+  const creator = handoff.CREATOR_REVENUE_E2C2E;
+  assert.equal(creator.fourSurfaceCreatorReadiness, 'CLOSED_GREEN');
+  assert.equal(creator.productWorkAfterControlTower, state.productWorkAfterControlTower);
+  assert.equal(creator.currentStage, authority.currentStage);
+  for (const key of [
+    'creatorReferralStatus',
+    'attributionStatus',
+    'commissionLedgerStatus',
+    'creatorDashboardStatus',
+    'payoutSettlementStatus',
+    'stripePayoutProviderStatus',
+  ]) {
+    assert.equal(creator[key], authority[key], key);
+  }
+  assert.equal(creator.nextDelta, state.productWorkAfterControlTower);
   assert.equal(handoff.currentGate, state.currentExecutionGate);
   assert.equal(handoff.nextSingleAction, state.nextSingleAction);
   assert.ok(state.completedSubGates.includes('FOUR_SURFACE_CREATOR_READINESS'));
   assert.ok(state.completedSubGates.includes('ATTRIBUTION_AND_COMPLIANCE'));
   assert.ok(state.completedSubGates.includes('COMMISSION_LEDGER'));
-  assert.ok(!state.completedSubGates.includes('CREATOR_DASHBOARD'));
+  assert.ok(!state.completedSubGates.includes(authority.currentStage));
   assert.ok(handoff.CREATOR_REVENUE_E2C2E.stages.includes('FOUR_SURFACE_CREATOR_READINESS'));
   assert.ok(handoff.CREATOR_REVENUE_E2C2E.stages.includes('REVENUE_SAFETY_E2E'));
   assert.ok(
@@ -182,10 +188,11 @@ test('fresh session recovers Creator Revenue / E2C2E contract from execution sta
 });
 
 test('fresh session does not expose stale Social Share nextDelta in influencer readiness', () => {
+  const state = readExecutionState();
   const handoff = buildHandoff();
   assert.notEqual(handoff.INFLUENCER_PLATFORM_READINESS.nextDelta, 'CODEX_AFFECTED_DELTA_REAUDIT_THEN_SOCIAL_SHARE_EXPERIENCE');
   assert.notEqual(handoff.INFLUENCER_PLATFORM_READINESS.nextDelta, 'CLOSE_WAVE2_CREATOR_QUALITY_FOUNDATION');
-  assert.equal(handoff.INFLUENCER_PLATFORM_READINESS.nextDelta, 'CREATOR_DASHBOARD');
+  assert.equal(handoff.INFLUENCER_PLATFORM_READINESS.nextDelta, state.productWorkAfterControlTower);
 });
 
 test('fresh session recovers dirty/index state', () => {
@@ -316,11 +323,12 @@ test('handoff has no semantic validation errors on clean baseline', () => {
 });
 
 test('handoff derives sitewide Japanese and influencer readiness blocks', () => {
+  const authority = readExecutionState().creatorRevenueRoadmapAuthority;
   const handoff = buildHandoff();
   assert.equal(handoff.SITEWIDE_JAPANESE_EDITORIAL_QUALITY.isAuthority, false);
   assert.equal(handoff.INFLUENCER_PLATFORM_READINESS.isAuthority, false);
-  assert.equal(handoff.INFLUENCER_PLATFORM_READINESS.creatorReferralStatus, 'NOT_IMPLEMENTED');
-  assert.equal(handoff.INFLUENCER_PLATFORM_READINESS.creatorDashboardStatus, 'SELECTED');
+  assert.equal(handoff.INFLUENCER_PLATFORM_READINESS.creatorReferralStatus, authority.creatorReferralStatus);
+  assert.equal(handoff.INFLUENCER_PLATFORM_READINESS.creatorDashboardStatus, authority.creatorDashboardStatus);
   assert.equal(handoff.INFLUENCER_PLATFORM_READINESS.humanEconomicApprovalStatus, 'NOT_GRANTED');
   assert.ok(handoff.contentIntegritySummary);
   assert.equal(typeof handoff.contentIntegritySummary.unresolvedP0, 'number');
