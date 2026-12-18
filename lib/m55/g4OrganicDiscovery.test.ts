@@ -269,13 +269,17 @@ describe('G4 organic discovery — hard non-changes', () => {
     const anchor = '自己理解について読む';
     assert.match(guide, /href=\{M55_METHOD_CANONICAL_ROUTE\}/);
     assert.match(guide, /href="\/self-understanding"/);
+    assert.match(guide, /m55-exp-inlineLink/);
     assert.equal((guide.match(new RegExp(anchor, 'g')) ?? []).length, 1);
 
-    for (const page of ['app/synastry/page.tsx', 'app/dtr/lp/page.tsx']) {
-      const src = read(page);
-      assert.equal((src.match(/<PublicOrganicDiscoveryGuide/g) ?? []).length, 1, page);
-      assert.equal((src.match(/href="\/self-understanding"/g) ?? []).length, 0, page);
-    }
+    const synastry = read('app/synastry/page.tsx');
+    assert.equal((synastry.match(/<PublicOrganicDiscoveryGuide/g) ?? []).length, 1);
+    assert.doesNotMatch(synastry, /includeMethodLink=\{false\}/);
+
+    const dtrLp = read('app/dtr/lp/page.tsx');
+    assert.equal((dtrLp.match(/<PublicOrganicDiscoveryGuide/g) ?? []).length, 1);
+    assert.match(dtrLp, /includeMethodLink=\{false\}/);
+    assert.equal((dtrLp.match(/href="\/self-understanding"/g) ?? []).length, 0);
     assert.doesNotMatch(read('app/core/layout.tsx'), /PublicOrganicDiscoveryGuide/);
   });
 

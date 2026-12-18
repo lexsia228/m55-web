@@ -352,7 +352,10 @@ export default async function DtrLpPage({
           <h2 id="dtr-lp-discovery-guide" className={styles.lpH2}>
             読み解きの入口
           </h2>
-          <PublicOrganicDiscoveryGuide testId="m55-dtr-lp-discovery-guide" />
+          <PublicOrganicDiscoveryGuide
+            testId="m55-dtr-lp-discovery-guide"
+            includeMethodLink={false}
+          />
         </section>
       </div>
     </PublicShell>
