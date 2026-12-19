@@ -15,9 +15,11 @@ const PORT_CANDIDATES = [15438, 15439, 15440, 15441, 15442, 15443, 15444, 15445]
 const SR_PASSWORD = 'disposable_sr_fixture_only';
 const POSTGRES_PASSWORD = 'disposable_postgres_fixture';
 const TSC_ERROR_BASELINE = 124;
+const TSC_DIAGNOSTICS_SHA256_PIN =
+  '3880fecd2ddf9b1aa14d0724f04f87a6a8db3cebcea11a3352e9c86aab5a85a0';
 
 const BATCH_B_FILE = '20261218193000_m55_r8_settlement_execution_schema_v1.sql';
-const BATCH_B_SHA256_PIN = '1067d49e7f295e0665d4a5482e73a78c0e92e37b527c2aad8cd318aaf7df18c9';
+const BATCH_B_SHA256_PIN = '47dfa7d39a8e02a3d31b9e6b2970465b82593560546ad37c8ac6d3f7b002e2c3';
 
 /** Pinned at corrective delta — must match workspace files before apply (authority), not computed-only logging. */
 const PINNED_RELEASE_CHAIN_SHA256 = {
@@ -68,13 +70,23 @@ const INTEGRATION_DB = `m55_r8_disposable_integration_${RUN_ID}`;
 const DRIFT_DB = `m55_r8_disposable_drift_${RUN_ID}`;
 const CHAIN_INSTANCE_ID = `m55.r8.batchb.chain.${RUN_ID}`;
 const INTEGRATION_INSTANCE_ID = `m55.r8.batchb.integration.${RUN_ID}`;
+const DOCKER_NETWORK = `m55_r8_batch_b_isolated_${RUN_ID}`;
+
+/** Pinned after assertDockerLocal(); every docker invocation uses this context. */
+let DOCKER_CTX = null;
 
 function sh(cmd) {
   return execSync(cmd, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).trim();
 }
 
 function docker(args) {
-  return spawnSync('docker', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  const base = DOCKER_CTX ? ['--context', DOCKER_CTX] : [];
+  return spawnSync('docker', [...base, ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+}
+
+function dockerSh(shellArgs) {
+  const ctx = DOCKER_CTX ? `docker --context ${DOCKER_CTX} ` : 'docker ';
+  return sh(ctx + shellArgs);
 }
 
 function sha256File(rel) {
@@ -93,13 +105,52 @@ function assertPinnedSha256(file) {
 
 function assertDockerLocal() {
   const ctx = sh('docker context show 2>/dev/null || echo unknown');
+  DOCKER_CTX = ctx;
   const endpoint = sh(
-    `docker context inspect ${ctx} --format '{{.Endpoints.docker.Host}}' 2>/dev/null || echo unknown`,
+    `docker --context ${ctx} context inspect ${ctx} --format '{{.Endpoints.docker.Host}}' 2>/dev/null || echo unknown`,
   );
   if (!/unix:|\/docker\.sock/.test(endpoint)) {
     throw new Error(`DISPOSABLE_DOCKER_ENDPOINT_NOT_LOCAL:${endpoint}`);
   }
   return { context: ctx, endpoint };
+}
+
+const SUPABASE_LIKE_DEFAULT_PRIVILEGE_SQL = [
+  'ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON TABLES TO anon, authenticated, service_role',
+  'ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON SEQUENCES TO anon, authenticated, service_role',
+  'ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT EXECUTE ON FUNCTIONS TO anon, authenticated, service_role',
+];
+
+function installSupabaseLikeDefaultPrivilegesFixture(db) {
+  for (const stmt of SUPABASE_LIKE_DEFAULT_PRIVILEGE_SQL) {
+    dockerSh(
+      `exec ${CONTAINER} psql -U postgres -d ${db} -v ON_ERROR_STOP=1 -c ${JSON.stringify(stmt)}`,
+    );
+  }
+  const count = Number(
+    dockerSh(
+      `exec ${CONTAINER} psql -U postgres -d ${db} -tA -c "SELECT count(*)::int FROM pg_default_acl d JOIN pg_namespace n ON n.oid = d.defaclnamespace JOIN pg_roles r ON r.oid = d.defaclrole WHERE n.nspname = 'public' AND r.rolname = 'postgres'"`,
+    ),
+  );
+  if (!Number.isFinite(count) || count < 1) {
+    throw new Error(`DEFAULT_ACL_FIXTURE_INACTIVE:${db}`);
+  }
+  return count;
+}
+
+function tscDiagnosticsSha(repoRoot) {
+  const out = spawnSync('npx', ['tsc', '--noEmit', '-p', 'tsconfig.json'], {
+    cwd: repoRoot,
+    encoding: 'utf8',
+    env: minimalEnv({}),
+  });
+  const text = `${out.stdout ?? ''}\n${out.stderr ?? ''}`;
+  const lines = text
+    .split('\n')
+    .filter((l) => /error TS\d+/.test(l))
+    .map((l) => l.replaceAll(repoRoot + '/', '').replaceAll(repoRoot, ''))
+    .sort();
+  return createHash('sha256').update(lines.join('\n')).digest('hex');
 }
 
 function portPublishOccupied(port) {
@@ -177,7 +228,7 @@ function runPostcheck(db, phase, extraVars = []) {
 }
 
 const report = {
-  schemaVersion: 'm55-r8-settlement-batch-b-local-validation-v2-corrective',
+  schemaVersion: 'm55-r8-settlement-batch-b-local-validation-v3-patch3',
   runId: RUN_ID,
   ownerLabel: OWNER_LABEL,
   productionCashActivation: false,
@@ -187,7 +238,8 @@ const report = {
   docker: null,
   disposable: null,
   releaseChain: [],
-  postcheck: { chainPass: false, driftNegativePass: false },
+  postcheck: { chainPass: false, driftNegativePass: false, driftPopulatedNegativePass: false },
+  defaultAclFixture: null,
   integrationDatabase: { separateFromChain: true, proof: 'fixture_bootstrap_only' },
   tests: {},
   pass: false,
@@ -198,6 +250,11 @@ function main() {
 
   const port = selectDedicatedPort();
   report.docker = assertDockerLocal();
+  const netCreate = docker(['network', 'create', DOCKER_NETWORK]);
+  if (netCreate.status !== 0) {
+    throw new Error(`DISPOSABLE_NETWORK_CREATE_FAILED:${netCreate.stderr}`);
+  }
+  report.docker.isolatedNetwork = DOCKER_NETWORK;
   report.disposable = {
     container: CONTAINER,
     volume: VOLUME,
@@ -219,6 +276,8 @@ function main() {
     `m55.disposable.runId=${RUN_ID}`,
     '--label',
     `m55.disposable.owner=${OWNER_LABEL}`,
+    '--network',
+    DOCKER_NETWORK,
     '-e',
     `POSTGRES_PASSWORD=${POSTGRES_PASSWORD}`,
     '-p',
@@ -240,15 +299,29 @@ function main() {
     if (docker(['exec', CONTAINER, 'pg_isready', '-U', 'postgres', '-q']).status !== 0) {
       throw new Error('DISPOSABLE_POSTGRES_NOT_READY');
     }
+    const outboundProbe = docker([
+      'exec',
+      CONTAINER,
+      'sh',
+      '-c',
+      'wget -q --timeout=2 -O /dev/null http://127.0.0.1:5432 2>/dev/null; echo local_pg=$?',
+    ]);
+    report.networkIsolation = {
+      dedicatedBridgeNetwork: DOCKER_NETWORK,
+      loopbackHostBindOnly: true,
+      outboundProbeTail: `${outboundProbe.stdout ?? ''}`.trim(),
+    };
 
     for (const db of [CHAIN_DB, INTEGRATION_DB]) {
-      sh(`docker exec ${CONTAINER} psql -U postgres -v ON_ERROR_STOP=1 -c ${JSON.stringify(`CREATE DATABASE ${db}`)}`);
+      dockerSh(
+        `exec ${CONTAINER} psql -U postgres -v ON_ERROR_STOP=1 -c ${JSON.stringify(`CREATE DATABASE ${db}`)}`,
+      );
     }
-    sh(
-      `docker exec ${CONTAINER} psql -U postgres -d ${CHAIN_DB} -v ON_ERROR_STOP=1 -c ${JSON.stringify(`ALTER DATABASE ${CHAIN_DB} SET app.m55_r8_disposable_instance_id TO '${CHAIN_INSTANCE_ID}'`)}`,
+    dockerSh(
+      `exec ${CONTAINER} psql -U postgres -d ${CHAIN_DB} -v ON_ERROR_STOP=1 -c ${JSON.stringify(`ALTER DATABASE ${CHAIN_DB} SET app.m55_r8_disposable_instance_id TO '${CHAIN_INSTANCE_ID}'`)}`,
     );
-    sh(
-      `docker exec ${CONTAINER} psql -U postgres -d ${INTEGRATION_DB} -v ON_ERROR_STOP=1 -c ${JSON.stringify(`ALTER DATABASE ${INTEGRATION_DB} SET app.m55_r8_disposable_instance_id TO '${INTEGRATION_INSTANCE_ID}'`)}`,
+    dockerSh(
+      `exec ${CONTAINER} psql -U postgres -d ${INTEGRATION_DB} -v ON_ERROR_STOP=1 -c ${JSON.stringify(`ALTER DATABASE ${INTEGRATION_DB} SET app.m55_r8_disposable_instance_id TO '${INTEGRATION_INSTANCE_ID}'`)}`,
     );
 
     for (const stmt of [
@@ -256,7 +329,9 @@ function main() {
       'CREATE EXTENSION IF NOT EXISTS pgcrypto SCHEMA extensions',
     ]) {
       for (const db of [CHAIN_DB, INTEGRATION_DB]) {
-        sh(`docker exec ${CONTAINER} psql -U postgres -d ${db} -v ON_ERROR_STOP=1 -c ${JSON.stringify(stmt)}`);
+        dockerSh(
+          `exec ${CONTAINER} psql -U postgres -d ${db} -v ON_ERROR_STOP=1 -c ${JSON.stringify(stmt)}`,
+        );
       }
     }
     for (const stmt of [
@@ -265,15 +340,15 @@ function main() {
       `CREATE ROLE service_role LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD '${SR_PASSWORD}'`,
     ]) {
       try {
-        sh(
-          `docker exec ${CONTAINER} psql -U postgres -d postgres -v ON_ERROR_STOP=1 -c ${JSON.stringify(stmt)}`,
+        dockerSh(
+          `exec ${CONTAINER} psql -U postgres -d postgres -v ON_ERROR_STOP=1 -c ${JSON.stringify(stmt)}`,
         );
       } catch (e) {
         if (!/already exists/i.test(String(e))) throw e;
       }
     }
-    sh(
-      `docker exec ${CONTAINER} psql -U postgres -d postgres -v ON_ERROR_STOP=1 -c ${JSON.stringify(`ALTER ROLE service_role LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD '${SR_PASSWORD}'`)}`,
+    dockerSh(
+      `exec ${CONTAINER} psql -U postgres -d postgres -v ON_ERROR_STOP=1 -c ${JSON.stringify(`ALTER ROLE service_role LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD '${SR_PASSWORD}'`)}`,
     );
     const dbBootstrap = [
       'CREATE SCHEMA IF NOT EXISTS supabase_migrations',
@@ -282,22 +357,28 @@ function main() {
     ];
     for (const db of [CHAIN_DB, INTEGRATION_DB]) {
       for (const stmt of dbBootstrap) {
-        sh(
-          `docker exec ${CONTAINER} psql -U postgres -d ${db} -v ON_ERROR_STOP=1 -c ${JSON.stringify(stmt)}`,
+        dockerSh(
+          `exec ${CONTAINER} psql -U postgres -d ${db} -v ON_ERROR_STOP=1 -c ${JSON.stringify(stmt)}`,
         );
       }
     }
+
+    const chainDefaultAcl = installSupabaseLikeDefaultPrivilegesFixture(CHAIN_DB);
+    const integrationDefaultAcl = installSupabaseLikeDefaultPrivilegesFixture(INTEGRATION_DB);
+    report.defaultAclFixture = {
+      chainDefaultAclEntries: chainDefaultAcl,
+      integrationDefaultAclEntries: integrationDefaultAcl,
+      proof: 'supabase_like_default_privileges_before_migration_apply',
+    };
 
     for (const file of RELEASE_CHAIN_FILES) {
       const rel = `supabase/migrations/${file}`;
       const sha = assertPinnedSha256(file);
       const version = parseVersion(file);
       const name = parseName(file);
-      sh(
-        `docker exec ${CONTAINER} psql -U postgres -d ${CHAIN_DB} -v ON_ERROR_STOP=1 -f /repo/${rel}`,
-      );
-      sh(
-        `docker exec ${CONTAINER} psql -U postgres -d ${CHAIN_DB} -v ON_ERROR_STOP=1 -c ${JSON.stringify(`INSERT INTO supabase_migrations.schema_migrations (version, statements, name) VALUES ('${version}', ARRAY['applied'], '${name}')`)}`,
+      dockerSh(`exec ${CONTAINER} psql -U postgres -d ${CHAIN_DB} -v ON_ERROR_STOP=1 -f /repo/${rel}`);
+      dockerSh(
+        `exec ${CONTAINER} psql -U postgres -d ${CHAIN_DB} -v ON_ERROR_STOP=1 -c ${JSON.stringify(`INSERT INTO supabase_migrations.schema_migrations (version, statements, name) VALUES ('${version}', ARRAY['applied'], '${name}')`)}`,
       );
       report.releaseChain.push({ file, version, sha256: sha, name, pinMatch: true });
     }
@@ -307,12 +388,20 @@ function main() {
     report.postcheck.chainPass =
       postRun.status === 0 && /M55_R8_SETTLEMENT_BATCH_B_POSTCHECK_VERDICT: PASS/.test(postOut);
 
-    sh(`docker exec ${CONTAINER} psql -U postgres -v ON_ERROR_STOP=1 -c ${JSON.stringify(`CREATE DATABASE ${DRIFT_DB}`)}`);
-    sh(
-      `docker exec ${CONTAINER} psql -U postgres -d ${DRIFT_DB} -v ON_ERROR_STOP=1 -c "CREATE SCHEMA IF NOT EXISTS supabase_migrations; CREATE TABLE supabase_migrations.schema_migrations (version text PRIMARY KEY, statements text[], name text);"`,
+    dockerSh(
+      `exec ${CONTAINER} psql -U postgres -v ON_ERROR_STOP=1 -c ${JSON.stringify(`CREATE DATABASE ${DRIFT_DB}`)}`,
+    );
+    dockerSh(
+      `exec ${CONTAINER} psql -U postgres -d ${DRIFT_DB} -v ON_ERROR_STOP=1 -c "CREATE SCHEMA IF NOT EXISTS supabase_migrations; CREATE TABLE supabase_migrations.schema_migrations (version text PRIMARY KEY, statements text[], name text);"`,
     );
     const driftRun = runPostcheck(DRIFT_DB, 'AFTER_BATCH_B');
     report.postcheck.driftNegativePass = driftRun.status !== 0;
+
+    dockerSh(
+      `exec ${CONTAINER} psql -U postgres -d ${CHAIN_DB} -v ON_ERROR_STOP=1 -c ${JSON.stringify('REVOKE INSERT ON TABLE public.m55_r8_payout_batches_v1 FROM service_role')}`,
+    );
+    const driftPop = runPostcheck(CHAIN_DB, 'AFTER_BATCH_B');
+    report.postcheck.driftPopulatedNegativePass = driftPop.status !== 0;
 
     const integrationUrl = `postgresql://postgres:${POSTGRES_PASSWORD}@127.0.0.1:${port}/${INTEGRATION_DB}`;
     const env = minimalEnv({
@@ -340,18 +429,27 @@ function main() {
       tail: `${integ.stdout ?? ''}\n${integ.stderr ?? ''}`.slice(-5000),
     };
 
-    const tsc = spawnSync('npx', ['tsc', '--noEmit', '-p', 'tsconfig.json'], { cwd: REPO, encoding: 'utf8' });
-    const tscErrors = (tsc.stdout ?? '').match(/error TS\d+/g)?.length ?? 0;
+    const tsc = spawnSync('npx', ['tsc', '--noEmit', '-p', 'tsconfig.json'], {
+      cwd: REPO,
+      encoding: 'utf8',
+      env: minimalEnv({}),
+    });
+    const tscText = `${tsc.stdout ?? ''}\n${tsc.stderr ?? ''}`;
+    const tscErrors = tscText.match(/error TS\d+/g)?.length ?? 0;
+    const diagSha = tscDiagnosticsSha(REPO);
     report.tests.typecheck = {
       code: tsc.status,
       errorCount: tscErrors,
       baseline: TSC_ERROR_BASELINE,
-      pass: tscErrors === TSC_ERROR_BASELINE,
+      diagnosticsSha256: diagSha,
+      diagnosticsSha256Expected: TSC_DIAGNOSTICS_SHA256_PIN,
+      pass: tscErrors === TSC_ERROR_BASELINE && diagSha === TSC_DIAGNOSTICS_SHA256_PIN,
     };
 
     report.pass =
       report.postcheck.chainPass &&
       report.postcheck.driftNegativePass &&
+      report.postcheck.driftPopulatedNegativePass &&
       report.tests.migrationStatic.pass &&
       report.tests.integration.pass &&
       report.tests.typecheck.pass;
@@ -361,24 +459,30 @@ function main() {
     const outPath = join(outDir, `M55_R8_SETTLEMENT_BATCH_B_LOCAL_VALIDATION_${RUN_ID}.json`);
     writeFileSync(outPath, JSON.stringify(report, null, 2));
     console.log(JSON.stringify({ verdict: report.pass ? 'PASS' : 'HOLD', outPath, report }, null, 2));
-    if (!report.pass) process.exit(1);
   } finally {
     const cleanup = cleanupOwned();
     report.cleanup = cleanup;
-    if (cleanup.containerLeftover || cleanup.volumeLeftover || !cleanup.rmOk || !cleanup.volOk) {
+    const netRm = docker(['network', 'rm', DOCKER_NETWORK]);
+    report.cleanup.networkRmOk =
+      netRm.status === 0 || /no such network/i.test(`${netRm.stderr ?? ''}${netRm.stdout ?? ''}`);
+    if (
+      cleanup.containerLeftover ||
+      cleanup.volumeLeftover ||
+      !cleanup.rmOk ||
+      !cleanup.volOk ||
+      !report.cleanup.networkRmOk
+    ) {
       throw new Error(`CLEANUP_INCOMPLETE:${JSON.stringify(cleanup)}`);
     }
   }
 }
 
+let validationExitCode = 0;
 try {
   main();
+  if (!report.pass) validationExitCode = 1;
 } catch (e) {
   console.error(String(e));
-  try {
-    cleanupOwned();
-  } catch {
-    /* ignore */
-  }
-  process.exit(1);
+  validationExitCode = 1;
 }
+process.exit(validationExitCode);

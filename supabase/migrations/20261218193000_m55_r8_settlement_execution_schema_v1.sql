@@ -959,6 +959,61 @@ revoke all on function public.m55_r8_standard_payout_due_utc_v1(timestamptz)
 revoke all on function public.m55_r8_build_lock_result_json_v1(uuid)
   from public, anon, authenticated;
 
+-- PATCH-3: Production-shaped ACL (batch-B completion; Human 2026-12-19).
+-- R6 revoke-then-grant pattern: strip default/legacy grants from PUBLIC + Supabase API roles, then approved subset only.
+
+revoke all on public.m55_r8_payout_batches_v1 from public, anon, authenticated, service_role;
+revoke all on public.m55_r8_payout_instructions_v1 from public, anon, authenticated, service_role;
+revoke all on public.m55_r8_payout_batch_lines_v1 from public, anon, authenticated, service_role;
+revoke all on public.m55_r8_payout_fee_charges_v1 from public, anon, authenticated, service_role;
+revoke all on public.m55_r8_payout_attempts_v1 from public, anon, authenticated, service_role;
+revoke all on public.m55_r8_provider_settlement_events_v1 from public, anon, authenticated, service_role;
+grant all on public.m55_r8_payout_batches_v1 to service_role;
+grant all on public.m55_r8_payout_instructions_v1 to service_role;
+grant all on public.m55_r8_payout_batch_lines_v1 to service_role;
+grant all on public.m55_r8_payout_fee_charges_v1 to service_role;
+grant all on public.m55_r8_payout_attempts_v1 to service_role;
+grant all on public.m55_r8_provider_settlement_events_v1 to service_role;
+
+revoke all on public.m55_r8_platform_liquidity_funding_sources_v1 from public, anon, authenticated, service_role;
+revoke all on public.m55_r8_platform_liquidity_coverage_v1 from public, anon, authenticated, service_role;
+grant select, insert on public.m55_r8_platform_liquidity_funding_sources_v1 to service_role;
+grant select, insert on public.m55_r8_platform_liquidity_coverage_v1 to service_role;
+
+revoke all on public.m55_r8_platform_liquidity_reservations_v1 from public, anon, authenticated, service_role;
+grant select, insert, update on public.m55_r8_platform_liquidity_reservations_v1 to service_role;
+
+revoke all on public.m55_r8_japanese_bank_calendar_days_v1 from public, anon, authenticated, service_role;
+grant select on public.m55_r8_japanese_bank_calendar_days_v1 to service_role;
+
+revoke all on function public.m55_r8_compute_funding_economic_canon_key_v1(
+  text, text, text, text
+) from public, anon, authenticated, service_role;
+revoke all on function public.m55_r8_compute_standard_payout_fee_jpy_v1(bigint)
+  from public, anon, authenticated, service_role;
+revoke all on function public.m55_r8_compute_tail_payout_fee_jpy_v1(bigint)
+  from public, anon, authenticated, service_role;
+revoke all on function public.m55_r8_jst_ymd_v1(timestamptz)
+  from public, anon, authenticated, service_role;
+revoke all on function public.m55_r8_classify_jst_bank_day_v1(timestamptz)
+  from public, anon, authenticated, service_role;
+revoke all on function public.m55_r8_adjust_next_japanese_bank_business_day_v1(timestamptz)
+  from public, anon, authenticated, service_role;
+revoke all on function public.m55_r8_standard_payout_due_utc_v1(timestamptz)
+  from public, anon, authenticated, service_role;
+revoke all on function public.m55_r8_build_lock_result_json_v1(uuid)
+  from public, anon, authenticated, service_role;
+revoke all on function public.m55_r8_lock_payout_batch_v1(
+  uuid, timestamptz, text, text, bigint, uuid, timestamptz, timestamptz
+) from public, anon, authenticated, service_role;
+
+grant execute on function public.m55_r8_compute_funding_economic_canon_key_v1(
+  text, text, text, text
+) to service_role;
+grant execute on function public.m55_r8_lock_payout_batch_v1(
+  uuid, timestamptz, text, text, bigint, uuid, timestamptz, timestamptz
+) to service_role;
+
 -- Transaction invariants (apply via RPC in future R8 tranche):
 -- 1) lock batch + instruction + fee charge + batch lines atomically
 -- 2) commission_event_id allocation at-most-once

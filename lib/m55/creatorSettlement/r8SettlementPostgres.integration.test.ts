@@ -189,6 +189,26 @@ async function applySql(client: pg.Client, relativePath: string): Promise<void> 
 
 const DISPOSABLE_SERVICE_ROLE_PASSWORD = 'disposable_sr_fixture_only';
 
+async function assertSupabaseLikeDefaultPrivilegesFixtureActiveV1(client: pg.Client): Promise<number> {
+  await client.query(`
+    alter default privileges for role postgres in schema public
+      grant all on tables to anon, authenticated, service_role;
+    alter default privileges for role postgres in schema public
+      grant all on sequences to anon, authenticated, service_role;
+    alter default privileges for role postgres in schema public
+      grant execute on functions to anon, authenticated, service_role;
+  `);
+  const { rows } = await client.query<{ c: number }>(
+    `select count(*)::int as c
+     from pg_default_acl d
+     join pg_namespace n on n.oid = d.defaclnamespace
+     join pg_roles r on r.oid = d.defaclrole
+     where n.nspname = 'public' and r.rolname = 'postgres'`,
+  );
+  assert.ok(rows[0].c >= 1, 'default_acl_fixture_inactive');
+  return rows[0].c;
+}
+
 async function bootstrapSchema(client: pg.Client): Promise<void> {
   await client.query('drop schema if exists public cascade; create schema public;');
   await client.query(`
@@ -212,6 +232,7 @@ async function bootstrapSchema(client: pg.Client): Promise<void> {
     end $bootstrap$;
     grant usage on schema public to anon, authenticated, service_role;
   `);
+  await assertSupabaseLikeDefaultPrivilegesFixtureActiveV1(client);
   await applySql(client, 'supabase/migrations/20261218193000_m55_r8_settlement_execution_schema_v1.sql');
   await applySql(client, 'docs/planning/M55_R8_SETTLEMENT_DB_INTEGRATION_R6_SCHEMA_MIRROR.sql');
   await applySql(client, 'docs/planning/M55_R8_SETTLEMENT_DB_INTEGRATION_R6_CHAIN_FIXTURE.sql');
@@ -831,12 +852,16 @@ describe('R8 settlement postgres integration', { skip: !INTEGRATION_URL_CONFIGUR
         await admin.query(`alter role authenticated nologin password null`);
       }
 
-      const { rows: defaultAcl } = await admin.query(
-        `select count(*)::int as c from pg_default_acl d
-         join pg_namespace n on n.oid = d.defaclnamespace
-         where n.nspname = 'public'`,
+      const fixtureAclCount = await assertSupabaseLikeDefaultPrivilegesFixtureActiveV1(admin);
+      assert.ok(fixtureAclCount >= 1);
+      const { rows: srBatch } = await admin.query(
+        `select has_table_privilege('service_role', 'public.m55_r8_payout_batches_v1', 'INSERT') as ins,
+                has_table_privilege('anon', 'public.m55_r8_payout_batches_v1', 'SELECT') as anon_sel,
+                has_table_privilege('authenticated', 'public.m55_r8_payout_instructions_v1', 'SELECT') as auth_sel`,
       );
-      assert.equal(defaultAcl[0].c, 0);
+      assert.equal(srBatch[0].ins, true);
+      assert.equal(srBatch[0].anon_sel, false);
+      assert.equal(srBatch[0].auth_sel, false);
     } finally {
       await admin.end();
     }

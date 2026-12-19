@@ -8,7 +8,7 @@ BEGIN READ ONLY;
 DO $pin$
 BEGIN
   IF current_setting('m55.r8.settlement.batch_b_sha256_expected', true)
-     IS DISTINCT FROM '1067d49e7f295e0665d4a5482e73a78c0e92e37b527c2aad8cd318aaf7df18c9' THEN
+     IS DISTINCT FROM '47dfa7d39a8e02a3d31b9e6b2970465b82593560546ad37c8ac6d3f7b002e2c3' THEN
     RAISE EXCEPTION 'HOLD_BATCH_B_SHA_PIN_MISMATCH';
   END IF;
 END $pin$;
@@ -149,6 +149,49 @@ BEGIN
   END IF;
 END $columns$;
 
+-- Frozen column types / nullability (canonical migration contract; not live-catalog derived).
+DO $col_types$
+DECLARE
+  rec record;
+BEGIN
+  FOR rec IN
+    SELECT * FROM (VALUES
+      ('m55_r8_payout_batches_v1', 'batch_id', 'uuid', 'NO'),
+      ('m55_r8_payout_batches_v1', 'creator_economic_identity_id', 'uuid', 'NO'),
+      ('m55_r8_payout_batches_v1', 'cutoff_at', 'timestamp with time zone', 'NO'),
+      ('m55_r8_payout_batches_v1', 'idempotency_key', 'text', 'NO'),
+      ('m55_r8_payout_batches_v1', 'locked_at', 'timestamp with time zone', 'NO'),
+      ('m55_r8_payout_batches_v1', 'instruction_id', 'uuid', 'NO'),
+      ('m55_r8_payout_batches_v1', 'applicable_legal_due_at', 'timestamp with time zone', 'YES'),
+      ('m55_r8_payout_instructions_v1', 'instruction_id', 'uuid', 'NO'),
+      ('m55_r8_payout_instructions_v1', 'mode', 'text', 'NO'),
+      ('m55_r8_payout_instructions_v1', 'settlement_payable_jpy', 'bigint', 'NO'),
+      ('m55_r8_payout_instructions_v1', 'net_payout_jpy', 'bigint', 'NO'),
+      ('m55_r8_payout_instructions_v1', 'payout_due_reliable', 'boolean', 'NO'),
+      ('m55_r8_payout_batch_lines_v1', 'commission_event_id', 'uuid', 'NO'),
+      ('m55_r8_payout_batch_lines_v1', 'allocated_gross_commission_jpy', 'bigint', 'NO'),
+      ('m55_r8_platform_liquidity_funding_sources_v1', 'proof_kind', 'text', 'NO'),
+      ('m55_r8_platform_liquidity_funding_sources_v1', 'economic_canon_key', 'text', 'NO'),
+      ('m55_r8_platform_liquidity_coverage_v1', 'available_jpy', 'bigint', 'NO'),
+      ('m55_r8_platform_liquidity_coverage_v1', 'coverage_ratio_bps', 'integer', 'NO'),
+      ('m55_r8_platform_liquidity_reservations_v1', 'reserved_net_jpy', 'bigint', 'NO'),
+      ('m55_r8_japanese_bank_calendar_days_v1', 'classification', 'text', 'NO')
+    ) AS t(rel, col, dtype, nullable)
+  LOOP
+    IF NOT EXISTS (
+      SELECT 1 FROM information_schema.columns c
+       WHERE c.table_schema = 'public'
+         AND c.table_name = rec.rel
+         AND c.column_name = rec.col
+         AND c.data_type = rec.dtype
+         AND c.is_nullable = rec.nullable
+    ) THEN
+      RAISE EXCEPTION 'HOLD_COLUMN_TYPE: %.% expected % nullable=%',
+        rec.rel, rec.col, rec.dtype, rec.nullable;
+    END IF;
+  END LOOP;
+END $col_types$;
+
 -- Frozen policy names (service_role-only).
 DO $policies$
 DECLARE
@@ -223,7 +266,8 @@ BEGIN
       RAISE EXCEPTION 'HOLD_FUNCTION_OWNER: %', rec.sig;
     END IF;
     IF NOT EXISTS (
-      SELECT 1 FROM unnest(coalesce(v_cfg, ARRAY[]::text[])) AS c(v) WHERE c.v LIKE 'search_path=%'
+      SELECT 1 FROM unnest(coalesce(v_cfg, ARRAY[]::text[])) AS c(v)
+       WHERE c.v IN ('search_path=', 'search_path=""')
     ) THEN
       RAISE EXCEPTION 'HOLD_FUNCTION_SEARCH_PATH: %', rec.sig;
     END IF;
@@ -263,13 +307,14 @@ BEGIN
   IF NOT has_table_privilege('service_role', 'public.m55_r8_japanese_bank_calendar_days_v1', 'SELECT') THEN
     RAISE EXCEPTION 'HOLD_SERVICE_ROLE_CALENDAR_SELECT';
   END IF;
-  IF EXISTS (
-    SELECT 1 FROM pg_default_acl d
-     JOIN pg_namespace n ON n.oid = d.defaclnamespace
-     WHERE n.nspname = 'public'
-       AND (d.defaclobjtype = 'r' OR d.defaclobjtype = 'f')
-  ) THEN
-    RAISE EXCEPTION 'HOLD_PUBLIC_DEFAULT_ACL_PRESENT';
+  IF NOT has_table_privilege('service_role', 'public.m55_r8_platform_liquidity_reservations_v1', 'UPDATE') THEN
+    RAISE EXCEPTION 'HOLD_SERVICE_ROLE_RESERVATIONS_UPDATE';
+  END IF;
+  IF has_table_privilege('anon', 'public.m55_r8_platform_liquidity_funding_sources_v1', 'SELECT') THEN
+    RAISE EXCEPTION 'HOLD_ANON_FUNDING_SELECT';
+  END IF;
+  IF has_table_privilege('authenticated', 'public.m55_r8_platform_liquidity_coverage_v1', 'INSERT') THEN
+    RAISE EXCEPTION 'HOLD_AUTHENTICATED_COVERAGE_INSERT';
   END IF;
 END $tbl_acl$;
 

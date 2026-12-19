@@ -30,7 +30,10 @@ describe('R8 settlement execution schema migration — static contract', () => {
     assert.match(sql, /m55_r8_japanese_bank_calendar_days_v1/);
     assert.match(sql, /m55_r8_lock_payout_batch_v1/);
     assert.match(sql, /m55_r6_commission_ledger_events/);
-    assert.match(sql, /revoke all on public\.m55_r8_payout_batches_v1 from public, anon, authenticated/);
+    assert.match(
+      sql,
+      /revoke all on public\.m55_r8_payout_batches_v1 from public, anon, authenticated, service_role/,
+    );
     assert.match(
       sql,
       /grant execute on function public\.m55_r8_lock_payout_batch_v1\(\s*uuid, timestamptz, text, text, bigint, uuid, timestamptz, timestamptz\s*\) to service_role/,
@@ -49,25 +52,35 @@ describe('R8 settlement execution schema migration — static contract', () => {
     );
   });
 
-  it('pins migration version identity and PATCH-2 helper EXECUTE contract', () => {
+  it('pins migration version identity and PATCH-3 production-shaped ACL contract', () => {
     assert.match(MIGRATION_SQL, /20261218193000_m55_r8_settlement_execution_schema_v1\.sql$/);
     const sql = readFileSync(MIGRATION_SQL, 'utf8');
     assert.match(
       sql,
       /grant execute on function public\.m55_r8_compute_funding_economic_canon_key_v1\(\s*text, text, text, text\s*\) to service_role/,
     );
+    assert.match(sql, /PATCH-3: Production-shaped ACL/);
     assert.match(
       sql,
-      /revoke all on function public\.m55_r8_compute_funding_economic_canon_key_v1\(\s*text, text, text, text\s*\) from public, anon, authenticated/,
+      /revoke all on function public\.m55_r8_compute_funding_economic_canon_key_v1\(\s*text, text, text, text\s*\) from public, anon, authenticated, service_role/,
+    );
+    assert.match(
+      sql,
+      /revoke all on function public\.m55_r8_lock_payout_batch_v1\(\s*uuid, timestamptz, text, text, bigint, uuid, timestamptz, timestamptz\s*\) from public, anon, authenticated, service_role/,
     );
     for (const sig of HELPERS_H2_H8) {
       const escaped = sig.replace(/[()]/g, '\\$&').replace(/,/g, ',\\s*');
-      assert.match(sql, new RegExp(`revoke all on function public\\.${escaped}\\s*from public, anon, authenticated`));
+      assert.match(
+        sql,
+        new RegExp(
+          `revoke all on function public\\.${escaped}\\s*from public, anon, authenticated, service_role`,
+        ),
+      );
       assert.doesNotMatch(sql, new RegExp(`grant execute on function public\\.${sig.split('(')[0]}`, 'i'));
     }
     const bytes = readFileSync(MIGRATION_SQL);
     const sha = createHash('sha256').update(bytes).digest('hex');
-    assert.equal(sha, '1067d49e7f295e0665d4a5482e73a78c0e92e37b527c2aad8cd318aaf7df18c9');
-    assert.notEqual(sha, '395c50982aa4e4f97d7747bfd4ffb21d8bccb5e31f3f900863cce7fa15140bf5');
+    assert.equal(sha, '47dfa7d39a8e02a3d31b9e6b2970465b82593560546ad37c8ac6d3f7b002e2c3');
+    assert.notEqual(sha, '1067d49e7f295e0665d4a5482e73a78c0e92e37b527c2aad8cd318aaf7df18c9');
   });
 });
