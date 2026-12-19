@@ -120,11 +120,41 @@ Each: `commit_ack_class=DEFINITIVE_COMMIT_ACK`, `post_commit_verification=PASS`.
 
 **Vercel firewall steady state (contract):** `M55-Pair-P5-Stripe-Hold` and `M55-Pair-P5-Clerk-Hold` both **OFF** after P5 Human visual ack. Recovery: webhook POSTs must **not** satisfy edge-deny contract; provider endpoints stay enabled.
 
-**Not authorized by this closure record:** `main` merge, ruleset `22868284` lift, Production deploy of feat code, Stripe/Clerk event replay, purchase/checkout smoke — each requires **separate Human GO**.
+**Migration apply closure (2026-12-18) did not authorize:** `main` merge, Production deploy, or purchase smoke — those completed later under **separate Human BATCH GO** (integration closure below).
 
 **Provider event triage (read-only checklist):** Human reviews Stripe/Clerk dashboards for failed deliveries during hold windows; whether redelivery/replay is needed is a **separate** decision (no automatic replay).
 
-**Main-merge HOLD release pack:** Lane migration gates satisfied; GitHub ruleset / merge Manager HOLD remains until explicit Human lane-release GO (see ART `p5-remaining-batch-manifest.json` → `main_merge_hold_release_evidence_pack`).
+### Pair P5 Production integration closure record (2026-12-19 — historical; no replay)
+
+**Scope distinction:** **Production integration** (code on `main` + deploy + read-only smoke) is **CLOSED GREEN**. **Pair Revenue Ready** / **public sales release** are **not** closed here.
+
+| Gate | Verdict |
+|------|---------|
+| P5 development (PR #251 lane) | **CLOSED GREEN** |
+| P5 Production integration | **CLOSED GREEN** |
+| Pair P1–P5 DB migrations | **CLOSED GREEN** (no replay) |
+| Pair Revenue Ready | **HOLD** |
+| Public sales release | **Human decision pending** |
+
+| Field | Value |
+|-------|--------|
+| PR | **#251** **MERGED** @ `2026-12-19T07:02:26Z` |
+| Merge commit (`main`) | `c51a04b4eb9223cc53b2c8c423f59d394f5f5e5b` |
+| Feature head at merge | `7ad979b76c87fcc5cc0c7c5865b593415c0c5b7b` |
+| Observed Production app commit (GitHub deployment pin post-merge) | `c51a04b4eb9223cc53b2c8c423f59d394f5f5e5b` @ `2026-12-19T07:04:45Z` |
+| `main` post-merge CI (required checks on merge commit) | **8/8 SUCCESS** (encoding_guard, m55-git-first-preflight, ssot-audit, m55-audit-gate, mojibake-guard, M55 Guard, guard-clerk-await, m55-guardrails) |
+| Ruleset `22868284` | **ACTIVE** — all five rules restored (Human attested post-integration) |
+| Firewall steady state | `M55-Pair-P5-Stripe-Hold` / `M55-Pair-P5-Clerk-Hold` **OFF** (Human ack retained) |
+| Provider hold-window residual events | **CLOSED** by Human dashboard triage (no automatic replay performed) |
+| Production read-only smoke | **Human attested PASS** post-deploy (read-only; not checkout/payment mutation) |
+
+**Historical payment E2E (retain; no replay):** `docs/ssot/M55_PAIR_P5_PRODUCTION_PAYMENT_E2E_CLOSEOUT_2026-10-07.md` — **2026-10-07** controlled live payment **CLOSED GREEN** at historical merge/runtime pins. **Do not** treat that proof as **latest-version** sell-path evidence after PR #251 integration.
+
+**Latest-version payment / fulfillment E2E:** **NOT YET PROVEN** — owned by lane **M55 — PAIR FINAL REVENUE READINESS** (free→paid funnel, owned-report revisit, duplicate-pair suppression, alternate-partner purchase, one controlled new-version live payment, webhook/entitlement/fulfillment, six-chapter + consult + My Page).
+
+**Not authorized by this record:** commerce activation / `NOT_LIVE` registry reconciliation, PUBLIC SALES RELEASE, price or product contract changes, `M55_EXECUTION_STATE.json` mutation, or re-running P1–P5 migrations.
+
+**Coordination:** Issue **#263** · next owner: Pair Final Revenue Readiness GPT (cold-start handoff in closure comment).
 
 ### Pair P5 Production observation SQL (byte-bound @ feature HEAD)
 
