@@ -642,7 +642,17 @@ describe('R8 settlement postgres integration', { skip: !INTEGRATION_URL_CONFIGUR
     }
   });
 
-  it('enforces non-superuser service_role effective privileges', async () => {
+  it('documents fixture-bootstrap proof separate from canonical release-chain DB', () => {
+    const src = readFileSync(
+      join(process.cwd(), 'lib/m55/creatorSettlement/r8SettlementPostgres.integration.test.ts'),
+      'utf8',
+    );
+    assert.match(src, /M55_R8_SETTLEMENT_DB_INTEGRATION_R6_SCHEMA_MIRROR\.sql/);
+    assert.match(src, /drop schema if exists public cascade/i);
+    assert.doesNotMatch(src, /20260927200000_m55_r6_commission_ledger_v1\.sql/);
+  });
+
+  it('enforces non-superuser service_role effective privileges (fixture bootstrap lane)', async () => {
     const guard = assertR8IntegrationPreConnectGuardV1({
       M55_R8_INTEGRATION_ALLOW_DESTRUCTIVE: process.env[M55_R8_INTEGRATION_ALLOW_DESTRUCTIVE_ENV],
       M55_R8_INTEGRATION_DATABASE_URL: process.env.M55_R8_INTEGRATION_DATABASE_URL,
@@ -678,11 +688,19 @@ describe('R8 settlement postgres integration', { skip: !INTEGRATION_URL_CONFIGUR
       await sr.connect();
       try {
         const { rows: roleShape } = await sr.query(
-          `select rolname, rolsuper, rolbypassrls from pg_roles where rolname = current_user`,
+          `select current_user, rolname, rolsuper, rolbypassrls
+           from pg_roles where rolname = current_user`,
         );
-        assert.equal(roleShape[0].rolname, 'service_role');
+        assert.equal(roleShape[0].current_user, 'service_role');
         assert.equal(roleShape[0].rolsuper, false);
         assert.equal(roleShape[0].rolbypassrls, false);
+        const { rows: memberOf } = await sr.query(
+          `select r.rolname from pg_roles r
+           join pg_auth_members m on m.roleid = r.oid
+           join pg_roles u on u.oid = m.member
+           where u.rolname = 'service_role' and r.rolsuper`,
+        );
+        assert.equal(memberOf.length, 0);
 
         const scopeRef = 'acct_privilege_sr_v1';
         const fundingId = randomUUID();
@@ -705,11 +723,32 @@ describe('R8 settlement postgres integration', { skip: !INTEGRATION_URL_CONFIGUR
             ),
           '42501',
         );
+        await expectPgError(
+          () =>
+            sr.query(
+              `update public.m55_r8_japanese_bank_calendar_days_v1 set classification = 'NON_BUSINESS'
+               where jst_year = 2099 and jst_month = 1 and jst_day = 1`,
+            ),
+          '42501',
+        );
+        await expectPgError(
+          () =>
+            sr.query(
+              `delete from public.m55_r8_japanese_bank_calendar_days_v1
+               where jst_year = 2099 and jst_month = 1 and jst_day = 1`,
+            ),
+          '42501',
+        );
 
         await expectPgError(
           () => sr.query(`select public.m55_r8_compute_standard_payout_fee_jpy_v1($1::bigint) as fee`, [25_000]),
           '42501',
         );
+        const { rows: h1ok } = await sr.query(
+          `select public.m55_r8_compute_funding_economic_canon_key_v1($1,$2,$3,$4) as k`,
+          ['STRIPE_BALANCE_SNAPSHOT', 'acct_test_x', 'JPY', 'AVAILABLE'],
+        );
+        assert.equal(h1ok[0].k, 'STRIPE:acct_test_x:JPY:AVAILABLE');
 
         const lock = await lockBatch(sr, {
           creatorId,
@@ -725,6 +764,7 @@ describe('R8 settlement postgres integration', { skip: !INTEGRATION_URL_CONFIGUR
       }
 
       await admin.query(`alter role anon login password 'disposable_anon_fixture'`);
+      await admin.query(`alter role authenticated login password 'disposable_auth_fixture'`);
       const anon = new Client({
         connectionString: (() => {
           const url = new URL(guard.connectionString.replace(/^postgresql:/, 'postgres:'));
@@ -745,10 +785,58 @@ describe('R8 settlement postgres integration', { skip: !INTEGRATION_URL_CONFIGUR
             ),
           '42501',
         );
+        await expectPgError(
+          () =>
+            anon.query(
+              `select public.m55_r8_compute_funding_economic_canon_key_v1($1,$2,$3,$4)`,
+              ['STRIPE_BALANCE_SNAPSHOT', 'acct_test_x', 'JPY', 'AVAILABLE'],
+            ),
+          '42501',
+        );
       } finally {
         await anon.end();
         await admin.query(`alter role anon nologin password null`);
       }
+
+      const authenticated = new Client({
+        connectionString: (() => {
+          const url = new URL(guard.connectionString.replace(/^postgresql:/, 'postgres:'));
+          url.username = 'authenticated';
+          url.password = 'disposable_auth_fixture';
+          return url.toString().replace(/^postgres:/, 'postgresql:');
+        })(),
+        connectionTimeoutMillis: CONNECT_TIMEOUT_MS,
+      });
+      await authenticated.connect();
+      try {
+        await expectPgError(
+          () => authenticated.query(`select 1 from public.m55_r8_payout_batches_v1 limit 1`),
+          '42501',
+        );
+        await expectPgError(
+          () =>
+            authenticated.query(
+              `select public.m55_r8_lock_payout_batch_v1($1::uuid, now(), 'x', 'y', 0, $2::uuid, null, now())`,
+              [randomUUID(), randomUUID()],
+            ),
+          '42501',
+        );
+        await expectPgError(
+          () =>
+            authenticated.query(`select public.m55_r8_build_lock_result_json_v1($1::uuid)`, [randomUUID()]),
+          '42501',
+        );
+      } finally {
+        await authenticated.end();
+        await admin.query(`alter role authenticated nologin password null`);
+      }
+
+      const { rows: defaultAcl } = await admin.query(
+        `select count(*)::int as c from pg_default_acl d
+         join pg_namespace n on n.oid = d.defaclnamespace
+         where n.nspname = 'public'`,
+      );
+      assert.equal(defaultAcl[0].c, 0);
     } finally {
       await admin.end();
     }
