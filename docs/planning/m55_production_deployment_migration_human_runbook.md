@@ -116,7 +116,7 @@ Pair P5 SQL outputs are **SELECT-only**; they document readiness labels only. **
 | `20261030180000` | P4 | `3fe958b96dec2fa587cd4e4d532c1749a63bbb1d118c6f74c12dc0f37d25c9bf` |
 | `20261115175500` | P5 | `29b835e434e65383ca0fb4140dc0001ce037d2a5be18ff1fdb9a5c3a9adc0fe2` |
 
-Each: `commit_ack_class=DEFINITIVE_COMMIT_ACK`, `post_commit_verification=PASS`. Evidence root: `/private/tmp/m55-p5-production-signed.jK09Ko`. Coordination: GitHub Issue **#263**, Draft PR **#251** (`feat/m55-pair-p5-owned-state-identity-v1` @ `64a5e536…`).
+Each: `commit_ack_class=DEFINITIVE_COMMIT_ACK`, `post_commit_verification=PASS`. Evidence root: `/private/tmp/m55-p5-production-signed.jK09Ko`. Coordination: Issue **#263**; PR **#251** merged 2026-12-19 — integration pins in section below.
 
 **Vercel firewall steady state (contract):** `M55-Pair-P5-Stripe-Hold` and `M55-Pair-P5-Clerk-Hold` both **OFF** after P5 Human visual ack. Recovery: webhook POSTs must **not** satisfy edge-deny contract; provider endpoints stay enabled.
 
