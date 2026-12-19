@@ -2707,3 +2707,16 @@ Relative “Last used” strings are copied as **UI display text** at observatio
 - Do not replay full Clerk asset archaeology; update only via dated supplements or explicit invalidation.
 - Do not equate CI E2E secrets with R8-labeled or HOME-local credentials.
 - Any lift of STOP_USE or HQ-01 requires a new Human gate and fresh runtime evidence—not this section alone.
+
+## 13. Pair P5 dedicated Preview deletion smoke configuration (2026-12-10 JST)
+
+- **Purpose and scope** — One dedicated non-production Pair P5 deletion smoke. Clerk is **M55-core / Development**, Supabase is **m55-soul-preview**, and Vercel is **m55-webv2 / Pair P5 branch Preview only**. Reuse of the approved existing defaults is limited to that scope.
+- **Configuration registration** — All five approved provider environment settings are registered. The signing secret for the existing Development `user.deleted` endpoint is saved in branch-specific Preview scope. That endpoint is designated for reuse, and its destination has not changed.
+- **Runtime evidence** — No redeploy or endpoint cutover was performed as part of configuration registration. The integrated Preview deployment, alias, effective configuration, signature verification, and single natural delivery destination require separate confirmation.
+- **Protection** — HQ-01 classification, protections, and Production binding assessment remain in force. This entry records configuration only and grants no authority to change providers, execute a smoke, or operate in Production.
+
+### 13.1 Pair P5 Development endpoint closeout (2026-12-12 JST)
+
+The existing M55-core Development endpoint was retained with one destination and the single `user.deleted` subscription. Human changed its URL from the Wave1 Preview branch alias to the approved Pair P5 Preview branch alias, both on `/api/clerk/webhook`. The prior destination could not be resolved by a Vercel deployment lookup. The Pair destination was required for the dedicated Development-only deletion smoke. [URL-only cutover observation](https://github.com/lexsia228/m55-web/issues/263#issuecomment-7618825786).
+
+The dedicated smoke completed successfully with one natural signed delivery and HTTP 200. The temporary other-lane Development deletion exclusion condition for this smoke is satisfied. Any future deletion or provider change stays within its own authorization boundary. Final destination disposition is **OPEN**. Returning to the unresolved Wave1 destination requires a separate decision and verification. HQ-01 and Production protections continue to apply. [Smoke closeout observation](https://github.com/lexsia228/m55-web/issues/263#issuecomment-7647074565).

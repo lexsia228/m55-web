@@ -390,3 +390,179 @@ export function generatePreviewSqlPackage(args: {
     'ROLLBACK;',
   ].join('\n');
 }
+
+export const PAIR_P5_DELETION_SUBJECT = 'M55_PAIR_P5_PREVIEW_DELETE_01' as const;
+export const PAIR_P5_FIXTURE_COUNT_KEYS = [
+  'purchase_contexts', 'owned_reports', 'identity_links',
+  'consult_threads', 'consult_messages', 'send_commits',
+] as const;
+
+export type PairP5FixtureObservation = {
+  counts: Record<(typeof PAIR_P5_FIXTURE_COUNT_KEYS)[number], number>;
+  exact_graphs: number;
+  unrelated_sha256: string;
+};
+
+export function pairP5FixtureObservationMatches(value: unknown, expectedRows: 0 | 1): value is PairP5FixtureObservation {
+  const row = value as Partial<PairP5FixtureObservation> | null;
+  const counts = row?.counts;
+  return !!counts && Object.keys(counts).length === PAIR_P5_FIXTURE_COUNT_KEYS.length &&
+    PAIR_P5_FIXTURE_COUNT_KEYS.every((key) => counts[key] === expectedRows) &&
+    row.exact_graphs === expectedRows && typeof row.unrelated_sha256 === 'string' &&
+    SHA256_RE.test(row.unrelated_sha256);
+}
+
+export function readPairP5FixtureObservationSql(template: string): string {
+  const match = template.match(/\/\* M55_PAIR_P5_READ_ONLY_BEGIN\n([\s\S]+?)\nM55_PAIR_P5_READ_ONLY_END \*\//u);
+  if (!match?.[1]) throw new Error('HOLD_PAIR_P5_FIXTURE_OBSERVATION_SQL_MISSING');
+  return match[1];
+}
+
+/** Same legacy SELECT plus an additional Pair graph observation, in one read-only snapshot. */
+export function buildPairP5DeletionObservationSql(template: string): string {
+  const legacy = template.split('/* M55_PAIR_P5_READ_ONLY_BEGIN')[0].trim().replace(/;$/u, '');
+  const subjectSetting = "current_setting('m55.preview_deletion_smoke.raw_subject_token', true)";
+  const pair = readPairP5FixtureObservationSql(template).trim().replace(/;$/u, '')
+    .replace('$1::text', subjectSetting);
+  for (const statement of [legacy, pair]) {
+    const executable = statement.replace(/^\s*--.*$/gmu, '');
+    if (!/^\s*WITH\s/u.test(executable) || executable.includes(';')) {
+      throw new Error('HOLD_PAIR_P5_OBSERVATION_STATEMENT');
+    }
+  }
+  return `WITH legacy_observation AS (${legacy}), pair_observation AS (${pair})
+    SELECT legacy_observation.result, to_jsonb(pair_observation) AS pair,
+      current_setting('m55.preview_deletion_smoke.final_pushed_head', true) AS feature_head,
+      current_setting('m55.preview_deletion_smoke.deployment_identity', true) AS deployment_id,
+      current_setting('m55.preview_deletion_smoke.postapply_catalog_identity', true) AS catalog_sha256
+    FROM legacy_observation CROSS JOIN pair_observation;`;
+}
+
+export type PairP5BoundDeletionObservation = {
+  feature_head: string;
+  deployment_id: string;
+  catalog_sha256: string;
+  binding_sha256: string;
+  subject_sha256: string;
+  precheck_sha256: string | null;
+  legacy_precheck_sha256: string;
+  legacy: {
+    scenario_mode: PostcheckMode;
+    overall_predicate: boolean;
+    failed_flags: string[];
+    unknown_flags: string[];
+    event_watermark: { correlated_user_deleted_count: number; max_created_at: string | null };
+    unrelated_surface_registry: UnrelatedSurfaceRegistryBinding;
+    unrelated_audited_surface: { digest_sha256: string; segments: UnrelatedSegment[] };
+    postdelete: {
+      correlated_succeeded_event_count: number;
+      deletion_subject_id_valid: boolean;
+      failed_fulfillment_exact_ids_existing: number;
+      failed_fulfillment_exact_ids_scrubbed: number;
+    };
+  };
+  pair: PairP5FixtureObservation;
+};
+
+export function validatePairP5DeletionObservation(
+  observation: PairP5BoundDeletionObservation,
+  bindingSha: string,
+  subjectSha: string,
+  legacyPrecheck: PrecheckEvidence,
+  precheck?: PairP5BoundDeletionObservation,
+): ValidationResult {
+  const failed: string[] = [];
+  const legacy = observation.legacy;
+  if (
+    observation.binding_sha256 !== bindingSha || observation.subject_sha256 !== subjectSha ||
+    !/^[0-9a-f]{40}$/.test(observation.feature_head) || !/^dpl_[A-Za-z0-9]{8,}$/.test(observation.deployment_id) ||
+    !SHA256_RE.test(observation.catalog_sha256) || !SHA256_RE.test(bindingSha) || !SHA256_RE.test(subjectSha) ||
+    !SHA256_RE.test(observation.legacy_precheck_sha256)
+  ) failed.push('HOLD_PAIR_P5_OBSERVATION_BINDING');
+  const legacyResult = validatePrecheckEvidence(legacyPrecheck);
+  if (
+    !legacyResult.ready || legacyResult.sha256 !== observation.legacy_precheck_sha256 ||
+    legacyPrecheck?.final_pushed_head !== observation.feature_head ||
+    legacyPrecheck.deployment_identity !== observation.deployment_id ||
+    legacyPrecheck.postapply_catalog_identity !== observation.catalog_sha256 ||
+    legacyPrecheck.event_watermark?.correlated_user_deleted_count !== 0 ||
+    legacyPrecheck.event_watermark?.max_created_at !== null
+  ) failed.push('HOLD_PAIR_P5_LEGACY_PRECHECK_INVALID');
+  try {
+    if (
+      canonicalSha256(legacy.unrelated_surface_registry) !== canonicalSha256(M55_PREVIEW_DELETION_UNRELATED_SURFACE_REGISTRY_BINDING) ||
+      buildUnrelatedSurfaceDigest(legacy.unrelated_audited_surface.segments) !== legacy.unrelated_audited_surface.digest_sha256 ||
+      legacy.unrelated_audited_surface.digest_sha256 !== legacyPrecheck.unrelated_audited_surface_sha256
+    ) failed.push('HOLD_PAIR_P5_LEGACY_UNRELATED_PROOF');
+  } catch { failed.push('HOLD_PAIR_P5_LEGACY_UNRELATED_PROOF'); }
+  if (precheck) {
+    const observedAt = Date.parse(legacy?.event_watermark?.max_created_at ?? '');
+    const count = legacyPrecheck?.failed_fulfillments?.count;
+    if (
+      !(observedAt >= Date.parse(legacyPrecheck?.generated_at ?? '')) ||
+      legacy?.postdelete?.correlated_succeeded_event_count !== 1 ||
+      legacy?.postdelete?.deletion_subject_id_valid !== true ||
+      legacy?.postdelete?.failed_fulfillment_exact_ids_existing !== count ||
+      legacy?.postdelete?.failed_fulfillment_exact_ids_scrubbed !== count
+    ) failed.push('HOLD_PAIR_P5_LEGACY_POSTCHECK_INVALID');
+  } else if (legacy?.event_watermark?.max_created_at !== null) {
+    failed.push('HOLD_PAIR_P5_LEGACY_PRECHECK_INVALID');
+  }
+  if (
+    legacy?.overall_predicate !== true || legacy.failed_flags?.length !== 0 ||
+    legacy.unknown_flags?.length !== 0 ||
+    legacy.scenario_mode !== (precheck ? 'INTEGRATED_PREVIEW_DELETION_CLOSURE' : 'PRE_DELETE_DEPLOYMENT_SUBJECT') ||
+    legacy.event_watermark?.correlated_user_deleted_count !== (precheck ? 1 : 0) ||
+    !SHA256_RE.test(legacy.unrelated_audited_surface?.digest_sha256 ?? '')
+  ) failed.push('HOLD_PAIR_P5_CORRELATION_OR_LEGACY_POSTCHECK');
+  if (!pairP5FixtureObservationMatches(observation.pair, precheck ? 0 : 1)) {
+    failed.push('HOLD_PAIR_P5_FIXTURE_CARDINALITY_OR_RELATIONSHIP');
+  }
+  if (precheck) {
+    const prior = validatePairP5DeletionObservation(precheck, bindingSha, subjectSha, legacyPrecheck);
+    if (!prior.ready || observation.precheck_sha256 !== prior.sha256 ||
+        observation.legacy_precheck_sha256 !== precheck.legacy_precheck_sha256 ||
+        observation.feature_head !== precheck.feature_head || observation.deployment_id !== precheck.deployment_id ||
+        observation.catalog_sha256 !== precheck.catalog_sha256) failed.push('HOLD_PAIR_P5_PRECHECK_DIGEST_MISMATCH');
+    if (
+      observation.pair?.unrelated_sha256 !== precheck.pair?.unrelated_sha256 ||
+      legacy?.unrelated_audited_surface?.digest_sha256 !== precheck.legacy?.unrelated_audited_surface?.digest_sha256
+    ) failed.push('HOLD_PAIR_P5_UNRELATED_DATA_CHANGED');
+  } else if (observation.precheck_sha256 !== null) failed.push('HOLD_PAIR_P5_PRECHECK_DIGEST_MISMATCH');
+  try { assertNoRawIdentityInSerialized(observation); } catch { failed.push('HOLD_RAW_IDENTITY_IN_EVIDENCE'); }
+  return { ready: failed.length === 0, failed_flags: failed, sha256: failed.length ? null : canonicalSha256(observation) };
+}
+
+/** Build a private SELECT package only. The historical SQL stays unchanged. */
+export function generatePairP5DeletionSqlPackage(
+  input: Parameters<typeof generatePreviewSqlPackage>[0] & {
+    sqlTemplate: string;
+    bindingSha256: string;
+    pairPrecheck?: PairP5BoundDeletionObservation;
+  },
+): string {
+  const subjectSha = sha256Hex(input.rawClerkUserId);
+  if (!SHA256_RE.test(input.bindingSha256) || !SHA256_RE.test(input.postapplyCatalogIdentity) ||
+      !/^[0-9a-f]{40}$/.test(input.finalPushedHead) || !/^dpl_[A-Za-z0-9]{8,}$/.test(input.deploymentIdentity)) {
+    throw new Error('HOLD_PAIR_P5_OBSERVATION_BINDING');
+  }
+  if (input.mode === 'INTEGRATED_PREVIEW_DELETION_CLOSURE') {
+    const precheck = input.pairPrecheck;
+    const legacy = input.precheckEvidence;
+    if (
+      !precheck || !legacy || !validatePairP5DeletionObservation(precheck, input.bindingSha256, subjectSha, legacy).ready ||
+      validatePrecheckEvidence(legacy).sha256 !== precheck.legacy_precheck_sha256 ||
+      precheck.feature_head !== input.finalPushedHead || precheck.deployment_id !== input.deploymentIdentity ||
+      precheck.catalog_sha256 !== input.postapplyCatalogIdentity ||
+      legacy.final_pushed_head !== input.finalPushedHead || legacy.deployment_identity !== input.deploymentIdentity ||
+      legacy.migration_identity !== input.migrationIdentity || legacy.migration_sha256 !== input.migrationSha256 ||
+      legacy.postapply_catalog_identity !== input.postapplyCatalogIdentity
+    ) throw new Error('HOLD_PAIR_P5_PRECHECK_DIGEST_MISMATCH');
+  } else if (input.mode !== 'PRE_DELETE_DEPLOYMENT_SUBJECT' || input.pairPrecheck || input.precheckEvidence) {
+    throw new Error('HOLD_PAIR_P5_OBSERVATION_MODE');
+  }
+  return generatePreviewSqlPackage({
+    ...input,
+    sqlTemplate: buildPairP5DeletionObservationSql(input.sqlTemplate),
+  }).replace(/^BEGIN;/u, 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;\nSET LOCAL search_path = pg_catalog, extensions;');
+}
