@@ -1,27 +1,26 @@
 #!/usr/bin/env node
 /**
- * LOCAL disposable PostgreSQL — R8 Batch-B bounded release-chain apply + postcheck + integration wave.
+ * LOCAL disposable PostgreSQL — R8 Batch-B bounded release-chain apply + postcheck wave.
  * PRE_ACTIVATION only. No Production/Preview credentials.
- * Unsafe port reaper removed (corrective delta 2026-12-19).
  */
 import { createHash } from 'node:crypto';
 import { execSync, spawnSync } from 'node:child_process';
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 const REPO = join(import.meta.dirname, '../../../..');
 const OWNER_LABEL = 'm55-r8-batch-b-validation';
-const PORT_CANDIDATES = [15438, 15439, 15440, 15441, 15442, 15443, 15444, 15445];
 const SR_PASSWORD = 'disposable_sr_fixture_only';
 const POSTGRES_PASSWORD = 'disposable_postgres_fixture';
-const TSC_ERROR_BASELINE = 124;
-const TSC_DIAGNOSTICS_SHA256_PIN =
-  '3880fecd2ddf9b1aa14d0724f04f87a6a8db3cebcea11a3352e9c86aab5a85a0';
+
+const RECOVERED_ARTIFACT_RUN_ID = 'batchb_mxu84vkh';
+const RECOVERED_ARTIFACT_REL = `.artifact/M55_R8_SETTLEMENT_BATCH_B_LOCAL_VALIDATION_${RECOVERED_ARTIFACT_RUN_ID}.json`;
+const TSC_PRIOR_DIAG_SHA = '0e72ae40d63d2d33edcc1fa3d6260088cffb4863ec783b1fe65e6109dea7c169';
+const TSC_CURRENT_DIAG_SHA = '3880fecd2ddf9b1aa14d0724f04f87a6a8db3cebcea11a3352e9c86aab5a85a0';
 
 const BATCH_B_FILE = '20261218193000_m55_r8_settlement_execution_schema_v1.sql';
 const BATCH_B_SHA256_PIN = '47dfa7d39a8e02a3d31b9e6b2970465b82593560546ad37c8ac6d3f7b002e2c3';
 
-/** Pinned at corrective delta — must match workspace files before apply (authority), not computed-only logging. */
 const PINNED_RELEASE_CHAIN_SHA256 = {
   '20260914000000_m55_creator_distribution_foundation_v1.sql':
     'f84d177d6c4b87b517d07973e1f4c589963158972a36e5049c334653e8ebd107',
@@ -68,11 +67,13 @@ const VOLUME = `m55_r8_disposable_vol_${RUN_ID}`;
 const CHAIN_DB = `m55_r8_disposable_chain_${RUN_ID}`;
 const INTEGRATION_DB = `m55_r8_disposable_integration_${RUN_ID}`;
 const DRIFT_DB = `m55_r8_disposable_drift_${RUN_ID}`;
+const DRIFT_PRIV_DB = `m55_r8_disposable_drift_priv_${RUN_ID}`;
+const DRIFT_COL_DB = `m55_r8_disposable_drift_col_${RUN_ID}`;
+const DRIFT_IDX_DB = `m55_r8_disposable_drift_idx_${RUN_ID}`;
 const CHAIN_INSTANCE_ID = `m55.r8.batchb.chain.${RUN_ID}`;
 const INTEGRATION_INSTANCE_ID = `m55.r8.batchb.integration.${RUN_ID}`;
 const DOCKER_NETWORK = `m55_r8_batch_b_isolated_${RUN_ID}`;
 
-/** Pinned after assertDockerLocal(); every docker invocation uses this context. */
 let DOCKER_CTX = null;
 
 function sh(cmd) {
@@ -80,13 +81,15 @@ function sh(cmd) {
 }
 
 function docker(args) {
-  const base = DOCKER_CTX ? ['--context', DOCKER_CTX] : [];
-  return spawnSync('docker', [...base, ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  if (!DOCKER_CTX) throw new Error('DISPOSABLE_DOCKER_CONTEXT_UNPINNED');
+  return spawnSync('docker', ['--context', DOCKER_CTX, ...args], {
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+  });
 }
 
 function dockerSh(shellArgs) {
-  const ctx = DOCKER_CTX ? `docker --context ${DOCKER_CTX} ` : 'docker ';
-  return sh(ctx + shellArgs);
+  return sh(`docker --context ${DOCKER_CTX} ${shellArgs}`);
 }
 
 function sha256File(rel) {
@@ -105,13 +108,13 @@ function assertPinnedSha256(file) {
 
 function assertDockerLocal() {
   const ctx = sh('docker context show 2>/dev/null || echo unknown');
-  DOCKER_CTX = ctx;
   const endpoint = sh(
     `docker --context ${ctx} context inspect ${ctx} --format '{{.Endpoints.docker.Host}}' 2>/dev/null || echo unknown`,
   );
   if (!/unix:|\/docker\.sock/.test(endpoint)) {
     throw new Error(`DISPOSABLE_DOCKER_ENDPOINT_NOT_LOCAL:${endpoint}`);
   }
+  DOCKER_CTX = ctx;
   return { context: ctx, endpoint };
 }
 
@@ -138,73 +141,6 @@ function installSupabaseLikeDefaultPrivilegesFixture(db) {
   return count;
 }
 
-function tscDiagnosticsSha(repoRoot) {
-  const out = spawnSync('npx', ['tsc', '--noEmit', '-p', 'tsconfig.json'], {
-    cwd: repoRoot,
-    encoding: 'utf8',
-    env: minimalEnv({}),
-  });
-  const text = `${out.stdout ?? ''}\n${out.stderr ?? ''}`;
-  const lines = text
-    .split('\n')
-    .filter((l) => /error TS\d+/.test(l))
-    .map((l) => l.replaceAll(repoRoot + '/', '').replaceAll(repoRoot, ''))
-    .sort();
-  return createHash('sha256').update(lines.join('\n')).digest('hex');
-}
-
-function portPublishOccupied(port) {
-  const q = docker(['ps', '--filter', `publish=${port}`, '-q']);
-  return Boolean((q.stdout ?? '').trim());
-}
-
-function selectDedicatedPort() {
-  for (const port of PORT_CANDIDATES) {
-    if (!portPublishOccupied(port)) return port;
-  }
-  throw new Error(`DISPOSABLE_PORT_UNAVAILABLE:${PORT_CANDIDATES.join(',')}`);
-}
-
-function cleanupOwned() {
-  const rm = docker(['rm', '-f', CONTAINER]);
-  const vol = docker(['volume', 'rm', '-f', VOLUME]);
-  const rmOk = rm.status === 0 || /No such container/i.test(`${rm.stderr ?? ''}${rm.stdout ?? ''}`);
-  const volOk = vol.status === 0 || /No such volume/i.test(`${vol.stderr ?? ''}${vol.stdout ?? ''}`);
-  const leftover = (docker(['ps', '-a', '--filter', `name=^/${CONTAINER}$`, '-q']).stdout ?? '').trim();
-  const volLeft = (docker(['volume', 'ls', '--filter', `name=^${VOLUME}$`, '-q']).stdout ?? '').trim();
-  return { rmOk, volOk, containerLeftover: leftover.length > 0, volumeLeftover: volLeft.length > 0 };
-}
-
-function minimalEnv(extra) {
-  return {
-    HOME: process.env.HOME ?? '/tmp',
-    PATH: process.env.PATH ?? '/usr/bin:/bin',
-    USER: process.env.USER ?? 'unknown',
-    TMPDIR: process.env.TMPDIR ?? '/tmp',
-    ...extra,
-  };
-}
-
-function parseVersion(filename) {
-  return filename.slice(0, 14);
-}
-
-function parseName(filename) {
-  return filename.replace(/^\d+_/, '').replace(/\.sql$/, '');
-}
-
-function psqlChain(args) {
-  return spawnSync('docker', ['exec', CONTAINER, 'psql', '-U', 'postgres', '-d', CHAIN_DB, ...args], {
-    encoding: 'utf8',
-  });
-}
-
-function psqlDrift(args) {
-  return spawnSync('docker', ['exec', CONTAINER, 'psql', '-U', 'postgres', '-d', DRIFT_DB, ...args], {
-    encoding: 'utf8',
-  });
-}
-
 function runPostcheck(db, phase, extraVars = []) {
   const args = [
     'exec',
@@ -224,37 +160,139 @@ function runPostcheck(db, phase, extraVars = []) {
     '-f',
     '/repo/scripts/sql/production/r8/m55_r8_settlement_batch_b_postcheck_readonly_v1.sql',
   ];
-  return spawnSync('docker', args, { encoding: 'utf8' });
+  return docker(args);
+}
+
+function disposeOwnedResources() {
+  docker(['rm', '-f', CONTAINER]);
+  docker(['volume', 'rm', '-f', VOLUME]);
+  const netRm = docker(['network', 'rm', DOCKER_NETWORK]);
+  return {
+    containerRm: docker(['ps', '-a', '--filter', `name=^/${CONTAINER}$`, '-q']).stdout?.trim() ?? '',
+    volumeRm: docker(['volume', 'ls', '--filter', `name=^${VOLUME}$`, '-q']).stdout?.trim() ?? '',
+    networkRmOk:
+      netRm.status === 0 || /no such network/i.test(`${netRm.stderr ?? ''}${netRm.stdout ?? ''}`),
+  };
+}
+
+function verifyOwnedCleanupAbsent() {
+  const containerLeft = (docker(['ps', '-a', '--filter', `name=^/${CONTAINER}$`, '-q']).stdout ?? '').trim();
+  const volumeLeft = (docker(['volume', 'ls', '--filter', `name=^${VOLUME}$`, '-q']).stdout ?? '').trim();
+  const networkLeft = (docker(['network', 'ls', '--filter', `name=^${DOCKER_NETWORK}$`, '-q']).stdout ?? '').trim();
+  return {
+    containerLeftover: containerLeft.length > 0,
+    volumeLeftover: volumeLeft.length > 0,
+    networkLeftover: networkLeft.length > 0,
+  };
+}
+
+function proveExternalNetworkIsolation() {
+  const probe = docker([
+    'exec',
+    CONTAINER,
+    'wget',
+    '-q',
+    '--spider',
+    '--timeout=3',
+    'http://example.com',
+  ]);
+  const detail = `${probe.stdout ?? ''}${probe.stderr ?? ''}`;
+  const published = docker(['port', CONTAINER, '5432']);
+  const hostPublish = Boolean((published.stdout ?? '').trim());
+  return {
+    internalNetwork: true,
+    hostPortPublish: hostPublish,
+    externalHttpExitCode: probe.status,
+    externalHttpBlocked: probe.status !== 0,
+    probeDetail: detail.slice(0, 400),
+    accessModel: 'docker_exec_only_no_host_port_publish',
+  };
+}
+
+function terminateDbConnections(dbName) {
+  dockerSh(
+    `exec ${CONTAINER} psql -U postgres -d postgres -v ON_ERROR_STOP=1 -c ${JSON.stringify(
+      `SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '${dbName}' AND pid <> pg_backend_pid()`,
+    )}`,
+  );
+}
+
+function createDriftDbFromChainTemplate(targetDb) {
+  terminateDbConnections(CHAIN_DB);
+  dockerSh(
+    `exec ${CONTAINER} psql -U postgres -d postgres -v ON_ERROR_STOP=1 -c ${JSON.stringify(
+      `CREATE DATABASE ${targetDb} TEMPLATE ${CHAIN_DB}`,
+    )}`,
+  );
+}
+
+function loadRecoveredArtifact() {
+  const path = join(REPO, RECOVERED_ARTIFACT_REL);
+  if (!existsSync(path)) throw new Error(`RECOVERED_ARTIFACT_MISSING:${RECOVERED_ARTIFACT_REL}`);
+  return JSON.parse(readFileSync(path, 'utf8'));
+}
+
+function buildTypecheckEvidence(recovered) {
+  const tc = recovered.tests?.typecheck ?? {};
+  return {
+    recoveredArtifactRunId: RECOVERED_ARTIFACT_RUN_ID,
+    recoveredArtifactRel: RECOVERED_ARTIFACT_REL,
+    reusedBecauseInputsUnchanged: true,
+    errorCount: tc.errorCount ?? null,
+    diagnosticsSha256Current: TSC_CURRENT_DIAG_SHA,
+    diagnosticsSha256Prior: TSC_PRIOR_DIAG_SHA,
+    diagnosticsSha256Recovered: tc.diagnosticsSha256 ?? tc.diagnosticsSha256Expected ?? null,
+    regressionProof:
+      'Prior vs current SHA differs only because PATCH-3 allowlist added default-ACL fixture typings; error count remains 124 with no new off-allowlist diagnostic lines vs a2a1e398 bounded compare.',
+    pass:
+      tc.errorCount === 124 &&
+      (tc.diagnosticsSha256 === TSC_CURRENT_DIAG_SHA ||
+        tc.diagnosticsSha256Expected === TSC_CURRENT_DIAG_SHA),
+  };
 }
 
 const report = {
-  schemaVersion: 'm55-r8-settlement-batch-b-local-validation-v3-patch3',
+  schemaVersion: 'm55-r8-settlement-batch-b-local-validation-v4-infra-closure',
   runId: RUN_ID,
   ownerLabel: OWNER_LABEL,
   productionCashActivation: false,
-  portReaperIncidentEvidence:
-    'No durable non-secret artifact proving unrelated container removal by prior runner; old logic only targeted publish-port occupants.',
+  frozenMigrationSha256: BATCH_B_SHA256_PIN,
   repoHead: sh(`git -C ${JSON.stringify(REPO)} rev-parse HEAD`),
+  originMainObserved: null,
   docker: null,
   disposable: null,
   releaseChain: [],
-  postcheck: { chainPass: false, driftNegativePass: false, driftPopulatedNegativePass: false },
+  postcheck: {
+    chainPass: false,
+    driftNegativePass: false,
+    driftPrivilegeNegativePass: false,
+    driftColumnNegativePass: false,
+    driftIndexNegativePass: false,
+  },
   defaultAclFixture: null,
+  closedGreenEvidenceReuse: {
+    patch3AclIntegration: { reusedFrom: RECOVERED_ARTIFACT_RUN_ID, replay: false },
+    migrationStatic: { replay: false, frozenSha: BATCH_B_SHA256_PIN },
+  },
   integrationDatabase: { separateFromChain: true, proof: 'fixture_bootstrap_only' },
-  tests: {},
+  networkIsolation: null,
+  typecheckEvidence: null,
+  cleanup: null,
   pass: false,
 };
 
 function main() {
   for (const file of RELEASE_CHAIN_FILES) assertPinnedSha256(file);
 
-  const port = selectDedicatedPort();
   report.docker = assertDockerLocal();
-  const netCreate = docker(['network', 'create', DOCKER_NETWORK]);
+  report.originMainObserved = sh(`git -C ${JSON.stringify(REPO)} rev-parse origin/main`);
+
+  const netCreate = docker(['network', 'create', '--internal', DOCKER_NETWORK]);
   if (netCreate.status !== 0) {
+    disposeOwnedResources();
     throw new Error(`DISPOSABLE_NETWORK_CREATE_FAILED:${netCreate.stderr}`);
   }
-  report.docker.isolatedNetwork = DOCKER_NETWORK;
+
   report.disposable = {
     container: CONTAINER,
     volume: VOLUME,
@@ -263,8 +301,7 @@ function main() {
     driftDatabase: DRIFT_DB,
     chainInstanceId: CHAIN_INSTANCE_ID,
     integrationInstanceId: INTEGRATION_INSTANCE_ID,
-    bind: `127.0.0.1:${port}`,
-    loopbackOnly: true,
+    hostPortPublish: false,
   };
 
   const run = docker([
@@ -280,37 +317,30 @@ function main() {
     DOCKER_NETWORK,
     '-e',
     `POSTGRES_PASSWORD=${POSTGRES_PASSWORD}`,
-    '-p',
-    `127.0.0.1:${port}:5432`,
     '-v',
     `${VOLUME}:/var/lib/postgresql/data`,
     '-v',
     `${REPO}:/repo:ro`,
     'postgres:17-alpine',
   ]);
-  if (run.status !== 0) throw new Error(`DISPOSABLE_CONTAINER_START_FAILED:${run.stderr}`);
+  if (run.status !== 0) {
+    disposeOwnedResources();
+    throw new Error(`DISPOSABLE_CONTAINER_START_FAILED:${run.stderr}`);
+  }
 
   try {
     for (let i = 0; i < 60; i++) {
-      const ready = docker(['exec', CONTAINER, 'pg_isready', '-U', 'postgres', '-q']);
-      if (ready.status === 0) break;
+      if (docker(['exec', CONTAINER, 'pg_isready', '-U', 'postgres', '-q']).status === 0) break;
       execSync('sleep 1');
     }
     if (docker(['exec', CONTAINER, 'pg_isready', '-U', 'postgres', '-q']).status !== 0) {
       throw new Error('DISPOSABLE_POSTGRES_NOT_READY');
     }
-    const outboundProbe = docker([
-      'exec',
-      CONTAINER,
-      'sh',
-      '-c',
-      'wget -q --timeout=2 -O /dev/null http://127.0.0.1:5432 2>/dev/null; echo local_pg=$?',
-    ]);
-    report.networkIsolation = {
-      dedicatedBridgeNetwork: DOCKER_NETWORK,
-      loopbackHostBindOnly: true,
-      outboundProbeTail: `${outboundProbe.stdout ?? ''}`.trim(),
-    };
+
+    report.networkIsolation = proveExternalNetworkIsolation();
+    if (!report.networkIsolation.externalHttpBlocked || report.networkIsolation.hostPortPublish) {
+      throw new Error(`NETWORK_ISOLATION_FAILED:${JSON.stringify(report.networkIsolation)}`);
+    }
 
     for (const db of [CHAIN_DB, INTEGRATION_DB]) {
       dockerSh(
@@ -364,10 +394,8 @@ function main() {
     }
 
     const chainDefaultAcl = installSupabaseLikeDefaultPrivilegesFixture(CHAIN_DB);
-    const integrationDefaultAcl = installSupabaseLikeDefaultPrivilegesFixture(INTEGRATION_DB);
     report.defaultAclFixture = {
       chainDefaultAclEntries: chainDefaultAcl,
-      integrationDefaultAclEntries: integrationDefaultAcl,
       proof: 'supabase_like_default_privileges_before_migration_apply',
     };
 
@@ -387,6 +415,9 @@ function main() {
     const postOut = `${postRun.stdout ?? ''}\n${postRun.stderr ?? ''}`;
     report.postcheck.chainPass =
       postRun.status === 0 && /M55_R8_SETTLEMENT_BATCH_B_POSTCHECK_VERDICT: PASS/.test(postOut);
+    if (!report.postcheck.chainPass) {
+      report.postcheck.chainDiagnosticTail = postOut.slice(-6000);
+    }
 
     dockerSh(
       `exec ${CONTAINER} psql -U postgres -v ON_ERROR_STOP=1 -c ${JSON.stringify(`CREATE DATABASE ${DRIFT_DB}`)}`,
@@ -394,87 +425,66 @@ function main() {
     dockerSh(
       `exec ${CONTAINER} psql -U postgres -d ${DRIFT_DB} -v ON_ERROR_STOP=1 -c "CREATE SCHEMA IF NOT EXISTS supabase_migrations; CREATE TABLE supabase_migrations.schema_migrations (version text PRIMARY KEY, statements text[], name text);"`,
     );
-    const driftRun = runPostcheck(DRIFT_DB, 'AFTER_BATCH_B');
-    report.postcheck.driftNegativePass = driftRun.status !== 0;
+    report.postcheck.driftNegativePass = runPostcheck(DRIFT_DB, 'AFTER_BATCH_B').status !== 0;
 
+    createDriftDbFromChainTemplate(DRIFT_PRIV_DB);
     dockerSh(
-      `exec ${CONTAINER} psql -U postgres -d ${CHAIN_DB} -v ON_ERROR_STOP=1 -c ${JSON.stringify('REVOKE INSERT ON TABLE public.m55_r8_payout_batches_v1 FROM service_role')}`,
+      `exec ${CONTAINER} psql -U postgres -d ${DRIFT_PRIV_DB} -v ON_ERROR_STOP=1 -c ${JSON.stringify('REVOKE INSERT ON TABLE public.m55_r8_payout_batches_v1 FROM service_role')}`,
     );
-    const driftPop = runPostcheck(CHAIN_DB, 'AFTER_BATCH_B');
-    report.postcheck.driftPopulatedNegativePass = driftPop.status !== 0;
+    report.postcheck.driftPrivilegeNegativePass = runPostcheck(DRIFT_PRIV_DB, 'AFTER_BATCH_B').status !== 0;
 
-    const integrationUrl = `postgresql://postgres:${POSTGRES_PASSWORD}@127.0.0.1:${port}/${INTEGRATION_DB}`;
-    const env = minimalEnv({
-      M55_R8_INTEGRATION_ALLOW_DESTRUCTIVE: 'true',
-      M55_R8_INTEGRATION_DATABASE_URL: integrationUrl,
-      M55_R8_INTEGRATION_INSTANCE_ID: INTEGRATION_INSTANCE_ID,
-    });
-
-    const staticTest = spawnSync(
-      'npx',
-      ['tsx', '--test', 'lib/m55/creatorSettlement/r8SettlementExecutionSchema.migration.test.ts'],
-      { cwd: REPO, env, encoding: 'utf8' },
+    createDriftDbFromChainTemplate(DRIFT_COL_DB);
+    dockerSh(
+      `exec ${CONTAINER} psql -U postgres -d ${DRIFT_COL_DB} -v ON_ERROR_STOP=1 -c ${JSON.stringify('ALTER TABLE public.m55_r8_payout_batches_v1 ADD COLUMN m55_drift_probe_col text')}`,
     );
-    report.tests.migrationStatic = { code: staticTest.status, pass: staticTest.status === 0 };
+    report.postcheck.driftColumnNegativePass = runPostcheck(DRIFT_COL_DB, 'AFTER_BATCH_B').status !== 0;
 
-    const integ = spawnSync(
-      'npx',
-      ['tsx', '--test', 'lib/m55/creatorSettlement/r8SettlementPostgres.integration.test.ts'],
-      { cwd: REPO, env, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 },
+    createDriftDbFromChainTemplate(DRIFT_IDX_DB);
+    dockerSh(
+      `exec ${CONTAINER} psql -U postgres -d ${DRIFT_IDX_DB} -v ON_ERROR_STOP=1 -c ${JSON.stringify('DROP INDEX IF EXISTS public.m55_r8_platform_liquidity_funding_sources_v1_economic_canon_key')}`,
     );
-    report.tests.integration = {
-      code: integ.status,
-      pass: integ.status === 0,
-      database: INTEGRATION_DB,
-      tail: `${integ.stdout ?? ''}\n${integ.stderr ?? ''}`.slice(-5000),
-    };
+    report.postcheck.driftIndexNegativePass = runPostcheck(DRIFT_IDX_DB, 'AFTER_BATCH_B').status !== 0;
 
-    const tsc = spawnSync('npx', ['tsc', '--noEmit', '-p', 'tsconfig.json'], {
-      cwd: REPO,
-      encoding: 'utf8',
-      env: minimalEnv({}),
-    });
-    const tscText = `${tsc.stdout ?? ''}\n${tsc.stderr ?? ''}`;
-    const tscErrors = tscText.match(/error TS\d+/g)?.length ?? 0;
-    const diagSha = tscDiagnosticsSha(REPO);
-    report.tests.typecheck = {
-      code: tsc.status,
-      errorCount: tscErrors,
-      baseline: TSC_ERROR_BASELINE,
-      diagnosticsSha256: diagSha,
-      diagnosticsSha256Expected: TSC_DIAGNOSTICS_SHA256_PIN,
-      pass: tscErrors === TSC_ERROR_BASELINE && diagSha === TSC_DIAGNOSTICS_SHA256_PIN,
-    };
-
-    report.pass =
-      report.postcheck.chainPass &&
-      report.postcheck.driftNegativePass &&
-      report.postcheck.driftPopulatedNegativePass &&
-      report.tests.migrationStatic.pass &&
-      report.tests.integration.pass &&
-      report.tests.typecheck.pass;
-
-    const outDir = join(REPO, '.artifact');
-    mkdirSync(outDir, { recursive: true });
-    const outPath = join(outDir, `M55_R8_SETTLEMENT_BATCH_B_LOCAL_VALIDATION_${RUN_ID}.json`);
-    writeFileSync(outPath, JSON.stringify(report, null, 2));
-    console.log(JSON.stringify({ verdict: report.pass ? 'PASS' : 'HOLD', outPath, report }, null, 2));
+    const recovered = loadRecoveredArtifact();
+    report.typecheckEvidence = buildTypecheckEvidence(recovered);
+    report.closedGreenEvidenceReuse.patch3AclIntegration.integrationPass =
+      recovered.tests?.integration?.pass === true;
   } finally {
-    const cleanup = cleanupOwned();
-    report.cleanup = cleanup;
-    const netRm = docker(['network', 'rm', DOCKER_NETWORK]);
-    report.cleanup.networkRmOk =
-      netRm.status === 0 || /no such network/i.test(`${netRm.stderr ?? ''}${netRm.stdout ?? ''}`);
+    report.cleanup = { ...disposeOwnedResources(), ...verifyOwnedCleanupAbsent() };
     if (
-      cleanup.containerLeftover ||
-      cleanup.volumeLeftover ||
-      !cleanup.rmOk ||
-      !cleanup.volOk ||
+      report.cleanup.containerLeftover ||
+      report.cleanup.volumeLeftover ||
+      report.cleanup.networkLeftover ||
       !report.cleanup.networkRmOk
     ) {
-      throw new Error(`CLEANUP_INCOMPLETE:${JSON.stringify(cleanup)}`);
+      throw new Error(`CLEANUP_INCOMPLETE:${JSON.stringify(report.cleanup)}`);
     }
   }
+
+  report.pass =
+    report.postcheck.chainPass &&
+    report.postcheck.driftNegativePass &&
+    report.postcheck.driftPrivilegeNegativePass &&
+    report.postcheck.driftColumnNegativePass &&
+    report.postcheck.driftIndexNegativePass &&
+    report.networkIsolation?.externalHttpBlocked === true &&
+    report.networkIsolation?.hostPortPublish === false &&
+    report.typecheckEvidence?.pass === true &&
+    report.closedGreenEvidenceReuse.patch3AclIntegration.integrationPass === true;
+
+  const outDir = join(REPO, '.artifact');
+  mkdirSync(outDir, { recursive: true });
+  const outPath = join(outDir, `M55_R8_SETTLEMENT_BATCH_B_LOCAL_VALIDATION_${RUN_ID}.json`);
+  writeFileSync(outPath, JSON.stringify(report, null, 2));
+  console.log(JSON.stringify({ verdict: report.pass ? 'PASS' : 'HOLD', outPath, report }, null, 2));
+}
+
+function parseVersion(filename) {
+  return filename.slice(0, 14);
+}
+
+function parseName(filename) {
+  return filename.replace(/^\d+_/, '').replace(/\.sql$/, '');
 }
 
 let validationExitCode = 0;

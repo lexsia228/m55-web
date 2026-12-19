@@ -149,48 +149,189 @@ BEGIN
   END IF;
 END $columns$;
 
--- Frozen column types / nullability (canonical migration contract; not live-catalog derived).
-DO $col_types$
+-- Full frozen column contract (canonical migration 20261218193000; not catalog-derived).
+DO $col_contract$
 DECLARE
   rec record;
+  v_len int;
 BEGIN
   FOR rec IN
     SELECT * FROM (VALUES
-      ('m55_r8_payout_batches_v1', 'batch_id', 'uuid', 'NO'),
-      ('m55_r8_payout_batches_v1', 'creator_economic_identity_id', 'uuid', 'NO'),
-      ('m55_r8_payout_batches_v1', 'cutoff_at', 'timestamp with time zone', 'NO'),
-      ('m55_r8_payout_batches_v1', 'idempotency_key', 'text', 'NO'),
-      ('m55_r8_payout_batches_v1', 'locked_at', 'timestamp with time zone', 'NO'),
-      ('m55_r8_payout_batches_v1', 'instruction_id', 'uuid', 'NO'),
-      ('m55_r8_payout_batches_v1', 'applicable_legal_due_at', 'timestamp with time zone', 'YES'),
-      ('m55_r8_payout_instructions_v1', 'instruction_id', 'uuid', 'NO'),
-      ('m55_r8_payout_instructions_v1', 'mode', 'text', 'NO'),
-      ('m55_r8_payout_instructions_v1', 'settlement_payable_jpy', 'bigint', 'NO'),
-      ('m55_r8_payout_instructions_v1', 'net_payout_jpy', 'bigint', 'NO'),
-      ('m55_r8_payout_instructions_v1', 'payout_due_reliable', 'boolean', 'NO'),
-      ('m55_r8_payout_batch_lines_v1', 'commission_event_id', 'uuid', 'NO'),
-      ('m55_r8_payout_batch_lines_v1', 'allocated_gross_commission_jpy', 'bigint', 'NO'),
-      ('m55_r8_platform_liquidity_funding_sources_v1', 'proof_kind', 'text', 'NO'),
-      ('m55_r8_platform_liquidity_funding_sources_v1', 'economic_canon_key', 'text', 'NO'),
-      ('m55_r8_platform_liquidity_coverage_v1', 'available_jpy', 'bigint', 'NO'),
-      ('m55_r8_platform_liquidity_coverage_v1', 'coverage_ratio_bps', 'integer', 'NO'),
-      ('m55_r8_platform_liquidity_reservations_v1', 'reserved_net_jpy', 'bigint', 'NO'),
-      ('m55_r8_japanese_bank_calendar_days_v1', 'classification', 'text', 'NO')
-    ) AS t(rel, col, dtype, nullable)
+      ('m55_r8_payout_batches_v1', 'batch_id', 'uuid', 'NO', null::int),
+      ('m55_r8_payout_batches_v1', 'creator_economic_identity_id', 'uuid', 'NO', null::int),
+      ('m55_r8_payout_batches_v1', 'cutoff_at', 'timestamp with time zone', 'NO', null::int),
+      ('m55_r8_payout_batches_v1', 'idempotency_key', 'text', 'NO', null::int),
+      ('m55_r8_payout_batches_v1', 'locked_at', 'timestamp with time zone', 'NO', null::int),
+      ('m55_r8_payout_batches_v1', 'instruction_id', 'uuid', 'NO', null::int),
+      ('m55_r8_payout_batches_v1', 'applicable_legal_due_at', 'timestamp with time zone', 'YES', null::int),
+      ('m55_r8_payout_instructions_v1', 'instruction_id', 'uuid', 'NO', null::int),
+      ('m55_r8_payout_instructions_v1', 'batch_id', 'uuid', 'NO', null::int),
+      ('m55_r8_payout_instructions_v1', 'creator_economic_identity_id', 'uuid', 'NO', null::int),
+      ('m55_r8_payout_instructions_v1', 'mode', 'text', 'NO', null::int),
+      ('m55_r8_payout_instructions_v1', 'payout_due_at', 'timestamp with time zone', 'NO', null::int),
+      ('m55_r8_payout_instructions_v1', 'settlement_payable_jpy', 'bigint', 'NO', null::int),
+      ('m55_r8_payout_instructions_v1', 'payout_processing_fee_jpy', 'bigint', 'NO', null::int),
+      ('m55_r8_payout_instructions_v1', 'payout_fee_policy_version', 'text', 'NO', null::int),
+      ('m55_r8_payout_instructions_v1', 'withholding_jpy', 'bigint', 'NO', null::int),
+      ('m55_r8_payout_instructions_v1', 'net_payout_jpy', 'bigint', 'NO', null::int),
+      ('m55_r8_payout_instructions_v1', 'parent_instruction_id', 'uuid', 'YES', null::int),
+      ('m55_r8_payout_instructions_v1', 'locked_at', 'timestamp with time zone', 'NO', null::int),
+      ('m55_r8_payout_instructions_v1', 'payout_due_reliable', 'boolean', 'NO', null::int),
+      ('m55_r8_payout_batch_lines_v1', 'commission_event_id', 'uuid', 'NO', null::int),
+      ('m55_r8_payout_batch_lines_v1', 'instruction_id', 'uuid', 'NO', null::int),
+      ('m55_r8_payout_batch_lines_v1', 'allocated_gross_commission_jpy', 'bigint', 'NO', null::int),
+      ('m55_r8_payout_fee_charges_v1', 'fee_charge_id', 'uuid', 'NO', null::int),
+      ('m55_r8_payout_fee_charges_v1', 'instruction_id', 'uuid', 'NO', null::int),
+      ('m55_r8_payout_fee_charges_v1', 'fee_jpy', 'bigint', 'NO', null::int),
+      ('m55_r8_payout_fee_charges_v1', 'fee_policy_version', 'text', 'NO', null::int),
+      ('m55_r8_payout_fee_charges_v1', 'idempotency_key', 'text', 'NO', null::int),
+      ('m55_r8_payout_attempts_v1', 'attempt_id', 'uuid', 'NO', null::int),
+      ('m55_r8_payout_attempts_v1', 'instruction_id', 'uuid', 'NO', null::int),
+      ('m55_r8_payout_attempts_v1', 'attempt_number', 'integer', 'NO', null::int),
+      ('m55_r8_payout_attempts_v1', 'status', 'text', 'NO', null::int),
+      ('m55_r8_payout_attempts_v1', 'idempotency_key', 'text', 'NO', null::int),
+      ('m55_r8_payout_attempts_v1', 'parent_attempt_id', 'uuid', 'YES', null::int),
+      ('m55_r8_provider_settlement_events_v1', 'provider_event_id', 'uuid', 'NO', null::int),
+      ('m55_r8_provider_settlement_events_v1', 'creator_economic_identity_id', 'uuid', 'NO', null::int),
+      ('m55_r8_provider_settlement_events_v1', 'stripe_event_id', 'text', 'NO', null::int),
+      ('m55_r8_provider_settlement_events_v1', 'event_type', 'text', 'NO', null::int),
+      ('m55_r8_provider_settlement_events_v1', 'idempotency_key', 'text', 'NO', null::int),
+      ('m55_r8_provider_settlement_events_v1', 'normalized_at', 'timestamp with time zone', 'NO', null::int),
+      ('m55_r8_provider_settlement_events_v1', 'payload_redacted', 'jsonb', 'NO', null::int),
+      ('m55_r8_platform_liquidity_funding_sources_v1', 'funding_source_id', 'uuid', 'NO', null::int),
+      ('m55_r8_platform_liquidity_funding_sources_v1', 'proof_kind', 'text', 'NO', null::int),
+      ('m55_r8_platform_liquidity_funding_sources_v1', 'verified_evidence_digest', 'text', 'NO', null::int),
+      ('m55_r8_platform_liquidity_funding_sources_v1', 'stripe_platform_scope_ref', 'text', 'NO', null::int),
+      ('m55_r8_platform_liquidity_funding_sources_v1', 'balance_currency_code', 'character', 'NO', 3),
+      ('m55_r8_platform_liquidity_funding_sources_v1', 'balance_segment', 'text', 'NO', null::int),
+      ('m55_r8_platform_liquidity_funding_sources_v1', 'economic_canon_key', 'text', 'NO', null::int),
+      ('m55_r8_platform_liquidity_funding_sources_v1', 'created_at', 'timestamp with time zone', 'NO', null::int),
+      ('m55_r8_platform_liquidity_coverage_v1', 'coverage_snapshot_id', 'uuid', 'NO', null::int),
+      ('m55_r8_platform_liquidity_coverage_v1', 'funding_source_id', 'uuid', 'NO', null::int),
+      ('m55_r8_platform_liquidity_coverage_v1', 'observed_at', 'timestamp with time zone', 'NO', null::int),
+      ('m55_r8_platform_liquidity_coverage_v1', 'available_jpy', 'bigint', 'NO', null::int),
+      ('m55_r8_platform_liquidity_coverage_v1', 'coverage_ratio_bps', 'integer', 'NO', null::int),
+      ('m55_r8_platform_liquidity_coverage_v1', 'source_label', 'text', 'NO', null::int),
+      ('m55_r8_platform_liquidity_coverage_v1', 'proof_kind', 'text', 'NO', null::int),
+      ('m55_r8_platform_liquidity_reservations_v1', 'reservation_id', 'uuid', 'NO', null::int),
+      ('m55_r8_platform_liquidity_reservations_v1', 'batch_id', 'uuid', 'NO', null::int),
+      ('m55_r8_platform_liquidity_reservations_v1', 'coverage_snapshot_id', 'uuid', 'NO', null::int),
+      ('m55_r8_platform_liquidity_reservations_v1', 'reserved_net_jpy', 'bigint', 'NO', null::int),
+      ('m55_r8_platform_liquidity_reservations_v1', 'created_at', 'timestamp with time zone', 'NO', null::int),
+      ('m55_r8_platform_liquidity_reservations_v1', 'released_at', 'timestamp with time zone', 'YES', null::int),
+      ('m55_r8_japanese_bank_calendar_days_v1', 'jst_year', 'integer', 'NO', null::int),
+      ('m55_r8_japanese_bank_calendar_days_v1', 'jst_month', 'integer', 'NO', null::int),
+      ('m55_r8_japanese_bank_calendar_days_v1', 'jst_day', 'integer', 'NO', null::int),
+      ('m55_r8_japanese_bank_calendar_days_v1', 'classification', 'text', 'NO', null::int)
+    ) AS t(rel, col, dtype, nullable, char_len)
   LOOP
-    IF NOT EXISTS (
-      SELECT 1 FROM information_schema.columns c
-       WHERE c.table_schema = 'public'
-         AND c.table_name = rec.rel
-         AND c.column_name = rec.col
-         AND c.data_type = rec.dtype
-         AND c.is_nullable = rec.nullable
-    ) THEN
-      RAISE EXCEPTION 'HOLD_COLUMN_TYPE: %.% expected % nullable=%',
-        rec.rel, rec.col, rec.dtype, rec.nullable;
+    SELECT c.character_maximum_length
+      INTO v_len
+      FROM information_schema.columns c
+     WHERE c.table_schema = 'public'
+       AND c.table_name = rec.rel
+       AND c.column_name = rec.col
+       AND c.data_type = rec.dtype
+       AND c.is_nullable = rec.nullable;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'HOLD_COLUMN_CONTRACT: %.% % nullable=%', rec.rel, rec.col, rec.dtype, rec.nullable;
+    END IF;
+    IF rec.char_len IS NOT NULL AND v_len IS DISTINCT FROM rec.char_len THEN
+      RAISE EXCEPTION 'HOLD_COLUMN_CHAR_LEN: %.%', rec.rel, rec.col;
     END IF;
   END LOOP;
-END $col_types$;
+END $col_contract$;
+
+-- Frozen column defaults (canonical migration).
+DO $col_defaults$
+BEGIN
+  IF (SELECT column_default FROM information_schema.columns
+       WHERE table_schema='public' AND table_name='m55_r8_payout_instructions_v1' AND column_name='payout_due_reliable')
+     NOT LIKE '%false%' THEN
+    RAISE EXCEPTION 'HOLD_DEFAULT_PAYOUT_DUE_RELIABLE';
+  END IF;
+  IF (SELECT column_default FROM information_schema.columns
+       WHERE table_schema='public' AND table_name='m55_r8_provider_settlement_events_v1' AND column_name='payload_redacted')
+     NOT LIKE '%{}%' THEN
+    RAISE EXCEPTION 'HOLD_DEFAULT_PAYLOAD_REDACTED';
+  END IF;
+  IF (SELECT column_default FROM information_schema.columns
+       WHERE table_schema='public' AND table_name='m55_r8_platform_liquidity_funding_sources_v1' AND column_name='balance_currency_code')
+     NOT LIKE '%JPY%' THEN
+    RAISE EXCEPTION 'HOLD_DEFAULT_BALANCE_CURRENCY';
+  END IF;
+  IF (SELECT column_default FROM information_schema.columns
+       WHERE table_schema='public' AND table_name='m55_r8_platform_liquidity_funding_sources_v1' AND column_name='balance_segment')
+     NOT LIKE '%AVAILABLE%' THEN
+    RAISE EXCEPTION 'HOLD_DEFAULT_BALANCE_SEGMENT';
+  END IF;
+  IF (SELECT column_default FROM information_schema.columns
+       WHERE table_schema='public' AND table_name='m55_r8_platform_liquidity_funding_sources_v1' AND column_name='created_at')
+     IS NULL
+     OR (SELECT column_default FROM information_schema.columns
+          WHERE table_schema='public' AND table_name='m55_r8_platform_liquidity_funding_sources_v1' AND column_name='created_at')
+        NOT LIKE '%now()%' THEN
+    RAISE EXCEPTION 'HOLD_DEFAULT_CREATED_AT';
+  END IF;
+END $col_defaults$;
+
+-- No unexpected columns on frozen Batch-B tables.
+DO $unexpected_cols$
+BEGIN
+  IF EXISTS (
+    SELECT 1
+      FROM information_schema.columns c
+     WHERE c.table_schema = 'public'
+       AND c.table_name IN (
+         'm55_r8_payout_batches_v1','m55_r8_payout_instructions_v1','m55_r8_payout_batch_lines_v1',
+         'm55_r8_payout_fee_charges_v1','m55_r8_payout_attempts_v1','m55_r8_provider_settlement_events_v1',
+         'm55_r8_platform_liquidity_funding_sources_v1','m55_r8_platform_liquidity_coverage_v1',
+         'm55_r8_platform_liquidity_reservations_v1','m55_r8_japanese_bank_calendar_days_v1'
+       )
+       AND NOT EXISTS (
+         SELECT 1 FROM (VALUES
+           ('m55_r8_payout_batches_v1','batch_id'),('m55_r8_payout_batches_v1','creator_economic_identity_id'),
+           ('m55_r8_payout_batches_v1','cutoff_at'),('m55_r8_payout_batches_v1','idempotency_key'),
+           ('m55_r8_payout_batches_v1','locked_at'),('m55_r8_payout_batches_v1','instruction_id'),
+           ('m55_r8_payout_batches_v1','applicable_legal_due_at'),
+           ('m55_r8_payout_instructions_v1','instruction_id'),('m55_r8_payout_instructions_v1','batch_id'),
+           ('m55_r8_payout_instructions_v1','creator_economic_identity_id'),('m55_r8_payout_instructions_v1','mode'),
+           ('m55_r8_payout_instructions_v1','payout_due_at'),('m55_r8_payout_instructions_v1','settlement_payable_jpy'),
+           ('m55_r8_payout_instructions_v1','payout_processing_fee_jpy'),('m55_r8_payout_instructions_v1','payout_fee_policy_version'),
+           ('m55_r8_payout_instructions_v1','withholding_jpy'),('m55_r8_payout_instructions_v1','net_payout_jpy'),
+           ('m55_r8_payout_instructions_v1','parent_instruction_id'),('m55_r8_payout_instructions_v1','locked_at'),
+           ('m55_r8_payout_instructions_v1','payout_due_reliable'),
+           ('m55_r8_payout_batch_lines_v1','commission_event_id'),('m55_r8_payout_batch_lines_v1','instruction_id'),
+           ('m55_r8_payout_batch_lines_v1','allocated_gross_commission_jpy'),
+           ('m55_r8_payout_fee_charges_v1','fee_charge_id'),('m55_r8_payout_fee_charges_v1','instruction_id'),
+           ('m55_r8_payout_fee_charges_v1','fee_jpy'),('m55_r8_payout_fee_charges_v1','fee_policy_version'),
+           ('m55_r8_payout_fee_charges_v1','idempotency_key'),
+           ('m55_r8_payout_attempts_v1','attempt_id'),('m55_r8_payout_attempts_v1','instruction_id'),
+           ('m55_r8_payout_attempts_v1','attempt_number'),('m55_r8_payout_attempts_v1','status'),
+           ('m55_r8_payout_attempts_v1','idempotency_key'),('m55_r8_payout_attempts_v1','parent_attempt_id'),
+           ('m55_r8_provider_settlement_events_v1','provider_event_id'),('m55_r8_provider_settlement_events_v1','creator_economic_identity_id'),
+           ('m55_r8_provider_settlement_events_v1','stripe_event_id'),('m55_r8_provider_settlement_events_v1','event_type'),
+           ('m55_r8_provider_settlement_events_v1','idempotency_key'),('m55_r8_provider_settlement_events_v1','normalized_at'),
+           ('m55_r8_provider_settlement_events_v1','payload_redacted'),
+           ('m55_r8_platform_liquidity_funding_sources_v1','funding_source_id'),('m55_r8_platform_liquidity_funding_sources_v1','proof_kind'),
+           ('m55_r8_platform_liquidity_funding_sources_v1','verified_evidence_digest'),('m55_r8_platform_liquidity_funding_sources_v1','stripe_platform_scope_ref'),
+           ('m55_r8_platform_liquidity_funding_sources_v1','balance_currency_code'),('m55_r8_platform_liquidity_funding_sources_v1','balance_segment'),
+           ('m55_r8_platform_liquidity_funding_sources_v1','economic_canon_key'),('m55_r8_platform_liquidity_funding_sources_v1','created_at'),
+           ('m55_r8_platform_liquidity_coverage_v1','coverage_snapshot_id'),('m55_r8_platform_liquidity_coverage_v1','funding_source_id'),
+           ('m55_r8_platform_liquidity_coverage_v1','observed_at'),('m55_r8_platform_liquidity_coverage_v1','available_jpy'),
+           ('m55_r8_platform_liquidity_coverage_v1','coverage_ratio_bps'),('m55_r8_platform_liquidity_coverage_v1','source_label'),
+           ('m55_r8_platform_liquidity_coverage_v1','proof_kind'),
+           ('m55_r8_platform_liquidity_reservations_v1','reservation_id'),('m55_r8_platform_liquidity_reservations_v1','batch_id'),
+           ('m55_r8_platform_liquidity_reservations_v1','coverage_snapshot_id'),('m55_r8_platform_liquidity_reservations_v1','reserved_net_jpy'),
+           ('m55_r8_platform_liquidity_reservations_v1','created_at'),('m55_r8_platform_liquidity_reservations_v1','released_at'),
+           ('m55_r8_japanese_bank_calendar_days_v1','jst_year'),('m55_r8_japanese_bank_calendar_days_v1','jst_month'),
+           ('m55_r8_japanese_bank_calendar_days_v1','jst_day'),('m55_r8_japanese_bank_calendar_days_v1','classification')
+         ) AS frozen(rel, col) WHERE frozen.rel = c.table_name AND frozen.col = c.column_name
+       )
+  ) THEN
+    RAISE EXCEPTION 'HOLD_UNEXPECTED_COLUMN';
+  END IF;
+END $unexpected_cols$;
 
 -- Frozen policy names (service_role-only).
 DO $policies$
@@ -270,6 +411,17 @@ BEGIN
        WHERE c.v IN ('search_path=', 'search_path=""')
     ) THEN
       RAISE EXCEPTION 'HOLD_FUNCTION_SEARCH_PATH: %', rec.sig;
+    END IF;
+    IF rec.sig LIKE '%lock_payout_batch%' THEN
+      IF (SELECT l.lanname FROM pg_proc p JOIN pg_language l ON l.oid = p.prolang WHERE p.oid = v_oid)
+         IS DISTINCT FROM 'plpgsql' THEN
+        RAISE EXCEPTION 'HOLD_FUNCTION_LANG_LOCK';
+      END IF;
+    ELSIF rec.sig LIKE '%compute_funding%' THEN
+      IF (SELECT l.lanname FROM pg_proc p JOIN pg_language l ON l.oid = p.prolang WHERE p.oid = v_oid)
+         IS DISTINCT FROM 'sql' THEN
+        RAISE EXCEPTION 'HOLD_FUNCTION_LANG_FUNDING';
+      END IF;
     END IF;
   END LOOP;
 END $funcs$;
@@ -365,7 +517,7 @@ BEGIN
   END IF;
 END $fn_acl$;
 
--- Frozen constraints / indexes (canonical migration names).
+-- Frozen constraints / foreign keys / indexes (canonical migration names).
 DO $constraints$
 DECLARE
   v_c text;
@@ -380,27 +532,67 @@ DECLARE
     'm55_r8_provider_settlement_events_v1_stripe_event_unique',
     'm55_r8_platform_liquidity_reservations_v1_batch_unique'
   ];
+  v_fk int;
+  v_idx int;
 BEGIN
   FOREACH v_c IN ARRAY v_expected LOOP
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = v_c) THEN
       RAISE EXCEPTION 'HOLD_CONSTRAINT_MISSING: %', v_c;
     END IF;
   END LOOP;
+  SELECT count(*)::int INTO v_fk
+    FROM pg_constraint c
+   WHERE c.contype = 'f'
+     AND c.connamespace = 'public'::regnamespace
+     AND c.conrelid IN (
+       'public.m55_r8_payout_instructions_v1'::regclass,
+       'public.m55_r8_payout_batch_lines_v1'::regclass,
+       'public.m55_r8_payout_fee_charges_v1'::regclass,
+       'public.m55_r8_payout_attempts_v1'::regclass,
+       'public.m55_r8_platform_liquidity_coverage_v1'::regclass,
+       'public.m55_r8_platform_liquidity_reservations_v1'::regclass
+     );
+  IF v_fk IS DISTINCT FROM 9 THEN
+    RAISE EXCEPTION 'HOLD_FK_COUNT: %', v_fk;
+  END IF;
+  SELECT count(*)::int INTO v_idx
+    FROM pg_indexes i
+   WHERE i.schemaname = 'public'
+     AND i.tablename IN (
+       'm55_r8_payout_batches_v1','m55_r8_payout_instructions_v1','m55_r8_payout_batch_lines_v1',
+       'm55_r8_payout_fee_charges_v1','m55_r8_payout_attempts_v1','m55_r8_provider_settlement_events_v1',
+       'm55_r8_platform_liquidity_funding_sources_v1','m55_r8_platform_liquidity_coverage_v1',
+       'm55_r8_platform_liquidity_reservations_v1','m55_r8_japanese_bank_calendar_days_v1'
+     )
+     AND i.indexname NOT LIKE '%_pkey';
+  IF v_idx IS DISTINCT FROM 9 THEN
+    RAISE EXCEPTION 'HOLD_SECONDARY_INDEX_COUNT: %', v_idx;
+  END IF;
+  FOREACH v_c IN ARRAY ARRAY[
+    'm55_r8_payout_batches_v1_idempotency_key_unique',
+    'm55_r8_payout_fee_charges_v1_idempotency_key_unique',
+    'm55_r8_payout_fee_charges_v1_instruction_unique',
+    'm55_r8_payout_attempts_v1_idempotency_key_unique',
+    'm55_r8_payout_attempts_v1_instruction_attempt_unique',
+    'm55_r8_provider_settlement_events_v1_idempotency_key_unique',
+    'm55_r8_provider_settlement_events_v1_stripe_event_unique',
+    'm55_r8_platform_liquidity_reservations_v1_batch_unique'
+  ] LOOP
+    IF NOT EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname='public' AND indexname = v_c) THEN
+      RAISE EXCEPTION 'HOLD_NAMED_INDEX: %', v_c;
+    END IF;
+  END LOOP;
   IF NOT EXISTS (
     SELECT 1 FROM pg_indexes i
      WHERE i.schemaname = 'public'
        AND i.tablename = 'm55_r8_platform_liquidity_funding_sources_v1'
+       AND i.indexname IN (
+         'm55_r8_platform_liquidity_funding_sources_v1_economic_canon_key_idx',
+         'm55_r8_platform_liquidity_funding_sources_v1_economic_canon_key'
+       )
        AND i.indexdef LIKE '%(economic_canon_key)%'
   ) THEN
     RAISE EXCEPTION 'HOLD_INDEX_ECONOMIC_CANON_KEY';
-  END IF;
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_constraint
-     WHERE conrelid = 'public.m55_r8_payout_instructions_v1'::regclass
-       AND contype = 'f'
-       AND confrelid = 'public.m55_r8_payout_batches_v1'::regclass
-  ) THEN
-    RAISE EXCEPTION 'HOLD_FK_INSTRUCTION_BATCH';
   END IF;
 END $constraints$;
 
