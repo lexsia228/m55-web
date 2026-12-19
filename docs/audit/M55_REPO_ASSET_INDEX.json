@@ -1,6 +1,6 @@
 {
-  "generated_at_utc": "2026-12-19T00:27:35.012155+00:00",
-  "count": 726,
+  "generated_at_utc": "2026-12-19T23:51:33.236344+00:00",
+  "count": 727,
   "records": [
     {
       "path": "docs/ssot/CHECKPOINT_2026-03-02.md",
@@ -220,7 +220,7 @@
     {
       "path": "docs/ssot/M55_ENVIRONMENT_IDENTITY_REGISTRY_2026-05-18.md",
       "category": "ssot",
-      "bytes": 175182
+      "bytes": 177486
     },
     {
       "path": "docs/ssot/M55_ENVIRONMENT_MATRIX.md",
@@ -310,7 +310,7 @@
     {
       "path": "docs/ssot/M55_HIGH_COST_EVIDENCE_LEDGER.md",
       "category": "ssot",
-      "bytes": 17704
+      "bytes": 18232
     },
     {
       "path": "docs/ssot/M55_HOME_CLUSTER_SSOT_FREEZE_v2.md",
@@ -371,6 +371,11 @@
       "path": "docs/ssot/M55_PAIR_FUNNEL_CONTRACT.md",
       "category": "ssot",
       "bytes": 7061
+    },
+    {
+      "path": "docs/ssot/M55_PAIR_P5_PREVIEW_APPLY_CHECKPOINT_2026-10-26.md",
+      "category": "ssot",
+      "bytes": 13432
     },
     {
       "path": "docs/ssot/M55_PAIR_P5_PRODUCTION_PAYMENT_E2E_CLOSEOUT_2026-10-07.md",

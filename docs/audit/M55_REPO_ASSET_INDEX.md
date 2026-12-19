@@ -1,7 +1,7 @@
 # M55_REPO_ASSET_INDEX
 
-Generated: 2026-12-19T00:27:35.014429+00:00
-Total records: 726
+Generated: 2026-12-19T23:51:33.240071+00:00
+Total records: 727
 
 - [ssot] `docs/ssot/CHECKPOINT_2026-03-02.md` (1717 bytes)
 - [ssot] `docs/ssot/DESKTOP_PACK_SCAN_REPORT_2026-02-26.md` (3948 bytes)
@@ -46,7 +46,7 @@ Total records: 726
 - [ssot] `docs/ssot/M55_DTR_SNAPSHOT_CORE_LABEL_PARITY_PLANNING_2026-05-24.md` (13265 bytes)
 - [ssot] `docs/ssot/M55_EDITORIAL_COMMERCIAL_AUTOMATION_SSOT.md` (10121 bytes)
 - [ssot] `docs/ssot/M55_ENTITLEMENT_STATE_TRANSITION_SPEC_v1.md` (11634 bytes)
-- [ssot] `docs/ssot/M55_ENVIRONMENT_IDENTITY_REGISTRY_2026-05-18.md` (175182 bytes)
+- [ssot] `docs/ssot/M55_ENVIRONMENT_IDENTITY_REGISTRY_2026-05-18.md` (177486 bytes)
 - [ssot] `docs/ssot/M55_ENVIRONMENT_MATRIX.md` (3019 bytes)
 - [ssot] `docs/ssot/M55_EVIDENCE_REGISTRY_PROTOCOL_2026-05-16.md` (8821 bytes)
 - [ssot] `docs/ssot/M55_EXECUTION_STATE.json` (60332 bytes)
@@ -64,7 +64,7 @@ Total records: 726
 - [ssot] `docs/ssot/M55_GIT_PREFLIGHT_MANIFEST.json` (7326 bytes)
 - [ssot] `docs/ssot/M55_GPT_COLD_START_ACCEPTANCE.md` (16653 bytes)
 - [ssot] `docs/ssot/M55_HEADER_VISUAL_FREEZE_v1.md` (1825 bytes)
-- [ssot] `docs/ssot/M55_HIGH_COST_EVIDENCE_LEDGER.md` (17704 bytes)
+- [ssot] `docs/ssot/M55_HIGH_COST_EVIDENCE_LEDGER.md` (18232 bytes)
 - [ssot] `docs/ssot/M55_HOME_CLUSTER_SSOT_FREEZE_v2.md` (11332 bytes)
 - [ssot] `docs/ssot/M55_HOME_MAIN_VISUAL_ART_BRIEF_v1.md` (5307 bytes)
 - [ssot] `docs/ssot/M55_HOME_POSTER_LAYOUT_SSOT_v1.md` (5927 bytes)
@@ -77,6 +77,7 @@ Total records: 726
 - [ssot] `docs/ssot/M55_OPERATOR_BUSINESS_STATUS_SSOT.md` (15250 bytes)
 - [ssot] `docs/ssot/M55_PAID_DTR_PRODUCT_COPY_MASTER_v1.md` (26051 bytes)
 - [ssot] `docs/ssot/M55_PAIR_FUNNEL_CONTRACT.md` (7061 bytes)
+- [ssot] `docs/ssot/M55_PAIR_P5_PREVIEW_APPLY_CHECKPOINT_2026-10-26.md` (13432 bytes)
 - [ssot] `docs/ssot/M55_PAIR_P5_PRODUCTION_PAYMENT_E2E_CLOSEOUT_2026-10-07.md` (11286 bytes)
 - [ssot] `docs/ssot/M55_PHASE2_INTEGRATED_DEVELOPMENT_SSOT_2026-03-03.md` (7657 bytes)
 - [ssot] `docs/ssot/M55_PHASE5_2_PRODUCTION_DB_RPC_MIGRATION_PACKAGE_REVIEW_2026-05-12.md` (6653 bytes)
