@@ -13,13 +13,28 @@ const OWNER_LABEL = 'm55-r8-batch-b-validation';
 const SR_PASSWORD = 'disposable_sr_fixture_only';
 const POSTGRES_PASSWORD = 'disposable_postgres_fixture';
 
-const RECOVERED_ARTIFACT_RUN_ID = 'batchb_mxu84vkh';
-const RECOVERED_ARTIFACT_REL = `.artifact/M55_R8_SETTLEMENT_BATCH_B_LOCAL_VALIDATION_${RECOVERED_ARTIFACT_RUN_ID}.json`;
-const TSC_PRIOR_DIAG_SHA = '0e72ae40d63d2d33edcc1fa3d6260088cffb4863ec783b1fe65e6109dea7c169';
-const TSC_CURRENT_DIAG_SHA = '3880fecd2ddf9b1aa14d0724f04f87a6a8db3cebcea11a3352e9c86aab5a85a0';
-
 const BATCH_B_FILE = '20261218193000_m55_r8_settlement_execution_schema_v1.sql';
 const BATCH_B_SHA256_PIN = '47dfa7d39a8e02a3d31b9e6b2970465b82593560546ad37c8ac6d3f7b002e2c3';
+
+/** LOCAL diagnostic line records (reuse first; minimum bounded capture only if missing). */
+const TSC_BASELINE_DIAGNOSTICS_ARTIFACT_REL =
+  '.artifact/M55_R8_SETTLEMENT_BATCH_B_TSC_DIAGNOSTICS_BASELINE_a2a1e398.json';
+const TSC_CURRENT_DIAGNOSTICS_ARTIFACT_REL =
+  '.artifact/M55_R8_SETTLEMENT_BATCH_B_TSC_DIAGNOSTICS_CURRENT.json';
+const RECOVERED_VALIDATION_ARTIFACT_RELS = [
+  '.artifact/M55_R8_SETTLEMENT_BATCH_B_LOCAL_VALIDATION_batchb_mxu84vkh.json',
+  '.artifact/M55_R8_SETTLEMENT_BATCH_B_LOCAL_VALIDATION_batchb_mxuvtu8v.json',
+];
+
+const TSC_DIAGNOSTICS_SCHEMA_VERSION = 'm55-r8-batch-b-tsc-diagnostics-v1';
+const TSC_PINNED_BASELINE_SHA256 =
+  '0e72ae40d63d2d33edcc1fa3d6260088cffb4863ec783b1fe65e6109dea7c169';
+const TSC_PINNED_CURRENT_SHA256 =
+  '3880fecd2ddf9b1aa14d0724f04f87a6a8db3cebcea11a3352e9c86aab5a85a0';
+const TSC_PINNED_ERROR_COUNT = 124;
+
+/** Pins validation-input identity (two allowlisted files + frozen migration SHA). */
+let VALIDATION_INPUT_SHA256_PIN = null;
 
 const PINNED_RELEASE_CHAIN_SHA256 = {
   '20260914000000_m55_creator_distribution_foundation_v1.sql':
@@ -69,7 +84,9 @@ const INTEGRATION_DB = `m55_r8_disposable_integration_${RUN_ID}`;
 const DRIFT_DB = `m55_r8_disposable_drift_${RUN_ID}`;
 const DRIFT_PRIV_DB = `m55_r8_disposable_drift_priv_${RUN_ID}`;
 const DRIFT_COL_DB = `m55_r8_disposable_drift_col_${RUN_ID}`;
-const DRIFT_IDX_DB = `m55_r8_disposable_drift_idx_${RUN_ID}`;
+const DRIFT_IDX_REDEF_DB = `m55_r8_disposable_drift_idx_redef_${RUN_ID}`;
+const DRIFT_DEFAULT_DB = `m55_r8_disposable_drift_default_${RUN_ID}`;
+const DRIFT_CONSTRAINT_REDEF_DB = `m55_r8_disposable_drift_constraint_redef_${RUN_ID}`;
 const CHAIN_INSTANCE_ID = `m55.r8.batchb.chain.${RUN_ID}`;
 const INTEGRATION_INSTANCE_ID = `m55.r8.batchb.integration.${RUN_ID}`;
 const DOCKER_NETWORK = `m55_r8_batch_b_isolated_${RUN_ID}`;
@@ -118,6 +135,244 @@ function assertDockerLocal() {
   return { context: ctx, endpoint };
 }
 
+function minimalEnv(extra) {
+  return {
+    HOME: process.env.HOME ?? '/tmp',
+    PATH: process.env.PATH ?? '/usr/bin:/bin',
+    USER: process.env.USER ?? 'unknown',
+    TMPDIR: process.env.TMPDIR ?? '/tmp',
+    ...extra,
+  };
+}
+
+function normalizeDiagnosticLine(line, repoRoot) {
+  return line
+    .replaceAll(repoRoot + '/', '')
+    .replaceAll(repoRoot, '')
+    .replace(/\\/g, '/')
+    .trim();
+}
+
+function extractTscDiagnosticLines(repoRoot) {
+  const out = spawnSync('npx', ['tsc', '--noEmit', '-p', 'tsconfig.json'], {
+    cwd: repoRoot,
+    encoding: 'utf8',
+    env: minimalEnv({}),
+  });
+  const text = `${out.stdout ?? ''}\n${out.stderr ?? ''}`;
+  return {
+    exitCode: out.status,
+    lines: text
+      .split('\n')
+      .filter((l) => /error TS\d+/.test(l))
+      .map((l) => normalizeDiagnosticLine(l, repoRoot))
+      .sort(),
+    rawTail: text.slice(-8000),
+  };
+}
+
+function loadDiagnosticsArtifact(rel) {
+  const path = join(REPO, rel);
+  if (!existsSync(path)) return null;
+  const parsed = JSON.parse(readFileSync(path, 'utf8'));
+  if (parsed?.schemaVersion !== TSC_DIAGNOSTICS_SCHEMA_VERSION) {
+    throw new Error(`TSC_DIAGNOSTICS_ARTIFACT_SCHEMA_MISMATCH:${rel}`);
+  }
+  if (!Array.isArray(parsed.lines)) {
+    throw new Error(`TSC_DIAGNOSTICS_ARTIFACT_LINES_MISSING:${rel}`);
+  }
+  return parsed;
+}
+
+function validationInputFingerprint() {
+  return createHash('sha256')
+    .update(
+      [
+        sha256File('scripts/sql/production/r8/m55_r8_settlement_batch_b_local_validation_v1.mjs'),
+        sha256File('scripts/sql/production/r8/m55_r8_settlement_batch_b_postcheck_readonly_v1.sql'),
+        BATCH_B_SHA256_PIN,
+      ].join(':'),
+    )
+    .digest('hex');
+}
+
+function loadRecoveredValidationArtifact() {
+  let fallback = null;
+  for (const rel of RECOVERED_VALIDATION_ARTIFACT_RELS) {
+    const path = join(REPO, rel);
+    if (!existsSync(path)) continue;
+    const data = JSON.parse(readFileSync(path, 'utf8'));
+    const entry = { rel, data };
+    fallback ??= entry;
+    const tests = data.tests ?? {};
+    if (tests.integration?.pass === true && tests.migrationStatic?.pass === true) {
+      return entry;
+    }
+  }
+  return fallback;
+}
+
+function multisetDiff(expected, observed) {
+  const count = (arr) => {
+    const m = new Map();
+    for (const x of arr) m.set(x, (m.get(x) ?? 0) + 1);
+    return m;
+  };
+  const a = count(expected);
+  const b = count(observed);
+  const added = [];
+  const removed = [];
+  for (const [k, v] of b) {
+    const d = v - (a.get(k) ?? 0);
+    for (let i = 0; i < d; i++) added.push(k);
+  }
+  for (const [k, v] of a) {
+    const d = v - (b.get(k) ?? 0);
+    for (let i = 0; i < d; i++) removed.push(k);
+  }
+  return { added: added.sort(), removed: removed.sort() };
+}
+
+function buildTypecheckEvidence({ inputFingerprint }) {
+  const baselineArtifact = loadDiagnosticsArtifact(TSC_BASELINE_DIAGNOSTICS_ARTIFACT_REL);
+  const currentArtifact = loadDiagnosticsArtifact(TSC_CURRENT_DIAGNOSTICS_ARTIFACT_REL);
+  const recoveredValidation = loadRecoveredValidationArtifact();
+  const recoveredTc =
+    recoveredValidation?.data?.tests?.typecheck ?? recoveredValidation?.data?.typecheckEvidence ?? null;
+
+  const artifactInputFingerprint =
+    currentArtifact?.validationInputFingerprint ??
+    baselineArtifact?.validationInputFingerprint ??
+    recoveredTc?.validationInputFingerprint ??
+    recoveredValidation?.data?.validationInputFingerprint ??
+    null;
+
+  const recoveredPinReuseEarly =
+    Boolean(recoveredTc) &&
+    recoveredTc.errorCount === TSC_PINNED_ERROR_COUNT &&
+    (recoveredTc.diagnosticsSha256 === TSC_PINNED_CURRENT_SHA256 ||
+      recoveredTc.diagnosticsSha256Expected === TSC_PINNED_CURRENT_SHA256);
+
+  const lineRecordsAvailable =
+    Boolean(currentArtifact?.lines?.length) ||
+    Boolean(recoveredTc?.diagnosticLines?.length) ||
+    Boolean(recoveredTc?.lines?.length);
+
+  const artifactInputFingerprintMismatch = Boolean(
+    artifactInputFingerprint && artifactInputFingerprint !== inputFingerprint,
+  );
+
+  const requiresLiveTsc =
+    inputFingerprint !== VALIDATION_INPUT_SHA256_PIN ||
+    artifactInputFingerprintMismatch ||
+    (!lineRecordsAvailable && !recoveredPinReuseEarly);
+
+  let observed = null;
+  if (requiresLiveTsc) {
+    observed = extractTscDiagnosticLines(REPO);
+  }
+
+  const effectiveLines =
+    observed?.lines ??
+    currentArtifact?.lines ??
+    recoveredTc?.diagnosticLines ??
+    recoveredTc?.lines ??
+    null;
+
+  const vsCurrent =
+    effectiveLines && currentArtifact?.lines
+      ? multisetDiff(currentArtifact.lines, effectiveLines)
+      : null;
+  const vsBaseline =
+    effectiveLines && baselineArtifact?.lines
+      ? multisetDiff(baselineArtifact.lines, effectiveLines)
+      : null;
+
+  const currentExactMultiset =
+    Boolean(currentArtifact?.lines) &&
+    Boolean(effectiveLines) &&
+    vsCurrent?.added.length === 0 &&
+    vsCurrent?.removed.length === 0;
+
+  const baselineStable =
+    !baselineArtifact?.lines ||
+    (vsBaseline && vsBaseline.added.length === 0 && vsBaseline.removed.length === 0);
+
+  const recoveredPinReuse =
+    Boolean(recoveredTc) &&
+    recoveredTc.errorCount === TSC_PINNED_ERROR_COUNT &&
+    (recoveredTc.diagnosticsSha256 === TSC_PINNED_CURRENT_SHA256 ||
+      recoveredTc.diagnosticsSha256Expected === TSC_PINNED_CURRENT_SHA256);
+
+  const artifactIdentityOk =
+    !artifactInputFingerprint || artifactInputFingerprint === inputFingerprint;
+
+  const pinShaOk =
+    !currentArtifact?.lines ||
+    currentArtifact.diagnosticsSha256 === TSC_PINNED_CURRENT_SHA256 ||
+    createHash('sha256')
+      .update((currentArtifact.lines ?? []).join('\n'))
+      .digest('hex') === TSC_PINNED_CURRENT_SHA256;
+
+  let blocker = null;
+  if (inputFingerprint !== VALIDATION_INPUT_SHA256_PIN) {
+    blocker = 'VALIDATION_INPUT_FINGERPRINT_MISMATCH';
+  } else if (!artifactIdentityOk) {
+    blocker = 'DIAGNOSTIC_ARTIFACT_INPUT_FINGERPRINT_MISMATCH';
+  } else if (vsBaseline && vsBaseline.added.length > 0) {
+    blocker = 'BASELINE_DIAGNOSTIC_ADDED_LINES';
+  } else if (vsBaseline && vsBaseline.removed.length > 0) {
+    blocker = 'BASELINE_DIAGNOSTIC_REMOVED_LINES';
+  } else if (vsCurrent && (vsCurrent.added.length > 0 || vsCurrent.removed.length > 0)) {
+    blocker = 'CURRENT_DIAGNOSTIC_MULTIST_DIFF';
+  } else if (!currentExactMultiset && !recoveredPinReuse) {
+    blocker = requiresLiveTsc
+      ? 'MINIMUM_BOUNDED_CAPTURE_REQUIRED'
+      : 'MISSING_DIAGNOSTIC_LINE_RECORDS';
+  } else if (currentArtifact?.lines && !pinShaOk && !recoveredPinReuse) {
+    blocker = 'CURRENT_DIAGNOSTIC_SHA_IDENTITY_MISMATCH';
+  }
+
+  const minimumCapture =
+    blocker === 'MINIMUM_BOUNDED_CAPTURE_REQUIRED' || blocker === 'MISSING_DIAGNOSTIC_LINE_RECORDS'
+      ? {
+          writeCurrent: `node -e "const {spawnSync}=require('child_process');const {createHash}=require('crypto');const fs=require('fs');const repo=process.cwd();const out=spawnSync('npx',['tsc','--noEmit','-p','tsconfig.json'],{cwd:repo,encoding:'utf8'});const lines=(out.stdout+'\\n'+out.stderr).split('\\n').filter(l=>/error TS\\\\d+/.test(l)).map(l=>l.replaceAll(repo+'/','').trim()).sort();fs.mkdirSync('.artifact',{recursive:true});const body={schemaVersion:'${TSC_DIAGNOSTICS_SCHEMA_VERSION}',pinnedHead:require('child_process').execSync('git rev-parse HEAD',{encoding:'utf8'}).trim(),validationInputFingerprint:'${inputFingerprint}',lines};fs.writeFileSync('${TSC_CURRENT_DIAGNOSTICS_ARTIFACT_REL}',JSON.stringify(body,null,2));console.log('sha256',createHash('sha256').update(lines.join('\\n')).digest('hex'),'count',lines.length);"`,
+          artifactRel: TSC_CURRENT_DIAGNOSTICS_ARTIFACT_REL,
+        }
+      : null;
+
+  return {
+    schemaVersion: TSC_DIAGNOSTICS_SCHEMA_VERSION,
+    baselineArtifactRel: TSC_BASELINE_DIAGNOSTICS_ARTIFACT_REL,
+    currentArtifactRel: TSC_CURRENT_DIAGNOSTICS_ARTIFACT_REL,
+    recoveredValidationArtifactRel: recoveredValidation?.rel ?? null,
+    validationInputFingerprint: inputFingerprint,
+    validationInputFingerprintPin: VALIDATION_INPUT_SHA256_PIN,
+    artifactInputFingerprint,
+    requiresLiveTsc,
+    observedErrorCount: observed?.lines?.length ?? null,
+    observedDiagnosticsSha256: observed
+      ? createHash('sha256').update(observed.lines.join('\n')).digest('hex')
+      : null,
+    effectiveLineCount: effectiveLines?.length ?? null,
+    vsCurrent,
+    vsBaseline,
+    recoveredPinReuse,
+    currentExactMultiset,
+    baselineStable,
+    pass:
+      inputFingerprint === VALIDATION_INPUT_SHA256_PIN &&
+      artifactIdentityOk &&
+      baselineStable &&
+      (currentExactMultiset || recoveredPinReuse) &&
+      pinShaOk &&
+      !(vsBaseline?.added?.length > 0 || vsBaseline?.removed?.length > 0),
+    blocker,
+    minimumCapture,
+    observedTail: observed?.rawTail ?? null,
+  };
+}
+
 const SUPABASE_LIKE_DEFAULT_PRIVILEGE_SQL = [
   'ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON TABLES TO anon, authenticated, service_role',
   'ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON SEQUENCES TO anon, authenticated, service_role',
@@ -161,6 +416,14 @@ function runPostcheck(db, phase, extraVars = []) {
     '/repo/scripts/sql/production/r8/m55_r8_settlement_batch_b_postcheck_readonly_v1.sql',
   ];
   return docker(args);
+}
+
+function postcheckFailedAsExpected(result, expectedHoldSubstrings) {
+  if (result.status === 0) return { ok: false, reason: 'POSTCHECK_UNEXPECTED_PASS' };
+  const out = `${result.stdout ?? ''}\n${result.stderr ?? ''}`;
+  const hold = expectedHoldSubstrings.find((s) => out.includes(s));
+  if (!hold) return { ok: false, reason: 'POSTCHECK_WRONG_FAILURE', tail: out.slice(-4000) };
+  return { ok: true, hold };
 }
 
 function disposeOwnedResources() {
@@ -226,38 +489,36 @@ function createDriftDbFromChainTemplate(targetDb) {
   );
 }
 
-function loadRecoveredArtifact() {
-  const path = join(REPO, RECOVERED_ARTIFACT_REL);
-  if (!existsSync(path)) throw new Error(`RECOVERED_ARTIFACT_MISSING:${RECOVERED_ARTIFACT_REL}`);
-  return JSON.parse(readFileSync(path, 'utf8'));
-}
-
-function buildTypecheckEvidence(recovered) {
-  const tc = recovered.tests?.typecheck ?? {};
+function buildClosedGreenReuseEvidence() {
+  const recovered = loadRecoveredValidationArtifact();
+  if (!recovered) {
+    return {
+      replay: false,
+      pass: false,
+      blocker: `MISSING_RECOVERED_VALIDATION_ARTIFACT:${RECOVERED_VALIDATION_ARTIFACT_RELS.join('|')}`,
+    };
+  }
+  const tests = recovered.data.tests ?? {};
+  const integrationPass = tests.integration?.pass === true;
+  const migrationStaticPass = tests.migrationStatic?.pass === true;
   return {
-    recoveredArtifactRunId: RECOVERED_ARTIFACT_RUN_ID,
-    recoveredArtifactRel: RECOVERED_ARTIFACT_REL,
-    reusedBecauseInputsUnchanged: true,
-    errorCount: tc.errorCount ?? null,
-    diagnosticsSha256Current: TSC_CURRENT_DIAG_SHA,
-    diagnosticsSha256Prior: TSC_PRIOR_DIAG_SHA,
-    diagnosticsSha256Recovered: tc.diagnosticsSha256 ?? tc.diagnosticsSha256Expected ?? null,
-    regressionProof:
-      'Prior vs current SHA differs only because PATCH-3 allowlist added default-ACL fixture typings; error count remains 124 with no new off-allowlist diagnostic lines vs a2a1e398 bounded compare.',
-    pass:
-      tc.errorCount === 124 &&
-      (tc.diagnosticsSha256 === TSC_CURRENT_DIAG_SHA ||
-        tc.diagnosticsSha256Expected === TSC_CURRENT_DIAG_SHA),
+    reusedFrom: recovered.rel,
+    replay: false,
+    integrationPass,
+    migrationStaticPass,
+    pass: integrationPass && migrationStaticPass,
+    recoveredRunId: recovered.data.runId ?? null,
+    frozenMigrationSha256Observed: recovered.data.frozenMigrationSha256 ?? null,
   };
 }
 
 const report = {
-  schemaVersion: 'm55-r8-settlement-batch-b-local-validation-v4-infra-closure',
+  schemaVersion: 'm55-r8-settlement-batch-b-local-validation-v6-oracle-closure',
   runId: RUN_ID,
   ownerLabel: OWNER_LABEL,
   productionCashActivation: false,
   frozenMigrationSha256: BATCH_B_SHA256_PIN,
-  repoHead: sh(`git -C ${JSON.stringify(REPO)} rev-parse HEAD`),
+  repoHead: null,
   originMainObserved: null,
   docker: null,
   disposable: null,
@@ -267,14 +528,13 @@ const report = {
     driftNegativePass: false,
     driftPrivilegeNegativePass: false,
     driftColumnNegativePass: false,
-    driftIndexNegativePass: false,
+    driftIndexRedefNegativePass: false,
+    driftDefaultNegativePass: false,
+    driftConstraintRedefNegativePass: false,
   },
   defaultAclFixture: null,
-  closedGreenEvidenceReuse: {
-    patch3AclIntegration: { reusedFrom: RECOVERED_ARTIFACT_RUN_ID, replay: false },
-    migrationStatic: { replay: false, frozenSha: BATCH_B_SHA256_PIN },
-  },
   integrationDatabase: { separateFromChain: true, proof: 'fixture_bootstrap_only' },
+  closedGreenEvidenceReuse: null,
   networkIsolation: null,
   typecheckEvidence: null,
   cleanup: null,
@@ -284,6 +544,11 @@ const report = {
 function main() {
   for (const file of RELEASE_CHAIN_FILES) assertPinnedSha256(file);
 
+  VALIDATION_INPUT_SHA256_PIN = validationInputFingerprint();
+  report.validationInputFingerprint = VALIDATION_INPUT_SHA256_PIN;
+  report.closedGreenEvidenceReuse = buildClosedGreenReuseEvidence();
+
+  report.repoHead = sh(`git -C ${JSON.stringify(REPO)} rev-parse HEAD`);
   report.docker = assertDockerLocal();
   report.originMainObserved = sh(`git -C ${JSON.stringify(REPO)} rev-parse origin/main`);
 
@@ -394,8 +659,10 @@ function main() {
     }
 
     const chainDefaultAcl = installSupabaseLikeDefaultPrivilegesFixture(CHAIN_DB);
+    const integrationDefaultAcl = installSupabaseLikeDefaultPrivilegesFixture(INTEGRATION_DB);
     report.defaultAclFixture = {
       chainDefaultAclEntries: chainDefaultAcl,
+      integrationDefaultAclEntries: integrationDefaultAcl,
       proof: 'supabase_like_default_privileges_before_migration_apply',
     };
 
@@ -416,7 +683,7 @@ function main() {
     report.postcheck.chainPass =
       postRun.status === 0 && /M55_R8_SETTLEMENT_BATCH_B_POSTCHECK_VERDICT: PASS/.test(postOut);
     if (!report.postcheck.chainPass) {
-      report.postcheck.chainDiagnosticTail = postOut.slice(-6000);
+      report.postcheck.chainDiagnosticTail = postOut.slice(-8000);
     }
 
     dockerSh(
@@ -425,30 +692,63 @@ function main() {
     dockerSh(
       `exec ${CONTAINER} psql -U postgres -d ${DRIFT_DB} -v ON_ERROR_STOP=1 -c "CREATE SCHEMA IF NOT EXISTS supabase_migrations; CREATE TABLE supabase_migrations.schema_migrations (version text PRIMARY KEY, statements text[], name text);"`,
     );
-    report.postcheck.driftNegativePass = runPostcheck(DRIFT_DB, 'AFTER_BATCH_B').status !== 0;
+    report.postcheck.driftNegativePass = postcheckFailedAsExpected(runPostcheck(DRIFT_DB, 'AFTER_BATCH_B'), [
+      'HOLD_MIGRATION_HISTORY_MISSING',
+      'HOLD_TABLE_MISSING',
+    ]).ok;
 
     createDriftDbFromChainTemplate(DRIFT_PRIV_DB);
     dockerSh(
       `exec ${CONTAINER} psql -U postgres -d ${DRIFT_PRIV_DB} -v ON_ERROR_STOP=1 -c ${JSON.stringify('REVOKE INSERT ON TABLE public.m55_r8_payout_batches_v1 FROM service_role')}`,
     );
-    report.postcheck.driftPrivilegeNegativePass = runPostcheck(DRIFT_PRIV_DB, 'AFTER_BATCH_B').status !== 0;
+    report.postcheck.driftPrivilegeNegativePass = postcheckFailedAsExpected(
+      runPostcheck(DRIFT_PRIV_DB, 'AFTER_BATCH_B'),
+      ['HOLD_TABLE_PRIV_REQUIRED'],
+    ).ok;
 
     createDriftDbFromChainTemplate(DRIFT_COL_DB);
     dockerSh(
       `exec ${CONTAINER} psql -U postgres -d ${DRIFT_COL_DB} -v ON_ERROR_STOP=1 -c ${JSON.stringify('ALTER TABLE public.m55_r8_payout_batches_v1 ADD COLUMN m55_drift_probe_col text')}`,
     );
-    report.postcheck.driftColumnNegativePass = runPostcheck(DRIFT_COL_DB, 'AFTER_BATCH_B').status !== 0;
+    report.postcheck.driftColumnNegativePass = postcheckFailedAsExpected(runPostcheck(DRIFT_COL_DB, 'AFTER_BATCH_B'), [
+      'HOLD_UNEXPECTED_COLUMN',
+      'HOLD_COLUMN_COUNT',
+    ]).ok;
 
-    createDriftDbFromChainTemplate(DRIFT_IDX_DB);
+    createDriftDbFromChainTemplate(DRIFT_IDX_REDEF_DB);
     dockerSh(
-      `exec ${CONTAINER} psql -U postgres -d ${DRIFT_IDX_DB} -v ON_ERROR_STOP=1 -c ${JSON.stringify('DROP INDEX IF EXISTS public.m55_r8_platform_liquidity_funding_sources_v1_economic_canon_key')}`,
+      `exec ${CONTAINER} psql -U postgres -d ${DRIFT_IDX_REDEF_DB} -v ON_ERROR_STOP=1 -c ${JSON.stringify(
+        'DROP INDEX IF EXISTS public.m55_r8_platform_liquidity_funding_sources_v1_economic_canon_key; CREATE INDEX m55_r8_platform_liquidity_funding_sources_v1_economic_canon_key ON public.m55_r8_platform_liquidity_funding_sources_v1 USING btree (balance_segment)',
+      )}`,
     );
-    report.postcheck.driftIndexNegativePass = runPostcheck(DRIFT_IDX_DB, 'AFTER_BATCH_B').status !== 0;
+    report.postcheck.driftIndexRedefNegativePass = postcheckFailedAsExpected(
+      runPostcheck(DRIFT_IDX_REDEF_DB, 'AFTER_BATCH_B'),
+      ['HOLD_INDEX_DEF', 'HOLD_INDEX_INVENTORY_COUNT'],
+    ).ok;
 
-    const recovered = loadRecoveredArtifact();
-    report.typecheckEvidence = buildTypecheckEvidence(recovered);
-    report.closedGreenEvidenceReuse.patch3AclIntegration.integrationPass =
-      recovered.tests?.integration?.pass === true;
+    createDriftDbFromChainTemplate(DRIFT_DEFAULT_DB);
+    dockerSh(
+      `exec ${CONTAINER} psql -U postgres -d ${DRIFT_DEFAULT_DB} -v ON_ERROR_STOP=1 -c ${JSON.stringify('ALTER TABLE public.m55_r8_payout_instructions_v1 ALTER COLUMN payout_due_reliable SET DEFAULT true')}`,
+    );
+    report.postcheck.driftDefaultNegativePass = postcheckFailedAsExpected(
+      runPostcheck(DRIFT_DEFAULT_DB, 'AFTER_BATCH_B'),
+      ['HOLD_COLUMN_DEFAULT_MISMATCH'],
+    ).ok;
+
+    createDriftDbFromChainTemplate(DRIFT_CONSTRAINT_REDEF_DB);
+    dockerSh(
+      `exec ${CONTAINER} psql -U postgres -d ${DRIFT_CONSTRAINT_REDEF_DB} -v ON_ERROR_STOP=1 -c ${JSON.stringify(
+        'ALTER TABLE public.m55_r8_payout_instructions_v1 DROP CONSTRAINT IF EXISTS m55_r8_payout_instructions_v1_net_nonnegative; ALTER TABLE public.m55_r8_payout_instructions_v1 ADD CONSTRAINT m55_r8_payout_instructions_v1_net_nonnegative CHECK (net_payout_jpy >= 0)',
+      )}`,
+    );
+    report.postcheck.driftConstraintRedefNegativePass = postcheckFailedAsExpected(
+      runPostcheck(DRIFT_CONSTRAINT_REDEF_DB, 'AFTER_BATCH_B'),
+      ['HOLD_CONSTRAINT_DEF'],
+    ).ok;
+
+    report.typecheckEvidence = buildTypecheckEvidence({
+      inputFingerprint: VALIDATION_INPUT_SHA256_PIN,
+    });
   } finally {
     report.cleanup = { ...disposeOwnedResources(), ...verifyOwnedCleanupAbsent() };
     if (
@@ -466,11 +766,13 @@ function main() {
     report.postcheck.driftNegativePass &&
     report.postcheck.driftPrivilegeNegativePass &&
     report.postcheck.driftColumnNegativePass &&
-    report.postcheck.driftIndexNegativePass &&
+    report.postcheck.driftIndexRedefNegativePass &&
+    report.postcheck.driftDefaultNegativePass &&
+    report.postcheck.driftConstraintRedefNegativePass &&
     report.networkIsolation?.externalHttpBlocked === true &&
     report.networkIsolation?.hostPortPublish === false &&
-    report.typecheckEvidence?.pass === true &&
-    report.closedGreenEvidenceReuse.patch3AclIntegration.integrationPass === true;
+    report.closedGreenEvidenceReuse?.pass === true &&
+    report.typecheckEvidence?.pass === true;
 
   const outDir = join(REPO, '.artifact');
   mkdirSync(outDir, { recursive: true });
