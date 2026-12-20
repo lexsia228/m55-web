@@ -156,7 +156,7 @@ export default function TokushohoPage() {
               <li>販売価格：{COMPATIBILITY_REPORT_PRODUCT_AUTHORITY.priceLabel}</li>
               <li>内容：相性レポート（{COMPATIBILITY_REPORT_PRODUCT_AUTHORITY.reportCount}件）</li>
               <li>支払：一回払い（自動更新はありません）</li>
-              <li>追加読み解き：なし</li>
+              <li>追加読み解き：{COMPATIBILITY_REPORT_PRODUCT_AUTHORITY.includedReplyCount}件</li>
               <li>
                 含まれるもの：
                 {COMPATIBILITY_REPORT_INCLUDED.join("、")}
@@ -170,7 +170,7 @@ export default function TokushohoPage() {
 
         <ul style={{ margin: "14px 0 0", paddingLeft: 18 }}>
           <li>提供方法：決済完了後にウェブ上でデジタル閲覧（ダウンロード販売ではなく、サイト内での閲覧を主とします）。</li>
-          <li>追加読み解きは、個人向けプレミアムレポートに紐づく一つの読み解きテーマを整理する追加読み解きです。件数内での利用であり、会話を継続する形式ではありません。二人の相性レポートには追加読み解きは含まれません。</li>
+          <li>追加読み解きは、購入したレポートに紐づく一つの読み解きテーマを整理する追加読み解きです。件数内での利用であり、会話を継続する形式ではありません。個人向けプレミアムレポート（ライト・フル）と二人の相性レポートでは、含まれる件数が異なります（上記商品欄を参照）。</li>
           <li>支払方法：クレジットカード（Link対応）</li>
           <li>代金の支払時期：ご注文時に決済が確定します。なお、実際の引落時期は、お客様がご利用の決済手段（クレジットカード等）の契約内容や各社の定めにより異なります。</li>
           <li>表示価格以外の追加料金はありません。ただし、通信料等は利用者の負担となります。</li>
