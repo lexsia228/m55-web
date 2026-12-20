@@ -58,7 +58,7 @@ export default function SelfUnderstandingPage() {
             自己理解とは？自分を知るために整理したい3つのこと
           </h1>
           <p className={`${styles.copy} m55-exp-body`}>
-            自分を知るために、自分を一つの呼び名へ固定する必要はありません。自己理解は、繰り返している場面と、そのときに反応が出る順番、そして戻りやすくなる条件に気づいていくことです。
+            「自分のことがわからない」と感じるとき、すぐに一つの型に当てはめる必要はありません。自分を知るために、自分を一つの呼び名へ固定する必要もありません。自己理解は、繰り返している場面と、そのときに反応が出る順番、そして戻りやすくなる条件に気づいていくことです。
           </p>
         </header>
 
@@ -114,6 +114,18 @@ export default function SelfUnderstandingPage() {
               ))}
             </ol>
           </div>
+        </section>
+
+        <section className="m55-exp-section" aria-labelledby="self-understanding-personality-intent">
+          <h2 id="self-understanding-personality-intent" className="m55-exp-title">
+            自分の性格を知りたいとき
+          </h2>
+          <p className={`${styles.copy} m55-exp-body`}>
+            自分の性格を知りたい、という気持ちはよくあります。ここでは、16タイプのように一つのラベルで性格を決めることはしません。代わりに、場面の中で出やすい反応や選び方のパターンを、繰り返しを手がかりに見ていきます。
+          </p>
+          <p className={`${styles.copy} m55-exp-body`}>
+            傾向を無料で眺める入口は、生年月日といまの自分に近い答えから始められます。結果は参考情報であり、あなたの代わりに性格を断定するものではありません。
+          </p>
         </section>
 
         <section className="m55-exp-section" aria-labelledby="self-understanding-difference">

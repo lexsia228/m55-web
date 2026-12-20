@@ -340,3 +340,39 @@ describe('G4 organic discovery — people-fatigue search intent', () => {
     assert.equal(paths.length, 13);
   });
 });
+
+describe('G4 organic discovery — wave3 search intent surfaces', () => {
+  it('self-understanding answers uncertainty and personality-intent without type-test claims', () => {
+    const page = read('app/self-understanding/page.tsx');
+    assert.match(page, /自分のことがわからない/);
+    assert.match(page, /id="self-understanding-personality-intent"/);
+    assert.match(page, /自分の性格を知りたい/);
+    assert.doesNotMatch(page, /性格診断/);
+    assert.doesNotMatch(page, /%|％/);
+  });
+
+  it('people-fatigue names over-accommodation fatigue explicitly', () => {
+    const page = read('app/self-understanding/people-fatigue/page.tsx');
+    assert.match(page, /人に合わせすぎて疲れる/);
+  });
+
+  it('synastry editorial blocks cover lovers, values, and compatibility intent without score language', () => {
+    const page = read('app/synastry/page.tsx');
+    assert.match(page, /id="synastry-lovers-misalignment"/);
+    assert.match(page, /恋人とのすれ違い/);
+    assert.match(page, /id="synastry-values-difference"/);
+    assert.match(page, /価値観の違い/);
+    assert.match(page, /id="synastry-compatibility-intent"/);
+    assert.match(page, /二人の相性を知りたい/);
+    assert.match(page, /相性を点数で判定/);
+    assert.doesNotMatch(page, /おすすめ|最適|成功率/);
+  });
+
+  it('/core metadata clarifies tendency entry without changing page runtime', () => {
+    const layout = read('app/core/layout.tsx');
+    const page = read('app/core/page.tsx');
+    assert.match(layout, /自分に出やすい傾向の入口/);
+    assert.doesNotMatch(page, /self-understanding-personality-intent/);
+    assert.doesNotMatch(read('components/core/CoreHeroSection.tsx'), /synastry-lovers-misalignment/);
+  });
+});
