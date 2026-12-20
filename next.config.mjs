@@ -22,6 +22,7 @@ const nextConfig = {
       { source: '/terms', destination: '/legal/terms', permanent: true },
       { source: '/privacy', destination: '/legal/privacy', permanent: true },
       { source: '/refund', destination: '/legal/refund', permanent: true },
+      { source: '/favicon.ico', destination: '/icons/icon-192.png', permanent: true },
     ];
   },
 };
