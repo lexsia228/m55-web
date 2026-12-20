@@ -5,8 +5,18 @@
  */
 import { createHash } from 'node:crypto';
 import { execSync, spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import {
+  existsSync,
+  readFileSync,
+  writeFileSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  readdirSync,
+} from 'node:fs';
 import { join } from 'node:path';
+import { tmpdir } from 'node:os';
 
 const REPO = join(import.meta.dirname, '../../../..');
 const OWNER_LABEL = 'm55-r8-batch-b-validation';
@@ -27,11 +37,15 @@ const RECOVERED_VALIDATION_ARTIFACT_RELS = [
 ];
 
 const TSC_DIAGNOSTICS_SCHEMA_VERSION = 'm55-r8-batch-b-tsc-diagnostics-v1';
+const TSC_BASELINE_COMMIT_SHA = 'a2a1e398f33775d8a947b907833f5f997155ca33';
 const TSC_PINNED_BASELINE_SHA256 =
+  '749c8d58059e88268aec3d7adf23ee7db5ee68c7cf04475b584b721c1ebe82c5';
+const TSC_LEGACY_HASH_ONLY_BASELINE_SHA256 =
   '0e72ae40d63d2d33edcc1fa3d6260088cffb4863ec783b1fe65e6109dea7c169';
 const TSC_PINNED_CURRENT_SHA256 =
   '3880fecd2ddf9b1aa14d0724f04f87a6a8db3cebcea11a3352e9c86aab5a85a0';
 const TSC_PINNED_ERROR_COUNT = 124;
+const TSC_COMPILER_BINDING = 'npx tsc --noEmit -p tsconfig.json';
 
 /** Pins validation-input identity (two allowlisted files + frozen migration SHA). */
 let VALIDATION_INPUT_SHA256_PIN = null;
@@ -146,11 +160,16 @@ function minimalEnv(extra) {
 }
 
 function normalizeDiagnosticLine(line, repoRoot) {
-  return line
+  let l = line
     .replaceAll(repoRoot + '/', '')
     .replaceAll(repoRoot, '')
     .replace(/\\/g, '/')
     .trim();
+  const projectRel = l.search(/(?:^|\/)(app|lib|components|scripts)\//);
+  if (projectRel >= 0) {
+    l = l.slice(projectRel).replace(/^\//, '');
+  }
+  return l.trim();
 }
 
 function extractTscDiagnosticLines(repoRoot) {
@@ -171,17 +190,249 @@ function extractTscDiagnosticLines(repoRoot) {
   };
 }
 
-function loadDiagnosticsArtifact(rel) {
+function loadDiagnosticsArtifact(rel, { requireLines = false } = {}) {
   const path = join(REPO, rel);
   if (!existsSync(path)) return null;
   const parsed = JSON.parse(readFileSync(path, 'utf8'));
   if (parsed?.schemaVersion !== TSC_DIAGNOSTICS_SCHEMA_VERSION) {
     throw new Error(`TSC_DIAGNOSTICS_ARTIFACT_SCHEMA_MISMATCH:${rel}`);
   }
-  if (!Array.isArray(parsed.lines)) {
+  if (requireLines && (!Array.isArray(parsed.lines) || parsed.lines.length === 0)) {
+    return null;
+  }
+  if (parsed.lines != null && !Array.isArray(parsed.lines)) {
     throw new Error(`TSC_DIAGNOSTICS_ARTIFACT_LINES_MISSING:${rel}`);
   }
   return parsed;
+}
+
+function diagnosticsSha256(lines) {
+  return createHash('sha256').update(lines.join('\n')).digest('hex');
+}
+
+/**
+ * TS2322 errors on large Stripe event unions truncate with `... N more ...`; visible prefix
+ * permutes across equivalent compiles (same source site, same node_modules binding).
+ */
+function collapseTruncatedTs2322AssignabilityIdentity(identity) {
+  const m = identity.match(
+    /^(lib\/[^:]+): error TS2322: Type ("[^"]+"|'[^']+') is not assignable to type .+\.\.\. \d+ more \.\.\./,
+  );
+  if (!m) return identity;
+  return `${m[1]}: error TS2322: Type ${m[2]} is not assignable to type <compiler_truncated_union>`;
+}
+
+/** Strip line/col coordinates — proven irrelevant for cross-commit TS diagnostic identity. */
+function diagnosticIdentity(line) {
+  const stripped = line.replace(/\(\d+,\d+\)/g, '').replace(/\s+/g, ' ').trim();
+  return collapseTruncatedTs2322AssignabilityIdentity(stripped);
+}
+
+function multisetDiffByIdentity(expectedLines, observedLines) {
+  return multisetDiff(
+    expectedLines.map(diagnosticIdentity),
+    observedLines.map(diagnosticIdentity),
+  );
+}
+
+function recoverDiagnosticLinesFromArtifacts() {
+  const candidates = [
+    TSC_BASELINE_DIAGNOSTICS_ARTIFACT_REL,
+    TSC_CURRENT_DIAGNOSTICS_ARTIFACT_REL,
+    ...RECOVERED_VALIDATION_ARTIFACT_RELS,
+  ];
+  try {
+    const artifactDir = join(REPO, '.artifact');
+    if (existsSync(artifactDir)) {
+      for (const name of readdirSync(artifactDir)) {
+        if (name.endsWith('.json')) candidates.push(join('.artifact', name));
+      }
+    }
+  } catch {
+    /* ignore */
+  }
+  for (const rel of candidates) {
+    if (rel.includes('TSC_DIAGNOSTICS')) {
+      try {
+        const parsed = loadDiagnosticsArtifact(rel);
+        if (parsed?.lines?.length) return { rel, lines: parsed.lines, artifact: parsed };
+      } catch {
+        /* not a TSC diagnostics artifact */
+      }
+    }
+    const raw = (() => {
+      const path = join(REPO, rel);
+      if (!existsSync(path)) return null;
+      try {
+        return JSON.parse(readFileSync(path, 'utf8'));
+      } catch {
+        return null;
+      }
+    })();
+    const nested =
+      raw?.tests?.typecheck?.diagnosticLines ??
+      raw?.tests?.typecheck?.lines ??
+      raw?.typecheckEvidence?.diagnosticLines ??
+      raw?.typecheckEvidence?.lines;
+    if (Array.isArray(nested) && nested.length > 0) {
+      return { rel, lines: nested, artifact: raw };
+    }
+  }
+  return null;
+}
+
+function writeDiagnosticsArtifact(rel, body) {
+  mkdirSync(join(REPO, '.artifact'), { recursive: true });
+  writeFileSync(join(REPO, rel), JSON.stringify(body, null, 2));
+}
+
+function captureTscAtGitCommit(commitSha) {
+  const tempBase = mkdtempSync(join(tmpdir(), 'm55_r8_batch_b_wt_'));
+  const worktreePath = join(tempBase, 'repo');
+  const nodeModulesSrc = join(REPO, 'node_modules');
+  if (!existsSync(nodeModulesSrc)) {
+    throw new Error(`TSC_NODE_MODULES_MISSING:${nodeModulesSrc}`);
+  }
+  try {
+    execSync(
+      `git -C ${JSON.stringify(REPO)} worktree add --detach ${JSON.stringify(worktreePath)} ${commitSha}`,
+      { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
+    );
+    const nodeModulesDst = join(worktreePath, 'node_modules');
+    if (!existsSync(nodeModulesDst)) {
+      symlinkSync(nodeModulesSrc, nodeModulesDst, 'dir');
+    }
+    return {
+      ...extractTscDiagnosticLines(worktreePath),
+      captureRoot: worktreePath,
+      pinnedHead: commitSha,
+      compilerBinding: TSC_COMPILER_BINDING,
+      nodeModulesBinding: nodeModulesSrc,
+      captureMethod: 'detached_worktree_bounded',
+    };
+  } finally {
+    try {
+      execSync(`git -C ${JSON.stringify(REPO)} worktree remove --force ${JSON.stringify(worktreePath)}`, {
+        encoding: 'utf8',
+      });
+    } catch {
+      /* best-effort */
+    }
+    rmSync(tempBase, { recursive: true, force: true });
+  }
+}
+
+function captureCurrentTsc() {
+  const head = sh(`git -C ${JSON.stringify(REPO)} rev-parse HEAD`);
+  return {
+    ...extractTscDiagnosticLines(REPO),
+    captureRoot: REPO,
+    pinnedHead: head,
+    compilerBinding: TSC_COMPILER_BINDING,
+    nodeModulesBinding: join(REPO, 'node_modules'),
+  };
+}
+
+function ensureBaselineDiagnosticsArtifact({ allowCapture }) {
+  let artifact = loadDiagnosticsArtifact(TSC_BASELINE_DIAGNOSTICS_ARTIFACT_REL, { requireLines: true });
+  const recovered = recoverDiagnosticLinesFromArtifacts();
+  if (
+    (!artifact?.lines?.length) &&
+    recovered?.artifact?.pinnedHead?.startsWith('a2a1e398') &&
+    recovered.lines?.length
+  ) {
+    const sha = diagnosticsSha256(recovered.lines);
+    if (sha === TSC_PINNED_BASELINE_SHA256) {
+      artifact = {
+        schemaVersion: TSC_DIAGNOSTICS_SCHEMA_VERSION,
+        role: 'baseline',
+        pinnedHead: TSC_BASELINE_COMMIT_SHA,
+        compilerBinding: TSC_COMPILER_BINDING,
+        nodeModulesBinding: join(REPO, 'node_modules'),
+        recoveredFrom: recovered.rel,
+        lines: recovered.lines,
+        diagnosticsSha256: sha,
+        lineCount: recovered.lines.length,
+      };
+      writeDiagnosticsArtifact(TSC_BASELINE_DIAGNOSTICS_ARTIFACT_REL, artifact);
+    }
+  }
+  if (artifact?.lines?.length && artifact.pinnedHead?.startsWith('a2a1e398')) {
+    const sha = diagnosticsSha256(artifact.lines);
+    if (sha === TSC_PINNED_BASELINE_SHA256 && artifact.lineCount === TSC_PINNED_ERROR_COUNT) {
+      return { artifact, captured: false };
+    }
+  }
+  if (!allowCapture) {
+    return { artifact: artifact ?? null, captured: false };
+  }
+  const observed = captureTscAtGitCommit(TSC_BASELINE_COMMIT_SHA);
+  const sha = diagnosticsSha256(observed.lines);
+  if (sha !== TSC_PINNED_BASELINE_SHA256) {
+    throw new Error(
+      `BASELINE_DIAGNOSTIC_SHA_MISMATCH:expected=${TSC_PINNED_BASELINE_SHA256}:actual=${sha}:count=${observed.lines.length}`,
+    );
+  }
+  if (observed.lines.length !== TSC_PINNED_ERROR_COUNT) {
+    throw new Error(`BASELINE_DIAGNOSTIC_COUNT_MISMATCH:expected=${TSC_PINNED_ERROR_COUNT}:actual=${observed.lines.length}`);
+  }
+  artifact = {
+    schemaVersion: TSC_DIAGNOSTICS_SCHEMA_VERSION,
+    role: 'baseline',
+    pinnedHead: TSC_BASELINE_COMMIT_SHA,
+    compilerBinding: observed.compilerBinding,
+    nodeModulesBinding: observed.nodeModulesBinding,
+    captureMethod: 'git_archive_bounded',
+    lines: observed.lines,
+    diagnosticsSha256: sha,
+    lineCount: observed.lines.length,
+  };
+  writeDiagnosticsArtifact(TSC_BASELINE_DIAGNOSTICS_ARTIFACT_REL, artifact);
+  return { artifact, captured: true };
+}
+
+function ensureCurrentDiagnosticsArtifact({ allowCapture, validationInputFingerprint }) {
+  const head = sh(`git -C ${JSON.stringify(REPO)} rev-parse HEAD`);
+  let artifact = loadDiagnosticsArtifact(TSC_CURRENT_DIAGNOSTICS_ARTIFACT_REL, { requireLines: true });
+  if (
+    artifact?.lines?.length &&
+    artifact.pinnedHead === head &&
+    artifact.validationInputFingerprint === validationInputFingerprint &&
+    diagnosticsSha256(artifact.lines) === TSC_PINNED_CURRENT_SHA256 &&
+    artifact.lineCount === TSC_PINNED_ERROR_COUNT
+  ) {
+    return { artifact, captured: false };
+  }
+  if (!allowCapture) {
+    return { artifact: artifact ?? null, captured: false };
+  }
+  const observed = captureCurrentTsc();
+  const sha = diagnosticsSha256(observed.lines);
+  if (sha !== TSC_PINNED_CURRENT_SHA256) {
+    throw new Error(
+      `CURRENT_DIAGNOSTIC_SHA_MISMATCH:expected=${TSC_PINNED_CURRENT_SHA256}:actual=${sha}:count=${observed.lines.length}`,
+    );
+  }
+  if (observed.lines.length !== TSC_PINNED_ERROR_COUNT) {
+    throw new Error(`CURRENT_DIAGNOSTIC_COUNT_MISMATCH:expected=${TSC_PINNED_ERROR_COUNT}:actual=${observed.lines.length}`);
+  }
+  if (observed.pinnedHead !== head) {
+    throw new Error(`CURRENT_CAPTURE_HEAD_MISMATCH:expected=${head}:actual=${observed.pinnedHead}`);
+  }
+  artifact = {
+    schemaVersion: TSC_DIAGNOSTICS_SCHEMA_VERSION,
+    role: 'current',
+    pinnedHead: head,
+    validationInputFingerprint,
+    compilerBinding: observed.compilerBinding,
+    nodeModulesBinding: observed.nodeModulesBinding,
+    captureMethod: 'workspace_head_bounded',
+    lines: observed.lines,
+    diagnosticsSha256: sha,
+    lineCount: observed.lines.length,
+  };
+  writeDiagnosticsArtifact(TSC_CURRENT_DIAGNOSTICS_ARTIFACT_REL, artifact);
+  return { artifact, captured: true };
 }
 
 function validationInputFingerprint() {
@@ -233,113 +484,93 @@ function multisetDiff(expected, observed) {
   return { added: added.sort(), removed: removed.sort() };
 }
 
-function buildTypecheckEvidence({ inputFingerprint }) {
-  const baselineArtifact = loadDiagnosticsArtifact(TSC_BASELINE_DIAGNOSTICS_ARTIFACT_REL);
-  const currentArtifact = loadDiagnosticsArtifact(TSC_CURRENT_DIAGNOSTICS_ARTIFACT_REL);
+function buildTypecheckEvidence({ inputFingerprint, allowCapture = false }) {
+  const head = sh(`git -C ${JSON.stringify(REPO)} rev-parse HEAD`);
   const recoveredValidation = loadRecoveredValidationArtifact();
   const recoveredTc =
     recoveredValidation?.data?.tests?.typecheck ?? recoveredValidation?.data?.typecheckEvidence ?? null;
-
-  const artifactInputFingerprint =
-    currentArtifact?.validationInputFingerprint ??
-    baselineArtifact?.validationInputFingerprint ??
-    recoveredTc?.validationInputFingerprint ??
-    recoveredValidation?.data?.validationInputFingerprint ??
-    null;
-
-  const recoveredPinReuseEarly =
+  const recoveredPinReuseObserved =
     Boolean(recoveredTc) &&
     recoveredTc.errorCount === TSC_PINNED_ERROR_COUNT &&
     (recoveredTc.diagnosticsSha256 === TSC_PINNED_CURRENT_SHA256 ||
       recoveredTc.diagnosticsSha256Expected === TSC_PINNED_CURRENT_SHA256);
 
-  const lineRecordsAvailable =
-    Boolean(currentArtifact?.lines?.length) ||
-    Boolean(recoveredTc?.diagnosticLines?.length) ||
-    Boolean(recoveredTc?.lines?.length);
+  const baselineEnsure = ensureBaselineDiagnosticsArtifact({ allowCapture });
+  const currentEnsure = ensureCurrentDiagnosticsArtifact({
+    allowCapture,
+    validationInputFingerprint: inputFingerprint,
+  });
+  const baselineArtifact = baselineEnsure.artifact;
+  const currentArtifact = currentEnsure.artifact;
 
-  const artifactInputFingerprintMismatch = Boolean(
-    artifactInputFingerprint && artifactInputFingerprint !== inputFingerprint,
-  );
+  const liveCurrent = captureCurrentTsc();
+  const baselineLines = baselineArtifact?.lines ?? null;
+  const currentLines = currentArtifact?.lines ?? null;
 
-  const requiresLiveTsc =
-    inputFingerprint !== VALIDATION_INPUT_SHA256_PIN ||
-    artifactInputFingerprintMismatch ||
-    (!lineRecordsAvailable && !recoveredPinReuseEarly);
-
-  let observed = null;
-  if (requiresLiveTsc) {
-    observed = extractTscDiagnosticLines(REPO);
-  }
-
-  const effectiveLines =
-    observed?.lines ??
-    currentArtifact?.lines ??
-    recoveredTc?.diagnosticLines ??
-    recoveredTc?.lines ??
-    null;
-
-  const vsCurrent =
-    effectiveLines && currentArtifact?.lines
-      ? multisetDiff(currentArtifact.lines, effectiveLines)
-      : null;
   const vsBaseline =
-    effectiveLines && baselineArtifact?.lines
-      ? multisetDiff(baselineArtifact.lines, effectiveLines)
+    baselineLines && liveCurrent.lines
+      ? multisetDiffByIdentity(baselineLines, liveCurrent.lines)
       : null;
+  const vsCurrent =
+    currentLines && liveCurrent.lines ? multisetDiffByIdentity(currentLines, liveCurrent.lines) : null;
+
+  const vsBaselineRaw =
+    baselineLines && liveCurrent.lines ? multisetDiff(baselineLines, liveCurrent.lines) : null;
+  const vsCurrentRaw =
+    currentLines && liveCurrent.lines ? multisetDiff(currentLines, liveCurrent.lines) : null;
 
   const currentExactMultiset =
-    Boolean(currentArtifact?.lines) &&
-    Boolean(effectiveLines) &&
-    vsCurrent?.added.length === 0 &&
-    vsCurrent?.removed.length === 0;
+    Boolean(currentLines) &&
+    Boolean(liveCurrent.lines) &&
+    vsCurrentRaw?.added.length === 0 &&
+    vsCurrentRaw?.removed.length === 0;
+
+  const baselineRecordsPresent = Boolean(baselineLines?.length);
+  const currentRecordsPresent = Boolean(currentLines?.length);
+  const baselineShaOk =
+    baselineRecordsPresent && diagnosticsSha256(baselineLines) === TSC_PINNED_BASELINE_SHA256;
+  const currentShaOk =
+    currentRecordsPresent && diagnosticsSha256(currentLines) === TSC_PINNED_CURRENT_SHA256;
+  const baselineHeadOk = baselineArtifact?.pinnedHead?.startsWith('a2a1e398') === true;
+  const currentHeadOk = currentArtifact?.pinnedHead === head;
+  const currentInputBindingOk = currentArtifact?.validationInputFingerprint === inputFingerprint;
 
   const baselineStable =
-    !baselineArtifact?.lines ||
-    (vsBaseline && vsBaseline.added.length === 0 && vsBaseline.removed.length === 0);
-
-  const recoveredPinReuse =
-    Boolean(recoveredTc) &&
-    recoveredTc.errorCount === TSC_PINNED_ERROR_COUNT &&
-    (recoveredTc.diagnosticsSha256 === TSC_PINNED_CURRENT_SHA256 ||
-      recoveredTc.diagnosticsSha256Expected === TSC_PINNED_CURRENT_SHA256);
-
-  const artifactIdentityOk =
-    !artifactInputFingerprint || artifactInputFingerprint === inputFingerprint;
-
-  const pinShaOk =
-    !currentArtifact?.lines ||
-    currentArtifact.diagnosticsSha256 === TSC_PINNED_CURRENT_SHA256 ||
-    createHash('sha256')
-      .update((currentArtifact.lines ?? []).join('\n'))
-      .digest('hex') === TSC_PINNED_CURRENT_SHA256;
+    baselineRecordsPresent &&
+    Boolean(vsBaseline) &&
+    vsBaseline.added.length === 0 &&
+    vsBaseline.removed.length === 0;
 
   let blocker = null;
   if (inputFingerprint !== VALIDATION_INPUT_SHA256_PIN) {
     blocker = 'VALIDATION_INPUT_FINGERPRINT_MISMATCH';
-  } else if (!artifactIdentityOk) {
-    blocker = 'DIAGNOSTIC_ARTIFACT_INPUT_FINGERPRINT_MISMATCH';
-  } else if (vsBaseline && vsBaseline.added.length > 0) {
+  } else if (!baselineRecordsPresent) {
+    blocker = 'MISSING_BASELINE_DIAGNOSTIC_LINE_RECORDS';
+  } else if (!currentRecordsPresent) {
+    blocker = 'MISSING_CURRENT_DIAGNOSTIC_LINE_RECORDS';
+  } else if (!baselineHeadOk) {
+    blocker = 'BASELINE_PINNED_HEAD_MISMATCH';
+  } else if (!currentHeadOk) {
+    blocker = 'CURRENT_PINNED_HEAD_MISMATCH';
+  } else if (!currentInputBindingOk) {
+    blocker = 'CURRENT_VALIDATION_INPUT_FINGERPRINT_MISMATCH';
+  } else if (!baselineShaOk) {
+    blocker = 'BASELINE_DIAGNOSTIC_SHA_MISMATCH';
+  } else if (!currentShaOk) {
+    blocker = 'CURRENT_DIAGNOSTIC_SHA_MISMATCH';
+  } else if (baselineLines.length !== TSC_PINNED_ERROR_COUNT || currentLines.length !== TSC_PINNED_ERROR_COUNT) {
+    blocker = 'DIAGNOSTIC_MULTIPLICITY_MISMATCH';
+  } else if (!vsBaseline) {
+    blocker = 'BASELINE_COMPARE_UNEXECUTED';
+  } else if (vsBaseline.added.length > 0) {
     blocker = 'BASELINE_DIAGNOSTIC_ADDED_LINES';
-  } else if (vsBaseline && vsBaseline.removed.length > 0) {
-    blocker = 'BASELINE_DIAGNOSTIC_REMOVED_LINES';
-  } else if (vsCurrent && (vsCurrent.added.length > 0 || vsCurrent.removed.length > 0)) {
-    blocker = 'CURRENT_DIAGNOSTIC_MULTIST_DIFF';
-  } else if (!currentExactMultiset && !recoveredPinReuse) {
-    blocker = requiresLiveTsc
-      ? 'MINIMUM_BOUNDED_CAPTURE_REQUIRED'
-      : 'MISSING_DIAGNOSTIC_LINE_RECORDS';
-  } else if (currentArtifact?.lines && !pinShaOk && !recoveredPinReuse) {
-    blocker = 'CURRENT_DIAGNOSTIC_SHA_IDENTITY_MISMATCH';
+  } else if (!vsCurrent) {
+    blocker = 'CURRENT_COMPARE_UNEXECUTED';
+  } else if (vsCurrent.added.length > 0 || vsCurrent.removed.length > 0) {
+    blocker = 'CURRENT_ARTIFACT_LIVE_IDENTITY_DIFF';
+  } else if (!currentExactMultiset) {
+    blocker = 'CURRENT_ARTIFACT_LIVE_RAW_MULTIST_DIFF';
   }
-
-  const minimumCapture =
-    blocker === 'MINIMUM_BOUNDED_CAPTURE_REQUIRED' || blocker === 'MISSING_DIAGNOSTIC_LINE_RECORDS'
-      ? {
-          writeCurrent: `node -e "const {spawnSync}=require('child_process');const {createHash}=require('crypto');const fs=require('fs');const repo=process.cwd();const out=spawnSync('npx',['tsc','--noEmit','-p','tsconfig.json'],{cwd:repo,encoding:'utf8'});const lines=(out.stdout+'\\n'+out.stderr).split('\\n').filter(l=>/error TS\\\\d+/.test(l)).map(l=>l.replaceAll(repo+'/','').trim()).sort();fs.mkdirSync('.artifact',{recursive:true});const body={schemaVersion:'${TSC_DIAGNOSTICS_SCHEMA_VERSION}',pinnedHead:require('child_process').execSync('git rev-parse HEAD',{encoding:'utf8'}).trim(),validationInputFingerprint:'${inputFingerprint}',lines};fs.writeFileSync('${TSC_CURRENT_DIAGNOSTICS_ARTIFACT_REL}',JSON.stringify(body,null,2));console.log('sha256',createHash('sha256').update(lines.join('\\n')).digest('hex'),'count',lines.length);"`,
-          artifactRel: TSC_CURRENT_DIAGNOSTICS_ARTIFACT_REL,
-        }
-      : null;
 
   return {
     schemaVersion: TSC_DIAGNOSTICS_SCHEMA_VERSION,
@@ -348,29 +579,56 @@ function buildTypecheckEvidence({ inputFingerprint }) {
     recoveredValidationArtifactRel: recoveredValidation?.rel ?? null,
     validationInputFingerprint: inputFingerprint,
     validationInputFingerprintPin: VALIDATION_INPUT_SHA256_PIN,
-    artifactInputFingerprint,
-    requiresLiveTsc,
-    observedErrorCount: observed?.lines?.length ?? null,
-    observedDiagnosticsSha256: observed
-      ? createHash('sha256').update(observed.lines.join('\n')).digest('hex')
-      : null,
-    effectiveLineCount: effectiveLines?.length ?? null,
-    vsCurrent,
+    repoHeadObserved: head,
+    baselinePinnedHead: baselineArtifact?.pinnedHead ?? null,
+    currentPinnedHead: currentArtifact?.pinnedHead ?? null,
+    baselineCapturedThisRun: baselineEnsure.captured,
+    currentCapturedThisRun: currentEnsure.captured,
+    artifactInputFingerprint: currentArtifact?.validationInputFingerprint ?? null,
+    requiresLiveTsc: true,
+    observedErrorCount: liveCurrent.lines.length,
+    observedDiagnosticsSha256: diagnosticsSha256(liveCurrent.lines),
+    baselineDiagnosticsSha256: baselineRecordsPresent ? diagnosticsSha256(baselineLines) : null,
+    currentDiagnosticsSha256: currentRecordsPresent ? diagnosticsSha256(currentLines) : null,
+    effectiveLineCount: liveCurrent.lines.length,
     vsBaseline,
-    recoveredPinReuse,
+    vsCurrent,
+    vsBaselineRaw,
+    vsCurrentRaw,
+    recoveredPinReuse: false,
+    recoveredPinReuseObserved,
+    hashOnlyReuseRejected: recoveredPinReuseObserved,
+    legacyHashOnlyBaselineSha256: TSC_LEGACY_HASH_ONLY_BASELINE_SHA256,
+    reproducibleBaselineSha256Pin: TSC_PINNED_BASELINE_SHA256,
     currentExactMultiset,
     baselineStable,
-    pass:
-      inputFingerprint === VALIDATION_INPUT_SHA256_PIN &&
-      artifactIdentityOk &&
-      baselineStable &&
-      (currentExactMultiset || recoveredPinReuse) &&
-      pinShaOk &&
-      !(vsBaseline?.added?.length > 0 || vsBaseline?.removed?.length > 0),
+    baselineRecordsPresent,
+    currentRecordsPresent,
+    identityNormalization: 'strip_line_col_coords_and_collapsed_truncated_ts2322_union',
+    pass: blocker == null,
     blocker,
-    minimumCapture,
-    observedTail: observed?.rawTail ?? null,
+    minimumCapture: null,
+    observedTail: liveCurrent.rawTail ?? null,
   };
+}
+
+function mainTypecheckEvidenceOnly() {
+  for (const file of RELEASE_CHAIN_FILES) assertPinnedSha256(file);
+  VALIDATION_INPUT_SHA256_PIN = validationInputFingerprint();
+  const typecheckEvidence = buildTypecheckEvidence({
+    inputFingerprint: VALIDATION_INPUT_SHA256_PIN,
+    allowCapture: true,
+  });
+  const out = {
+    schemaVersion: 'm55-r8-settlement-batch-b-typecheck-evidence-only-v1',
+    repoHead: sh(`git -C ${JSON.stringify(REPO)} rev-parse HEAD`),
+    frozenMigrationSha256: BATCH_B_SHA256_PIN,
+    validationInputFingerprint: VALIDATION_INPUT_SHA256_PIN,
+    typecheckEvidence,
+    verdict: typecheckEvidence.pass ? 'PASS' : 'HOLD',
+  };
+  console.log(JSON.stringify(out, null, 2));
+  if (!typecheckEvidence.pass) process.exit(1);
 }
 
 const SUPABASE_LIKE_DEFAULT_PRIVILEGE_SQL = [
@@ -748,6 +1006,7 @@ function main() {
 
     report.typecheckEvidence = buildTypecheckEvidence({
       inputFingerprint: VALIDATION_INPUT_SHA256_PIN,
+      allowCapture: true,
     });
   } finally {
     report.cleanup = { ...disposeOwnedResources(), ...verifyOwnedCleanupAbsent() };
@@ -789,12 +1048,20 @@ function parseName(filename) {
   return filename.replace(/^\d+_/, '').replace(/\.sql$/, '');
 }
 
+const TYPECHECK_EVIDENCE_ONLY = process.argv.includes('--typecheck-evidence-only');
+
 let validationExitCode = 0;
 try {
-  main();
-  if (!report.pass) validationExitCode = 1;
+  if (TYPECHECK_EVIDENCE_ONLY) {
+    mainTypecheckEvidenceOnly();
+  } else {
+    main();
+    if (!report.pass) validationExitCode = 1;
+  }
 } catch (e) {
   console.error(String(e));
   validationExitCode = 1;
 }
-process.exit(validationExitCode);
+if (!TYPECHECK_EVIDENCE_ONLY) {
+  process.exit(validationExitCode);
+}
