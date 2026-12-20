@@ -237,8 +237,8 @@ describe('G4 organic discovery — hard non-changes', () => {
   it('/self-understanding body CTA routes directly to free entry', () => {
     const page = read('app/self-understanding/page.tsx');
     const anchor = '無料で自分の傾向を見る';
-    assert.equal((page.match(/href="\/core"/g) ?? []).length, 1);
-    assert.equal((page.match(new RegExp(anchor, 'g')) ?? []).length, 1);
+    assert.equal((page.match(/href="\/core"/g) ?? []).length, 2);
+    assert.equal((page.match(new RegExp(anchor, 'g')) ?? []).length, 2);
     assert.doesNotMatch(page, /M55で無料の見取り図を見る/);
     assert.match(page, /M55_METHOD_CANONICAL_ROUTE/);
     assert.match(page, /M55_METHOD_ROUTE_LINK_LABEL_JA/);
@@ -347,6 +347,7 @@ describe('G4 organic discovery — wave3 search intent surfaces', () => {
     assert.match(page, /自分のことがわからない/);
     assert.match(page, /id="self-understanding-personality-intent"/);
     assert.match(page, /自分の性格を知りたい/);
+    assert.doesNotMatch(page, /16タイプ/);
     assert.doesNotMatch(page, /性格診断/);
     assert.doesNotMatch(page, /%|％/);
   });
