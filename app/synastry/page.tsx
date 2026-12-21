@@ -5,6 +5,7 @@ import CompatibilityGuestExperience from '../../components/compatibility/Compati
 import { isCompatibilityCommerceEnabled } from '../../lib/m55/compatibility/compatibilityCommerceAuthority';
 import { M55_PUBLIC_SHARE_IMAGE, M55_PUBLIC_SHARE_IMAGE_PATH } from '../../lib/m55/g4PublicShareImage';
 import { TOP_FREE_ENTRY_PUBLIC_COPY } from '../../lib/m55/topFreeEntryPublicCopy';
+import editorialLayout from '../self-understanding/self-understanding.module.css';
 
 const title = '二人の違いとすれ違いを読み解く | M55';
 const description =
@@ -45,7 +46,7 @@ export default function SynastryPage() {
         commerceEnabled={isCompatibilityCommerceEnabled()}
       />
       <div
-        className="m55-exp-reading"
+        className={`${editorialLayout.page} m55-exp-reading`}
         data-m55-experience-surface="PUBLIC_EDITORIAL"
         data-testid="synastry-acquisition-content"
       >
