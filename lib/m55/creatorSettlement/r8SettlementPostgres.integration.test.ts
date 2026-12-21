@@ -187,14 +187,76 @@ async function applySql(client: pg.Client, relativePath: string): Promise<void> 
   await client.query(sql);
 }
 
+const DISPOSABLE_SERVICE_ROLE_PASSWORD = 'disposable_sr_fixture_only';
+
+async function assertSupabaseLikeDefaultPrivilegesFixtureActiveV1(client: pg.Client): Promise<number> {
+  await client.query(`
+    alter default privileges for role postgres in schema public
+      grant all on tables to anon, authenticated, service_role;
+    alter default privileges for role postgres in schema public
+      grant all on sequences to anon, authenticated, service_role;
+    alter default privileges for role postgres in schema public
+      grant execute on functions to anon, authenticated, service_role;
+  `);
+  const { rows } = await client.query<{ c: number }>(
+    `select count(*)::int as c
+     from pg_default_acl d
+     join pg_namespace n on n.oid = d.defaclnamespace
+     join pg_roles r on r.oid = d.defaclrole
+     where n.nspname = 'public' and r.rolname = 'postgres'`,
+  );
+  assert.ok(rows[0].c >= 1, 'default_acl_fixture_inactive');
+  return rows[0].c;
+}
+
 async function bootstrapSchema(client: pg.Client): Promise<void> {
   await client.query('drop schema if exists public cascade; create schema public;');
-  await client.query(
-    `create role anon nologin; create role authenticated nologin; create role service_role nologin superuser;`,
-  );
-  await applySql(client, 'docs/planning/M55_R8_SETTLEMENT_EXECUTION_SCHEMA_PROPOSAL_2026-10-30.sql');
+  await client.query(`
+    do $bootstrap$
+    begin
+      if not exists (select 1 from pg_roles where rolname = 'anon') then
+        create role anon nologin nosuperuser nobypassrls;
+      else
+        alter role anon nologin nosuperuser nobypassrls;
+      end if;
+      if not exists (select 1 from pg_roles where rolname = 'authenticated') then
+        create role authenticated nologin nosuperuser nobypassrls;
+      else
+        alter role authenticated nologin nosuperuser nobypassrls;
+      end if;
+      if not exists (select 1 from pg_roles where rolname = 'service_role') then
+        create role service_role login nosuperuser nobypassrls password '${DISPOSABLE_SERVICE_ROLE_PASSWORD}';
+      else
+        alter role service_role login nosuperuser nobypassrls password '${DISPOSABLE_SERVICE_ROLE_PASSWORD}';
+      end if;
+    end $bootstrap$;
+    grant usage on schema public to anon, authenticated, service_role;
+  `);
+  await assertSupabaseLikeDefaultPrivilegesFixtureActiveV1(client);
+  await applySql(client, 'supabase/migrations/20261218193000_m55_r8_settlement_execution_schema_v1.sql');
   await applySql(client, 'docs/planning/M55_R8_SETTLEMENT_DB_INTEGRATION_R6_SCHEMA_MIRROR.sql');
   await applySql(client, 'docs/planning/M55_R8_SETTLEMENT_DB_INTEGRATION_R6_CHAIN_FIXTURE.sql');
+}
+
+function serviceRoleConnectionString(adminConnectionString: string): string {
+  const url = new URL(adminConnectionString.replace(/^postgresql:/, 'postgres:'));
+  url.username = 'service_role';
+  url.password = DISPOSABLE_SERVICE_ROLE_PASSWORD;
+  return url.toString().replace(/^postgres:/, 'postgresql:');
+}
+
+async function expectPgError(
+  fn: () => Promise<unknown>,
+  code: string,
+  opts?: { sqlstateOnly?: boolean },
+): Promise<void> {
+  try {
+    await fn();
+    assert.fail(`expected_postgres_error_${code}`);
+  } catch (err: unknown) {
+    const pg = err as { code?: string };
+    assert.equal(pg.code, code, opts?.sqlstateOnly ? undefined : String(err));
+  }
 }
 
 async function seedFundingSource(
@@ -596,6 +658,210 @@ describe('R8 settlement postgres integration', { skip: !INTEGRATION_URL_CONFIGUR
       });
       assert.equal(lockPending.ok, false);
       assert.equal(lockPending.reason, 'INSUFFICIENT_CASH_COVERAGE');
+    } finally {
+      await admin.end();
+    }
+  });
+
+  it('documents fixture-bootstrap proof separate from canonical release-chain DB', () => {
+    const src = readFileSync(
+      join(process.cwd(), 'lib/m55/creatorSettlement/r8SettlementPostgres.integration.test.ts'),
+      'utf8',
+    );
+    assert.match(src, /M55_R8_SETTLEMENT_DB_INTEGRATION_R6_SCHEMA_MIRROR\.sql/);
+    assert.match(src, /drop schema if exists public cascade/i);
+    assert.doesNotMatch(src, /20260927200000_m55_r6_commission_ledger_v1\.sql/);
+  });
+
+  it('enforces non-superuser service_role effective privileges (fixture bootstrap lane)', async () => {
+    const guard = assertR8IntegrationPreConnectGuardV1({
+      M55_R8_INTEGRATION_ALLOW_DESTRUCTIVE: process.env[M55_R8_INTEGRATION_ALLOW_DESTRUCTIVE_ENV],
+      M55_R8_INTEGRATION_DATABASE_URL: process.env.M55_R8_INTEGRATION_DATABASE_URL,
+      M55_R8_INTEGRATION_INSTANCE_ID: process.env[M55_R8_INTEGRATION_INSTANCE_ID_ENV],
+    });
+
+    const admin = new Client({
+      connectionString: guard.connectionString,
+      connectionTimeoutMillis: CONNECT_TIMEOUT_MS,
+    });
+    await admin.connect();
+    try {
+      await runDestructiveIntegrationBootstrapV1(admin, guard);
+
+      const creatorId = randomUUID();
+      const originId = randomUUID();
+      const profileId = randomUUID();
+      const payableAt = new Date(Date.now() - 3 * 86_400_000).toISOString();
+      const cutoff = new Date(Date.now() - 86_400_000).toISOString();
+      await admin.query(`select public.m55_r8_test_seed_r6_payable_chain_v1($1,$2,$3,$4,$5::timestamptz)`, [
+        originId,
+        creatorId,
+        profileId,
+        25_000,
+        payableAt,
+      ]);
+      await seedBankDayForStandardDue(admin, cutoff);
+
+      const sr = new Client({
+        connectionString: serviceRoleConnectionString(guard.connectionString),
+        connectionTimeoutMillis: CONNECT_TIMEOUT_MS,
+      });
+      await sr.connect();
+      try {
+        const { rows: roleShape } = await sr.query(
+          `select current_user, rolname, rolsuper, rolbypassrls
+           from pg_roles where rolname = current_user`,
+        );
+        assert.equal(roleShape[0].current_user, 'service_role');
+        assert.equal(roleShape[0].rolsuper, false);
+        assert.equal(roleShape[0].rolbypassrls, false);
+        const { rows: memberOf } = await sr.query(
+          `select r.rolname from pg_roles r
+           join pg_auth_members m on m.roleid = r.oid
+           join pg_roles u on u.oid = m.member
+           where u.rolname = 'service_role' and r.rolsuper`,
+        );
+        assert.equal(memberOf.length, 0);
+
+        const scopeRef = 'acct_privilege_sr_v1';
+        const fundingId = randomUUID();
+        const economicKey = `STRIPE:${scopeRef}:JPY:AVAILABLE`;
+        await sr.query(
+          `insert into public.m55_r8_platform_liquidity_funding_sources_v1 (
+            funding_source_id, proof_kind, verified_evidence_digest, stripe_platform_scope_ref,
+            balance_currency_code, balance_segment, economic_canon_key
+          ) values ($1, 'STRIPE_BALANCE_SNAPSHOT', $2, $3, 'JPY', 'AVAILABLE', $4)`,
+          [fundingId, VERIFIED_EVIDENCE_DIGEST, scopeRef, economicKey],
+        );
+        const coverageId = await seedCoverage(sr, fundingId, 500_000);
+
+        await sr.query(`select 1 from public.m55_r8_japanese_bank_calendar_days_v1 limit 1`);
+        await expectPgError(
+          () =>
+            sr.query(
+              `insert into public.m55_r8_japanese_bank_calendar_days_v1 (jst_year,jst_month,jst_day,classification)
+               values (2099, 1, 1, 'BUSINESS')`,
+            ),
+          '42501',
+        );
+        await expectPgError(
+          () =>
+            sr.query(
+              `update public.m55_r8_japanese_bank_calendar_days_v1 set classification = 'NON_BUSINESS'
+               where jst_year = 2099 and jst_month = 1 and jst_day = 1`,
+            ),
+          '42501',
+        );
+        await expectPgError(
+          () =>
+            sr.query(
+              `delete from public.m55_r8_japanese_bank_calendar_days_v1
+               where jst_year = 2099 and jst_month = 1 and jst_day = 1`,
+            ),
+          '42501',
+        );
+
+        await expectPgError(
+          () => sr.query(`select public.m55_r8_compute_standard_payout_fee_jpy_v1($1::bigint) as fee`, [25_000]),
+          '42501',
+        );
+        const { rows: h1ok } = await sr.query(
+          `select public.m55_r8_compute_funding_economic_canon_key_v1($1,$2,$3,$4) as k`,
+          ['STRIPE_BALANCE_SNAPSHOT', 'acct_test_x', 'JPY', 'AVAILABLE'],
+        );
+        assert.equal(h1ok[0].k, 'STRIPE:acct_test_x:JPY:AVAILABLE');
+
+        const lock = await lockBatch(sr, {
+          creatorId,
+          cutoff,
+          batchKey: `batch:priv:${creatorId.slice(0, 8)}`,
+          feeKey: `fee:priv:${creatorId.slice(0, 8)}`,
+          coverageId,
+          asOf: new Date().toISOString(),
+        });
+        assert.equal(lock.ok, true);
+      } finally {
+        await sr.end();
+      }
+
+      await admin.query(`alter role anon login password 'disposable_anon_fixture'`);
+      await admin.query(`alter role authenticated login password 'disposable_auth_fixture'`);
+      const anon = new Client({
+        connectionString: (() => {
+          const url = new URL(guard.connectionString.replace(/^postgresql:/, 'postgres:'));
+          url.username = 'anon';
+          url.password = 'disposable_anon_fixture';
+          return url.toString().replace(/^postgres:/, 'postgresql:');
+        })(),
+        connectionTimeoutMillis: CONNECT_TIMEOUT_MS,
+      });
+      await anon.connect();
+      try {
+        await expectPgError(() => anon.query(`select 1 from public.m55_r8_payout_batches_v1 limit 1`), '42501');
+        await expectPgError(
+          () =>
+            anon.query(
+              `select public.m55_r8_lock_payout_batch_v1($1::uuid, now(), 'x', 'y', 0, $2::uuid, null, now())`,
+              [randomUUID(), randomUUID()],
+            ),
+          '42501',
+        );
+        await expectPgError(
+          () =>
+            anon.query(
+              `select public.m55_r8_compute_funding_economic_canon_key_v1($1,$2,$3,$4)`,
+              ['STRIPE_BALANCE_SNAPSHOT', 'acct_test_x', 'JPY', 'AVAILABLE'],
+            ),
+          '42501',
+        );
+      } finally {
+        await anon.end();
+        await admin.query(`alter role anon nologin password null`);
+      }
+
+      const authenticated = new Client({
+        connectionString: (() => {
+          const url = new URL(guard.connectionString.replace(/^postgresql:/, 'postgres:'));
+          url.username = 'authenticated';
+          url.password = 'disposable_auth_fixture';
+          return url.toString().replace(/^postgres:/, 'postgresql:');
+        })(),
+        connectionTimeoutMillis: CONNECT_TIMEOUT_MS,
+      });
+      await authenticated.connect();
+      try {
+        await expectPgError(
+          () => authenticated.query(`select 1 from public.m55_r8_payout_batches_v1 limit 1`),
+          '42501',
+        );
+        await expectPgError(
+          () =>
+            authenticated.query(
+              `select public.m55_r8_lock_payout_batch_v1($1::uuid, now(), 'x', 'y', 0, $2::uuid, null, now())`,
+              [randomUUID(), randomUUID()],
+            ),
+          '42501',
+        );
+        await expectPgError(
+          () =>
+            authenticated.query(`select public.m55_r8_build_lock_result_json_v1($1::uuid)`, [randomUUID()]),
+          '42501',
+        );
+      } finally {
+        await authenticated.end();
+        await admin.query(`alter role authenticated nologin password null`);
+      }
+
+      const fixtureAclCount = await assertSupabaseLikeDefaultPrivilegesFixtureActiveV1(admin);
+      assert.ok(fixtureAclCount >= 1);
+      const { rows: srBatch } = await admin.query(
+        `select has_table_privilege('service_role', 'public.m55_r8_payout_batches_v1', 'INSERT') as ins,
+                has_table_privilege('anon', 'public.m55_r8_payout_batches_v1', 'SELECT') as anon_sel,
+                has_table_privilege('authenticated', 'public.m55_r8_payout_instructions_v1', 'SELECT') as auth_sel`,
+      );
+      assert.equal(srBatch[0].ins, true);
+      assert.equal(srBatch[0].anon_sel, false);
+      assert.equal(srBatch[0].auth_sel, false);
     } finally {
       await admin.end();
     }
