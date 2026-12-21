@@ -1,5 +1,5 @@
 {
-  "generated_at_utc": "2026-12-19T23:51:33.236344+00:00",
+  "generated_at_utc": "2026-12-21T00:22:45.100916+00:00",
   "count": 727,
   "records": [
     {
@@ -370,7 +370,7 @@
     {
       "path": "docs/ssot/M55_PAIR_FUNNEL_CONTRACT.md",
       "category": "ssot",
-      "bytes": 7061
+      "bytes": 7476
     },
     {
       "path": "docs/ssot/M55_PAIR_P5_PREVIEW_APPLY_CHECKPOINT_2026-10-26.md",

@@ -1,6 +1,6 @@
 # M55_REPO_ASSET_INDEX
 
-Generated: 2026-12-19T23:51:33.240071+00:00
+Generated: 2026-12-21T00:22:45.103046+00:00
 Total records: 727
 
 - [ssot] `docs/ssot/CHECKPOINT_2026-03-02.md` (1717 bytes)
@@ -76,7 +76,7 @@ Total records: 727
 - [ssot] `docs/ssot/M55_MULTI_AGENT_PARALLEL_OPERATING_MODEL_SSOT.md` (36101 bytes)
 - [ssot] `docs/ssot/M55_OPERATOR_BUSINESS_STATUS_SSOT.md` (15250 bytes)
 - [ssot] `docs/ssot/M55_PAID_DTR_PRODUCT_COPY_MASTER_v1.md` (26051 bytes)
-- [ssot] `docs/ssot/M55_PAIR_FUNNEL_CONTRACT.md` (7061 bytes)
+- [ssot] `docs/ssot/M55_PAIR_FUNNEL_CONTRACT.md` (7476 bytes)
 - [ssot] `docs/ssot/M55_PAIR_P5_PREVIEW_APPLY_CHECKPOINT_2026-10-26.md` (13432 bytes)
 - [ssot] `docs/ssot/M55_PAIR_P5_PRODUCTION_PAYMENT_E2E_CLOSEOUT_2026-10-07.md` (11286 bytes)
 - [ssot] `docs/ssot/M55_PHASE2_INTEGRATED_DEVELOPMENT_SSOT_2026-03-03.md` (7657 bytes)
