@@ -78,9 +78,32 @@ describe('legalSupportPublicCopy — Product Truth alignment', () => {
     assert.match(support, /M55 プレミアムレポート ライトとM55 プレミアムレポート フルでは、プレミアムレポートの内容は共通/);
     assert.match(support, /M55 プレミアムレポート ライト.*追加読み解き1件/s);
     assert.match(support, /M55 プレミアムレポート フル.*追加読み解き合計5件/s);
-    assert.match(support, /¥600でFULL化/);
-    assert.match(support, /必要になったらFULL化/);
+    assert.match(support, /¥600でM55 プレミアムレポート フルへ変更できます/);
+    assert.match(support, /必要になったらフルへ変更できます/);
     assert.equal(support.includes('合計¥1,600'), false);
+  });
+
+  it('states Self and Pair additional-reading eligibility without Self-only contradictions', () => {
+    const terms = readPage(ROUTE_FILES['/legal/terms']);
+    const support = readPage(ROUTE_FILES['/support']);
+
+    assert.match(
+      terms,
+      /M55 プレミアムレポート（ライト・フル）または二人の相性レポートを購入したユーザーのみ利用できます/,
+    );
+    assert.match(terms, /二人の相性レポート（¥1,480）を購入した方は、当該レポートに紐づく追加読み解きを1件利用できます/);
+    assert.match(terms, /当該レポートに付随するサービスであり、一般公開された会話サービスではありません/);
+    assert.equal(
+      terms.includes('プレミアムレポートを購入したユーザーのみ利用できます'),
+      false,
+      'stale Self-only eligibility line in terms',
+    );
+
+    assert.match(support, /M55 プレミアムレポートまたは二人の相性レポートを購入した方だけが利用できる/);
+    assert.match(support, /二人の相性レポートは追加読み解き1件です/);
+    assert.match(support, /購入済みの二人の相性レポートを見る/);
+    assert.match(support, /href="\/my"/);
+    assert.match(support, /購入したレポートの閲覧ページ内から利用できます/);
   });
 
   it('does not expose forbidden legacy or sales terms in public legal/support copy', () => {
