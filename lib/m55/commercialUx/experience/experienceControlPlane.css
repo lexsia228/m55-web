@@ -111,6 +111,23 @@
   color: var(--m55-text);
 }
 
+.m55-exp-inlineLink {
+  color: var(--m55-purple);
+  text-decoration: underline;
+  text-decoration-color: rgba(107, 95, 168, 0.45);
+  text-underline-offset: 3px;
+}
+
+.m55-exp-inlineLink:hover {
+  color: var(--m55-text-strong);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .m55-exp-inlineLink {
+    transition: none;
+  }
+}
+
 .m55-exp-meta {
   font-family: var(--m55-font-sans);
   font-size: 0.82rem;

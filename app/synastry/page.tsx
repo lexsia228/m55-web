@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { PublicOrganicDiscoveryGuide } from '../_components/PublicOrganicDiscoveryGuide';
 import { PublicShell } from '../_components/PublicShell';
 import CompatibilityGuestExperience from '../../components/compatibility/CompatibilityGuestExperience';
 import { isCompatibilityCommerceEnabled } from '../../lib/m55/compatibility/compatibilityCommerceAuthority';
@@ -73,6 +74,16 @@ export default function SynastryPage() {
           <p className="m55-exp-body">
             二人分の生年月日と、今の二人に近い回答を使います。回答するのはあなた本人です。
           </p>
+        </section>
+
+        <section className="m55-exp-section" aria-labelledby="synastry-discovery-guide">
+          <h2 id="synastry-discovery-guide" className="m55-exp-title">
+            読み解きの入口
+          </h2>
+          <PublicOrganicDiscoveryGuide
+            testId="m55-synastry-discovery-guide"
+            includePeopleFatigueLink
+          />
         </section>
       </div>
     </PublicShell>

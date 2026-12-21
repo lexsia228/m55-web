@@ -140,6 +140,13 @@ export default function SupportPage() {
             </p>
           </article>
           <article>
+            <h3 style={{ fontSize: 13, fontWeight: 700, margin: "0 0 4px" }}>購入済みの二人の相性レポートを見る</h3>
+            <p style={{ margin: 0, opacity: 0.9 }}>
+              ログイン後、<Link href="/my">マイページ</Link>
+              の「二人の相性レポート」から、購入済みレポートを開いて再閲覧できます。決済直後に画面が切り替わらない場合は、マイページを開くか、支払い確認画面の案内に従ってください。
+            </p>
+          </article>
+          <article>
             <h3 style={{ fontSize: 13, fontWeight: 700, margin: "0 0 4px" }}>ログインできない場合</h3>
             <p style={{ margin: 0, opacity: 0.9 }}>
               登録に使ったメールアドレスやログイン方法（メール/Google 等）をご確認ください。解決しない場合は、本ページ上部の問い合わせ先へご連絡ください。購入済みでレポートが見られない場合は、決済日時と登録メールを添えると確認しやすくなります。
