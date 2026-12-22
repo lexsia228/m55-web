@@ -13,7 +13,11 @@ import {
 import { replyPayloadV11Schema } from '../reply/replyPayload.zod';
 import type { ReplyPayloadV11 } from '../reply/types';
 import { generateStubReplyPayload } from '../reply/stubReplyGenerator';
-import { stripPairConsultInternalIdentifierLeakage } from './m55ConsultReplyQualitySanitizer';
+import {
+  containsPairConsultChapterKeyLeakage,
+  replacePairConsultInternalChapterIdentifiers,
+  type M55ConsultReplyQualityProductLane,
+} from './m55ConsultReplyQualitySanitizer';
 
 export type M55AiOutputAction =
   | 'allow'
@@ -28,7 +32,7 @@ export type M55AiOutputSurface = M55AiSafetySurface | 'public_copy' | 'unknown';
 export type M55AiOutputSanitizeOptions = {
   surface?: M55AiOutputSurface;
   locale?: string;
-  productLane?: string;
+  productLane?: M55ConsultReplyQualityProductLane | string;
   /** Required for reply fallback JSON theme alignment */
   theme?: string;
   inputMode?: string;
@@ -140,10 +144,13 @@ export function sanitizeM55AiTextOutput(
     const { action, category, safeMessage } = classifyOutputText(trimmed, options.surface);
 
     if (action === 'allow') {
-      const safeText =
-        options.surface === 'consult'
-          ? stripPairConsultInternalIdentifierLeakage(trimmed)
-          : trimmed;
+      const shouldReplacePairChapterIds =
+        options.surface === 'consult' &&
+        (options.productLane === 'pair_included_reply' ||
+          containsPairConsultChapterKeyLeakage(trimmed));
+      const safeText = shouldReplacePairChapterIds
+        ? replacePairConsultInternalChapterIdentifiers(trimmed)
+        : trimmed;
       return {
         action: 'allow',
         safeText,

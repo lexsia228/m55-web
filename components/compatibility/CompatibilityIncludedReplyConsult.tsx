@@ -10,6 +10,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   COMPATIBILITY_CONSULT_PAIR_QUESTION_IDS,
   COMPATIBILITY_CONSULT_REPLY_THEME_IDS,
+  pairIncludedReplyStoredSelectionLabels,
 } from '../../lib/m55/compatibility/compatibilityConsultPrompt';
 import {
   getQuestionsForTheme,
@@ -210,7 +211,9 @@ function PairIncludedReplyAssistantBody({
   content: string;
   selection?: ParsedConsultUserMessage | null;
 }) {
-  const displayContent = normalizeConsultReplyDisplayText(content);
+  const displayContent = normalizeConsultReplyDisplayText(content, {
+    productLane: 'pair_included_reply',
+  });
   const paragraphs = normalizeConsultReplyParagraphs(displayContent);
   const bodies = mapConsultReplyBodyForDisplay(paragraphs);
   const sections = [
@@ -510,15 +513,15 @@ export default function CompatibilityIncludedReplyConsult({ reportId }: Props) {
   const activeThemeId = pendingIntent?.replyThemeId ?? themeId;
   const activeQuestionId = pendingIntent?.replyQuestionId ?? questionId;
   const questions = activeThemeId ? INCLUDED_REPLY_QUESTION_OPTIONS[activeThemeId] : [];
-  const selectedThemeLabel = activeThemeId
-    ? PAIR_WIZARD_THEME_CARDS[activeThemeId].label
-    : null;
-  const selectedQuestionEntry = activeQuestionId
-    ? questions.find((entry) => entry.reply_question_id === activeQuestionId)
-    : null;
-  const selectedQuestionLabel = selectedQuestionEntry
-    ? wizardQuestionLabelJa(selectedQuestionEntry.reply_question_id, selectedQuestionEntry.labelJa)
-    : null;
+  const storedSelectionLabels =
+    activeThemeId && activeQuestionId
+      ? pairIncludedReplyStoredSelectionLabels({
+          replyThemeId: activeThemeId,
+          replyQuestionId: activeQuestionId,
+        })
+      : null;
+  const selectedThemeLabel = storedSelectionLabels?.themeLabel ?? null;
+  const selectedQuestionLabel = storedSelectionLabels?.questionLabel ?? null;
 
   async function handleSend() {
     if (session.inFlight || !activeThemeId || !activeQuestionId) return;

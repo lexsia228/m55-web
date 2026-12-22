@@ -35,6 +35,13 @@ import { validateConsultSendRequest } from '../consult/consultSendRequest.zod';
 import { applyM55ConsultReplyQualityPasses } from '../ai/m55ConsultReplyQualitySanitizer';
 import { sanitizeM55AiTextOutput } from '../ai/m55AiOutputSanitizer';
 import { normalizeConsultReplyDisplayText } from '../consult/normalizeConsultReplyDisplayText';
+import { validateConsultReplyCompleteness } from '../consult/consultReplyGenerationContract';
+import {
+  mapConsultReplyBodyForDisplay,
+  normalizeConsultReplyParagraphs,
+} from '../consult/consultReplyDisplaySections';
+import { composeReplyUserMessage, parseConsultUserMessage } from '../consult/consultSendMessage';
+import { pairIncludedReplyStoredSelectionLabels } from './compatibilityConsultPrompt';
 import type { PaidCompatibilityReportSnapshot } from './buildPaidCompatibilityReportV1';
 import type { ChapterId } from './pairReadingTypes';
 
@@ -902,19 +909,114 @@ describe('Pair included reply consult v1', () => {
     assert.match(COMPATIBILITY_CONSULT_GROUNDING_JA, /返信した/);
   });
 
-  it('pair included reply save/display pipeline removes internal keys and softens generic relationship copy', () => {
+  it('pair included reply save/display pipeline replaces internal keys and applies pair-only quality on pair lane', () => {
     const polluted =
       '返信がまだない距離で、ch_pair_gap のループ語が続きます。' +
       'お互いを理解し合うことが大切です。関係性が良くなるでしょう。' +
-      '二人のレポートから見ると SCENE_ch_pair_gap が重なる場面です。';
-    const safety = sanitizeM55AiTextOutput(polluted, { surface: 'consult', locale: 'ja-JP' });
+      '二人のレポートから見ると SCENE_ch_pair_gap が重なる場面です。'.repeat(4);
+    const safety = sanitizeM55AiTextOutput(polluted, {
+      surface: 'consult',
+      locale: 'ja-JP',
+      productLane: 'pair_included_reply',
+    });
     assert.equal(safety.action, 'allow');
-    const quality = applyM55ConsultReplyQualityPasses(safety.safeText);
-    const display = normalizeConsultReplyDisplayText(quality.text);
+    const quality = applyM55ConsultReplyQualityPasses(safety.safeText, {
+      productLane: 'pair_included_reply',
+    });
+    const display = normalizeConsultReplyDisplayText(quality.text, {
+      productLane: 'pair_included_reply',
+    });
     assert.doesNotMatch(display, /\bch_(?:you_pace|other_pace|pair_gap|topic_deep|today_clue|about)\b/);
     assert.equal(display.includes('お互いを理解し合うことが大切です'), false);
-    assert.equal(display.includes('関係性が良くなるでしょう'), false);
-    assert.ok(display.includes('SCENE_') || display.includes('二人のレポートから見ると'));
+    assert.ok(display.includes('2人の距離に出やすいズレ') || display.includes('SCENE_'));
+  });
+
+  it('pair wizard stored labels match send compose and history parser for all eight questions', () => {
+    for (const questionId of COMPATIBILITY_CONSULT_PAIR_QUESTION_IDS) {
+      const entry = CONSULT_QUESTION_CATALOG_V1.find((e) => e.reply_question_id === questionId);
+      assert.ok(entry, questionId);
+      const themeId = entry!.reply_theme_id;
+      assert.ok(
+        (COMPATIBILITY_CONSULT_REPLY_THEME_IDS as readonly string[]).includes(themeId),
+        themeId,
+      );
+      const labels = pairIncludedReplyStoredSelectionLabels({
+        replyThemeId: themeId as (typeof COMPATIBILITY_CONSULT_REPLY_THEME_IDS)[number],
+        replyQuestionId: questionId,
+      });
+      assert.ok(labels, questionId);
+      const request = validateConsultSendRequest({
+        reply_theme_id: themeId,
+        reply_question_id: questionId,
+      });
+      assert.equal(request.ok, true, questionId);
+      if (!request.ok) continue;
+      assert.equal(labels!.composedUserMessage, request.composedUserMessage, questionId);
+      assert.equal(
+        labels!.composedUserMessage,
+        composeReplyUserMessage(labels!.themeLabel, labels!.questionLabel),
+        questionId,
+      );
+      const parsed = parseConsultUserMessage(labels!.composedUserMessage);
+      assert.equal(parsed.theme, labels!.themeLabel, questionId);
+      assert.equal(parsed.question, labels!.questionLabel, questionId);
+    }
+  });
+
+  it('representative synthetic pair replies ground focus and report tokens (live LLM quality: NOT VERIFIED)', () => {
+    const cases = [
+      { relationStatusId: 'R1' as const, questionId: 'relation.distance' as const },
+      { relationStatusId: 'R3' as const, questionId: 'report.next_step' as const },
+    ];
+    for (const testCase of cases) {
+      const paid = buildPaidCompatibilityReportV1({
+        pairAxisId: 'A2',
+        paidTopicId: 'T2',
+        relationStatusId: testCase.relationStatusId,
+        temperatureId: 'E2',
+        personAUsesFirstPerspective: true,
+      });
+      const entry = CONSULT_QUESTION_CATALOG_V1.find(
+        (e) => e.reply_question_id === testCase.questionId,
+      );
+      assert.ok(entry);
+      const focus = resolveCompatibilityConsultQuestionChapterFocus(entry!);
+      const primary = paid.chapters.find((chapter) => chapter.key === focus[0]);
+      const secondary = paid.chapters.find((chapter) => chapter.key === focus[1]);
+      assert.ok(primary && secondary);
+      const filler = `${primary.scene}と${secondary.scene}と${primary.usablePhrase}`;
+      const paragraphs = [
+        `${entry!.labelJa}の場面では、${primary.scene}がいまの論点です。あなた側は${primary.personAPerspective}、お相手側は${secondary.personBPerspective}が出やすいです。`,
+        `二人のレポートから見ると、${primary.relationshipLoop?.[0] ?? primary.scene}と${secondary.scene}が連なって見えます。`,
+        `少し違う見方では、距離だけを急に詰めず、${primary.usablePhrase}を短く整えてから送る余白もあります。`,
+        `整理の補助として、${primary.resetSteps?.[0] ?? primary.smallExperiment}を手がかりに、言葉と距離を分けて書き留められます。`,
+        `今日やることは1つだけです。${primary.smallExperiment ?? primary.usablePhrase}を試し、反応ではなく自分のペースだけをメモに残してください。`,
+      ];
+      while (paragraphs.join('\n\n').length < 1000) {
+        paragraphs[1] += ` ${filler}`;
+        paragraphs[3] += ` ${filler}`;
+      }
+      const synthetic = paragraphs.join('\n\n');
+      assert.ok(synthetic.length >= 1000 && synthetic.length <= 2400, synthetic.length);
+      assert.deepEqual(validateConsultReplyCompleteness(synthetic), { ok: true });
+      const quality = applyM55ConsultReplyQualityPasses(synthetic, {
+        productLane: 'pair_included_reply',
+      });
+      const display = normalizeConsultReplyDisplayText(quality.text, {
+        productLane: 'pair_included_reply',
+      });
+      const bodies = mapConsultReplyBodyForDisplay(normalizeConsultReplyParagraphs(display));
+      assert.ok(
+        bodies.scene.includes(entry!.labelJa) || bodies.scene.includes(primary.scene),
+        testCase.questionId,
+      );
+      assert.ok(
+        bodies.report.includes(primary.scene) || bodies.report.includes(secondary.scene),
+        testCase.questionId,
+      );
+      assert.ok(display.includes('あなた側') && display.includes('お相手側'), testCase.questionId);
+      assert.ok(bodies.today.includes('今日やることは1つだけです。'), testCase.questionId);
+    }
   });
 
   it('pair consult prompt requires five-paragraph minimum depth for six-chapter grounding', () => {
@@ -941,6 +1043,8 @@ describe('Pair included reply consult v1', () => {
     assert.match(ui, /pair-included-reply-assistant-body/);
     assert.match(ui, /pair-included-reply-selection-echo/);
     assert.match(ui, /pair-included-reply-user-selection/);
+    assert.match(ui, /pairIncludedReplyStoredSelectionLabels/);
+    assert.match(ui, /productLane: 'pair_included_reply'/);
     assert.match(ui, /mapConsultReplyBodyForDisplay/);
     assert.doesNotMatch(ui, /THEME_LABELS/);
   });

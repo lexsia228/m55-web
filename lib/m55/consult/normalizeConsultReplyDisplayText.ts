@@ -1,9 +1,15 @@
 import {
   applyM55ConsultReplyQualityPasses,
+  containsPairConsultChapterKeyLeakage,
   limitConsultReplyPhraseOccurrences,
   repairConsultReplyGrammarArtifacts,
-  stripPairConsultInternalIdentifierLeakage,
+  replacePairConsultInternalChapterIdentifiers,
+  type M55ConsultReplyQualityProductLane,
 } from '../ai/m55ConsultReplyQualitySanitizer';
+
+export type NormalizeConsultReplyDisplayOptions = {
+  productLane?: M55ConsultReplyQualityProductLane;
+};
 
 /** Pre-pass: repair already-broken legacy display artifacts before quality passes. */
 const DISPLAY_PRE_REPAIR: [string, string][] = [
@@ -183,13 +189,23 @@ export function normalizeConsultReplyTodayStepDisplayText(raw: string): string {
  * Display-only cleanup for stored consult replies (legacy pre-patch generations).
  * Does not mutate DB or regenerate content.
  */
-export function normalizeConsultReplyDisplayText(raw: string): string {
+export function normalizeConsultReplyDisplayText(
+  raw: string,
+  options?: NormalizeConsultReplyDisplayOptions,
+): string {
   const trimmed = raw.trim();
   if (!trimmed) return trimmed;
-  const withoutInternalIds = stripPairConsultInternalIdentifierLeakage(trimmed);
+  const pairMode =
+    options?.productLane === 'pair_included_reply' || containsPairConsultChapterKeyLeakage(trimmed);
+  const withoutInternalIds = pairMode
+    ? replacePairConsultInternalChapterIdentifiers(trimmed)
+    : trimmed;
   const pre = applyDisplayPreRepair(withoutInternalIds);
   const preNatural = applyDisplayNaturalnessReplacements(pre);
-  const passed = applyM55ConsultReplyQualityPasses(preNatural);
+  const passed = applyM55ConsultReplyQualityPasses(
+    preNatural,
+    pairMode ? { productLane: 'pair_included_reply' } : undefined,
+  );
   const grammar = repairConsultReplyGrammarArtifacts(passed.text);
   return repairConsultReplyDisplayNaturalness(grammar);
 }

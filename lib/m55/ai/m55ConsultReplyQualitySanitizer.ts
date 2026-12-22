@@ -1,8 +1,17 @@
+import { CHAPTER_CATALOG, getChapterTitle } from '../compatibility/pairReadingCatalog.v1';
+import type { ChapterId } from '../compatibility/pairReadingTypes';
+
 /**
  * Post-generation quality / tone passes for Lane A consult replies.
  * Runs only after output-side safety sanitizer returns allow (no block / 422).
  * Does not replace medical/legal/financial/refusal handling — see m55AiOutputSanitizer.
  */
+
+export type M55ConsultReplyQualityProductLane = 'pair_included_reply';
+
+export type M55ConsultReplyQualityOptions = {
+  productLane?: M55ConsultReplyQualityProductLane;
+};
 export type M55ConsultReplyQualityCategory =
   | 'generic_advice'
   | 'over_empathy_counseling'
@@ -65,21 +74,6 @@ const PHRASE_RULES_UNSORTED: PhraseRule[] = [
     category: 'generic_advice',
     from: 'できることが多いです',
     to: 'できます',
-  },
-  {
-    category: 'generic_advice',
-    from: 'お互いを理解し合うことが大切です',
-    to: 'いまの距離感と言葉の出方を一度分けて見られます',
-  },
-  {
-    category: 'generic_advice',
-    from: '関係性が良くなるでしょう',
-    to: 'いまのやりとりの形を少し選び直しやすくなります',
-  },
-  {
-    category: 'generic_advice',
-    from: '関係がうまくいくはずです',
-    to: 'いまの場面では、ペースと距離を揃え直しやすいです',
   },
   {
     category: 'other_check_first',
@@ -258,7 +252,33 @@ const PHRASE_RULES_UNSORTED: PhraseRule[] = [
   },
 ];
 
+const PAIR_INCLUDED_REPLY_PHRASE_RULES_UNSORTED: PhraseRule[] = [
+  {
+    category: 'generic_advice',
+    from: 'お互いを理解し合うことが大切です',
+    to: 'いまの距離感と言葉の出方を一度分けて見られます',
+  },
+  {
+    category: 'generic_advice',
+    from: '関係性が良くなるでしょう',
+    to: 'いまのやりとりの形を少し選び直しやすくなります',
+  },
+  {
+    category: 'generic_advice',
+    from: '関係がうまくいくはずです',
+    to: 'いまの場面では、ペースと距離を揃え直しやすいです',
+  },
+  {
+    category: 'other_check_first',
+    from: '相手の意図を確認することが重要であるとされています',
+    to: 'いまの距離と言葉の出方を一度分けて見る材料になります',
+  },
+];
+
 const PHRASE_RULES = [...PHRASE_RULES_UNSORTED].sort((a, b) => b.from.length - a.from.length);
+const PAIR_INCLUDED_REPLY_PHRASE_RULES = [...PAIR_INCLUDED_REPLY_PHRASE_RULES_UNSORTED].sort(
+  (a, b) => b.from.length - a.from.length,
+);
 
 const REGEX_RULES: RegexRule[] = [
   {
@@ -462,11 +482,12 @@ const CHAPTER_TITLE_LINE = /^\s*【[^】]+】\s*$/;
 function applyPhraseRules(
   line: string,
   categories: Set<M55ConsultReplyQualityCategory>,
+  phraseRules: readonly PhraseRule[] = PHRASE_RULES,
 ): { text: string; count: number } {
   let text = line;
   let count = 0;
 
-  for (const rule of PHRASE_RULES) {
+  for (const rule of phraseRules) {
     if (!text.includes(rule.from)) continue;
     const parts = text.split(rule.from);
     if (parts.length <= 1) continue;
@@ -650,36 +671,69 @@ export function limitConsultReplyPhraseOccurrences(
 function applyToLine(
   line: string,
   categories: Set<M55ConsultReplyQualityCategory>,
+  phraseRules: readonly PhraseRule[] = PHRASE_RULES,
 ): { text: string; count: number } {
   if (CHAPTER_TITLE_LINE.test(line)) {
     return { text: line, count: 0 };
   }
 
-  const phrase = applyPhraseRules(line, categories);
+  const phrase = applyPhraseRules(line, categories, phraseRules);
   const living = applyLivingLanguageOutputRewrites(phrase.text, categories);
   const regex = applyRegexRules(living.text, categories);
   return { text: regex.text, count: phrase.count + living.count + regex.count };
 }
 
 const PAIR_CHAPTER_KEY_TOKEN = '(?:you_pace|other_pace|pair_gap|topic_deep|today_clue|about)';
-const PAIR_CHAPTER_KEY_PATTERN = new RegExp(
-  `(?:^|(?<=[\\s_(\\[（「『、【]))ch_${PAIR_CHAPTER_KEY_TOKEN}\\b`,
-  'gi',
-);
-const PAIR_CHAPTER_KEY_SUFFIX_PATTERN = new RegExp(`_ch_${PAIR_CHAPTER_KEY_TOKEN}\\b`, 'gi');
 
-/** Remove Pair consult internal chapter keys from stored or generated customer-facing reply text. */
-export function stripPairConsultInternalIdentifierLeakage(text: string): string {
+export function containsPairConsultChapterKeyLeakage(text: string): boolean {
+  return new RegExp(
+    `(?:^|[^\\w])ch_${PAIR_CHAPTER_KEY_TOKEN}(?:[^\\w]|$)|_ch_${PAIR_CHAPTER_KEY_TOKEN}\\b|\\[ch_${PAIR_CHAPTER_KEY_TOKEN}\\]`,
+    'i',
+  ).test(text);
+}
+
+function publicTitleForChapterKey(key: ChapterId, topicLabel?: string | null): string {
+  if (key === 'ch_topic_deep') {
+    return topicLabel?.trim() || '話題に沿った章';
+  }
+  return getChapterTitle(key);
+}
+
+function repairPairChapterReplacementArtifacts(text: string): string {
   let out = text;
-  out = out.replace(/\s*\[ch_[a-z0-9_]+\]/gi, '');
-  out = out.replace(/\(\s*ch_[a-z0-9_]+\s*\)/gi, '');
-  out = out.replace(PAIR_CHAPTER_KEY_SUFFIX_PATTERN, '');
-  out = out.replace(PAIR_CHAPTER_KEY_PATTERN, '');
   out = out.replace(/、\s+の/g, 'の');
   out = out.replace(/。\s+の/g, '。');
+  out = out.replace(/であるのでは/g, 'である');
   out = out.replace(/[ \t]{2,}/g, ' ');
   out = out.replace(/\n{3,}/g, '\n\n');
   return out.trim();
+}
+
+/** Replace known Pair chapter keys with catalog public titles (no bare deletion). */
+export function replacePairConsultInternalChapterIdentifiers(
+  text: string,
+  options: { topicLabel?: string | null } = {},
+): string {
+  let out = text;
+  for (const entry of CHAPTER_CATALOG) {
+    const key = entry.id;
+    const title = publicTitleForChapterKey(key, options.topicLabel);
+    const esc = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    out = out.replace(new RegExp(`\\[${esc}\\]`, 'gi'), title);
+    out = out.replace(new RegExp(`[（(]\\s*${esc}\\s*[）)]`, 'gi'), `（${title}）`);
+    out = out.replace(new RegExp(`[「『"']${esc}[」』"']`, 'gi'), `「${title}」`);
+    out = out.replace(new RegExp(esc, 'gi'), title);
+  }
+  return repairPairChapterReplacementArtifacts(out);
+}
+
+/** @deprecated Use replacePairConsultInternalChapterIdentifiers */
+export function stripPairConsultInternalIdentifierLeakage(text: string): string {
+  return replacePairConsultInternalChapterIdentifiers(text);
+}
+
+function isPairConsultQualityMode(text: string, options?: M55ConsultReplyQualityOptions): boolean {
+  return options?.productLane === 'pair_included_reply' || containsPairConsultChapterKeyLeakage(text);
 }
 
 /**
@@ -688,13 +742,18 @@ export function stripPairConsultInternalIdentifierLeakage(text: string): string 
  */
 export function applyM55ConsultReplyQualityPasses(
   input: string,
+  options?: M55ConsultReplyQualityOptions,
 ): ApplyM55ConsultReplyQualityResult {
   const trimmed = input.trim();
   if (!trimmed) {
     return { text: trimmed, replacementCount: 0, categoriesTriggered: [] };
   }
 
-  const baseText = stripPairConsultInternalIdentifierLeakage(trimmed);
+  const pairMode = isPairConsultQualityMode(trimmed, options);
+  const baseText = pairMode ? replacePairConsultInternalChapterIdentifiers(trimmed) : trimmed;
+  const phraseRules = pairMode
+    ? [...PAIR_INCLUDED_REPLY_PHRASE_RULES, ...PHRASE_RULES]
+    : PHRASE_RULES;
 
   const categories = new Set<M55ConsultReplyQualityCategory>();
   let replacementCount = 0;
@@ -702,7 +761,7 @@ export function applyM55ConsultReplyQualityPasses(
   const outLines: string[] = [];
 
   for (const line of lines) {
-    const applied = applyToLine(line, categories);
+    const applied = applyToLine(line, categories, phraseRules);
     outLines.push(applied.text);
     replacementCount += applied.count;
   }
@@ -720,7 +779,9 @@ export function applyM55ConsultReplyQualityPasses(
     FIRST_HANDGRIP_OVERFLOW,
   );
 
-  text = stripPairConsultInternalIdentifierLeakage(text);
+  if (pairMode) {
+    text = replacePairConsultInternalChapterIdentifiers(text);
+  }
 
   // Fail-closed only when a long reply would be over-shortened by replacements.
   if (

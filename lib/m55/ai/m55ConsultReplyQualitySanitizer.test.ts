@@ -2,8 +2,11 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   applyM55ConsultReplyQualityPasses,
-  stripPairConsultInternalIdentifierLeakage,
+  replacePairConsultInternalChapterIdentifiers,
 } from './m55ConsultReplyQualitySanitizer';
+
+const PRODUCTION_PAIR_GAP_LEAK_FIXTURE =
+  '主章であるch_pair_gapでは、相手の意図を確認することが重要であるとされています。';
 
 describe('applyM55ConsultReplyQualityPasses', () => {
   it('rewrites generic advice phrasing', () => {
@@ -323,22 +326,37 @@ describe('applyM55ConsultReplyQualityPasses', () => {
     assert.equal(r.text.includes('スムーズに進められる可能性があります'), false);
   });
 
-  it('strips Pair internal chapter keys from saved replies', () => {
-    const raw =
-      '第3章の [ch_pair_gap] 視点で、ch_you_pace と ch_today_clue を見る。お互いを理解し合うことが大切です。' +
-      '二人のレポートから見ると、距離の取り方を一度だけ言葉にできます。';
-    const r = applyM55ConsultReplyQualityPasses(raw);
-    assert.doesNotMatch(r.text, /ch_[a-z_]+/);
-    assert.equal(r.text.includes('お互いを理解し合うことが大切です'), false);
-    assert.ok(!r.text.includes('、 の'));
+  it('replaces production ch_pair_gap leak adjacent to Japanese (regression fixture)', () => {
+    const r = applyM55ConsultReplyQualityPasses(PRODUCTION_PAIR_GAP_LEAK_FIXTURE, {
+      productLane: 'pair_included_reply',
+    });
+    assert.ok(r.text.includes('2人の距離に出やすいズレ'));
+    assert.doesNotMatch(r.text, /ch_pair_gap/);
+    assert.equal(r.text.includes('主章であるでは'), false);
+    assert.equal(
+      r.text.includes('相手の意図を確認することが重要であるとされています'),
+      false,
+    );
   });
 
-  it('stripPairConsultInternalIdentifierLeakage removes bracketed keys without breaking prose', () => {
-    const out = stripPairConsultInternalIdentifierLeakage(
-      '二人の距離に出やすいズレ [ch_pair_gap] が続く場面です。',
+  it('scopes pair-only phrase rules to pair_included_reply productLane', () => {
+    const self =
+      '仕事の場面では、区切りを先に置くと次の作業へ戻りやすいです。今日は確認だけにします。';
+    assert.equal(applyM55ConsultReplyQualityPasses(self).text, self);
+    const relationshipFluff = '距離の場面では、関係性が良くなるでしょう。';
+    assert.ok(applyM55ConsultReplyQualityPasses(relationshipFluff).text.includes('関係性が良くなるでしょう'));
+    const pairScoped = applyM55ConsultReplyQualityPasses(relationshipFluff, {
+      productLane: 'pair_included_reply',
+    });
+    assert.equal(pairScoped.text.includes('関係性が良くなるでしょう'), false);
+  });
+
+  it('replacePairConsultInternalChapterIdentifiers handles brackets and Japanese adjacency', () => {
+    const out = replacePairConsultInternalChapterIdentifiers(
+      '「ch_pair_gap」ではなく、二人の距離に出やすいズレ [ch_pair_gap] が続く場面です。ch_you_paceの視点も含みます。',
     );
-    assert.doesNotMatch(out, /ch_pair_gap/);
-    assert.ok(out.includes('二人の距離に出やすいズレ'));
-    assert.ok(out.includes('が続く場面です'));
+    assert.doesNotMatch(out, /\bch_(?:you_pace|pair_gap)\b/);
+    assert.ok(out.includes('2人の距離に出やすいズレ'));
+    assert.ok(out.includes('あなた側に出やすい反応とペースの視点'));
   });
 });

@@ -1,5 +1,9 @@
 import { buildM55AiSafetySystemInstruction } from '../ai/m55AiSafetyPolicy';
 import type { ConsultQuestionCatalogEntry } from '../consult/consultQuestionCatalog.v1';
+import {
+  resolveReplyQuestion,
+} from '../consult/consultQuestionCatalog.v1';
+import { composeReplyUserMessage } from '../consult/consultSendMessage';
 import type { ReplyThemeId } from '../consult/consultQuestionCatalog.v1';
 import {
   CONSULT_REPLY_GENERATION_INCOMPLETE_USER_MESSAGE_JA,
@@ -185,4 +189,30 @@ export function buildCompatibilityConsultPromptForCatalogEntry(
   catalogEntry: ConsultQuestionCatalogEntry,
 ): string {
   return buildCompatibilityConsultSystemPrompt(reportContext, userMessage, catalogEntry);
+}
+
+export type PairIncludedReplySelection = {
+  replyThemeId: (typeof COMPATIBILITY_CONSULT_REPLY_THEME_IDS)[number];
+  replyQuestionId: string;
+};
+
+export function resolvePairIncludedReplyCatalogEntry(
+  selection: PairIncludedReplySelection,
+): ConsultQuestionCatalogEntry | null {
+  return resolveReplyQuestion(selection.replyThemeId, selection.replyQuestionId);
+}
+
+/** Labels persisted in user_message — must match validateConsultSendRequest compose. */
+export function pairIncludedReplyStoredSelectionLabels(selection: PairIncludedReplySelection): {
+  themeLabel: string;
+  questionLabel: string;
+  composedUserMessage: string;
+} | null {
+  const entry = resolvePairIncludedReplyCatalogEntry(selection);
+  if (!entry) return null;
+  return {
+    themeLabel: entry.themeLabelJa,
+    questionLabel: entry.labelJa,
+    composedUserMessage: composeReplyUserMessage(entry.themeLabelJa, entry.labelJa),
+  };
 }
