@@ -2018,3 +2018,97 @@ describe('Pair account deletion send-commit cascade (local disposable PostgreSQL
     },
   );
 });
+
+describe('Pair included reply local dev preview fixtures', () => {
+  it('dev fixture fetch refuses non-consult URLs (no real API)', async () => {
+    const {
+      createPairIncludedReplyDevFixtureFetch,
+      PAIR_INCLUDED_REPLY_DEV_FIXTURE_REPORT_ID,
+    } = await import('../../../components/compatibility/__preview__/PairIncludedReplyPreviewClient');
+    const { fetchImpl } = createPairIncludedReplyDevFixtureFetch(
+      PAIR_INCLUDED_REPLY_DEV_FIXTURE_REPORT_ID,
+      'writable',
+    );
+    await assert.rejects(
+      () => fetchImpl('/api/me/entitlements'),
+      /dev fixture fetch refused/,
+    );
+  });
+
+  it('writable dev fixture returns credits 1/1 on GET', async () => {
+    const {
+      createPairIncludedReplyDevFixtureFetch,
+      PAIR_INCLUDED_REPLY_DEV_FIXTURE_REPORT_ID,
+    } = await import('../../../components/compatibility/__preview__/PairIncludedReplyPreviewClient');
+    const { parseIncludedReplyRoom } = await import(
+      '../../../components/compatibility/CompatibilityIncludedReplyConsult'
+    );
+    const { fetchImpl } = createPairIncludedReplyDevFixtureFetch(
+      PAIR_INCLUDED_REPLY_DEV_FIXTURE_REPORT_ID,
+      'writable',
+    );
+    const base = `/api/compatibility/reports/${PAIR_INCLUDED_REPLY_DEV_FIXTURE_REPORT_ID}/consult`;
+    const res = await fetchImpl(base);
+    assert.equal(res.status, 200);
+    const payload = (await res.json()) as Record<string, unknown>;
+    const room = parseIncludedReplyRoom(payload, PAIR_INCLUDED_REPLY_DEV_FIXTURE_REPORT_ID);
+    assert.ok(room);
+    assert.equal(room!.creditsRemaining, 1);
+    assert.equal(room!.creditsTotal, 1);
+    assert.equal(room!.state, 'writable');
+  });
+
+  it('legacy leak history normalizes internal chapter ids out of assistant display body', async () => {
+    const {
+      createPairIncludedReplyDevFixtureFetch,
+      PAIR_INCLUDED_REPLY_DEV_FIXTURE_REPORT_ID,
+    } = await import('../../../components/compatibility/__preview__/PairIncludedReplyPreviewClient');
+    const { getRoom } = createPairIncludedReplyDevFixtureFetch(
+      PAIR_INCLUDED_REPLY_DEV_FIXTURE_REPORT_ID,
+      'used_legacy_leak',
+    );
+    const assistant = getRoom().messages.find((message) => message.role === 'assistant');
+    assert.ok(assistant);
+    assert.doesNotMatch(assistant!.content, /ch_pair_gap/);
+    const labels = pairIncludedReplyStoredSelectionLabels({
+      replyThemeId: 'relation',
+      replyQuestionId: 'relation.distance',
+    });
+    assert.ok(labels);
+    const parsed = parseConsultUserMessage(getRoom().messages[0]!.content);
+    assert.equal(parsed.theme, labels!.themeLabel);
+    assert.equal(parsed.question, labels!.questionLabel);
+  });
+
+  it('used dev fixture rejects POST send (no additional execution)', async () => {
+    const {
+      createPairIncludedReplyDevFixtureFetch,
+      PAIR_INCLUDED_REPLY_DEV_FIXTURE_REPORT_ID,
+    } = await import('../../../components/compatibility/__preview__/PairIncludedReplyPreviewClient');
+    const { fetchImpl, getRoom } = createPairIncludedReplyDevFixtureFetch(
+      PAIR_INCLUDED_REPLY_DEV_FIXTURE_REPORT_ID,
+      'used_delivery',
+    );
+    assert.equal(getRoom().creditsRemaining, 0);
+    assert.equal(getRoom().state, 'read_only');
+    const res = await fetchImpl(
+      `/api/compatibility/reports/${PAIR_INCLUDED_REPLY_DEV_FIXTURE_REPORT_ID}/consult/send`,
+      { method: 'POST', body: '{}' },
+    );
+    assert.equal(res.status, 403);
+  });
+
+  it('paid report preview client wires fixture provider without URL fixture mode', () => {
+    const preview = read('components/compatibility/__preview__/PaidCompatibilityReportPreviewClient.tsx');
+    const fixtureModule = read('components/compatibility/__preview__/PairIncludedReplyPreviewClient.tsx');
+    assert.match(preview, /IncludedReplyConsultFixtureFetchProvider/);
+    assert.match(preview, /PAIR_INCLUDED_REPLY_PREVIEW_SCENARIOS/);
+    assert.match(preview, /ownedReportId=\{PAIR_INCLUDED_REPLY_DEV_FIXTURE_REPORT_ID\}/);
+    assert.match(fixtureModule, /included-writable/);
+    assert.doesNotMatch(preview, /useSearchParams/);
+    assert.match(fixtureModule, /dev fixture fetch refused/);
+    const consult = read('components/compatibility/CompatibilityIncludedReplyConsult.tsx');
+    assert.match(consult, /IncludedReplyConsultFixtureFetchContext/);
+    assert.doesNotMatch(consult, /window\.fetch\s*=/);
+  });
+});

@@ -5,7 +5,14 @@ import {
   buildPaidCompatibilityReportV1,
   type PaidCompatibilityReportInput,
 } from '../../../lib/m55/compatibility/buildPaidCompatibilityReportV1';
+import { IncludedReplyConsultFixtureFetchProvider } from '../CompatibilityIncludedReplyConsult';
 import PaidCompatibilityReportReader from '../PaidCompatibilityReportReader';
+import {
+  createPairIncludedReplyDevFixtureFetch,
+  isPairIncludedReplyPreviewSelectId,
+  PAIR_INCLUDED_REPLY_DEV_FIXTURE_REPORT_ID,
+  PAIR_INCLUDED_REPLY_PREVIEW_SCENARIOS,
+} from './PairIncludedReplyPreviewClient';
 
 export const PAID_COMPATIBILITY_PREVIEW_SYNTHETIC_REPORTS: readonly {
   id: string;
@@ -115,14 +122,70 @@ export const PAID_COMPATIBILITY_PREVIEW_SYNTHETIC_REPORTS: readonly {
   },
 ] as const;
 
+/** Shared snapshot for included-reply dev fixtures (same surface as owned R3 reader). */
+const INCLUDED_REPLY_FIXTURE_REPORT_INPUT: PaidCompatibilityReportInput =
+  PAID_COMPATIBILITY_PREVIEW_SYNTHETIC_REPORTS.find((entry) => entry.id === 'stage-r3')!.input;
+
+type SelectOption =
+  | { kind: 'report'; id: string; label: string }
+  | { kind: 'included'; id: string; label: string };
+
+const PREVIEW_SELECT_OPTIONS: readonly SelectOption[] = [
+  ...PAID_COMPATIBILITY_PREVIEW_SYNTHETIC_REPORTS.map((entry) => ({
+    kind: 'report' as const,
+    id: entry.id,
+    label: entry.label,
+  })),
+  ...PAIR_INCLUDED_REPLY_PREVIEW_SCENARIOS.map((entry) => ({
+    kind: 'included' as const,
+    id: entry.selectId,
+    label: entry.label,
+  })),
+];
+
+const DEFAULT_SELECT_ID = PAID_COMPATIBILITY_PREVIEW_SYNTHETIC_REPORTS[0]!.id;
+
 export default function PaidCompatibilityReportPreviewClient() {
-  const [fixtureId, setFixtureId] = useState(PAID_COMPATIBILITY_PREVIEW_SYNTHETIC_REPORTS[0]!.id);
-  const fixture = PAID_COMPATIBILITY_PREVIEW_SYNTHETIC_REPORTS.find(
-    (candidate) => candidate.id === fixtureId,
-  ) ?? PAID_COMPATIBILITY_PREVIEW_SYNTHETIC_REPORTS[0]!;
-  const snapshot = useMemo(
-    () => buildPaidCompatibilityReportV1(fixture.input),
-    [fixture],
+  const [selectId, setSelectId] = useState(DEFAULT_SELECT_ID);
+
+  const reportFixture = PAID_COMPATIBILITY_PREVIEW_SYNTHETIC_REPORTS.find(
+    (candidate) => candidate.id === selectId,
+  );
+  const includedScenario = PAIR_INCLUDED_REPLY_PREVIEW_SCENARIOS.find(
+    (candidate) => candidate.selectId === selectId,
+  );
+
+  const reportSnapshot = useMemo(
+    () =>
+      reportFixture
+        ? buildPaidCompatibilityReportV1(reportFixture.input)
+        : buildPaidCompatibilityReportV1(INCLUDED_REPLY_FIXTURE_REPORT_INPUT),
+    [reportFixture],
+  );
+
+  const includedFixture = useMemo(() => {
+    if (!includedScenario) return null;
+    return createPairIncludedReplyDevFixtureFetch(
+      PAIR_INCLUDED_REPLY_DEV_FIXTURE_REPORT_ID,
+      includedScenario.scenarioId,
+    );
+  }, [includedScenario]);
+
+  const reader = isPairIncludedReplyPreviewSelectId(selectId) && includedFixture ? (
+    <IncludedReplyConsultFixtureFetchProvider key={selectId} fetchImpl={includedFixture.fetchImpl}>
+      <PaidCompatibilityReportReader
+        snapshot={reportSnapshot}
+        owned
+        ownedReportId={PAIR_INCLUDED_REPLY_DEV_FIXTURE_REPORT_ID}
+        analyticsEnabled={false}
+      />
+    </IncludedReplyConsultFixtureFetchProvider>
+  ) : (
+    <PaidCompatibilityReportReader
+      key={selectId}
+      snapshot={reportSnapshot}
+      analyticsEnabled={false}
+    />
   );
 
   return (
@@ -140,21 +203,22 @@ export default function PaidCompatibilityReportPreviewClient() {
         }}
       >
         <label style={{ display: 'grid', gap: 7, fontSize: 13, color: '#4b3b60' }}>
-          Synthetic report
+          Synthetic report / included-reply fixture
           <select
-            value={fixtureId}
-            onChange={(event) => setFixtureId(event.target.value)}
+            value={selectId}
+            onChange={(event) => setSelectId(event.target.value)}
             style={{ minHeight: 44, padding: '8px 10px', font: 'inherit' }}
+            data-testid="paid-compatibility-preview-scenario-select"
           >
-            {PAID_COMPATIBILITY_PREVIEW_SYNTHETIC_REPORTS.map((candidate) => (
-              <option key={candidate.id} value={candidate.id}>
-                {candidate.label}
+            {PREVIEW_SELECT_OPTIONS.map((option) => (
+              <option key={option.id} value={option.id}>
+                {option.label}
               </option>
             ))}
           </select>
         </label>
       </div>
-      <PaidCompatibilityReportReader key={fixture.id} snapshot={snapshot} />
+      {reader}
     </>
   );
 }

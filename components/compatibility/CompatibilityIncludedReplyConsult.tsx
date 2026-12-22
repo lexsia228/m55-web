@@ -6,7 +6,15 @@
  * Commercial polish / layout tokens: integrate in PR #255 without duplicating wallet or DTR ConsultRoom routes.
  */
 
-import { useEffect, useMemo, useState } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
 import {
   COMPATIBILITY_CONSULT_PAIR_QUESTION_IDS,
   COMPATIBILITY_CONSULT_REPLY_THEME_IDS,
@@ -70,6 +78,30 @@ export type IncludedReplySessionResult =
   | { kind: 'ignored'; reason: 'in_flight' | 'intent_locked' | 'invalid_selection' };
 
 type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
+
+/**
+ * Dev-only: optional in-memory fetch for /dev/synastry-paid-report-preview fixtures.
+ * Production and normal owned-report pages never set this context.
+ */
+const IncludedReplyConsultFixtureFetchContext = createContext<FetchLike | null>(null);
+
+export function IncludedReplyConsultFixtureFetchProvider({
+  fetchImpl,
+  children,
+}: {
+  fetchImpl: FetchLike;
+  children: ReactNode;
+}) {
+  return (
+    <IncludedReplyConsultFixtureFetchContext.Provider value={fetchImpl}>
+      {children}
+    </IncludedReplyConsultFixtureFetchContext.Provider>
+  );
+}
+
+function defaultBrowserFetch(input: string, init?: RequestInit): Promise<Response> {
+  return fetch(input, init);
+}
 
 /** Pair wizard cards — UI only; theme/question IDs and catalog unchanged. */
 const PAIR_WIZARD_THEME_CARDS: Record<
@@ -465,6 +497,12 @@ type Props = {
 };
 
 export default function CompatibilityIncludedReplyConsult({ reportId }: Props) {
+  const fixtureFetch = useContext(IncludedReplyConsultFixtureFetchContext);
+  const resolveFetch = useCallback<FetchLike>(
+    (input, init) => (fixtureFetch ?? defaultBrowserFetch)(input, init),
+    [fixtureFetch],
+  );
+
   const [room, setRoom] = useState<IncludedReplyRoom | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
@@ -479,10 +517,10 @@ export default function CompatibilityIncludedReplyConsult({ reportId }: Props) {
     () =>
       createIncludedReplySendSession({
         reportId,
-        fetchImpl: (input, init) => fetch(input, init),
+        fetchImpl: resolveFetch,
         createIdempotencyKey: createIncludedReplyIdempotencyKey,
       }),
-    [reportId],
+    [reportId, resolveFetch],
   );
 
   useEffect(() => {
@@ -495,7 +533,7 @@ export default function CompatibilityIncludedReplyConsult({ reportId }: Props) {
     let active = true;
     setLoading(true);
     setLoadError(null);
-    void loadIncludedReplyRoom(reportId, (input, init) => fetch(input, init)).then((result) => {
+    void loadIncludedReplyRoom(reportId, resolveFetch).then((result) => {
       if (!active) return;
       if (result.ok) {
         setRoom(result.room);
@@ -508,7 +546,7 @@ export default function CompatibilityIncludedReplyConsult({ reportId }: Props) {
     return () => {
       active = false;
     };
-  }, [reportId]);
+  }, [reportId, resolveFetch]);
 
   const activeThemeId = pendingIntent?.replyThemeId ?? themeId;
   const activeQuestionId = pendingIntent?.replyQuestionId ?? questionId;
