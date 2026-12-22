@@ -2,6 +2,7 @@ import {
   applyM55ConsultReplyQualityPasses,
   limitConsultReplyPhraseOccurrences,
   repairConsultReplyGrammarArtifacts,
+  stripPairConsultInternalIdentifierLeakage,
 } from '../ai/m55ConsultReplyQualitySanitizer';
 
 /** Pre-pass: repair already-broken legacy display artifacts before quality passes. */
@@ -185,7 +186,8 @@ export function normalizeConsultReplyTodayStepDisplayText(raw: string): string {
 export function normalizeConsultReplyDisplayText(raw: string): string {
   const trimmed = raw.trim();
   if (!trimmed) return trimmed;
-  const pre = applyDisplayPreRepair(trimmed);
+  const withoutInternalIds = stripPairConsultInternalIdentifierLeakage(trimmed);
+  const pre = applyDisplayPreRepair(withoutInternalIds);
   const preNatural = applyDisplayNaturalnessReplacements(pre);
   const passed = applyM55ConsultReplyQualityPasses(preNatural);
   const grammar = repairConsultReplyGrammarArtifacts(passed.text);

@@ -1,6 +1,9 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyM55ConsultReplyQualityPasses } from './m55ConsultReplyQualitySanitizer';
+import {
+  applyM55ConsultReplyQualityPasses,
+  stripPairConsultInternalIdentifierLeakage,
+} from './m55ConsultReplyQualitySanitizer';
 
 describe('applyM55ConsultReplyQualityPasses', () => {
   it('rewrites generic advice phrasing', () => {
@@ -318,5 +321,24 @@ describe('applyM55ConsultReplyQualityPasses', () => {
     );
     assert.equal(r.text.includes('心に影響を与えているかもしれません'), false);
     assert.equal(r.text.includes('スムーズに進められる可能性があります'), false);
+  });
+
+  it('strips Pair internal chapter keys from saved replies', () => {
+    const raw =
+      '第3章の [ch_pair_gap] 視点で、ch_you_pace と ch_today_clue を見る。お互いを理解し合うことが大切です。' +
+      '二人のレポートから見ると、距離の取り方を一度だけ言葉にできます。';
+    const r = applyM55ConsultReplyQualityPasses(raw);
+    assert.doesNotMatch(r.text, /ch_[a-z_]+/);
+    assert.equal(r.text.includes('お互いを理解し合うことが大切です'), false);
+    assert.ok(!r.text.includes('、 の'));
+  });
+
+  it('stripPairConsultInternalIdentifierLeakage removes bracketed keys without breaking prose', () => {
+    const out = stripPairConsultInternalIdentifierLeakage(
+      '二人の距離に出やすいズレ [ch_pair_gap] が続く場面です。',
+    );
+    assert.doesNotMatch(out, /ch_pair_gap/);
+    assert.ok(out.includes('二人の距離に出やすいズレ'));
+    assert.ok(out.includes('が続く場面です'));
   });
 });

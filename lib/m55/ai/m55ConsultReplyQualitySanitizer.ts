@@ -67,6 +67,21 @@ const PHRASE_RULES_UNSORTED: PhraseRule[] = [
     to: 'できます',
   },
   {
+    category: 'generic_advice',
+    from: 'お互いを理解し合うことが大切です',
+    to: 'いまの距離感と言葉の出方を一度分けて見られます',
+  },
+  {
+    category: 'generic_advice',
+    from: '関係性が良くなるでしょう',
+    to: 'いまのやりとりの形を少し選び直しやすくなります',
+  },
+  {
+    category: 'generic_advice',
+    from: '関係がうまくいくはずです',
+    to: 'いまの場面では、ペースと距離を揃え直しやすいです',
+  },
+  {
     category: 'other_check_first',
     from: '相手の意見や気持ちを確認する',
     to: 'いまの中で、言葉と距離を一度分けてみる',
@@ -646,6 +661,27 @@ function applyToLine(
   return { text: regex.text, count: phrase.count + living.count + regex.count };
 }
 
+const PAIR_CHAPTER_KEY_TOKEN = '(?:you_pace|other_pace|pair_gap|topic_deep|today_clue|about)';
+const PAIR_CHAPTER_KEY_PATTERN = new RegExp(
+  `(?:^|(?<=[\\s_(\\[（「『、【]))ch_${PAIR_CHAPTER_KEY_TOKEN}\\b`,
+  'gi',
+);
+const PAIR_CHAPTER_KEY_SUFFIX_PATTERN = new RegExp(`_ch_${PAIR_CHAPTER_KEY_TOKEN}\\b`, 'gi');
+
+/** Remove Pair consult internal chapter keys from stored or generated customer-facing reply text. */
+export function stripPairConsultInternalIdentifierLeakage(text: string): string {
+  let out = text;
+  out = out.replace(/\s*\[ch_[a-z0-9_]+\]/gi, '');
+  out = out.replace(/\(\s*ch_[a-z0-9_]+\s*\)/gi, '');
+  out = out.replace(PAIR_CHAPTER_KEY_SUFFIX_PATTERN, '');
+  out = out.replace(PAIR_CHAPTER_KEY_PATTERN, '');
+  out = out.replace(/、\s+の/g, 'の');
+  out = out.replace(/。\s+の/g, '。');
+  out = out.replace(/[ \t]{2,}/g, ' ');
+  out = out.replace(/\n{3,}/g, '\n\n');
+  return out.trim();
+}
+
 /**
  * Light phrase quality passes on safety-allowed consult reply text.
  * Never blocks, refuses, or short-circuits RPC.
@@ -658,9 +694,11 @@ export function applyM55ConsultReplyQualityPasses(
     return { text: trimmed, replacementCount: 0, categoriesTriggered: [] };
   }
 
+  const baseText = stripPairConsultInternalIdentifierLeakage(trimmed);
+
   const categories = new Set<M55ConsultReplyQualityCategory>();
   let replacementCount = 0;
-  const lines = trimmed.split('\n');
+  const lines = baseText.split('\n');
   const outLines: string[] = [];
 
   for (const line of lines) {
@@ -682,12 +720,18 @@ export function applyM55ConsultReplyQualityPasses(
     FIRST_HANDGRIP_OVERFLOW,
   );
 
+  text = stripPairConsultInternalIdentifierLeakage(text);
+
   // Fail-closed only when a long reply would be over-shortened by replacements.
   if (
-    trimmed.length >= MIN_OUTPUT_LENGTH &&
+    baseText.length >= MIN_OUTPUT_LENGTH &&
     text.trim().length < MIN_OUTPUT_LENGTH
   ) {
-    return { text: trimmed, replacementCount: 0, categoriesTriggered: [] };
+    return {
+      text: baseText,
+      replacementCount: 0,
+      categoriesTriggered: [],
+    };
   }
 
   return {

@@ -24,6 +24,10 @@ import {
   normalizeConsultReplyParagraphs,
 } from '../../lib/m55/consult/consultReplyDisplaySections';
 import { normalizeConsultReplyDisplayText, normalizeConsultReplyTodayStepDisplayText } from '../../lib/m55/consult/normalizeConsultReplyDisplayText';
+import {
+  parseConsultUserMessage,
+  type ParsedConsultUserMessage,
+} from '../../lib/m55/consult/consultSendMessage';
 import { wizardQuestionLabelJa } from '../../lib/m55/consult/consultReplyWizardDisplay.v1';
 import consultStyles from '../dtr/ConsultRoom.module.css';
 import styles from './CompatibilityIncludedReplyConsult.module.css';
@@ -118,7 +122,10 @@ const WIZARD_STEPS = [
 
 function PairConsultWizardProgress({ activeStep }: { activeStep: 1 | 2 | 3 }) {
   return (
-    <ol className={consultStyles.wizardProgress} aria-label="追加読み解きの進行">
+    <ol
+      className={`${consultStyles.wizardProgress} ${styles.pairWizardProgress}`}
+      aria-label="追加読み解きの進行"
+    >
       {WIZARD_STEPS.map((step) => {
         const done = step.n < activeStep;
         const active = step.n === activeStep;
@@ -157,7 +164,52 @@ function PairConsultWizardProgress({ activeStep }: { activeStep: 1 | 2 | 3 }) {
   );
 }
 
-function PairIncludedReplyAssistantBody({ content }: { content: string }) {
+function PairIncludedReplySelectionEcho({
+  selection,
+}: {
+  selection: ParsedConsultUserMessage | null;
+}) {
+  if (!selection?.isQuestionSelect || !selection.theme || !selection.question) return null;
+  return (
+    <div className={styles.selectionEcho} data-testid="pair-included-reply-selection-echo">
+      <p className={styles.selectionEchoRow}>
+        <span className={styles.selectionEchoLabel}>{PAIR_WIZARD_COPY.confirmThemeLabel}</span>
+        <span className={styles.selectionEchoValue}>{selection.theme}</span>
+      </p>
+      <p className={styles.selectionEchoRow}>
+        <span className={styles.selectionEchoLabel}>{PAIR_WIZARD_COPY.confirmFocusLabel}</span>
+        <span className={styles.selectionEchoValue}>{selection.question}</span>
+      </p>
+    </div>
+  );
+}
+
+function PairIncludedReplyUserBody({ content }: { content: string }) {
+  const parsed = parseConsultUserMessage(content);
+  if (parsed.isQuestionSelect && parsed.theme && parsed.question) {
+    return (
+      <div className={styles.userSelectionCard} data-testid="pair-included-reply-user-selection">
+        <p className={styles.selectionEchoRow}>
+          <span className={styles.selectionEchoLabel}>{PAIR_WIZARD_COPY.confirmThemeLabel}</span>
+          <span className={styles.selectionEchoValue}>{parsed.theme}</span>
+        </p>
+        <p className={styles.selectionEchoRow}>
+          <span className={styles.selectionEchoLabel}>{PAIR_WIZARD_COPY.confirmFocusLabel}</span>
+          <span className={styles.selectionEchoValue}>{parsed.question}</span>
+        </p>
+      </div>
+    );
+  }
+  return <>{content}</>;
+}
+
+function PairIncludedReplyAssistantBody({
+  content,
+  selection,
+}: {
+  content: string;
+  selection?: ParsedConsultUserMessage | null;
+}) {
   const displayContent = normalizeConsultReplyDisplayText(content);
   const paragraphs = normalizeConsultReplyParagraphs(displayContent);
   const bodies = mapConsultReplyBodyForDisplay(paragraphs);
@@ -177,6 +229,9 @@ function PairIncludedReplyAssistantBody({ content }: { content: string }) {
       {sections.map((section) => (
         <div key={section.label} className={styles.replySection}>
           <h3 className={consultStyles.replySectionTitle}>{section.label}</h3>
+          {section.label === '今の場面' ? (
+            <PairIncludedReplySelectionEcho selection={selection ?? null} />
+          ) : null}
           <p className={consultStyles.replySectionBody}>{section.body}</p>
         </div>
       ))}
@@ -528,23 +583,29 @@ export default function CompatibilityIncludedReplyConsult({ reportId }: Props) {
 
       {room.messages.length > 0 ? (
         <div className={styles.messages} data-testid="pair-included-reply-history">
-          {room.messages.map((message) =>
-            message.role === 'user' ? (
-              <div key={message.id} className={styles.messageUser}>
-                {message.content}
-              </div>
-            ) : (
+          {room.messages.map((message, index) => {
+            if (message.role === 'user') {
+              return (
+                <div key={message.id} className={styles.messageUser}>
+                  <PairIncludedReplyUserBody content={message.content} />
+                </div>
+              );
+            }
+            const prev = room.messages[index - 1];
+            const selection =
+              prev?.role === 'user' ? parseConsultUserMessage(prev.content) : null;
+            return (
               <div key={message.id} className={styles.messageAssistant}>
-                <PairIncludedReplyAssistantBody content={message.content} />
+                <PairIncludedReplyAssistantBody content={message.content} selection={selection} />
               </div>
-            ),
-          )}
+            );
+          })}
         </div>
       ) : null}
 
       {canCompose ? (
         <div
-          className={`${styles.compose} ${consultStyles.replyWizard}`}
+          className={`${styles.compose} ${styles.wizardShell} ${consultStyles.replyWizard}`}
           data-testid="pair-included-reply-compose"
         >
           <PairConsultWizardProgress activeStep={wizardStep} />
@@ -634,10 +695,10 @@ export default function CompatibilityIncludedReplyConsult({ reportId }: Props) {
               </h3>
               <p className={styles.wizardHint}>{PAIR_WIZARD_COPY.step2Hint}</p>
               {selectedThemeLabel ? (
-                <p className={styles.selectionMemory}>
+                <div className={styles.selectionMemory} data-testid="pair-included-reply-step2-theme-memory">
                   <span className={styles.selectionMemoryEyebrow}>選んだテーマ</span>
                   <span className={styles.selectionMemoryValue}>{selectedThemeLabel}</span>
-                </p>
+                </div>
               ) : null}
               <div
                 className={consultStyles.choiceGrid}

@@ -13,6 +13,7 @@ import {
 import { replyPayloadV11Schema } from '../reply/replyPayload.zod';
 import type { ReplyPayloadV11 } from '../reply/types';
 import { generateStubReplyPayload } from '../reply/stubReplyGenerator';
+import { stripPairConsultInternalIdentifierLeakage } from './m55ConsultReplyQualitySanitizer';
 
 export type M55AiOutputAction =
   | 'allow'
@@ -139,9 +140,13 @@ export function sanitizeM55AiTextOutput(
     const { action, category, safeMessage } = classifyOutputText(trimmed, options.surface);
 
     if (action === 'allow') {
+      const safeText =
+        options.surface === 'consult'
+          ? stripPairConsultInternalIdentifierLeakage(trimmed)
+          : trimmed;
       return {
         action: 'allow',
-        safeText: trimmed,
+        safeText,
         categories: [],
         reasonSafeLabel: null,
         fallbackUsed: false,

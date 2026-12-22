@@ -269,6 +269,19 @@ describe('normalizeConsultReplyDisplayText', () => {
   });
 });
 
+describe('normalizeConsultReplyDisplayText — Pair internal identifiers', () => {
+  it('removes legacy ch_ chapter keys from display text without leaving holes', () => {
+    const raw =
+      '近づき方を見直したい場面です。主に ch_pair_gap の章と [ch_other_pace] の視点が重なります。';
+    const out = normalizeConsultReplyDisplayText(raw);
+    assert.doesNotMatch(out, /ch_[a-z_]+/);
+    assert.ok(out.includes('近づき方を見直したい場面です'));
+    assert.ok(out.includes('主に'));
+    assert.ok(out.includes('の章と'));
+    assert.ok(out.includes('の視点が重なります'));
+  });
+});
+
 describe('normalizeConsultReplyTodayStepDisplayText', () => {
   it('removes saved-report reread instruction from old stored 今日の一手 body', () => {
     const out = normalizeConsultReplyTodayStepDisplayText(OLD_TODAY_STEP_FIXTURE);

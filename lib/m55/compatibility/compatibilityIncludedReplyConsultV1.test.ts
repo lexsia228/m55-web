@@ -32,6 +32,9 @@ import {
 import { compatibilityConsultRequestFingerprint } from './compatibilityConsultDb';
 import { CONSULT_QUESTION_CATALOG_V1 } from '../consult/consultQuestionCatalog.v1';
 import { validateConsultSendRequest } from '../consult/consultSendRequest.zod';
+import { applyM55ConsultReplyQualityPasses } from '../ai/m55ConsultReplyQualitySanitizer';
+import { sanitizeM55AiTextOutput } from '../ai/m55AiOutputSanitizer';
+import { normalizeConsultReplyDisplayText } from '../consult/normalizeConsultReplyDisplayText';
 import type { PaidCompatibilityReportSnapshot } from './buildPaidCompatibilityReportV1';
 import type { ChapterId } from './pairReadingTypes';
 
@@ -350,7 +353,7 @@ describe('Pair included reply consult v1', () => {
       });
       assert.ok(ctx.length <= COMPATIBILITY_CONSULT_REPORT_CONTEXT_TOTAL_CAP);
       for (const key of COMPATIBILITY_CONSULT_SIX_CHAPTER_KEYS) {
-        assert.match(ctx, new RegExp(`\\[${key}\\]`));
+        assert.ok(extractCompatibilityConsultChapterSection(ctx, key).length > 0, key);
         assert.match(ctx, new RegExp(`SCENE_${key}`));
         assert.match(ctx, new RegExp(`LOOP_${key}`));
       }
@@ -404,7 +407,7 @@ describe('Pair included reply consult v1', () => {
     assert.ok(splitConsultLoopSegments(loopLineFromSection(primarySection)).length >= 3);
     assert.doesNotMatch(loopLineFromSection(primarySection), /→/);
     for (const key of COMPATIBILITY_CONSULT_SIX_CHAPTER_KEYS) {
-      assert.match(ctx, new RegExp(`\\[${key}\\]`));
+      assert.ok(extractCompatibilityConsultChapterSection(ctx, key).length > 0, key);
     }
     assert.doesNotMatch(ctx, /相手が返信した|相手も望んでいる|相手の同意/);
   });
@@ -535,7 +538,7 @@ describe('Pair included reply consult v1', () => {
     });
     assert.ok(ctx.length <= COMPATIBILITY_CONSULT_REPORT_CONTEXT_TOTAL_CAP);
     for (const key of COMPATIBILITY_CONSULT_SIX_CHAPTER_KEYS) {
-      assert.match(ctx, new RegExp(`\\[${key}\\]`));
+      assert.ok(extractCompatibilityConsultChapterSection(ctx, key).length > 0, key);
     }
     assert.match(ctx, /連絡は続いている/);
   });
@@ -566,7 +569,7 @@ describe('Pair included reply consult v1', () => {
           `${caseLabel} len=${ctx.length}`,
         );
         for (const key of COMPATIBILITY_CONSULT_SIX_CHAPTER_KEYS) {
-          assert.match(ctx, new RegExp(`\\[${key}\\]`));
+          assert.ok(extractCompatibilityConsultChapterSection(ctx, key).length > 0, key);
         }
         const section = extractCompatibilityConsultChapterSection(ctx, primaryKey);
         const loopMode = expectedLoopSemanticsMode(chapter!.relationshipLoop);
@@ -729,7 +732,7 @@ describe('Pair included reply consult v1', () => {
     });
     assert.ok(ctx.length <= COMPATIBILITY_CONSULT_REPORT_CONTEXT_TOTAL_CAP);
     for (const key of COMPATIBILITY_CONSULT_SIX_CHAPTER_KEYS) {
-      assert.match(ctx, new RegExp(`\\[${key}\\]`));
+      assert.ok(extractCompatibilityConsultChapterSection(ctx, key).length > 0, key);
     }
     const section = extractCompatibilityConsultChapterSection(ctx, 'ch_you_pace');
     assertPrimaryLoopOverflowDisclosure(section, 200, 'overflow-200-primary');
@@ -842,8 +845,11 @@ describe('Pair included reply consult v1', () => {
     assert.match(ctx, /読み解きの焦点: 片思いの距離/);
     assert.match(ctx, /いまの関係ループ: 近づきすぎて止まる/);
     for (const key of COMPATIBILITY_CONSULT_SIX_CHAPTER_KEYS) {
-      assert.match(ctx, new RegExp(`\\[${key}\\]`));
+      assert.doesNotMatch(ctx, new RegExp(`\\[${key}\\]`));
     }
+    assert.doesNotMatch(ctx, /第\d+章[^\n]*\[ch_/);
+    assert.match(ctx, /第1章/);
+    assert.match(ctx, /第6章/);
   });
 
   it('pair prompt anchors avoid Self 4-chapter roman labels for all eight Pair questions', () => {
@@ -863,6 +869,17 @@ describe('Pair included reply consult v1', () => {
       if (questionId.startsWith('relation.')) {
         assert.match(prompt, /返信・好意の前提は置かない/);
       }
+      assert.doesNotMatch(prompt, /6章キー/);
+      assert.match(prompt, /主章:/);
+      const anchorStart = prompt.indexOf('【今回の追加読み解きアンカー');
+      assert.ok(anchorStart >= 0);
+      const anchorEnd = prompt.indexOf('【二人の相性レポート — 追加読み解きの根拠】', anchorStart);
+      assert.ok(anchorEnd > anchorStart);
+      const anchorBlock = prompt.slice(anchorStart, anchorEnd);
+      assert.doesNotMatch(
+        anchorBlock,
+        /ch_(?:you_pace|other_pace|pair_gap|topic_deep|today_clue|about)/,
+      );
     }
   });
 
@@ -883,6 +900,21 @@ describe('Pair included reply consult v1', () => {
     assert.match(COMPATIBILITY_CONSULT_GROUNDING_JA, /未来/);
     assert.match(COMPATIBILITY_CONSULT_GROUNDING_JA, /断定しない/);
     assert.match(COMPATIBILITY_CONSULT_GROUNDING_JA, /返信した/);
+  });
+
+  it('pair included reply save/display pipeline removes internal keys and softens generic relationship copy', () => {
+    const polluted =
+      '返信がまだない距離で、ch_pair_gap のループ語が続きます。' +
+      'お互いを理解し合うことが大切です。関係性が良くなるでしょう。' +
+      '二人のレポートから見ると SCENE_ch_pair_gap が重なる場面です。';
+    const safety = sanitizeM55AiTextOutput(polluted, { surface: 'consult', locale: 'ja-JP' });
+    assert.equal(safety.action, 'allow');
+    const quality = applyM55ConsultReplyQualityPasses(safety.safeText);
+    const display = normalizeConsultReplyDisplayText(quality.text);
+    assert.doesNotMatch(display, /\bch_(?:you_pace|other_pace|pair_gap|topic_deep|today_clue|about)\b/);
+    assert.equal(display.includes('お互いを理解し合うことが大切です'), false);
+    assert.equal(display.includes('関係性が良くなるでしょう'), false);
+    assert.ok(display.includes('SCENE_') || display.includes('二人のレポートから見ると'));
   });
 
   it('pair consult prompt requires five-paragraph minimum depth for six-chapter grounding', () => {
@@ -907,6 +939,8 @@ describe('Pair included reply consult v1', () => {
     assert.match(ui, /pair-included-reply-wizard-confirm/);
     assert.match(ui, /pair-included-reply-wizard-submit/);
     assert.match(ui, /pair-included-reply-assistant-body/);
+    assert.match(ui, /pair-included-reply-selection-echo/);
+    assert.match(ui, /pair-included-reply-user-selection/);
     assert.match(ui, /mapConsultReplyBodyForDisplay/);
     assert.doesNotMatch(ui, /THEME_LABELS/);
   });
