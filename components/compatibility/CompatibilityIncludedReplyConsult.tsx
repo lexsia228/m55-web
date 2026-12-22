@@ -11,6 +11,7 @@ import {
   COMPATIBILITY_CONSULT_PAIR_QUESTION_IDS,
   COMPATIBILITY_CONSULT_REPLY_THEME_IDS,
   pairIncludedReplyStoredSelectionLabels,
+  pairIncludedReplyThemeLabelJa,
 } from '../../lib/m55/compatibility/compatibilityConsultPrompt';
 import {
   getQuestionsForTheme,
@@ -29,7 +30,6 @@ import {
   parseConsultUserMessage,
   type ParsedConsultUserMessage,
 } from '../../lib/m55/consult/consultSendMessage';
-import { wizardQuestionLabelJa } from '../../lib/m55/consult/consultReplyWizardDisplay.v1';
 import consultStyles from '../dtr/ConsultRoom.module.css';
 import styles from './CompatibilityIncludedReplyConsult.module.css';
 
@@ -513,6 +513,9 @@ export default function CompatibilityIncludedReplyConsult({ reportId }: Props) {
   const activeThemeId = pendingIntent?.replyThemeId ?? themeId;
   const activeQuestionId = pendingIntent?.replyQuestionId ?? questionId;
   const questions = activeThemeId ? INCLUDED_REPLY_QUESTION_OPTIONS[activeThemeId] : [];
+  const selectedThemeLabel = activeThemeId
+    ? pairIncludedReplyThemeLabelJa(activeThemeId)
+    : null;
   const storedSelectionLabels =
     activeThemeId && activeQuestionId
       ? pairIncludedReplyStoredSelectionLabels({
@@ -520,7 +523,6 @@ export default function CompatibilityIncludedReplyConsult({ reportId }: Props) {
           replyQuestionId: activeQuestionId,
         })
       : null;
-  const selectedThemeLabel = storedSelectionLabels?.themeLabel ?? null;
   const selectedQuestionLabel = storedSelectionLabels?.questionLabel ?? null;
 
   async function handleSend() {
@@ -657,7 +659,7 @@ export default function CompatibilityIncludedReplyConsult({ reportId }: Props) {
                     >
                       <span className={consultStyles.choiceCardBody}>
                         <span className={`${consultStyles.choiceCardTitle} ${consultStyles.wizTypoCardTitle}`}>
-                          {card.label}
+                          {pairIncludedReplyThemeLabelJa(id)}
                         </span>
                         <span
                           className={`${consultStyles.choiceCardDescription} ${consultStyles.wizTypoCardCaption}`}
@@ -710,7 +712,7 @@ export default function CompatibilityIncludedReplyConsult({ reportId }: Props) {
               >
                 {questions.map((entry) => {
                   const selected = questionId === entry.reply_question_id;
-                  const label = wizardQuestionLabelJa(entry.reply_question_id, entry.labelJa);
+                  const label = entry.labelJa;
                   const focusId = entry.reply_question_id as PairConsultQuestionId;
                   const description = PAIR_WIZARD_FOCUS_CARD_DESCRIPTION[focusId];
                   return (

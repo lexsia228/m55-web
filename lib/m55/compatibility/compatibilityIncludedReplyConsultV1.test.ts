@@ -41,7 +41,10 @@ import {
   normalizeConsultReplyParagraphs,
 } from '../consult/consultReplyDisplaySections';
 import { composeReplyUserMessage, parseConsultUserMessage } from '../consult/consultSendMessage';
-import { pairIncludedReplyStoredSelectionLabels } from './compatibilityConsultPrompt';
+import {
+  pairIncludedReplyStoredSelectionLabels,
+  pairIncludedReplyThemeLabelJa,
+} from './compatibilityConsultPrompt';
 import type { PaidCompatibilityReportSnapshot } from './buildPaidCompatibilityReportV1';
 import type { ChapterId } from './pairReadingTypes';
 
@@ -896,6 +899,14 @@ describe('Pair included reply consult v1', () => {
     assert.doesNotMatch(send, /reply_ticket_wallets/);
     assert.doesNotMatch(send, /m55_consult_reply_commit/);
     assert.doesNotMatch(send, /\/api\/room\/core\/send/);
+    assert.match(
+      send,
+      /sanitizeM55AiTextOutput\(raw,\s*\{[\s\S]*productLane:\s*'pair_included_reply'/,
+    );
+    assert.match(
+      send,
+      /applyM55ConsultReplyQualityPasses\(text,\s*\{[\s\S]*productLane:\s*'pair_included_reply'/,
+    );
   });
 
   it('limits Pair consult themes to relation and report (not Self work/fatigue/tendency)', () => {
@@ -960,7 +971,39 @@ describe('Pair included reply consult v1', () => {
       const parsed = parseConsultUserMessage(labels!.composedUserMessage);
       assert.equal(parsed.theme, labels!.themeLabel, questionId);
       assert.equal(parsed.question, labels!.questionLabel, questionId);
+      assert.equal(
+        pairIncludedReplyThemeLabelJa(
+          themeId as (typeof COMPATIBILITY_CONSULT_REPLY_THEME_IDS)[number],
+        ),
+        labels!.themeLabel,
+        questionId,
+      );
+      assert.equal(entry!.labelJa, labels!.questionLabel, questionId);
     }
+  });
+
+  it('pair wizard shows canonical theme label before a focus is selected', () => {
+    for (const themeId of COMPATIBILITY_CONSULT_REPLY_THEME_IDS) {
+      const themeLabel = pairIncludedReplyThemeLabelJa(themeId);
+      assert.ok(themeLabel.length > 0, themeId);
+      const questions = CONSULT_QUESTION_CATALOG_V1.filter((e) => e.reply_theme_id === themeId);
+      assert.ok(questions.length >= 4, themeId);
+      for (const entry of questions) {
+        assert.equal(entry.themeLabelJa, themeLabel, entry.reply_question_id);
+      }
+    }
+    const ui = read('components/compatibility/CompatibilityIncludedReplyConsult.tsx');
+    assert.match(ui, /pairIncludedReplyThemeLabelJa\(activeThemeId\)/);
+    assert.match(ui, /pairIncludedReplyThemeLabelJa\(id\)/);
+    assert.match(ui, /const label = entry\.labelJa/);
+    assert.doesNotMatch(ui, /wizardQuestionLabelJa/);
+    assert.match(ui, /pair-included-reply-step2-theme-memory/);
+    const step2 = ui.slice(
+      ui.indexOf('pair-included-reply-wizard-step-2'),
+      ui.indexOf('pair-included-reply-wizard-confirm'),
+    );
+    assert.match(step2, /selectedThemeLabel/);
+    assert.doesNotMatch(step2, /selectedThemeLabel && selectedQuestionLabel/);
   });
 
   it('representative synthetic pair replies ground focus and report tokens (live LLM quality: NOT VERIFIED)', () => {
@@ -997,7 +1040,10 @@ describe('Pair included reply consult v1', () => {
         paragraphs[3] += ` ${filler}`;
       }
       const synthetic = paragraphs.join('\n\n');
-      assert.ok(synthetic.length >= 1000 && synthetic.length <= 2400, synthetic.length);
+      assert.ok(
+        synthetic.length >= 1000 && synthetic.length <= 2400,
+        `synthetic length ${synthetic.length}`,
+      );
       assert.deepEqual(validateConsultReplyCompleteness(synthetic), { ok: true });
       const quality = applyM55ConsultReplyQualityPasses(synthetic, {
         productLane: 'pair_included_reply',

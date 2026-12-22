@@ -1,6 +1,7 @@
 import { buildM55AiSafetySystemInstruction } from '../ai/m55AiSafetyPolicy';
 import type { ConsultQuestionCatalogEntry } from '../consult/consultQuestionCatalog.v1';
 import {
+  REPLY_THEME_LABEL_JA,
   resolveReplyQuestion,
 } from '../consult/consultQuestionCatalog.v1';
 import { composeReplyUserMessage } from '../consult/consultSendMessage';
@@ -200,6 +201,13 @@ export function resolvePairIncludedReplyCatalogEntry(
   selection: PairIncludedReplySelection,
 ): ConsultQuestionCatalogEntry | null {
   return resolveReplyQuestion(selection.replyThemeId, selection.replyQuestionId);
+}
+
+/** Canonical public theme label — available before a focus/question is chosen. */
+export function pairIncludedReplyThemeLabelJa(
+  themeId: PairIncludedReplySelection['replyThemeId'],
+): string {
+  return REPLY_THEME_LABEL_JA[themeId];
 }
 
 /** Labels persisted in user_message — must match validateConsultSendRequest compose. */

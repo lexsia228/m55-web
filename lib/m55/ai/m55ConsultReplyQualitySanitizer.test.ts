@@ -351,6 +351,25 @@ describe('applyM55ConsultReplyQualityPasses', () => {
     assert.equal(pairScoped.text.includes('関係性が良くなるでしょう'), false);
   });
 
+  it('preserves healthy Japanese であるのではないか after pair chapter replacement', () => {
+    const healthy = [
+      'この読み方は、距離のズレであるのではないか、と考える余地があります。',
+      'いまの反応は、ペースの差であるのではないでしょうか。',
+      '二人のレポートから見ると、言葉の出方と距離の取り方を分けて見られます。',
+    ];
+    for (const sentence of healthy) {
+      assert.equal(replacePairConsultInternalChapterIdentifiers(sentence), sentence);
+      const passed = applyM55ConsultReplyQualityPasses(sentence, {
+        productLane: 'pair_included_reply',
+      });
+      assert.equal(passed.text, sentence);
+    }
+    const leaked = replacePairConsultInternalChapterIdentifiers(PRODUCTION_PAIR_GAP_LEAK_FIXTURE);
+    assert.ok(leaked.includes('2人の距離に出やすいズレ'));
+    assert.doesNotMatch(leaked, /ch_pair_gap/);
+    assert.equal(leaked.includes('であるのでは'), false);
+  });
+
   it('replacePairConsultInternalChapterIdentifiers handles brackets and Japanese adjacency', () => {
     const out = replacePairConsultInternalChapterIdentifiers(
       '「ch_pair_gap」ではなく、二人の距離に出やすいズレ [ch_pair_gap] が続く場面です。ch_you_paceの視点も含みます。',

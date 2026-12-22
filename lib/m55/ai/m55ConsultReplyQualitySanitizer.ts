@@ -703,7 +703,6 @@ function repairPairChapterReplacementArtifacts(text: string): string {
   let out = text;
   out = out.replace(/、\s+の/g, 'の');
   out = out.replace(/。\s+の/g, '。');
-  out = out.replace(/であるのでは/g, 'である');
   out = out.replace(/[ \t]{2,}/g, ' ');
   out = out.replace(/\n{3,}/g, '\n\n');
   return out.trim();
