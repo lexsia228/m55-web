@@ -1,5 +1,6 @@
--- M55 R8 settlement + payout execution schema PROPOSAL (CANONICAL — UNAPPLIED).
--- Do NOT place under supabase/migrations. Human GO required before any DB apply.
+-- M55 R8 settlement + payout execution schema PROPOSAL (DDL parity mirror).
+-- Canonical apply artifact: supabase/migrations/20261218193000_m55_r8_settlement_execution_schema_v1.sql (batch-B 2026-12-18).
+-- LOCAL integration bootstrap and disposable-DB fixtures may still load this file or the migration — keep byte parity when editing.
 -- JS authority: lib/m55/creatorSettlement/* and lib/m55/creatorProvider/providerFreshness.ts
 -- Supersedes: docs/planning/M55_R8_B_SETTLEMENT_STATE_SCHEMA_PROPOSAL_2026-10-30.sql (pointer only)
 
