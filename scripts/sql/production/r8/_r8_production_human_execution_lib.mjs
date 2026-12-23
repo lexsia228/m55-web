@@ -353,6 +353,9 @@ done
 if [[ "\$M55_R8_INDEPENDENT_CONFIRMED_STEP_GO" != "\$M55_R8_PROVIDER_PRODUCTION_STEP_GO" ]]; then
   _m55_r8_sign_abort HOLD_FRESH_EXECUTION_STEP_GO_MISMATCH
 fi
+if [[ ! "\$M55_R8_INDEPENDENT_CONFIRMED_AT_MS" =~ ^[0-9]+$ ]] || [[ \${#M55_R8_INDEPENDENT_CONFIRMED_AT_MS} -lt 13 ]]; then
+  _m55_r8_sign_abort HOLD_FRESH_EXECUTION_INDEPENDENT_CONFIRMATION_TIMESTAMP_INVALID
+fi
 /bin/mkdir -p "\$(dirname "\$M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH")" "\$(dirname "\$M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH")"
 _m55_r8_sign_cleanup_all
 if [[ ! -f "\$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" || ! -s "\$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" ]]; then
@@ -518,8 +521,9 @@ function humanGptIndependentConfirmationHandoffBlock() {
 #    test "\$CAPTURE_DIGEST" = "<M55_R8_PROOF_ARTIFACT_SHA256 from capture stdout>"
 #    test -s "\$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH"
 #
-# C) After Human+GPT agreement, export confirmation time and transcribe capture values to signing inputs (same shell session or sourced env before issuance):
-#    export M55_R8_INDEPENDENT_CONFIRMED_AT_MS="\$("\$M55_R8_TRUSTED_NODE_BIN" -p 'String(Date.now())')"
+# C) After Human+GPT agreement, transcribe the externally recorded independent confirmation time and capture values into signing inputs (30_signing_session.env or exports before issuance):
+#    PROHIBITED: local Date.now() / Trusted Node now substitution for M55_R8_INDEPENDENT_CONFIRMED_AT_MS (must be the actual Human+GPT independent confirmation ms).
+#    export M55_R8_INDEPENDENT_CONFIRMED_AT_MS="<safe-integer-ms from Human+GPT independent confirmation record>"
 #    export M55_R8_PROOF_ARTIFACT_SHA256="<digest from capture stdout>"
 #    export M55_R8_PROOF_EXECUTED_AT_MS="<ms from capture stdout>"
 #    export M55_R8_INDEPENDENT_CONFIRMED_STEP_GO="<step from M55_R8_PROOF_CAPTURE_STEP_GO>"
@@ -709,12 +713,66 @@ ${post}
 m55_r8_prod_finalize_step_cleanup || exit 9`;
 }
 
+const int = (v) => typeof v === 'number' && Number.isSafeInteger(v);
+
+/** Mirrors signing-issuance timing contract (for regression tests). */
+export function validateFreshExecutionSigningTiming({
+  proofExecutedAtMs,
+  independentConfirmedAtMs,
+  approvalIssuedAtMs,
+  approvalExpiresAtMs,
+  now = Date.now(),
+}) {
+  if (!int(proofExecutedAtMs)) {
+    return 'HOLD_FRESH_EXECUTION_PROOF_TIMESTAMP_INVALID';
+  }
+  if (!int(independentConfirmedAtMs)) {
+    return 'HOLD_FRESH_EXECUTION_INDEPENDENT_CONFIRMATION_TIMESTAMP_MISSING';
+  }
+  if (!int(approvalIssuedAtMs) || !int(approvalExpiresAtMs)) {
+    return 'HOLD_FRESH_EXECUTION_APPROVAL_TIMESTAMP_INVALID';
+  }
+  if (
+    approvalExpiresAtMs - approvalIssuedAtMs > FRESH_EXECUTION_EVIDENCE_APPROVAL_MAX_TTL_MS ||
+    approvalExpiresAtMs - approvalIssuedAtMs <= 0
+  ) {
+    return 'HOLD_FRESH_EXECUTION_EVIDENCE_STALE';
+  }
+  if (
+    approvalIssuedAtMs - independentConfirmedAtMs >
+    FRESH_EXECUTION_EVIDENCE_MAX_CONFIRM_TO_ISSUE_MS
+  ) {
+    return 'HOLD_FRESH_EXECUTION_INDEPENDENT_CONFIRMATION_STALE';
+  }
+  if (proofExecutedAtMs > now) {
+    return 'HOLD_FRESH_EXECUTION_PROOF_TIMESTAMP_FUTURE';
+  }
+  if (independentConfirmedAtMs < proofExecutedAtMs) {
+    return 'HOLD_FRESH_EXECUTION_INDEPENDENT_CONFIRMATION_BEFORE_PROOF';
+  }
+  if (approvalIssuedAtMs < independentConfirmedAtMs) {
+    return 'HOLD_FRESH_EXECUTION_INDEPENDENT_CONFIRMATION_FUTURE';
+  }
+  if (approvalExpiresAtMs <= approvalIssuedAtMs) {
+    return 'HOLD_FRESH_EXECUTION_APPROVAL_EXPIRY_INVALID';
+  }
+  if (now < approvalIssuedAtMs || now >= approvalExpiresAtMs) {
+    return 'HOLD_FRESH_EXECUTION_APPROVAL_WALL_CLOCK';
+  }
+  if (now - proofExecutedAtMs > FRESH_EXECUTION_EVIDENCE_MAX_PROOF_AGE_MS) {
+    return 'HOLD_FRESH_EXECUTION_PROOF_AGE_EXCEEDED';
+  }
+  return null;
+}
 
 export {
   ACQUIRE_REL,
   PRODUCTION_REF,
   BINDING_CLOSE_CITATION,
   FRESH_EXECUTION_EVIDENCE_DOMAIN,
+  FRESH_EXECUTION_EVIDENCE_APPROVAL_MAX_TTL_MS,
+  FRESH_EXECUTION_EVIDENCE_MAX_PROOF_AGE_MS,
+  FRESH_EXECUTION_EVIDENCE_MAX_CONFIRM_TO_ISSUE_MS,
   sha256File,
   humanShaGate,
   humanHistoricalBindingCloseGate,

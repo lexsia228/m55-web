@@ -84,8 +84,9 @@
 #    test "$CAPTURE_DIGEST" = "<M55_R8_PROOF_ARTIFACT_SHA256 from capture stdout>"
 #    test -s "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH"
 #
-# C) After Human+GPT agreement, export confirmation time and transcribe capture values to signing inputs (same shell session or sourced env before issuance):
-#    export M55_R8_INDEPENDENT_CONFIRMED_AT_MS="$("$M55_R8_TRUSTED_NODE_BIN" -p 'String(Date.now())')"
+# C) After Human+GPT agreement, transcribe the externally recorded independent confirmation time and capture values into signing inputs (30_signing_session.env or exports before issuance):
+#    PROHIBITED: local Date.now() / Trusted Node now substitution for M55_R8_INDEPENDENT_CONFIRMED_AT_MS (must be the actual Human+GPT independent confirmation ms).
+#    export M55_R8_INDEPENDENT_CONFIRMED_AT_MS="<safe-integer-ms from Human+GPT independent confirmation record>"
 #    export M55_R8_PROOF_ARTIFACT_SHA256="<digest from capture stdout>"
 #    export M55_R8_PROOF_EXECUTED_AT_MS="<ms from capture stdout>"
 #    export M55_R8_INDEPENDENT_CONFIRMED_STEP_GO="<step from M55_R8_PROOF_CAPTURE_STEP_GO>"
@@ -123,6 +124,9 @@
 # done
 # if [[ "$M55_R8_INDEPENDENT_CONFIRMED_STEP_GO" != "$M55_R8_PROVIDER_PRODUCTION_STEP_GO" ]]; then
 #   _m55_r8_sign_abort HOLD_FRESH_EXECUTION_STEP_GO_MISMATCH
+# fi
+# if [[ ! "$M55_R8_INDEPENDENT_CONFIRMED_AT_MS" =~ ^[0-9]+$ ]] || [[ ${#M55_R8_INDEPENDENT_CONFIRMED_AT_MS} -lt 13 ]]; then
+#   _m55_r8_sign_abort HOLD_FRESH_EXECUTION_INDEPENDENT_CONFIRMATION_TIMESTAMP_INVALID
 # fi
 # /bin/mkdir -p "$(dirname "$M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH")" "$(dirname "$M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH")"
 # _m55_r8_sign_cleanup_all
