@@ -1,5 +1,10 @@
 import { buildM55AiSafetySystemInstruction } from '../ai/m55AiSafetyPolicy';
 import type { ConsultQuestionCatalogEntry } from '../consult/consultQuestionCatalog.v1';
+import {
+  REPLY_THEME_LABEL_JA,
+  resolveReplyQuestion,
+} from '../consult/consultQuestionCatalog.v1';
+import { composeReplyUserMessage } from '../consult/consultSendMessage';
 import type { ReplyThemeId } from '../consult/consultQuestionCatalog.v1';
 import {
   CONSULT_REPLY_GENERATION_INCOMPLETE_USER_MESSAGE_JA,
@@ -9,6 +14,7 @@ import {
 } from '../consult/consultReplyGenerationContract';
 import { parseConsultUserMessage } from '../consult/consultSendMessage';
 import type { ChapterId } from './pairReadingTypes';
+import { getChapterTitle } from './pairReadingCatalog.v1';
 import { COMPATIBILITY_CONSULT_SIX_CHAPTER_KEYS } from './compatibilityConsultReportContext';
 
 /** Pair included reply — relationship + report-use themes only (no Self work/fatigue/tendency). */
@@ -82,7 +88,7 @@ const COMPATIBILITY_CONSULT_PAIR_PROMPT_FOCUS: Readonly<Record<PairConsultQuesti
   'relation.timing': '伝えるタイミングの見直し目印を、6章レポートから1つ置く',
   'relation.recovery': 'やりとりのあとの戻し方を、6章レポートの戻し方から整理する',
   'report.how_to_use': '6章レポート全体の読み返し順序を、購入済みスナップショットから整理する',
-  'report.chapter_pick': 'いま開きやすい章を、6章キーから主章1・補助章最大1で示す',
+  'report.chapter_pick': 'いま開きやすい章を、二人のレポートから主章1・補助章最大1で示す',
   'report.review_timing': '読み返すタイミングの見直し目印を、6章レポートから1つ置く',
   'report.next_step': '読んだあとの次の一手を、6章レポート抜粋から1つだけ置く',
 };
@@ -97,17 +103,36 @@ export function resolveCompatibilityConsultQuestionChapterFocus(
   return [...mapping.primary, ...mapping.secondary];
 }
 
+function parseTopicLabelFromReportContext(reportContext: string): string | null {
+  const match = reportContext.match(/^選ばれた話題: (.+)$/m);
+  return match?.[1]?.trim() ?? null;
+}
+
+function publicChapterLabel(key: ChapterId, topicLabel: string | null): string {
+  if (key === 'ch_topic_deep') {
+    return topicLabel?.trim() || '話題に沿った章';
+  }
+  return getChapterTitle(key);
+}
+
+function formatChapterLabels(keys: readonly ChapterId[], topicLabel: string | null): string {
+  if (keys.length === 0) return '（なし）';
+  return keys.map((key) => publicChapterLabel(key, topicLabel)).join('、');
+}
+
 function buildCompatibilityConsultUserAnchors(
   parsed: ReturnType<typeof parseConsultUserMessage>,
   catalogEntry?: ConsultQuestionCatalogEntry | null,
+  reportContext?: string,
 ): string {
   const theme = parsed.theme?.trim() ?? '';
   if (!theme || !parsed.isQuestionSelect || !catalogEntry) return '';
 
   const questionId = catalogEntry.reply_question_id as PairConsultQuestionId;
   const focus = COMPATIBILITY_CONSULT_QUESTION_CHAPTER_FOCUS[questionId];
-  const primaryKeys = focus?.primary.join(', ') ?? 'ch_pair_gap';
-  const secondaryKeys = focus?.secondary.join(', ') ?? 'ch_today_clue';
+  const topicLabel = reportContext ? parseTopicLabelFromReportContext(reportContext) : null;
+  const primaryLabels = formatChapterLabels(focus?.primary ?? ['ch_pair_gap'], topicLabel);
+  const secondaryLabels = formatChapterLabels(focus?.secondary ?? [], topicLabel);
   const promptFocus =
     COMPATIBILITY_CONSULT_PAIR_PROMPT_FOCUS[questionId] ?? catalogEntry.promptFocusAnchor;
 
@@ -115,11 +140,13 @@ function buildCompatibilityConsultUserAnchors(
 - テーマ: ${theme}
 - 読み返したい焦点: ${parsed.question ?? catalogEntry.labelJa}
 - 質問焦点: ${promptFocus}
-- 主章（6章キー）: ${primaryKeys}
-- 補助章（最大1つ）: ${secondaryKeys}
+- 主章: ${primaryLabels}
+- 補助章（最大1つ）: ${secondaryLabels}
 - 6章レポートの scene / 視点A・B / ループ / 戻し方 / 使える言い回し / 小さな試し / 振り返り を根拠に使う
+- 顧客向け本文に ch_ などの内部識別子・章キーを出さない（章名は表示用の日本語のみ）
 - Selfプレミアムの4章（ローマ数字章）や相手の返信・好意の前提は置かない
 - 1段落目は質問焦点をレポートの場面語と接続する
+- 2段落目は主章・補助章の語をそのまま戻し、一般論だけで埋めない
 - 5段落目は「今日やることは1つだけです。」で始め、本人だけが試せる一手を1つ`;
 }
 
@@ -130,7 +157,7 @@ export function buildCompatibilityConsultSystemPrompt(
 ): string {
   const safetyPrefix = buildM55AiSafetySystemInstruction('consult');
   const parsed = parseConsultUserMessage(userMessage);
-  const userAnchors = buildCompatibilityConsultUserAnchors(parsed, catalogEntry);
+  const userAnchors = buildCompatibilityConsultUserAnchors(parsed, catalogEntry, reportContext);
   const anchorsBlock = userAnchors ? `\n${userAnchors}\n` : '';
 
   return `${safetyPrefix}
@@ -163,4 +190,37 @@ export function buildCompatibilityConsultPromptForCatalogEntry(
   catalogEntry: ConsultQuestionCatalogEntry,
 ): string {
   return buildCompatibilityConsultSystemPrompt(reportContext, userMessage, catalogEntry);
+}
+
+export type PairIncludedReplySelection = {
+  replyThemeId: (typeof COMPATIBILITY_CONSULT_REPLY_THEME_IDS)[number];
+  replyQuestionId: string;
+};
+
+export function resolvePairIncludedReplyCatalogEntry(
+  selection: PairIncludedReplySelection,
+): ConsultQuestionCatalogEntry | null {
+  return resolveReplyQuestion(selection.replyThemeId, selection.replyQuestionId);
+}
+
+/** Canonical public theme label — available before a focus/question is chosen. */
+export function pairIncludedReplyThemeLabelJa(
+  themeId: PairIncludedReplySelection['replyThemeId'],
+): string {
+  return REPLY_THEME_LABEL_JA[themeId];
+}
+
+/** Labels persisted in user_message — must match validateConsultSendRequest compose. */
+export function pairIncludedReplyStoredSelectionLabels(selection: PairIncludedReplySelection): {
+  themeLabel: string;
+  questionLabel: string;
+  composedUserMessage: string;
+} | null {
+  const entry = resolvePairIncludedReplyCatalogEntry(selection);
+  if (!entry) return null;
+  return {
+    themeLabel: entry.themeLabelJa,
+    questionLabel: entry.labelJa,
+    composedUserMessage: composeReplyUserMessage(entry.themeLabelJa, entry.labelJa),
+  };
 }

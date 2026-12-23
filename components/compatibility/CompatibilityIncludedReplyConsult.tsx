@@ -6,10 +6,20 @@
  * Commercial polish / layout tokens: integrate in PR #255 without duplicating wallet or DTR ConsultRoom routes.
  */
 
-import { useEffect, useMemo, useState } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
 import {
   COMPATIBILITY_CONSULT_PAIR_QUESTION_IDS,
   COMPATIBILITY_CONSULT_REPLY_THEME_IDS,
+  pairIncludedReplyStoredSelectionLabels,
+  pairIncludedReplyThemeLabelJa,
 } from '../../lib/m55/compatibility/compatibilityConsultPrompt';
 import {
   getQuestionsForTheme,
@@ -24,7 +34,10 @@ import {
   normalizeConsultReplyParagraphs,
 } from '../../lib/m55/consult/consultReplyDisplaySections';
 import { normalizeConsultReplyDisplayText, normalizeConsultReplyTodayStepDisplayText } from '../../lib/m55/consult/normalizeConsultReplyDisplayText';
-import { wizardQuestionLabelJa } from '../../lib/m55/consult/consultReplyWizardDisplay.v1';
+import {
+  parseConsultUserMessage,
+  type ParsedConsultUserMessage,
+} from '../../lib/m55/consult/consultSendMessage';
 import consultStyles from '../dtr/ConsultRoom.module.css';
 import styles from './CompatibilityIncludedReplyConsult.module.css';
 
@@ -65,6 +78,30 @@ export type IncludedReplySessionResult =
   | { kind: 'ignored'; reason: 'in_flight' | 'intent_locked' | 'invalid_selection' };
 
 type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
+
+/**
+ * Dev-only: optional in-memory fetch for /dev/synastry-paid-report-preview fixtures.
+ * Production and normal owned-report pages never set this context.
+ */
+const IncludedReplyConsultFixtureFetchContext = createContext<FetchLike | null>(null);
+
+export function IncludedReplyConsultFixtureFetchProvider({
+  fetchImpl,
+  children,
+}: {
+  fetchImpl: FetchLike;
+  children: ReactNode;
+}) {
+  return (
+    <IncludedReplyConsultFixtureFetchContext.Provider value={fetchImpl}>
+      {children}
+    </IncludedReplyConsultFixtureFetchContext.Provider>
+  );
+}
+
+function defaultBrowserFetch(input: string, init?: RequestInit): Promise<Response> {
+  return fetch(input, init);
+}
 
 /** Pair wizard cards — UI only; theme/question IDs and catalog unchanged. */
 const PAIR_WIZARD_THEME_CARDS: Record<
@@ -118,7 +155,10 @@ const WIZARD_STEPS = [
 
 function PairConsultWizardProgress({ activeStep }: { activeStep: 1 | 2 | 3 }) {
   return (
-    <ol className={consultStyles.wizardProgress} aria-label="追加読み解きの進行">
+    <ol
+      className={`${consultStyles.wizardProgress} ${styles.pairWizardProgress}`}
+      aria-label="追加読み解きの進行"
+    >
       {WIZARD_STEPS.map((step) => {
         const done = step.n < activeStep;
         const active = step.n === activeStep;
@@ -157,8 +197,49 @@ function PairConsultWizardProgress({ activeStep }: { activeStep: 1 | 2 | 3 }) {
   );
 }
 
-function PairIncludedReplyAssistantBody({ content }: { content: string }) {
-  const displayContent = normalizeConsultReplyDisplayText(content);
+function PairIncludedReplySelectionEcho({
+  selection,
+}: {
+  selection: ParsedConsultUserMessage | null;
+}) {
+  if (!selection?.isQuestionSelect || !selection.theme || !selection.question) return null;
+  return (
+    <div className={styles.selectionEcho} data-testid="pair-included-reply-selection-echo">
+      <p className={styles.selectionEchoRow}>
+        <span className={styles.selectionEchoLabel}>{PAIR_WIZARD_COPY.confirmThemeLabel}</span>
+        <span className={styles.selectionEchoValue}>{selection.theme}</span>
+      </p>
+      <p className={styles.selectionEchoRow}>
+        <span className={styles.selectionEchoLabel}>{PAIR_WIZARD_COPY.confirmFocusLabel}</span>
+        <span className={styles.selectionEchoValue}>{selection.question}</span>
+      </p>
+    </div>
+  );
+}
+
+function PairIncludedReplyUserBody({ content }: { content: string }) {
+  const parsed = parseConsultUserMessage(content);
+  if (parsed.isQuestionSelect && parsed.theme && parsed.question) {
+    return (
+      <div className={styles.userSelectionCard} data-testid="pair-included-reply-user-selection">
+        <p className={styles.selectionEchoRow}>
+          <span className={styles.selectionEchoLabel}>{PAIR_WIZARD_COPY.confirmThemeLabel}</span>
+          <span className={styles.selectionEchoValue}>{parsed.theme}</span>
+        </p>
+        <p className={styles.selectionEchoRow}>
+          <span className={styles.selectionEchoLabel}>{PAIR_WIZARD_COPY.confirmFocusLabel}</span>
+          <span className={styles.selectionEchoValue}>{parsed.question}</span>
+        </p>
+      </div>
+    );
+  }
+  return <>{content}</>;
+}
+
+export function PairIncludedReplyAssistantBody({ content }: { content: string }) {
+  const displayContent = normalizeConsultReplyDisplayText(content, {
+    productLane: 'pair_included_reply',
+  });
   const paragraphs = normalizeConsultReplyParagraphs(displayContent);
   const bodies = mapConsultReplyBodyForDisplay(paragraphs);
   const sections = [
@@ -407,6 +488,12 @@ type Props = {
 };
 
 export default function CompatibilityIncludedReplyConsult({ reportId }: Props) {
+  const fixtureFetch = useContext(IncludedReplyConsultFixtureFetchContext);
+  const resolveFetch = useCallback<FetchLike>(
+    (input, init) => (fixtureFetch ?? defaultBrowserFetch)(input, init),
+    [fixtureFetch],
+  );
+
   const [room, setRoom] = useState<IncludedReplyRoom | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
@@ -421,10 +508,10 @@ export default function CompatibilityIncludedReplyConsult({ reportId }: Props) {
     () =>
       createIncludedReplySendSession({
         reportId,
-        fetchImpl: (input, init) => fetch(input, init),
+        fetchImpl: resolveFetch,
         createIdempotencyKey: createIncludedReplyIdempotencyKey,
       }),
-    [reportId],
+    [reportId, resolveFetch],
   );
 
   useEffect(() => {
@@ -437,7 +524,7 @@ export default function CompatibilityIncludedReplyConsult({ reportId }: Props) {
     let active = true;
     setLoading(true);
     setLoadError(null);
-    void loadIncludedReplyRoom(reportId, (input, init) => fetch(input, init)).then((result) => {
+    void loadIncludedReplyRoom(reportId, resolveFetch).then((result) => {
       if (!active) return;
       if (result.ok) {
         setRoom(result.room);
@@ -450,20 +537,22 @@ export default function CompatibilityIncludedReplyConsult({ reportId }: Props) {
     return () => {
       active = false;
     };
-  }, [reportId]);
+  }, [reportId, resolveFetch]);
 
   const activeThemeId = pendingIntent?.replyThemeId ?? themeId;
   const activeQuestionId = pendingIntent?.replyQuestionId ?? questionId;
   const questions = activeThemeId ? INCLUDED_REPLY_QUESTION_OPTIONS[activeThemeId] : [];
   const selectedThemeLabel = activeThemeId
-    ? PAIR_WIZARD_THEME_CARDS[activeThemeId].label
+    ? pairIncludedReplyThemeLabelJa(activeThemeId)
     : null;
-  const selectedQuestionEntry = activeQuestionId
-    ? questions.find((entry) => entry.reply_question_id === activeQuestionId)
-    : null;
-  const selectedQuestionLabel = selectedQuestionEntry
-    ? wizardQuestionLabelJa(selectedQuestionEntry.reply_question_id, selectedQuestionEntry.labelJa)
-    : null;
+  const storedSelectionLabels =
+    activeThemeId && activeQuestionId
+      ? pairIncludedReplyStoredSelectionLabels({
+          replyThemeId: activeThemeId,
+          replyQuestionId: activeQuestionId,
+        })
+      : null;
+  const selectedQuestionLabel = storedSelectionLabels?.questionLabel ?? null;
 
   async function handleSend() {
     if (session.inFlight || !activeThemeId || !activeQuestionId) return;
@@ -528,23 +617,26 @@ export default function CompatibilityIncludedReplyConsult({ reportId }: Props) {
 
       {room.messages.length > 0 ? (
         <div className={styles.messages} data-testid="pair-included-reply-history">
-          {room.messages.map((message) =>
-            message.role === 'user' ? (
-              <div key={message.id} className={styles.messageUser}>
-                {message.content}
-              </div>
-            ) : (
+          {room.messages.map((message, index) => {
+            if (message.role === 'user') {
+              return (
+                <div key={message.id} className={styles.messageUser}>
+                  <PairIncludedReplyUserBody content={message.content} />
+                </div>
+              );
+            }
+            return (
               <div key={message.id} className={styles.messageAssistant}>
                 <PairIncludedReplyAssistantBody content={message.content} />
               </div>
-            ),
-          )}
+            );
+          })}
         </div>
       ) : null}
 
       {canCompose ? (
         <div
-          className={`${styles.compose} ${consultStyles.replyWizard}`}
+          className={`${styles.compose} ${styles.wizardShell} ${styles.pairWizardSurface} ${consultStyles.replyWizard}`}
           data-testid="pair-included-reply-compose"
         >
           <PairConsultWizardProgress activeStep={wizardStep} />
@@ -593,7 +685,7 @@ export default function CompatibilityIncludedReplyConsult({ reportId }: Props) {
                     >
                       <span className={consultStyles.choiceCardBody}>
                         <span className={`${consultStyles.choiceCardTitle} ${consultStyles.wizTypoCardTitle}`}>
-                          {card.label}
+                          {pairIncludedReplyThemeLabelJa(id)}
                         </span>
                         <span
                           className={`${consultStyles.choiceCardDescription} ${consultStyles.wizTypoCardCaption}`}
@@ -634,10 +726,10 @@ export default function CompatibilityIncludedReplyConsult({ reportId }: Props) {
               </h3>
               <p className={styles.wizardHint}>{PAIR_WIZARD_COPY.step2Hint}</p>
               {selectedThemeLabel ? (
-                <p className={styles.selectionMemory}>
+                <div className={styles.selectionMemory} data-testid="pair-included-reply-step2-theme-memory">
                   <span className={styles.selectionMemoryEyebrow}>選んだテーマ</span>
                   <span className={styles.selectionMemoryValue}>{selectedThemeLabel}</span>
-                </p>
+                </div>
               ) : null}
               <div
                 className={consultStyles.choiceGrid}
@@ -646,7 +738,7 @@ export default function CompatibilityIncludedReplyConsult({ reportId }: Props) {
               >
                 {questions.map((entry) => {
                   const selected = questionId === entry.reply_question_id;
-                  const label = wizardQuestionLabelJa(entry.reply_question_id, entry.labelJa);
+                  const label = entry.labelJa;
                   const focusId = entry.reply_question_id as PairConsultQuestionId;
                   const description = PAIR_WIZARD_FOCUS_CARD_DESCRIPTION[focusId];
                   return (
@@ -763,7 +855,7 @@ export default function CompatibilityIncludedReplyConsult({ reportId }: Props) {
           ) : null}
         </div>
       ) : (
-        <p className={styles.hint} data-testid="pair-included-reply-readonly">
+        <p className={`${styles.hint} ${styles.readonlyNotice}`} data-testid="pair-included-reply-readonly">
           このレポートに付いている追加読み解きは使用済みです。上の内容をいつでも読み返せます。
         </p>
       )}

@@ -32,6 +32,19 @@ import {
 import { compatibilityConsultRequestFingerprint } from './compatibilityConsultDb';
 import { CONSULT_QUESTION_CATALOG_V1 } from '../consult/consultQuestionCatalog.v1';
 import { validateConsultSendRequest } from '../consult/consultSendRequest.zod';
+import { applyM55ConsultReplyQualityPasses } from '../ai/m55ConsultReplyQualitySanitizer';
+import { sanitizeM55AiTextOutput } from '../ai/m55AiOutputSanitizer';
+import { normalizeConsultReplyDisplayText } from '../consult/normalizeConsultReplyDisplayText';
+import { validateConsultReplyCompleteness } from '../consult/consultReplyGenerationContract';
+import {
+  mapConsultReplyBodyForDisplay,
+  normalizeConsultReplyParagraphs,
+} from '../consult/consultReplyDisplaySections';
+import { composeReplyUserMessage, parseConsultUserMessage } from '../consult/consultSendMessage';
+import {
+  pairIncludedReplyStoredSelectionLabels,
+  pairIncludedReplyThemeLabelJa,
+} from './compatibilityConsultPrompt';
 import type { PaidCompatibilityReportSnapshot } from './buildPaidCompatibilityReportV1';
 import type { ChapterId } from './pairReadingTypes';
 
@@ -350,7 +363,7 @@ describe('Pair included reply consult v1', () => {
       });
       assert.ok(ctx.length <= COMPATIBILITY_CONSULT_REPORT_CONTEXT_TOTAL_CAP);
       for (const key of COMPATIBILITY_CONSULT_SIX_CHAPTER_KEYS) {
-        assert.match(ctx, new RegExp(`\\[${key}\\]`));
+        assert.ok(extractCompatibilityConsultChapterSection(ctx, key).length > 0, key);
         assert.match(ctx, new RegExp(`SCENE_${key}`));
         assert.match(ctx, new RegExp(`LOOP_${key}`));
       }
@@ -404,7 +417,7 @@ describe('Pair included reply consult v1', () => {
     assert.ok(splitConsultLoopSegments(loopLineFromSection(primarySection)).length >= 3);
     assert.doesNotMatch(loopLineFromSection(primarySection), /→/);
     for (const key of COMPATIBILITY_CONSULT_SIX_CHAPTER_KEYS) {
-      assert.match(ctx, new RegExp(`\\[${key}\\]`));
+      assert.ok(extractCompatibilityConsultChapterSection(ctx, key).length > 0, key);
     }
     assert.doesNotMatch(ctx, /相手が返信した|相手も望んでいる|相手の同意/);
   });
@@ -535,7 +548,7 @@ describe('Pair included reply consult v1', () => {
     });
     assert.ok(ctx.length <= COMPATIBILITY_CONSULT_REPORT_CONTEXT_TOTAL_CAP);
     for (const key of COMPATIBILITY_CONSULT_SIX_CHAPTER_KEYS) {
-      assert.match(ctx, new RegExp(`\\[${key}\\]`));
+      assert.ok(extractCompatibilityConsultChapterSection(ctx, key).length > 0, key);
     }
     assert.match(ctx, /連絡は続いている/);
   });
@@ -566,7 +579,7 @@ describe('Pair included reply consult v1', () => {
           `${caseLabel} len=${ctx.length}`,
         );
         for (const key of COMPATIBILITY_CONSULT_SIX_CHAPTER_KEYS) {
-          assert.match(ctx, new RegExp(`\\[${key}\\]`));
+          assert.ok(extractCompatibilityConsultChapterSection(ctx, key).length > 0, key);
         }
         const section = extractCompatibilityConsultChapterSection(ctx, primaryKey);
         const loopMode = expectedLoopSemanticsMode(chapter!.relationshipLoop);
@@ -729,7 +742,7 @@ describe('Pair included reply consult v1', () => {
     });
     assert.ok(ctx.length <= COMPATIBILITY_CONSULT_REPORT_CONTEXT_TOTAL_CAP);
     for (const key of COMPATIBILITY_CONSULT_SIX_CHAPTER_KEYS) {
-      assert.match(ctx, new RegExp(`\\[${key}\\]`));
+      assert.ok(extractCompatibilityConsultChapterSection(ctx, key).length > 0, key);
     }
     const section = extractCompatibilityConsultChapterSection(ctx, 'ch_you_pace');
     assertPrimaryLoopOverflowDisclosure(section, 200, 'overflow-200-primary');
@@ -842,8 +855,11 @@ describe('Pair included reply consult v1', () => {
     assert.match(ctx, /読み解きの焦点: 片思いの距離/);
     assert.match(ctx, /いまの関係ループ: 近づきすぎて止まる/);
     for (const key of COMPATIBILITY_CONSULT_SIX_CHAPTER_KEYS) {
-      assert.match(ctx, new RegExp(`\\[${key}\\]`));
+      assert.doesNotMatch(ctx, new RegExp(`\\[${key}\\]`));
     }
+    assert.doesNotMatch(ctx, /第\d+章[^\n]*\[ch_/);
+    assert.match(ctx, /第1章/);
+    assert.match(ctx, /第6章/);
   });
 
   it('pair prompt anchors avoid Self 4-chapter roman labels for all eight Pair questions', () => {
@@ -863,6 +879,17 @@ describe('Pair included reply consult v1', () => {
       if (questionId.startsWith('relation.')) {
         assert.match(prompt, /返信・好意の前提は置かない/);
       }
+      assert.doesNotMatch(prompt, /6章キー/);
+      assert.match(prompt, /主章:/);
+      const anchorStart = prompt.indexOf('【今回の追加読み解きアンカー');
+      assert.ok(anchorStart >= 0);
+      const anchorEnd = prompt.indexOf('【二人の相性レポート — 追加読み解きの根拠】', anchorStart);
+      assert.ok(anchorEnd > anchorStart);
+      const anchorBlock = prompt.slice(anchorStart, anchorEnd);
+      assert.doesNotMatch(
+        anchorBlock,
+        /ch_(?:you_pace|other_pace|pair_gap|topic_deep|today_clue|about)/,
+      );
     }
   });
 
@@ -872,6 +899,14 @@ describe('Pair included reply consult v1', () => {
     assert.doesNotMatch(send, /reply_ticket_wallets/);
     assert.doesNotMatch(send, /m55_consult_reply_commit/);
     assert.doesNotMatch(send, /\/api\/room\/core\/send/);
+    assert.match(
+      send,
+      /sanitizeM55AiTextOutput\(raw,\s*\{[\s\S]*productLane:\s*'pair_included_reply'/,
+    );
+    assert.match(
+      send,
+      /applyM55ConsultReplyQualityPasses\(text,\s*\{[\s\S]*productLane:\s*'pair_included_reply'/,
+    );
   });
 
   it('limits Pair consult themes to relation and report (not Self work/fatigue/tendency)', () => {
@@ -883,6 +918,151 @@ describe('Pair included reply consult v1', () => {
     assert.match(COMPATIBILITY_CONSULT_GROUNDING_JA, /未来/);
     assert.match(COMPATIBILITY_CONSULT_GROUNDING_JA, /断定しない/);
     assert.match(COMPATIBILITY_CONSULT_GROUNDING_JA, /返信した/);
+  });
+
+  it('pair included reply save/display pipeline replaces internal keys and applies pair-only quality on pair lane', () => {
+    const polluted =
+      '返信がまだない距離で、ch_pair_gap のループ語が続きます。' +
+      'お互いを理解し合うことが大切です。関係性が良くなるでしょう。' +
+      '二人のレポートから見ると SCENE_ch_pair_gap が重なる場面です。'.repeat(4);
+    const safety = sanitizeM55AiTextOutput(polluted, {
+      surface: 'consult',
+      locale: 'ja-JP',
+      productLane: 'pair_included_reply',
+    });
+    assert.equal(safety.action, 'allow');
+    const quality = applyM55ConsultReplyQualityPasses(safety.safeText, {
+      productLane: 'pair_included_reply',
+    });
+    const display = normalizeConsultReplyDisplayText(quality.text, {
+      productLane: 'pair_included_reply',
+    });
+    assert.doesNotMatch(display, /\bch_(?:you_pace|other_pace|pair_gap|topic_deep|today_clue|about)\b/);
+    assert.equal(display.includes('お互いを理解し合うことが大切です'), false);
+    assert.ok(display.includes('2人の距離に出やすいズレ') || display.includes('SCENE_'));
+  });
+
+  it('pair wizard stored labels match send compose and history parser for all eight questions', () => {
+    for (const questionId of COMPATIBILITY_CONSULT_PAIR_QUESTION_IDS) {
+      const entry = CONSULT_QUESTION_CATALOG_V1.find((e) => e.reply_question_id === questionId);
+      assert.ok(entry, questionId);
+      const themeId = entry!.reply_theme_id;
+      assert.ok(
+        (COMPATIBILITY_CONSULT_REPLY_THEME_IDS as readonly string[]).includes(themeId),
+        themeId,
+      );
+      const labels = pairIncludedReplyStoredSelectionLabels({
+        replyThemeId: themeId as (typeof COMPATIBILITY_CONSULT_REPLY_THEME_IDS)[number],
+        replyQuestionId: questionId,
+      });
+      assert.ok(labels, questionId);
+      const request = validateConsultSendRequest({
+        reply_theme_id: themeId,
+        reply_question_id: questionId,
+      });
+      assert.equal(request.ok, true, questionId);
+      if (!request.ok) continue;
+      assert.equal(labels!.composedUserMessage, request.composedUserMessage, questionId);
+      assert.equal(
+        labels!.composedUserMessage,
+        composeReplyUserMessage(labels!.themeLabel, labels!.questionLabel),
+        questionId,
+      );
+      const parsed = parseConsultUserMessage(labels!.composedUserMessage);
+      assert.equal(parsed.theme, labels!.themeLabel, questionId);
+      assert.equal(parsed.question, labels!.questionLabel, questionId);
+      assert.equal(
+        pairIncludedReplyThemeLabelJa(
+          themeId as (typeof COMPATIBILITY_CONSULT_REPLY_THEME_IDS)[number],
+        ),
+        labels!.themeLabel,
+        questionId,
+      );
+      assert.equal(entry!.labelJa, labels!.questionLabel, questionId);
+    }
+  });
+
+  it('pair wizard shows canonical theme label before a focus is selected', () => {
+    for (const themeId of COMPATIBILITY_CONSULT_REPLY_THEME_IDS) {
+      const themeLabel = pairIncludedReplyThemeLabelJa(themeId);
+      assert.ok(themeLabel.length > 0, themeId);
+      const questions = CONSULT_QUESTION_CATALOG_V1.filter((e) => e.reply_theme_id === themeId);
+      assert.ok(questions.length >= 4, themeId);
+      for (const entry of questions) {
+        assert.equal(entry.themeLabelJa, themeLabel, entry.reply_question_id);
+      }
+    }
+    const ui = read('components/compatibility/CompatibilityIncludedReplyConsult.tsx');
+    assert.match(ui, /pairIncludedReplyThemeLabelJa\(activeThemeId\)/);
+    assert.match(ui, /pairIncludedReplyThemeLabelJa\(id\)/);
+    assert.match(ui, /const label = entry\.labelJa/);
+    assert.doesNotMatch(ui, /wizardQuestionLabelJa/);
+    assert.match(ui, /pair-included-reply-step2-theme-memory/);
+    const step2 = ui.slice(
+      ui.indexOf('pair-included-reply-wizard-step-2'),
+      ui.indexOf('pair-included-reply-wizard-confirm'),
+    );
+    assert.match(step2, /selectedThemeLabel/);
+    assert.doesNotMatch(step2, /selectedThemeLabel && selectedQuestionLabel/);
+  });
+
+  it('representative synthetic pair replies ground focus and report tokens (live LLM quality: NOT VERIFIED)', () => {
+    const cases = [
+      { relationStatusId: 'R1' as const, questionId: 'relation.distance' as const },
+      { relationStatusId: 'R3' as const, questionId: 'report.next_step' as const },
+    ];
+    for (const testCase of cases) {
+      const paid = buildPaidCompatibilityReportV1({
+        pairAxisId: 'A2',
+        paidTopicId: 'T2',
+        relationStatusId: testCase.relationStatusId,
+        temperatureId: 'E2',
+        personAUsesFirstPerspective: true,
+      });
+      const entry = CONSULT_QUESTION_CATALOG_V1.find(
+        (e) => e.reply_question_id === testCase.questionId,
+      );
+      assert.ok(entry);
+      const focus = resolveCompatibilityConsultQuestionChapterFocus(entry!);
+      const primary = paid.chapters.find((chapter) => chapter.key === focus[0]);
+      const secondary = paid.chapters.find((chapter) => chapter.key === focus[1]);
+      assert.ok(primary && secondary);
+      const filler = `${primary.scene}と${secondary.scene}と${primary.usablePhrase}`;
+      const paragraphs = [
+        `${entry!.labelJa}の場面では、${primary.scene}がいまの論点です。あなた側は${primary.personAPerspective}、お相手側は${secondary.personBPerspective}が出やすいです。`,
+        `二人のレポートから見ると、${primary.relationshipLoop?.[0] ?? primary.scene}と${secondary.scene}が連なって見えます。`,
+        `少し違う見方では、距離だけを急に詰めず、${primary.usablePhrase}を短く整えてから送る余白もあります。`,
+        `整理の補助として、${primary.resetSteps?.[0] ?? primary.smallExperiment}を手がかりに、言葉と距離を分けて書き留められます。`,
+        `今日やることは1つだけです。${primary.smallExperiment ?? primary.usablePhrase}を試し、反応ではなく自分のペースだけをメモに残してください。`,
+      ];
+      while (paragraphs.join('\n\n').length < 1000) {
+        paragraphs[1] += ` ${filler}`;
+        paragraphs[3] += ` ${filler}`;
+      }
+      const synthetic = paragraphs.join('\n\n');
+      assert.ok(
+        synthetic.length >= 1000 && synthetic.length <= 2400,
+        `synthetic length ${synthetic.length}`,
+      );
+      assert.deepEqual(validateConsultReplyCompleteness(synthetic), { ok: true });
+      const quality = applyM55ConsultReplyQualityPasses(synthetic, {
+        productLane: 'pair_included_reply',
+      });
+      const display = normalizeConsultReplyDisplayText(quality.text, {
+        productLane: 'pair_included_reply',
+      });
+      const bodies = mapConsultReplyBodyForDisplay(normalizeConsultReplyParagraphs(display));
+      assert.ok(
+        bodies.scene.includes(entry!.labelJa) || bodies.scene.includes(primary.scene),
+        testCase.questionId,
+      );
+      assert.ok(
+        bodies.report.includes(primary.scene) || bodies.report.includes(secondary.scene),
+        testCase.questionId,
+      );
+      assert.ok(display.includes('あなた側') && display.includes('お相手側'), testCase.questionId);
+      assert.ok(bodies.today.includes('今日やることは1つだけです。'), testCase.questionId);
+    }
   });
 
   it('pair consult prompt requires five-paragraph minimum depth for six-chapter grounding', () => {
@@ -907,6 +1087,10 @@ describe('Pair included reply consult v1', () => {
     assert.match(ui, /pair-included-reply-wizard-confirm/);
     assert.match(ui, /pair-included-reply-wizard-submit/);
     assert.match(ui, /pair-included-reply-assistant-body/);
+    assert.match(ui, /pair-included-reply-selection-echo/);
+    assert.match(ui, /pair-included-reply-user-selection/);
+    assert.match(ui, /pairIncludedReplyStoredSelectionLabels/);
+    assert.match(ui, /productLane: 'pair_included_reply'/);
     assert.match(ui, /mapConsultReplyBodyForDisplay/);
     assert.doesNotMatch(ui, /THEME_LABELS/);
   });
@@ -1833,4 +2017,152 @@ describe('Pair account deletion send-commit cascade (local disposable PostgreSQL
       }
     },
   );
+});
+
+describe('Pair included reply local dev preview fixtures', () => {
+  it('dev fixture fetch refuses non-consult URLs (no real API)', async () => {
+    const {
+      createPairIncludedReplyDevFixtureFetch,
+      PAIR_INCLUDED_REPLY_DEV_FIXTURE_REPORT_ID,
+    } = await import('../../../components/compatibility/__preview__/PairIncludedReplyPreviewClient');
+    const { fetchImpl } = createPairIncludedReplyDevFixtureFetch(
+      PAIR_INCLUDED_REPLY_DEV_FIXTURE_REPORT_ID,
+      'writable',
+    );
+    await assert.rejects(
+      () => fetchImpl('/api/me/entitlements'),
+      /dev fixture fetch refused/,
+    );
+  });
+
+  it('writable dev fixture returns credits 1/1 on GET', async () => {
+    const {
+      createPairIncludedReplyDevFixtureFetch,
+      PAIR_INCLUDED_REPLY_DEV_FIXTURE_REPORT_ID,
+    } = await import('../../../components/compatibility/__preview__/PairIncludedReplyPreviewClient');
+    const { parseIncludedReplyRoom } = await import(
+      '../../../components/compatibility/CompatibilityIncludedReplyConsult'
+    );
+    const { fetchImpl } = createPairIncludedReplyDevFixtureFetch(
+      PAIR_INCLUDED_REPLY_DEV_FIXTURE_REPORT_ID,
+      'writable',
+    );
+    const base = `/api/compatibility/reports/${PAIR_INCLUDED_REPLY_DEV_FIXTURE_REPORT_ID}/consult`;
+    const res = await fetchImpl(base);
+    assert.equal(res.status, 200);
+    const payload = (await res.json()) as Record<string, unknown>;
+    const room = parseIncludedReplyRoom(payload, PAIR_INCLUDED_REPLY_DEV_FIXTURE_REPORT_ID);
+    assert.ok(room);
+    assert.equal(room!.creditsRemaining, 1);
+    assert.equal(room!.creditsTotal, 1);
+    assert.equal(room!.state, 'writable');
+  });
+
+  it('legacy leak history keeps raw chapter ids in storage and strips them on display render', async () => {
+    const [reactModule, { renderToStaticMarkup }] = await Promise.all([
+      import('react'),
+      import('react-dom/server'),
+    ]);
+    const { createElement } = reactModule;
+    (globalThis as { React?: unknown }).React = reactModule;
+    const {
+      createPairIncludedReplyDevFixtureFetch,
+      PAIR_INCLUDED_REPLY_DEV_FIXTURE_REPORT_ID,
+    } = await import('../../../components/compatibility/__preview__/PairIncludedReplyPreviewClient');
+    const { PairIncludedReplyAssistantBody } = await import(
+      '../../../components/compatibility/CompatibilityIncludedReplyConsult'
+    );
+    const { getRoom } = createPairIncludedReplyDevFixtureFetch(
+      PAIR_INCLUDED_REPLY_DEV_FIXTURE_REPORT_ID,
+      'used_legacy_leak',
+    );
+    const assistant = getRoom().messages.find((message) => message.role === 'assistant');
+    assert.ok(assistant);
+    assert.match(assistant!.content, /ch_pair_gap/);
+    const html = renderToStaticMarkup(
+      createElement(PairIncludedReplyAssistantBody, { content: assistant!.content }),
+    );
+    assert.doesNotMatch(html, /ch_pair_gap/);
+    const labels = pairIncludedReplyStoredSelectionLabels({
+      replyThemeId: 'relation',
+      replyQuestionId: 'relation.distance',
+    });
+    assert.ok(labels);
+    const parsed = parseConsultUserMessage(getRoom().messages[0]!.content);
+    assert.equal(parsed.theme, labels!.themeLabel);
+    assert.equal(parsed.question, labels!.questionLabel);
+  });
+
+  it('writable mock POST records the selected theme and focus in history', async () => {
+    const {
+      createPairIncludedReplyDevFixtureFetch,
+      PAIR_INCLUDED_REPLY_DEV_FIXTURE_REPORT_ID,
+    } = await import('../../../components/compatibility/__preview__/PairIncludedReplyPreviewClient');
+    const { fetchImpl, getRoom } = createPairIncludedReplyDevFixtureFetch(
+      PAIR_INCLUDED_REPLY_DEV_FIXTURE_REPORT_ID,
+      'writable',
+    );
+    const selection = {
+      reply_theme_id: 'report',
+      reply_question_id: 'report.next_step',
+    } as const;
+    const labels = pairIncludedReplyStoredSelectionLabels({
+      replyThemeId: selection.reply_theme_id,
+      replyQuestionId: selection.reply_question_id,
+    });
+    assert.ok(labels);
+    const base = `/api/compatibility/reports/${PAIR_INCLUDED_REPLY_DEV_FIXTURE_REPORT_ID}/consult/send`;
+    const res = await fetchImpl(base, {
+      method: 'POST',
+      body: JSON.stringify(selection),
+    });
+    assert.equal(res.status, 200);
+    assert.equal(getRoom().creditsRemaining, 0);
+    const user = getRoom().messages.find((message) => message.role === 'user');
+    assert.ok(user);
+    assert.equal(user!.content, labels!.composedUserMessage);
+    const parsed = parseConsultUserMessage(user!.content);
+    assert.equal(parsed.theme, labels!.themeLabel);
+    assert.equal(parsed.question, labels!.questionLabel);
+  });
+
+  it('assistant history does not repeat user selection metadata in scene section', () => {
+    const source = read('components/compatibility/CompatibilityIncludedReplyConsult.tsx');
+    assert.doesNotMatch(
+      source,
+      /section\.label === '今の場面'[\s\S]*PairIncludedReplySelectionEcho/,
+    );
+  });
+
+  it('used dev fixture rejects POST send (no additional execution)', async () => {
+    const {
+      createPairIncludedReplyDevFixtureFetch,
+      PAIR_INCLUDED_REPLY_DEV_FIXTURE_REPORT_ID,
+    } = await import('../../../components/compatibility/__preview__/PairIncludedReplyPreviewClient');
+    const { fetchImpl, getRoom } = createPairIncludedReplyDevFixtureFetch(
+      PAIR_INCLUDED_REPLY_DEV_FIXTURE_REPORT_ID,
+      'used_delivery',
+    );
+    assert.equal(getRoom().creditsRemaining, 0);
+    assert.equal(getRoom().state, 'read_only');
+    const res = await fetchImpl(
+      `/api/compatibility/reports/${PAIR_INCLUDED_REPLY_DEV_FIXTURE_REPORT_ID}/consult/send`,
+      { method: 'POST', body: '{}' },
+    );
+    assert.equal(res.status, 403);
+  });
+
+  it('paid report preview client wires fixture provider without URL fixture mode', () => {
+    const preview = read('components/compatibility/__preview__/PaidCompatibilityReportPreviewClient.tsx');
+    const fixtureModule = read('components/compatibility/__preview__/PairIncludedReplyPreviewClient.tsx');
+    assert.match(preview, /IncludedReplyConsultFixtureFetchProvider/);
+    assert.match(preview, /PAIR_INCLUDED_REPLY_PREVIEW_SCENARIOS/);
+    assert.match(preview, /ownedReportId=\{PAIR_INCLUDED_REPLY_DEV_FIXTURE_REPORT_ID\}/);
+    assert.match(fixtureModule, /included-writable/);
+    assert.doesNotMatch(preview, /useSearchParams/);
+    assert.match(fixtureModule, /dev fixture fetch refused/);
+    const consult = read('components/compatibility/CompatibilityIncludedReplyConsult.tsx');
+    assert.match(consult, /IncludedReplyConsultFixtureFetchContext/);
+    assert.doesNotMatch(consult, /window\.fetch\s*=/);
+  });
 });
