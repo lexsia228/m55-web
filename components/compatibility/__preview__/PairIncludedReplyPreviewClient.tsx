@@ -2,12 +2,10 @@
  * Dev-only in-memory fixtures for Pair included-reply visual acceptance.
  * Used only from /dev/synastry-paid-report-preview — no API, DB, or Provider.
  */
-import { applyM55ConsultReplyQualityPasses } from '../../../lib/m55/ai/m55ConsultReplyQualitySanitizer';
 import {
   pairIncludedReplyStoredSelectionLabels,
   type PairIncludedReplySelection,
 } from '../../../lib/m55/compatibility/compatibilityConsultPrompt';
-import { normalizeConsultReplyDisplayText } from '../../../lib/m55/consult/normalizeConsultReplyDisplayText';
 import type { IncludedReplyRoom } from '../CompatibilityIncludedReplyConsult';
 
 /** Synthetic dev-only id — not a purchaser report id. */
@@ -90,15 +88,36 @@ function legacyLeakAssistantBody(): string {
   return paragraphs.join('\n\n');
 }
 
-function usedRoom(reportId: string, assistantRaw: string): IncludedReplyRoom {
-  const labels = pairIncludedReplyStoredSelectionLabels(DEFAULT_SELECTION);
+function parseSendSelection(init?: RequestInit): PairIncludedReplySelection {
+  if (!init?.body) return DEFAULT_SELECTION;
+  try {
+    const body = JSON.parse(String(init.body)) as {
+      reply_theme_id?: string;
+      reply_question_id?: string;
+    };
+    if (
+      (body.reply_theme_id === 'relation' || body.reply_theme_id === 'report') &&
+      typeof body.reply_question_id === 'string' &&
+      body.reply_question_id
+    ) {
+      return {
+        replyThemeId: body.reply_theme_id,
+        replyQuestionId: body.reply_question_id,
+      };
+    }
+  } catch {
+    /* fall through */
+  }
+  return DEFAULT_SELECTION;
+}
+
+function usedRoom(
+  reportId: string,
+  assistantRaw: string,
+  selection: PairIncludedReplySelection = DEFAULT_SELECTION,
+): IncludedReplyRoom {
+  const labels = pairIncludedReplyStoredSelectionLabels(selection);
   if (!labels) throw new Error('dev fixture: catalog labels missing');
-  const polished = normalizeConsultReplyDisplayText(
-    applyM55ConsultReplyQualityPasses(assistantRaw, {
-      productLane: 'pair_included_reply',
-    }).text,
-    { productLane: 'pair_included_reply' },
-  );
   return {
     reportId,
     creditsRemaining: 0,
@@ -114,7 +133,7 @@ function usedRoom(reportId: string, assistantRaw: string): IncludedReplyRoom {
       {
         id: 'dev_fixture_asst_1',
         role: 'assistant',
-        content: polished,
+        content: assistantRaw,
         createdAt: '2026-12-01T00:00:01.000Z',
       },
     ],
@@ -127,9 +146,9 @@ function initialRoom(
 ): IncludedReplyRoom {
   if (scenarioId === 'writable') return writableRoom(reportId);
   if (scenarioId === 'used_delivery') {
-    return usedRoom(reportId, syntheticCleanAssistantBody());
+    return usedRoom(reportId, syntheticCleanAssistantBody(), DEFAULT_SELECTION);
   }
-  return usedRoom(reportId, legacyLeakAssistantBody());
+  return usedRoom(reportId, legacyLeakAssistantBody(), DEFAULT_SELECTION);
 }
 
 function consultBase(reportId: string): string {
@@ -154,8 +173,9 @@ export function createPairIncludedReplyDevFixtureFetch(
       if (room.state === 'read_only' || room.creditsRemaining < 1) {
         return jsonResponse(403, { error: 'not_available', safeMessage: '使用済みです。' });
       }
+      const selection = parseSendSelection(init);
       const assistantRaw = syntheticCleanAssistantBody();
-      room = usedRoom(reportId, assistantRaw);
+      room = usedRoom(reportId, assistantRaw, selection);
       return jsonResponse(200, {
         ok: true,
         mode: 'commit',

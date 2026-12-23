@@ -2058,18 +2058,31 @@ describe('Pair included reply local dev preview fixtures', () => {
     assert.equal(room!.state, 'writable');
   });
 
-  it('legacy leak history normalizes internal chapter ids out of assistant display body', async () => {
+  it('legacy leak history keeps raw chapter ids in storage and strips them on display render', async () => {
+    const [reactModule, { renderToStaticMarkup }] = await Promise.all([
+      import('react'),
+      import('react-dom/server'),
+    ]);
+    const { createElement } = reactModule;
+    (globalThis as { React?: unknown }).React = reactModule;
     const {
       createPairIncludedReplyDevFixtureFetch,
       PAIR_INCLUDED_REPLY_DEV_FIXTURE_REPORT_ID,
     } = await import('../../../components/compatibility/__preview__/PairIncludedReplyPreviewClient');
+    const { PairIncludedReplyAssistantBody } = await import(
+      '../../../components/compatibility/CompatibilityIncludedReplyConsult'
+    );
     const { getRoom } = createPairIncludedReplyDevFixtureFetch(
       PAIR_INCLUDED_REPLY_DEV_FIXTURE_REPORT_ID,
       'used_legacy_leak',
     );
     const assistant = getRoom().messages.find((message) => message.role === 'assistant');
     assert.ok(assistant);
-    assert.doesNotMatch(assistant!.content, /ch_pair_gap/);
+    assert.match(assistant!.content, /ch_pair_gap/);
+    const html = renderToStaticMarkup(
+      createElement(PairIncludedReplyAssistantBody, { content: assistant!.content }),
+    );
+    assert.doesNotMatch(html, /ch_pair_gap/);
     const labels = pairIncludedReplyStoredSelectionLabels({
       replyThemeId: 'relation',
       replyQuestionId: 'relation.distance',
@@ -2078,6 +2091,47 @@ describe('Pair included reply local dev preview fixtures', () => {
     const parsed = parseConsultUserMessage(getRoom().messages[0]!.content);
     assert.equal(parsed.theme, labels!.themeLabel);
     assert.equal(parsed.question, labels!.questionLabel);
+  });
+
+  it('writable mock POST records the selected theme and focus in history', async () => {
+    const {
+      createPairIncludedReplyDevFixtureFetch,
+      PAIR_INCLUDED_REPLY_DEV_FIXTURE_REPORT_ID,
+    } = await import('../../../components/compatibility/__preview__/PairIncludedReplyPreviewClient');
+    const { fetchImpl, getRoom } = createPairIncludedReplyDevFixtureFetch(
+      PAIR_INCLUDED_REPLY_DEV_FIXTURE_REPORT_ID,
+      'writable',
+    );
+    const selection = {
+      reply_theme_id: 'report',
+      reply_question_id: 'report.next_step',
+    } as const;
+    const labels = pairIncludedReplyStoredSelectionLabels({
+      replyThemeId: selection.reply_theme_id,
+      replyQuestionId: selection.reply_question_id,
+    });
+    assert.ok(labels);
+    const base = `/api/compatibility/reports/${PAIR_INCLUDED_REPLY_DEV_FIXTURE_REPORT_ID}/consult/send`;
+    const res = await fetchImpl(base, {
+      method: 'POST',
+      body: JSON.stringify(selection),
+    });
+    assert.equal(res.status, 200);
+    assert.equal(getRoom().creditsRemaining, 0);
+    const user = getRoom().messages.find((message) => message.role === 'user');
+    assert.ok(user);
+    assert.equal(user!.content, labels!.composedUserMessage);
+    const parsed = parseConsultUserMessage(user!.content);
+    assert.equal(parsed.theme, labels!.themeLabel);
+    assert.equal(parsed.question, labels!.questionLabel);
+  });
+
+  it('assistant history does not repeat user selection metadata in scene section', () => {
+    const source = read('components/compatibility/CompatibilityIncludedReplyConsult.tsx');
+    assert.doesNotMatch(
+      source,
+      /section\.label === '今の場面'[\s\S]*PairIncludedReplySelectionEcho/,
+    );
   });
 
   it('used dev fixture rejects POST send (no additional execution)', async () => {

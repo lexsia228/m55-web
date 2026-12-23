@@ -236,13 +236,7 @@ function PairIncludedReplyUserBody({ content }: { content: string }) {
   return <>{content}</>;
 }
 
-function PairIncludedReplyAssistantBody({
-  content,
-  selection,
-}: {
-  content: string;
-  selection?: ParsedConsultUserMessage | null;
-}) {
+export function PairIncludedReplyAssistantBody({ content }: { content: string }) {
   const displayContent = normalizeConsultReplyDisplayText(content, {
     productLane: 'pair_included_reply',
   });
@@ -264,9 +258,6 @@ function PairIncludedReplyAssistantBody({
       {sections.map((section) => (
         <div key={section.label} className={styles.replySection}>
           <h3 className={consultStyles.replySectionTitle}>{section.label}</h3>
-          {section.label === '今の場面' ? (
-            <PairIncludedReplySelectionEcho selection={selection ?? null} />
-          ) : null}
           <p className={consultStyles.replySectionBody}>{section.body}</p>
         </div>
       ))}
@@ -634,12 +625,9 @@ export default function CompatibilityIncludedReplyConsult({ reportId }: Props) {
                 </div>
               );
             }
-            const prev = room.messages[index - 1];
-            const selection =
-              prev?.role === 'user' ? parseConsultUserMessage(prev.content) : null;
             return (
               <div key={message.id} className={styles.messageAssistant}>
-                <PairIncludedReplyAssistantBody content={message.content} selection={selection} />
+                <PairIncludedReplyAssistantBody content={message.content} />
               </div>
             );
           })}
@@ -648,7 +636,7 @@ export default function CompatibilityIncludedReplyConsult({ reportId }: Props) {
 
       {canCompose ? (
         <div
-          className={`${styles.compose} ${styles.wizardShell} ${consultStyles.replyWizard}`}
+          className={`${styles.compose} ${styles.wizardShell} ${styles.pairWizardSurface} ${consultStyles.replyWizard}`}
           data-testid="pair-included-reply-compose"
         >
           <PairConsultWizardProgress activeStep={wizardStep} />
@@ -867,7 +855,7 @@ export default function CompatibilityIncludedReplyConsult({ reportId }: Props) {
           ) : null}
         </div>
       ) : (
-        <p className={styles.hint} data-testid="pair-included-reply-readonly">
+        <p className={`${styles.hint} ${styles.readonlyNotice}`} data-testid="pair-included-reply-readonly">
           このレポートに付いている追加読み解きは使用済みです。上の内容をいつでも読み返せます。
         </p>
       )}
