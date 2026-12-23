@@ -66,21 +66,21 @@
   gap: 0;
 }
 
-.wizardShell.pairWizardSurface :global(.wizardProgress) {
+/* pairWizardProgress is co-located on the same ol as ConsultRoom wizardProgress (hashed). */
+.wizardShell .pairWizardProgress {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.375rem;
   align-items: stretch;
-  margin: 0;
 }
 
-.wizardShell :global(.wizardProgressItem),
-.wizardShell :global(.wizardProgressItem:first-child) {
-  flex: 1 1 0;
+.wizardShell .pairWizardProgress > li {
+  flex: unset;
   min-width: 0;
+  width: 100%;
 }
 
-.wizardShell :global(.wizardStep) {
+.wizardShell .pairWizardProgress > li > div {
   width: 100%;
   min-width: 0;
   max-width: none;
@@ -103,8 +103,10 @@
 
 .pairWizardProgress {
   margin: 0 0 1rem;
+  padding: 0;
   padding-bottom: 0.75rem;
   border-bottom: 1px solid color-mix(in srgb, rgba(160, 140, 220, 0.35) 55%, transparent);
+  list-style: none;
 }
 
 .label {
