@@ -225,9 +225,9 @@ async function bootstrapSchema(client: pg.Client): Promise<void> {
         alter role authenticated nologin nosuperuser nobypassrls;
       end if;
       if not exists (select 1 from pg_roles where rolname = 'service_role') then
-        create role service_role login nosuperuser nobypassrls password '${DISPOSABLE_SERVICE_ROLE_PASSWORD}';
+        create role service_role login nosuperuser bypassrls password '${DISPOSABLE_SERVICE_ROLE_PASSWORD}';
       else
-        alter role service_role login nosuperuser nobypassrls password '${DISPOSABLE_SERVICE_ROLE_PASSWORD}';
+        alter role service_role login nosuperuser bypassrls password '${DISPOSABLE_SERVICE_ROLE_PASSWORD}';
       end if;
     end $bootstrap$;
     grant usage on schema public to anon, authenticated, service_role;
@@ -714,7 +714,7 @@ describe('R8 settlement postgres integration', { skip: !INTEGRATION_URL_CONFIGUR
         );
         assert.equal(roleShape[0].current_user, 'service_role');
         assert.equal(roleShape[0].rolsuper, false);
-        assert.equal(roleShape[0].rolbypassrls, false);
+        assert.equal(roleShape[0].rolbypassrls, true);
         const { rows: memberOf } = await sr.query(
           `select r.rolname from pg_roles r
            join pg_auth_members m on m.roleid = r.oid

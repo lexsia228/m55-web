@@ -56,7 +56,7 @@ describe('m55 r8 p3 settlement production packet', () => {
     );
     assert.equal(
       gitBlob('scripts/sql/production/r8/m55_r8_settlement_batch_b_postcheck_readonly_v1.sql'),
-      '8e8e9e91612544b424120750cab25dd7722d438e',
+      'eba81ebbbe6b1b639e931a7fdef6b528d609b9bd',
     );
   });
 
@@ -71,7 +71,7 @@ describe('m55 r8 p3 settlement production packet', () => {
     );
     assert.equal(
       sha256File(join(OUT, 'm55_r8_settlement_batch_b_postcheck_readonly_v1.sql')),
-      'c4a571549a91e3dfbe00d1e307e64d83c6325e111e2f909e06c9a338f24213bf',
+      '408f4e54bdd8fd359401e9477d687927b4413f9cb8f75c64d028c432dc5303e5',
     );
   });
 

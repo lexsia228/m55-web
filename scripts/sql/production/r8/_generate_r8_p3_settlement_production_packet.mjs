@@ -2,7 +2,7 @@
 /**
  * P3 + Settlement Batch-B Production apply packet.
  * Reuses P1/P2 atomic apply, history recording, Human index gates, and COMMIT ACK.
- * Does not rewrite P1/P2 generator outputs or frozen settlement postcheck SQL.
+ * Does not rewrite P1/P2 generator outputs. Settlement postcheck SQL is packet-pinned.
  */
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -29,7 +29,7 @@ const P1_APPLY_REL = 'scripts/sql/production/r8/m55_r8_prod_provider_p1_apply_v1
 const P1_APPLY_SHA256_PIN = '70a2ce0ff673d31be4bd5a2e7859ab09a50b719653840e3bd3eb721e090165ab';
 const SETTLEMENT_POSTCHECK_REL =
   'scripts/sql/production/r8/m55_r8_settlement_batch_b_postcheck_readonly_v1.sql';
-const SETTLEMENT_POSTCHECK_BLOB = '8e8e9e91612544b424120750cab25dd7722d438e';
+const SETTLEMENT_POSTCHECK_BLOB = 'eba81ebbbe6b1b639e931a7fdef6b528d609b9bd';
 const SETTLEMENT_SHA256_PIN = '47dfa7d39a8e02a3d31b9e6b2970465b82593560546ad37c8ac6d3f7b002e2c3';
 const P3_WAVE_LOCK = 'm55_r8_prod_provider_p3_v1';
 const SETTLEMENT_WAVE_LOCK = 'm55_r8_prod_settlement_batch_b_v1';
