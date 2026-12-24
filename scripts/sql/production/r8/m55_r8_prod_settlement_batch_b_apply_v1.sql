@@ -1382,22 +1382,6 @@ grant execute on function public.m55_r8_lock_payout_batch_v1(
   uuid, timestamptz, text, text, bigint, uuid, timestamptz, timestamptz
 ) to service_role;
 
-DO $$
-BEGIN
-  IF to_regclass('public.m55_r8_payout_batches_v1') IS NULL
-     OR to_regclass('public.m55_r8_payout_instructions_v1') IS NULL
-     OR to_regclass('public.m55_r8_payout_batch_lines_v1') IS NULL
-     OR to_regclass('public.m55_r8_payout_fee_charges_v1') IS NULL
-     OR to_regclass('public.m55_r8_payout_attempts_v1') IS NULL
-     OR to_regclass('public.m55_r8_provider_settlement_events_v1') IS NULL
-     OR to_regclass('public.m55_r8_platform_liquidity_funding_sources_v1') IS NULL
-     OR to_regclass('public.m55_r8_platform_liquidity_coverage_v1') IS NULL
-     OR to_regclass('public.m55_r8_platform_liquidity_reservations_v1') IS NULL
-     OR to_regclass('public.m55_r8_japanese_bank_calendar_days_v1') IS NULL THEN
-    RAISE EXCEPTION 'HOLD_SETTLEMENT_TABLE_MISSING_AFTER_APPLY';
-  END IF;
-END $$;
-
 INSERT INTO supabase_migrations.schema_migrations (version, statements, name)
 VALUES (
   '20261218193000',
@@ -2376,4 +2360,20 @@ revoke all on public.m55_r8_payout_batches_v1 from public, anon, authenticated, 
   ]::text[],
   'm55_r8_settlement_execution_schema_v1'
 );
+
+DO $$
+BEGIN
+  IF to_regclass('public.m55_r8_payout_batches_v1') IS NULL
+     OR to_regclass('public.m55_r8_payout_instructions_v1') IS NULL
+     OR to_regclass('public.m55_r8_payout_batch_lines_v1') IS NULL
+     OR to_regclass('public.m55_r8_payout_fee_charges_v1') IS NULL
+     OR to_regclass('public.m55_r8_payout_attempts_v1') IS NULL
+     OR to_regclass('public.m55_r8_provider_settlement_events_v1') IS NULL
+     OR to_regclass('public.m55_r8_platform_liquidity_funding_sources_v1') IS NULL
+     OR to_regclass('public.m55_r8_platform_liquidity_coverage_v1') IS NULL
+     OR to_regclass('public.m55_r8_platform_liquidity_reservations_v1') IS NULL
+     OR to_regclass('public.m55_r8_japanese_bank_calendar_days_v1') IS NULL THEN
+    RAISE EXCEPTION 'HOLD_SETTLEMENT_TABLE_MISSING_AFTER_APPLY';
+  END IF;
+END $$;
 COMMIT;

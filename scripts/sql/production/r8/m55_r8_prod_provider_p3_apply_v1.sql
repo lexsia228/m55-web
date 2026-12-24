@@ -635,19 +635,6 @@ grant execute on function public.m55_r7_creator_referral_issue_or_get_v1(uuid, u
 -- statement 12 sha256 29162d1a59ec15f0e2ccd15d7ff2f0a5381977f323141a7bd382302f8d1358a7
 grant execute on function public.m55_r7_creator_referral_rotate_v1(uuid, uuid, uuid, uuid, text) to service_role;
 
-DO $$
-BEGIN
-  IF NOT EXISTS (SELECT 1 FROM supabase_migrations.schema_migrations WHERE version = '20261120181000') THEN
-    RAISE EXCEPTION 'HOLD_P3_HISTORY_MISSING';
-  END IF;
-  IF to_regprocedure('public.m55_r8_provider_referral_readiness_met_v1(uuid)') IS NULL THEN
-    RAISE EXCEPTION 'HOLD_P3_READINESS_MET_MISSING';
-  END IF;
-  IF to_regprocedure('public.m55_r8_provider_referral_readiness_locked_v1(uuid,text,text,jsonb,timestamptz,boolean)') IS NULL THEN
-    RAISE EXCEPTION 'HOLD_P3_READINESS_LOCKED_MISSING';
-  END IF;
-END $$;
-
 INSERT INTO supabase_migrations.schema_migrations (version, statements, name)
 VALUES (
   '20261120181000',
@@ -987,4 +974,17 @@ $fn$'::text,
   ]::text[],
   'm55_r8_r7_referral_operating_model_gate_v1'
 );
+
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM supabase_migrations.schema_migrations WHERE version = '20261120181000') THEN
+    RAISE EXCEPTION 'HOLD_P3_HISTORY_MISSING';
+  END IF;
+  IF to_regprocedure('public.m55_r8_provider_referral_readiness_met_v1(uuid)') IS NULL THEN
+    RAISE EXCEPTION 'HOLD_P3_READINESS_MET_MISSING';
+  END IF;
+  IF to_regprocedure('public.m55_r8_provider_referral_readiness_locked_v1(uuid,text,text,jsonb,timestamptz,boolean)') IS NULL THEN
+    RAISE EXCEPTION 'HOLD_P3_READINESS_LOCKED_MISSING';
+  END IF;
+END $$;
 COMMIT;
