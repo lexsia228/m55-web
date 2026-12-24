@@ -1,6 +1,12 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyM55ConsultReplyQualityPasses } from './m55ConsultReplyQualitySanitizer';
+import {
+  applyM55ConsultReplyQualityPasses,
+  replacePairConsultInternalChapterIdentifiers,
+} from './m55ConsultReplyQualitySanitizer';
+
+const PRODUCTION_PAIR_GAP_LEAK_FIXTURE =
+  '主章であるch_pair_gapでは、相手の意図を確認することが重要であるとされています。';
 
 describe('applyM55ConsultReplyQualityPasses', () => {
   it('rewrites generic advice phrasing', () => {
@@ -318,5 +324,58 @@ describe('applyM55ConsultReplyQualityPasses', () => {
     );
     assert.equal(r.text.includes('心に影響を与えているかもしれません'), false);
     assert.equal(r.text.includes('スムーズに進められる可能性があります'), false);
+  });
+
+  it('replaces production ch_pair_gap leak adjacent to Japanese (regression fixture)', () => {
+    const r = applyM55ConsultReplyQualityPasses(PRODUCTION_PAIR_GAP_LEAK_FIXTURE, {
+      productLane: 'pair_included_reply',
+    });
+    assert.ok(r.text.includes('2人の距離に出やすいズレ'));
+    assert.doesNotMatch(r.text, /ch_pair_gap/);
+    assert.equal(r.text.includes('主章であるでは'), false);
+    assert.equal(
+      r.text.includes('相手の意図を確認することが重要であるとされています'),
+      false,
+    );
+  });
+
+  it('scopes pair-only phrase rules to pair_included_reply productLane', () => {
+    const self =
+      '仕事の場面では、区切りを先に置くと次の作業へ戻りやすいです。今日は確認だけにします。';
+    assert.equal(applyM55ConsultReplyQualityPasses(self).text, self);
+    const relationshipFluff = '距離の場面では、関係性が良くなるでしょう。';
+    assert.ok(applyM55ConsultReplyQualityPasses(relationshipFluff).text.includes('関係性が良くなるでしょう'));
+    const pairScoped = applyM55ConsultReplyQualityPasses(relationshipFluff, {
+      productLane: 'pair_included_reply',
+    });
+    assert.equal(pairScoped.text.includes('関係性が良くなるでしょう'), false);
+  });
+
+  it('preserves healthy Japanese であるのではないか after pair chapter replacement', () => {
+    const healthy = [
+      'この読み方は、距離のズレであるのではないか、と考える余地があります。',
+      'いまの反応は、ペースの差であるのではないでしょうか。',
+      '二人のレポートから見ると、言葉の出方と距離の取り方を分けて見られます。',
+    ];
+    for (const sentence of healthy) {
+      assert.equal(replacePairConsultInternalChapterIdentifiers(sentence), sentence);
+      const passed = applyM55ConsultReplyQualityPasses(sentence, {
+        productLane: 'pair_included_reply',
+      });
+      assert.equal(passed.text, sentence);
+    }
+    const leaked = replacePairConsultInternalChapterIdentifiers(PRODUCTION_PAIR_GAP_LEAK_FIXTURE);
+    assert.ok(leaked.includes('2人の距離に出やすいズレ'));
+    assert.doesNotMatch(leaked, /ch_pair_gap/);
+    assert.equal(leaked.includes('であるのでは'), false);
+  });
+
+  it('replacePairConsultInternalChapterIdentifiers handles brackets and Japanese adjacency', () => {
+    const out = replacePairConsultInternalChapterIdentifiers(
+      '「ch_pair_gap」ではなく、二人の距離に出やすいズレ [ch_pair_gap] が続く場面です。ch_you_paceの視点も含みます。',
+    );
+    assert.doesNotMatch(out, /\bch_(?:you_pace|pair_gap)\b/);
+    assert.ok(out.includes('2人の距離に出やすいズレ'));
+    assert.ok(out.includes('あなた側に出やすい反応とペースの視点'));
   });
 });

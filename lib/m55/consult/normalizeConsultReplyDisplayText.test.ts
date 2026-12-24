@@ -269,6 +269,25 @@ describe('normalizeConsultReplyDisplayText', () => {
   });
 });
 
+describe('normalizeConsultReplyDisplayText — Pair internal identifiers', () => {
+  it('replaces legacy ch_ chapter keys with public catalog titles on pair display path', () => {
+    const raw =
+      '近づき方を見直したい場面です。主に ch_pair_gap の章と [ch_other_pace] の視点が重なります。';
+    const out = normalizeConsultReplyDisplayText(raw, { productLane: 'pair_included_reply' });
+    assert.doesNotMatch(out, /\bch_(?:you_pace|other_pace|pair_gap|topic_deep|today_clue|about)\b/);
+    assert.ok(out.includes('2人の距離に出やすいズレ'));
+    assert.ok(out.includes('お相手側に出やすい反応とペース'));
+    assert.equal(out.includes('主に の'), false);
+  });
+
+  it('does not rewrite Self consult copy when pair lane is not selected', () => {
+    const self =
+      '仕事の場面では、区切りを先に置くと次の作業へ戻りやすいです。今日は確認だけにします。';
+    const out = normalizeConsultReplyDisplayText(self);
+    assert.equal(out, self);
+  });
+});
+
 describe('normalizeConsultReplyTodayStepDisplayText', () => {
   it('removes saved-report reread instruction from old stored 今日の一手 body', () => {
     const out = normalizeConsultReplyTodayStepDisplayText(OLD_TODAY_STEP_FIXTURE);

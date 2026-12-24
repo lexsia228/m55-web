@@ -378,10 +378,10 @@ function buildChapterSection(
 ): string {
   const chapter = snapshot.chapters.find((c) => c.key === chapterKey);
   if (!chapter) {
-    return `第?章 (${chapterKey}): （章データなし）`;
+    return `第?章: （章データなし）`;
   }
 
-  const header = `第${chapter.number}章 ${chapter.title} [${chapter.key}]`;
+  const header = `第${chapter.number}章 ${chapter.title}`;
   const isPrimaryFocus = tier === 'primary';
   const extraBudget = isPrimaryFocus ? options.primaryExtraBudget : 0;
   const scale =
@@ -471,9 +471,8 @@ function assembleContext(
 }
 
 function contextHasSixChapterHeaders(text: string): boolean {
-  return COMPATIBILITY_CONSULT_SIX_CHAPTER_KEYS.every((key) =>
-    text.includes(`[${key}]`),
-  );
+  const headers = text.match(/^第\d+章[^\n]*/gm);
+  return (headers?.length ?? 0) >= COMPATIBILITY_CONSULT_SIX_CHAPTER_KEYS.length;
 }
 
 function fitContextToTotalCap(
@@ -574,8 +573,9 @@ export function extractCompatibilityConsultChapterSection(
   context: string,
   chapterKey: ChapterId,
 ): string {
-  const escaped = chapterKey.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const re = new RegExp(`第\\d+章[^\\n]*\\[${escaped}\\][\\s\\S]*?(?=\\n\\n第|$)`);
+  const index = COMPATIBILITY_CONSULT_SIX_CHAPTER_KEYS.indexOf(chapterKey);
+  const chapterNum = index >= 0 ? index + 1 : '\\d+';
+  const re = new RegExp(`第${chapterNum}章[^\\n]*[\\s\\S]*?(?=\\n\\n第|$)`);
   return context.match(re)?.[0] ?? '';
 }
 

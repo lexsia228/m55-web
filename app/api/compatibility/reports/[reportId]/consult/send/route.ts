@@ -64,12 +64,18 @@ class ConsultReplyOutputBlockedError extends Error {
 }
 
 function postProcessConsultReplyDraft(raw: string): string {
-  const outputSafety = sanitizeM55AiTextOutput(raw, { surface: 'consult', locale: 'ja-JP' });
+  const outputSafety = sanitizeM55AiTextOutput(raw, {
+    surface: 'consult',
+    locale: 'ja-JP',
+    productLane: 'pair_included_reply',
+  });
   if (isConsultOutputSafetyBlocked(outputSafety)) {
     throw new ConsultReplyOutputBlockedError(outputSafety.safeText);
   }
   let text = outputSafety.safeText;
-  const qualityResult = applyM55ConsultReplyQualityPasses(text);
+  const qualityResult = applyM55ConsultReplyQualityPasses(text, {
+    productLane: 'pair_included_reply',
+  });
   text = qualityResult.text;
   return normalizeConsultReplyParagraphBreaks(text);
 }
