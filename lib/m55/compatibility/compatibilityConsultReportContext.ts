@@ -16,7 +16,7 @@ export const COMPATIBILITY_CONSULT_SIX_CHAPTER_KEYS: readonly ChapterId[] = [
 const INTRO_CAP = 340;
 const CHAPTER_BUDGET = {
   primary: 430,
-  secondary: 230,
+  secondary: 330,
   baseline: 145,
 } as const;
 
@@ -315,12 +315,6 @@ function candidatesForTier(tier: ChapterTier): readonly FieldCandidate[] {
         text: (c) => c.personBPerspective,
       },
       {
-        label: 'ループ',
-        kind: 'loop',
-        maxChars: 480,
-        text: (c) => c.relationshipLoop as unknown as string,
-      },
-      {
         label: '小さな試し',
         kind: 'action',
         maxChars: 96,
@@ -344,15 +338,21 @@ function candidatesForTier(tier: ChapterTier): readonly FieldCandidate[] {
         maxChars: 56,
         text: (c) => c.reflectionQuestion,
       },
+      {
+        label: 'ループ',
+        kind: 'loop',
+        maxChars: 480,
+        text: (c) => c.relationshipLoop as unknown as string,
+      },
     ];
   }
   if (tier === 'secondary') {
     return [
-      { label: '場面', kind: 'default', maxChars: 72, text: (c) => c.scene },
-      { label: '視点A', kind: 'default', maxChars: 52, text: (c) => c.personAPerspective },
-      { label: '視点B', kind: 'default', maxChars: 52, text: (c) => c.personBPerspective },
       { label: 'ループ', kind: 'loop', maxChars: 160, text: (c) => c.relationshipLoop as unknown as string },
       { label: '戻し方', kind: 'reset', maxChars: 52, text: (c) => c.resetSteps as unknown as string },
+      { label: '場面', kind: 'default', maxChars: 72, text: (c) => c.scene },
+      { label: '視点A', kind: 'default', maxChars: 36, text: (c) => c.personAPerspective },
+      { label: '視点B', kind: 'default', maxChars: 36, text: (c) => c.personBPerspective },
     ];
   }
   return [
@@ -375,12 +375,18 @@ function fieldRawText(candidate: FieldCandidate, chapter: PaidCompatibilityChapt
   if (candidate.kind === 'loop') {
     return Array.isArray(chapter.relationshipLoop)
       ? chapter.relationshipLoop.join(' / ')
-      : String(raw);
+      : typeof raw === 'string'
+        ? raw
+        : '';
   }
   if (candidate.kind === 'reset') {
-    return Array.isArray(chapter.resetSteps) ? chapter.resetSteps.join(' / ') : String(raw);
+    return Array.isArray(chapter.resetSteps)
+      ? chapter.resetSteps.join(' / ')
+      : typeof raw === 'string'
+        ? raw
+        : '';
   }
-  return String(raw);
+  return typeof raw === 'string' ? raw : '';
 }
 
 function buildChapterSection(
@@ -416,10 +422,12 @@ function buildChapterSection(
     const lineOverhead = labelPrefix.length + 1;
     if (spaceLeft < lineOverhead + 8) continue;
 
-    const raw =
+    const sourceValue =
       candidate.kind === 'loop' || candidate.kind === 'reset'
         ? fieldRawText(candidate, chapter)
-        : String(candidate.text(chapter));
+        : candidate.text(chapter);
+    if (typeof sourceValue !== 'string' || sourceValue.trim().length === 0) continue;
+    const raw = sourceValue;
 
     const preferredMax = Math.floor(candidate.maxChars * scale);
     let extractMax = Math.max(
