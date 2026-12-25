@@ -101,6 +101,8 @@ const DRIFT_COL_DB = `m55_r8_disposable_drift_col_${RUN_ID}`;
 const DRIFT_IDX_REDEF_DB = `m55_r8_disposable_drift_idx_redef_${RUN_ID}`;
 const DRIFT_DEFAULT_DB = `m55_r8_disposable_drift_default_${RUN_ID}`;
 const DRIFT_CONSTRAINT_REDEF_DB = `m55_r8_disposable_drift_constraint_redef_${RUN_ID}`;
+const DRIFT_ANON_GRANT_DB = `m55_r8_disposable_drift_anon_grant_${RUN_ID}`;
+const DRIFT_FN_GRANT_DB = `m55_r8_disposable_drift_fn_grant_${RUN_ID}`;
 const CHAIN_INSTANCE_ID = `m55.r8.batchb.chain.${RUN_ID}`;
 const INTEGRATION_INSTANCE_ID = `m55.r8.batchb.integration.${RUN_ID}`;
 const DOCKER_NETWORK = `m55_r8_batch_b_isolated_${RUN_ID}`;
@@ -654,6 +656,79 @@ function installSupabaseLikeDefaultPrivilegesFixture(db) {
   return count;
 }
 
+function dockerPsql(db, sql, user = 'postgres') {
+  return docker([
+    'exec',
+    '-e',
+    `PGPASSWORD=${user === 'service_role' ? SR_PASSWORD : POSTGRES_PASSWORD}`,
+    CONTAINER,
+    'psql',
+    '-U',
+    user,
+    '-d',
+    db,
+    '-v',
+    'ON_ERROR_STOP=1',
+    '-tA',
+    '-c',
+    sql,
+  ]);
+}
+
+function restoreProductionServiceRoleShape() {
+  const rename = docker([
+    'exec',
+    CONTAINER,
+    'psql',
+    '-U',
+    'postgres',
+    '-d',
+    'postgres',
+    '-v',
+    'ON_ERROR_STOP=1',
+    '-tA',
+    '-c',
+    "SELECT CASE WHEN EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role_hidden') AND NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN 1 ELSE 0 END",
+  ]);
+  if (rename.status !== 0) {
+    throw new Error(`SERVICE_ROLE_RESTORE_PROBE_FAILED:${rename.stderr}`);
+  }
+  if (String(rename.stdout ?? '').trim() === '1') {
+    const renamed = docker([
+      'exec',
+      CONTAINER,
+      'psql',
+      '-U',
+      'postgres',
+      '-d',
+      'postgres',
+      '-v',
+      'ON_ERROR_STOP=1',
+      '-c',
+      'ALTER ROLE service_role_hidden RENAME TO service_role',
+    ]);
+    if (renamed.status !== 0) {
+      throw new Error(`SERVICE_ROLE_RENAME_RESTORE_FAILED:${renamed.stderr}`);
+    }
+  }
+  const alter = docker([
+    'exec',
+    CONTAINER,
+    'psql',
+    '-U',
+    'postgres',
+    '-d',
+    'postgres',
+    '-v',
+    'ON_ERROR_STOP=1',
+    '-c',
+    `ALTER ROLE service_role LOGIN NOSUPERUSER BYPASSRLS PASSWORD '${SR_PASSWORD}'`,
+  ]);
+  if (alter.status !== 0) {
+    throw new Error(`SERVICE_ROLE_SHAPE_RESTORE_FAILED:${alter.stderr}`);
+  }
+}
+
 function runPostcheck(db, phase, extraVars = []) {
   const args = [
     'exec',
@@ -789,6 +864,13 @@ const report = {
     driftIndexRedefNegativePass: false,
     driftDefaultNegativePass: false,
     driftConstraintRedefNegativePass: false,
+    roleShapeProductionPass: false,
+    roleMissingNegativePass: false,
+    roleNoBypassRlsNegativePass: false,
+    roleSuperuserNegativePass: false,
+    anonGrantLeakNegativePass: false,
+    functionGrantLeakNegativePass: false,
+    bypassRlsEffectiveAclPass: false,
   },
   defaultAclFixture: null,
   integrationDatabase: { separateFromChain: true, proof: 'fixture_bootstrap_only' },
@@ -890,7 +972,7 @@ function main() {
     for (const stmt of [
       'CREATE ROLE anon NOLOGIN NOSUPERUSER NOBYPASSRLS',
       'CREATE ROLE authenticated NOLOGIN NOSUPERUSER NOBYPASSRLS',
-      `CREATE ROLE service_role LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD '${SR_PASSWORD}'`,
+      `CREATE ROLE service_role LOGIN NOSUPERUSER BYPASSRLS PASSWORD '${SR_PASSWORD}'`,
     ]) {
       try {
         dockerSh(
@@ -901,7 +983,7 @@ function main() {
       }
     }
     dockerSh(
-      `exec ${CONTAINER} psql -U postgres -d postgres -v ON_ERROR_STOP=1 -c ${JSON.stringify(`ALTER ROLE service_role LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD '${SR_PASSWORD}'`)}`,
+      `exec ${CONTAINER} psql -U postgres -d postgres -v ON_ERROR_STOP=1 -c ${JSON.stringify(`ALTER ROLE service_role LOGIN NOSUPERUSER BYPASSRLS PASSWORD '${SR_PASSWORD}'`)}`,
     );
     const dbBootstrap = [
       'CREATE SCHEMA IF NOT EXISTS supabase_migrations',
@@ -944,6 +1026,60 @@ function main() {
       report.postcheck.chainDiagnosticTail = postOut.slice(-8000);
     }
 
+    const roleShape = dockerPsql(
+      CHAIN_DB,
+      "SELECT rolname || ',' || rolsuper::text || ',' || rolbypassrls::text FROM pg_roles WHERE rolname = 'service_role'",
+    );
+    report.postcheck.roleShapeProductionPass =
+      roleShape.status === 0 && String(roleShape.stdout ?? '').trim() === 'service_role,false,true';
+
+    const srRead = dockerPsql(
+      CHAIN_DB,
+      'SELECT count(*)::int FROM public.m55_r8_payout_batches_v1',
+      'service_role',
+    );
+    const anonRead = dockerPsql(
+      CHAIN_DB,
+      "SET ROLE anon; SELECT count(*)::int FROM public.m55_r8_payout_batches_v1",
+    );
+    const authRead = dockerPsql(
+      CHAIN_DB,
+      "SET ROLE authenticated; SELECT count(*)::int FROM public.m55_r8_payout_batches_v1",
+    );
+    report.postcheck.bypassRlsEffectiveAclPass =
+      srRead.status === 0 &&
+      anonRead.status !== 0 &&
+      /permission denied/i.test(`${anonRead.stdout ?? ''}\n${anonRead.stderr ?? ''}`) &&
+      authRead.status !== 0 &&
+      /permission denied/i.test(`${authRead.stdout ?? ''}\n${authRead.stderr ?? ''}`);
+
+    dockerSh(
+      `exec ${CONTAINER} psql -U postgres -d postgres -v ON_ERROR_STOP=1 -c ${JSON.stringify('ALTER ROLE service_role NOBYPASSRLS')}`,
+    );
+    report.postcheck.roleNoBypassRlsNegativePass = postcheckFailedAsExpected(
+      runPostcheck(CHAIN_DB, 'AFTER_BATCH_B'),
+      ['HOLD_SERVICE_ROLE_BYPASSRLS_REQUIRED'],
+    ).ok;
+    restoreProductionServiceRoleShape();
+
+    dockerSh(
+      `exec ${CONTAINER} psql -U postgres -d postgres -v ON_ERROR_STOP=1 -c ${JSON.stringify('ALTER ROLE service_role SUPERUSER')}`,
+    );
+    report.postcheck.roleSuperuserNegativePass = postcheckFailedAsExpected(
+      runPostcheck(CHAIN_DB, 'AFTER_BATCH_B'),
+      ['HOLD_SERVICE_ROLE_IS_SUPERUSER'],
+    ).ok;
+    restoreProductionServiceRoleShape();
+
+    dockerSh(
+      `exec ${CONTAINER} psql -U postgres -d postgres -v ON_ERROR_STOP=1 -c ${JSON.stringify('ALTER ROLE service_role RENAME TO service_role_hidden')}`,
+    );
+    report.postcheck.roleMissingNegativePass = postcheckFailedAsExpected(
+      runPostcheck(CHAIN_DB, 'AFTER_BATCH_B'),
+      ['HOLD_SERVICE_ROLE_MISSING'],
+    ).ok;
+    restoreProductionServiceRoleShape();
+
     dockerSh(
       `exec ${CONTAINER} psql -U postgres -v ON_ERROR_STOP=1 -c ${JSON.stringify(`CREATE DATABASE ${DRIFT_DB}`)}`,
     );
@@ -962,6 +1098,24 @@ function main() {
     report.postcheck.driftPrivilegeNegativePass = postcheckFailedAsExpected(
       runPostcheck(DRIFT_PRIV_DB, 'AFTER_BATCH_B'),
       ['HOLD_TABLE_PRIV_REQUIRED'],
+    ).ok;
+
+    createDriftDbFromChainTemplate(DRIFT_ANON_GRANT_DB);
+    dockerSh(
+      `exec ${CONTAINER} psql -U postgres -d ${DRIFT_ANON_GRANT_DB} -v ON_ERROR_STOP=1 -c ${JSON.stringify('GRANT SELECT ON TABLE public.m55_r8_payout_batches_v1 TO anon')}`,
+    );
+    report.postcheck.anonGrantLeakNegativePass = postcheckFailedAsExpected(
+      runPostcheck(DRIFT_ANON_GRANT_DB, 'AFTER_BATCH_B'),
+      ['HOLD_TABLE_PRIV_FORBIDDEN'],
+    ).ok;
+
+    createDriftDbFromChainTemplate(DRIFT_FN_GRANT_DB);
+    dockerSh(
+      `exec ${CONTAINER} psql -U postgres -d ${DRIFT_FN_GRANT_DB} -v ON_ERROR_STOP=1 -c ${JSON.stringify('GRANT EXECUTE ON FUNCTION public.m55_r8_compute_standard_payout_fee_jpy_v1(bigint) TO authenticated')}`,
+    );
+    report.postcheck.functionGrantLeakNegativePass = postcheckFailedAsExpected(
+      runPostcheck(DRIFT_FN_GRANT_DB, 'AFTER_BATCH_B'),
+      ['HOLD_AUTHENTICATED_EXECUTE'],
     ).ok;
 
     createDriftDbFromChainTemplate(DRIFT_COL_DB);
@@ -1028,6 +1182,13 @@ function main() {
     report.postcheck.driftIndexRedefNegativePass &&
     report.postcheck.driftDefaultNegativePass &&
     report.postcheck.driftConstraintRedefNegativePass &&
+    report.postcheck.roleShapeProductionPass &&
+    report.postcheck.roleMissingNegativePass &&
+    report.postcheck.roleNoBypassRlsNegativePass &&
+    report.postcheck.roleSuperuserNegativePass &&
+    report.postcheck.anonGrantLeakNegativePass &&
+    report.postcheck.functionGrantLeakNegativePass &&
+    report.postcheck.bypassRlsEffectiveAclPass &&
     report.networkIsolation?.externalHttpBlocked === true &&
     report.networkIsolation?.hostPortPublish === false &&
     report.closedGreenEvidenceReuse?.pass === true &&

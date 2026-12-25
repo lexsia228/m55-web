@@ -56,6 +56,22 @@ BEGIN
   END IF;
 END $phase$;
 
+-- Supabase Production service_role contract (aligned with entitlements):
+-- role exists, NOSUPERUSER, BYPASSRLS. RLS does not constrain service_role;
+-- GRANT/REVOKE remains the fail-closed access boundary.
+DO $service_role_shape$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN
+    RAISE EXCEPTION 'HOLD_SERVICE_ROLE_MISSING';
+  END IF;
+  IF (SELECT rolsuper FROM pg_roles WHERE rolname = 'service_role') IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'HOLD_SERVICE_ROLE_IS_SUPERUSER';
+  END IF;
+  IF (SELECT rolbypassrls FROM pg_roles WHERE rolname = 'service_role') IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'HOLD_SERVICE_ROLE_BYPASSRLS_REQUIRED';
+  END IF;
+END $service_role_shape$;
+
 -- Frozen migration chain identity (local bounded apply order; not full replay).
 DO $hist$
 DECLARE
@@ -404,6 +420,9 @@ BEGIN
 END $unexpected_cols$;
 
 -- Frozen policies (canonical migration; full definition oracle — not name-only).
+-- Catalog inventory only: Production service_role has BYPASSRLS, so these policies
+-- are not the service_role access-control boundary. Effective isolation is the
+-- table/function GRANT/REVOKE matrix below (PUBLIC/anon/authenticated denied).
 DO $policies$
 DECLARE
   rec record;
@@ -657,12 +676,6 @@ BEGIN
       RAISE EXCEPTION 'HOLD_SERVICE_ROLE_EXECUTE_LOCK';
     END IF;
   END LOOP;
-  IF (SELECT rolsuper FROM pg_roles WHERE rolname = 'service_role') THEN
-    RAISE EXCEPTION 'HOLD_SERVICE_ROLE_IS_SUPERUSER';
-  END IF;
-  IF (SELECT rolbypassrls FROM pg_roles WHERE rolname = 'service_role') THEN
-    RAISE EXCEPTION 'HOLD_SERVICE_ROLE_BYPASSRLS';
-  END IF;
 END $fn_acl$;
 
 -- Frozen constraints (canonical migration 20261218193000; pg_get_constraintdef oracle with deparse-normalization).

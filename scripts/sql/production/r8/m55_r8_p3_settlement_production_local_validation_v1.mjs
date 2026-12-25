@@ -20,7 +20,7 @@ const SETTLEMENT_REL = 'supabase/migrations/20261218193000_m55_r8_settlement_exe
 const POSTCHECK_REL = 'scripts/sql/production/r8/m55_r8_settlement_batch_b_postcheck_readonly_v1.sql';
 const P3_BLOB = 'f7a16737b53b9335530c2903b359e277bfc62d40';
 const SETTLEMENT_SHA = '47dfa7d39a8e02a3d31b9e6b2970465b82593560546ad37c8ac6d3f7b002e2c3';
-const POSTCHECK_BLOB = '8e8e9e91612544b424120750cab25dd7722d438e';
+const POSTCHECK_BLOB = 'eba81ebbbe6b1b639e931a7fdef6b528d609b9bd';
 const STEP_GOS = [
   'STEP_P3_PREAPPLY_READONLY',
   'STEP_P3_APPLY',
@@ -46,7 +46,7 @@ const PRESERVED = {
     'c7bce237bc8111c703c76d457b6cafc4ea72ed2c2391245b2a2b700314c98641',
   'scripts/sql/production/r8/_generate_r8_provider_p1_p2_packet.mjs':
     'fedd80849fbd158ac2c99439785afdf81a9f7e3f0de60be90e12ef0cae3d3584',
-  [POSTCHECK_REL]: 'c4a571549a91e3dfbe00d1e307e64d83c6325e111e2f909e06c9a338f24213bf',
+  [POSTCHECK_REL]: '408f4e54bdd8fd359401e9477d687927b4413f9cb8f75c64d028c432dc5303e5',
 };
 
 function sha256File(path) {
