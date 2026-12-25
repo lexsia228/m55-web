@@ -1,0 +1,1486 @@
+# M55 R8 provider P1/P2 — Human execution index m55.r8.provider-p1-p2.packet.final
+# BEGIN M55_R8_HUMAN_FRESH_EXECUTION_SIGNING_PROCEDURE_V1
+# BEGIN M55_R8_HUMAN_FRESH_EXECUTION_PROOF_CAPTURE_V1
+# set -euo pipefail
+# umask 077
+# _m55_r8_proof_abort() {
+#   local _msg="${1:-HOLD_FRESH_EXECUTION_PROOF_CAPTURE_FAILED}"
+#   /bin/rm -f "${M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH:-}" 2>/dev/null || true
+#   /usr/bin/printf '%s\n' "$_msg" >&2
+#   exit 1
+# }
+# REPO="$(git rev-parse --show-toplevel)"
+# PROOF_CLI="$REPO/scripts/production/m55_r8_runtime_binding_proof.ts"
+# for _v in M55_R8_TRUSTED_NODE_BIN M55_R8_TRUSTED_NODE_SHA256 M55_R8_FRESH_VERCEL_TEAM M55_R8_FRESH_VERCEL_PROJECT M55_R8_FRESH_VERCEL_PROJECT_ID M55_R8_FRESH_VERCEL_TARGET M55_R8_FRESH_DEPLOYMENT_ID M55_R8_FRESH_COMMIT_SHA M55_R8_FRESH_BRANCH M55_R8_FRESH_DEPLOYMENT_HOSTNAME M55_R8_FRESH_CANONICAL_PRODUCTION_ALIAS M55_R8_FRESH_CANONICAL_ALIAS_BOUND M55_R8_FRESH_SUPABASE_REF M55_R8_PROVIDER_PRODUCTION_STEP_GO M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH; do
+#   if [[ -z "${!_v:-}" ]]; then
+#     _m55_r8_proof_abort HOLD_FRESH_EXECUTION_PROOF_CAPTURE_INPUT_MISSING
+#   fi
+# done
+# /bin/mkdir -p "$(dirname "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH")"
+# /bin/rm -f "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" 2>/dev/null || true
+# PROOF_TMP="$(mktemp -t m55r8proof.XXXXXX)"
+# chmod 600 "$PROOF_TMP" 2>/dev/null || true
+# set +e
+# "$M55_R8_TRUSTED_NODE_BIN" "$PROOF_CLI" --human-approved-once \
+#   "$M55_R8_FRESH_DEPLOYMENT_ID" \
+#   "$M55_R8_FRESH_COMMIT_SHA" \
+#   "$M55_R8_FRESH_DEPLOYMENT_HOSTNAME" >"$PROOF_TMP"
+# PROOF_RC=$?
+# set -e
+# if [[ $PROOF_RC -ne 0 ]]; then
+#   /bin/rm -f "$PROOF_TMP"
+#   _m55_r8_proof_abort HOLD_FRESH_EXECUTION_PROOF_CAPTURE_FAILED
+# fi
+# if [[ ! -s "$PROOF_TMP" ]]; then
+#   /bin/rm -f "$PROOF_TMP"
+#   _m55_r8_proof_abort HOLD_FRESH_EXECUTION_PROOF_CAPTURE_FAILED
+# fi
+# /bin/mv -f "$PROOF_TMP" "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH"
+# if ! chmod 600 "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" 2>/dev/null; then
+#   /bin/rm -f "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH"
+#   _m55_r8_proof_abort HOLD_FRESH_EXECUTION_PROOF_CAPTURE_FAILED
+# fi
+# M55_R8_PROOF_ARTIFACT_SHA256_CAPTURED="$(/usr/bin/shasum -a 256 "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" | /usr/bin/awk '{print $1}')"
+# export M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH M55_R8_FRESH_DEPLOYMENT_ID M55_R8_FRESH_COMMIT_SHA
+# set +e
+# "$M55_R8_TRUSTED_NODE_BIN" --input-type=module <<'M55_R8_PROOF_VALIDATE_V1'
+# import { readFileSync } from 'node:fs';
+# const fail = () => process.exit(1);
+# const artifact = readFileSync(process.env.M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH);
+# if (artifact.length < 1 || artifact.length > 2048) fail();
+# const raw = artifact.toString('utf8').trim();
+# let proof;
+# try { proof = JSON.parse(raw); } catch { fail(); }
+# const canonical = JSON.stringify({ deployment: proof.deployment, commit: proof.commit, productionIdentityExact: true, supabaseUrlExact: true, credentialExact: true });
+# if (raw !== canonical || proof.productionIdentityExact !== true || proof.supabaseUrlExact !== true || proof.credentialExact !== true) fail();
+# if (proof.deployment !== process.env.M55_R8_FRESH_DEPLOYMENT_ID || proof.commit !== process.env.M55_R8_FRESH_COMMIT_SHA) fail();
+# M55_R8_PROOF_VALIDATE_V1
+# PROOF_VALIDATE_RC=$?
+# set -e
+# if [[ $PROOF_VALIDATE_RC -ne 0 ]]; then
+#   /bin/rm -f "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH"
+#   _m55_r8_proof_abort HOLD_FRESH_EXECUTION_PROOF_CAPTURE_FAILED
+# fi
+# export M55_R8_PROOF_EXECUTED_AT_MS="$("$M55_R8_TRUSTED_NODE_BIN" -p 'String(Date.now())')"
+# /usr/bin/printf 'M55_R8_FRESH_EXECUTION_PROOF_CAPTURE_COMPLETE\n'
+# /usr/bin/printf 'M55_R8_PROOF_CAPTURE_EXIT_CODE=0\n'
+# /usr/bin/printf 'M55_R8_PROOF_ARTIFACT_SHA256=%s\n' "$M55_R8_PROOF_ARTIFACT_SHA256_CAPTURED"
+# /usr/bin/printf 'M55_R8_PROOF_EXECUTED_AT_MS=%s\n' "$M55_R8_PROOF_EXECUTED_AT_MS"
+# /usr/bin/printf 'M55_R8_PROOF_CAPTURE_STEP_GO=%s\n' "$M55_R8_PROVIDER_PRODUCTION_STEP_GO"
+# END M55_R8_HUMAN_FRESH_EXECUTION_PROOF_CAPTURE_V1
+# BEGIN M55_R8_HUMAN_GPT_INDEPENDENT_CONFIRMATION_HANDOFF_V1
+# Human/GPT independent confirmation between proof capture and signing issuance (reuse existing Human+GPT session record; no new authority).
+# Do not re-run scripts/production/m55_r8_runtime_binding_proof.ts in this handoff or in signing issuance.
+#
+# A) Confirm proof capture stdout (exact lines) and exit code 0 from the capture session:
+#    M55_R8_FRESH_EXECUTION_PROOF_CAPTURE_COMPLETE
+#    M55_R8_PROOF_CAPTURE_EXIT_CODE=0
+#    M55_R8_PROOF_ARTIFACT_SHA256=<64-hex>
+#    M55_R8_PROOF_EXECUTED_AT_MS=<safe-integer-ms>
+#    M55_R8_PROOF_CAPTURE_STEP_GO=<production step GO for this gate>
+#
+# B) Independently verify the private proof artifact bytes at M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH:
+#    CAPTURE_DIGEST="$(/usr/bin/shasum -a 256 "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" | /usr/bin/awk '{print $1}')"
+#    test "$CAPTURE_DIGEST" = "<M55_R8_PROOF_ARTIFACT_SHA256 from capture stdout>"
+#    test -s "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH"
+#
+# C) After Human+GPT agreement, export confirmation time and transcribe capture values to signing inputs (same shell session or sourced env before issuance):
+#    export M55_R8_INDEPENDENT_CONFIRMED_AT_MS="$("$M55_R8_TRUSTED_NODE_BIN" -p 'String(Date.now())')"
+#    export M55_R8_PROOF_ARTIFACT_SHA256="<digest from capture stdout>"
+#    export M55_R8_PROOF_EXECUTED_AT_MS="<ms from capture stdout>"
+#    export M55_R8_INDEPENDENT_CONFIRMED_STEP_GO="<step from M55_R8_PROOF_CAPTURE_STEP_GO>"
+#    export M55_R8_PROVIDER_PRODUCTION_STEP_GO="<same step required by this Production gate>"
+#    export M55_R8_APPROVAL_ISSUED_AT_MS="$("$M55_R8_TRUSTED_NODE_BIN" -p 'String(Date.now())')"
+#    export M55_R8_APPROVAL_EXPIRES_AT_MS="$("$M55_R8_TRUSTED_NODE_BIN" -p 'String(Number(process.env.M55_R8_APPROVAL_ISSUED_AT_MS)+895000)')"
+#
+# D) Execute only # BEGIN M55_R8_HUMAN_FRESH_EXECUTION_SIGNING_ISSUANCE_V1 … # END M55_R8_HUMAN_FRESH_EXECUTION_SIGNING_ISSUANCE_V1 (signing issuance does not invoke proof CLI).
+# END M55_R8_HUMAN_GPT_INDEPENDENT_CONFIRMATION_HANDOFF_V1
+# BEGIN M55_R8_HUMAN_FRESH_EXECUTION_SIGNING_ISSUANCE_V1
+# set -euo pipefail
+# umask 077
+# _m55_r8_sign_cleanup_all() {
+#   /bin/rm -f \
+#     "${M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH:-}" \
+#     "${M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH:-}" \
+#     "${M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH:-}.part" \
+#     "${M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH:-}.part" 2>/dev/null || true
+# }
+# trap '_m55_r8_sign_cleanup_all; exit 130' INT
+# trap '_m55_r8_sign_cleanup_all; exit 143' TERM
+# _m55_r8_sign_abort() {
+#   local _msg="${1:-HOLD_FRESH_EXECUTION_SIGNING_PROCEDURE_FAILED}"
+#   _m55_r8_sign_cleanup_all
+#   /usr/bin/printf '%s\n' "$_msg" >&2
+#   exit 1
+# }
+# M55_R8_HUMAN_ED25519_SIGNING_KEY_PATH="/Volumes/M55_PAIR_P5_SIGNING_KEY/M55_PAIR_P5_ED25519_PRIVATE.pem"
+# M55_R8_REGISTERED_TRUST_KEY_ID="m55-pair-p5-human-ed25519-v1"
+# M55_R8_REGISTERED_TRUST_SPKI_SHA256="ed26629878b8dba852a1e7d74ca1ee05f4d6bba3209aa57454be14290b8367ee"
+# for _v in M55_R8_TRUSTED_NODE_BIN M55_R8_TRUSTED_NODE_SHA256 M55_R8_FRESH_VERCEL_TEAM M55_R8_FRESH_VERCEL_PROJECT M55_R8_FRESH_VERCEL_PROJECT_ID M55_R8_FRESH_VERCEL_TARGET M55_R8_FRESH_DEPLOYMENT_ID M55_R8_FRESH_COMMIT_SHA M55_R8_FRESH_BRANCH M55_R8_FRESH_DEPLOYMENT_HOSTNAME M55_R8_FRESH_CANONICAL_PRODUCTION_ALIAS M55_R8_FRESH_CANONICAL_ALIAS_BOUND M55_R8_FRESH_SUPABASE_REF M55_R8_PROVIDER_PRODUCTION_STEP_GO M55_R8_INDEPENDENT_CONFIRMED_STEP_GO M55_R8_PROOF_ARTIFACT_SHA256 M55_R8_PROOF_EXECUTED_AT_MS M55_R8_INDEPENDENT_CONFIRMED_AT_MS M55_R8_APPROVAL_ISSUED_AT_MS M55_R8_APPROVAL_EXPIRES_AT_MS M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH; do
+#   if [[ -z "${!_v:-}" ]]; then
+#     _m55_r8_sign_abort HOLD_FRESH_EXECUTION_SIGNING_INPUT_MISSING
+#   fi
+# done
+# if [[ "$M55_R8_INDEPENDENT_CONFIRMED_STEP_GO" != "$M55_R8_PROVIDER_PRODUCTION_STEP_GO" ]]; then
+#   _m55_r8_sign_abort HOLD_FRESH_EXECUTION_STEP_GO_MISMATCH
+# fi
+# /bin/mkdir -p "$(dirname "$M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH")" "$(dirname "$M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH")"
+# _m55_r8_sign_cleanup_all
+# if [[ ! -f "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" || ! -s "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" ]]; then
+#   _m55_r8_sign_abort HOLD_FRESH_EXECUTION_PROOF_ARTIFACT_MISSING
+# fi
+# M55_R8_PROOF_ARTIFACT_SHA256_COMPUTED="$(/usr/bin/shasum -a 256 "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" | /usr/bin/awk '{print $1}')"
+# if [[ "$M55_R8_PROOF_ARTIFACT_SHA256" != "$M55_R8_PROOF_ARTIFACT_SHA256_COMPUTED" ]]; then
+#   _m55_r8_sign_abort HOLD_FRESH_EXECUTION_PROOF_DIGEST_MISMATCH
+# fi
+# export M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH M55_R8_FRESH_DEPLOYMENT_ID M55_R8_FRESH_COMMIT_SHA
+# set +e
+# "$M55_R8_TRUSTED_NODE_BIN" --input-type=module <<'M55_R8_PROOF_VALIDATE_V1'
+# import { readFileSync } from 'node:fs';
+# const fail = () => process.exit(1);
+# const artifact = readFileSync(process.env.M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH);
+# if (artifact.length < 1 || artifact.length > 2048) fail();
+# const raw = artifact.toString('utf8').trim();
+# let proof;
+# try { proof = JSON.parse(raw); } catch { fail(); }
+# const canonical = JSON.stringify({ deployment: proof.deployment, commit: proof.commit, productionIdentityExact: true, supabaseUrlExact: true, credentialExact: true });
+# if (raw !== canonical || proof.productionIdentityExact !== true || proof.supabaseUrlExact !== true || proof.credentialExact !== true) fail();
+# if (proof.deployment !== process.env.M55_R8_FRESH_DEPLOYMENT_ID || proof.commit !== process.env.M55_R8_FRESH_COMMIT_SHA) fail();
+# M55_R8_PROOF_VALIDATE_V1
+# PROOF_VALIDATE_RC=$?
+# set -e
+# if [[ $PROOF_VALIDATE_RC -ne 0 ]]; then
+#   _m55_r8_sign_abort HOLD_FRESH_EXECUTION_PROOF_ARTIFACT_UNREADABLE
+# fi
+# export M55_R8_HUMAN_ED25519_SIGNING_KEY_PATH M55_R8_REGISTERED_TRUST_KEY_ID M55_R8_REGISTERED_TRUST_SPKI_SHA256
+# export M55_R8_PROOF_ARTIFACT_SHA256 M55_R8_PROOF_EXECUTED_AT_MS M55_R8_INDEPENDENT_CONFIRMED_AT_MS
+# export M55_R8_APPROVAL_ISSUED_AT_MS M55_R8_APPROVAL_EXPIRES_AT_MS M55_R8_PROVIDER_PRODUCTION_STEP_GO
+# export M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH
+# export M55_R8_FRESH_VERCEL_TEAM M55_R8_FRESH_VERCEL_PROJECT M55_R8_FRESH_VERCEL_PROJECT_ID M55_R8_FRESH_VERCEL_TARGET
+# export M55_R8_FRESH_DEPLOYMENT_ID M55_R8_FRESH_COMMIT_SHA M55_R8_FRESH_BRANCH M55_R8_FRESH_DEPLOYMENT_HOSTNAME
+# export M55_R8_FRESH_CANONICAL_PRODUCTION_ALIAS M55_R8_FRESH_CANONICAL_ALIAS_BOUND M55_R8_FRESH_SUPABASE_REF
+# set +e
+# "$M55_R8_TRUSTED_NODE_BIN" --input-type=module <<'M55_R8_FRESH_EXECUTION_SIGN_V1'
+# import { createHash, createPrivateKey, createPublicKey, sign } from 'node:crypto';
+# import { readFileSync, writeFileSync } from 'node:fs';
+# const fail = () => process.exit(1);
+# const int = (v) => typeof v === 'number' && Number.isSafeInteger(v);
+# const DOMAIN = 'm55-r8-fresh-execution-evidence-approval-v1';
+# const SCHEMA = 'm55.r8.fresh-execution-evidence-approval.v1';
+# const KEYS = ["schema","domain","trustKeyId","trustPublicKeySpkiSha256","proofArtifactSha256","proofExecutedAtMs","independentConfirmedAtMs","approvalIssuedAtMs","approvalExpiresAtMs","vercelTeam","vercelProject","vercelProjectId","vercelTarget","deploymentId","commitSha","branch","deploymentHostname","canonicalProductionAlias","supabaseProjectRef","proofProductionIdentityExact","proofSupabaseUrlExact","proofCredentialExact","productionStepGo"];
+# const MAX_TTL = 900000;
+# const MAX_PROOF_AGE = 86400000;
+# const MAX_CONFIRM_TO_ISSUE = 300000;
+# const artifactPath = process.env.M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH;
+# const artifact = readFileSync(artifactPath);
+# const artifactSha = createHash('sha256').update(artifact).digest('hex');
+# if (artifactSha !== process.env.M55_R8_PROOF_ARTIFACT_SHA256) fail();
+# const proofExecutedAtMs = Number(process.env.M55_R8_PROOF_EXECUTED_AT_MS);
+# const independentConfirmedAtMs = Number(process.env.M55_R8_INDEPENDENT_CONFIRMED_AT_MS);
+# const approvalIssuedAtMs = Number(process.env.M55_R8_APPROVAL_ISSUED_AT_MS);
+# const approvalExpiresAtMs = Number(process.env.M55_R8_APPROVAL_EXPIRES_AT_MS);
+# if (![proofExecutedAtMs, independentConfirmedAtMs, approvalIssuedAtMs, approvalExpiresAtMs].every(int)) fail();
+# const now = Date.now();
+# if (approvalExpiresAtMs - approvalIssuedAtMs > MAX_TTL || approvalExpiresAtMs - approvalIssuedAtMs <= 0) fail();
+# if (approvalIssuedAtMs - independentConfirmedAtMs > MAX_CONFIRM_TO_ISSUE) fail();
+# if (proofExecutedAtMs > now || independentConfirmedAtMs < proofExecutedAtMs || approvalIssuedAtMs < independentConfirmedAtMs || approvalExpiresAtMs <= approvalIssuedAtMs) fail();
+# if (now < approvalIssuedAtMs || now >= approvalExpiresAtMs || now - proofExecutedAtMs > MAX_PROOF_AGE) fail();
+# const pem = readFileSync(process.env.M55_R8_HUMAN_ED25519_SIGNING_KEY_PATH);
+# const privateKey = createPrivateKey(pem);
+# const publicKey = createPublicKey(privateKey);
+# if (publicKey.asymmetricKeyType !== 'ed25519') fail();
+# const der = publicKey.export({ type: 'spki', format: 'der' });
+# const derivedSha = createHash('sha256').update(der).digest('hex');
+# const expectedSha = process.env.M55_R8_REGISTERED_TRUST_SPKI_SHA256;
+# const expectedKeyId = process.env.M55_R8_REGISTERED_TRUST_KEY_ID;
+# if (!expectedSha || !expectedKeyId || derivedSha !== expectedSha) fail();
+# const approval = {
+#   schema: SCHEMA,
+#   domain: DOMAIN,
+#   trustKeyId: expectedKeyId,
+#   trustPublicKeySpkiSha256: expectedSha,
+#   proofArtifactSha256: artifactSha,
+#   proofExecutedAtMs,
+#   independentConfirmedAtMs,
+#   approvalIssuedAtMs,
+#   approvalExpiresAtMs,
+#   vercelTeam: process.env.M55_R8_FRESH_VERCEL_TEAM,
+#   vercelProject: process.env.M55_R8_FRESH_VERCEL_PROJECT,
+#   vercelProjectId: process.env.M55_R8_FRESH_VERCEL_PROJECT_ID,
+#   vercelTarget: process.env.M55_R8_FRESH_VERCEL_TARGET,
+#   deploymentId: process.env.M55_R8_FRESH_DEPLOYMENT_ID,
+#   commitSha: process.env.M55_R8_FRESH_COMMIT_SHA,
+#   branch: process.env.M55_R8_FRESH_BRANCH,
+#   deploymentHostname: process.env.M55_R8_FRESH_DEPLOYMENT_HOSTNAME,
+#   canonicalProductionAlias: process.env.M55_R8_FRESH_CANONICAL_PRODUCTION_ALIAS,
+#   supabaseProjectRef: process.env.M55_R8_FRESH_SUPABASE_REF,
+#   proofProductionIdentityExact: true,
+#   proofSupabaseUrlExact: true,
+#   proofCredentialExact: true,
+#   productionStepGo: process.env.M55_R8_PROVIDER_PRODUCTION_STEP_GO,
+# };
+# const ordered = {};
+# for (const key of KEYS) ordered[key] = approval[key];
+# const approvalJson = JSON.stringify(ordered);
+# if (approvalJson !== JSON.stringify(approval)) fail();
+# const message = Buffer.from(JSON.stringify([DOMAIN, ordered]));
+# const signature = sign(null, message, privateKey).toString('base64url');
+# const approvalPart = process.env.M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH + '.part';
+# const signaturePart = process.env.M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH + '.part';
+# writeFileSync(approvalPart, approvalJson);
+# writeFileSync(signaturePart, signature);
+# M55_R8_FRESH_EXECUTION_SIGN_V1
+# SIGN_RC=$?
+# set -e
+# if [[ $SIGN_RC -ne 0 ]]; then
+#   _m55_r8_sign_cleanup_all
+#   _m55_r8_sign_abort HOLD_FRESH_EXECUTION_SIGNING_PROCEDURE_FAILED
+# fi
+# if [[ ! -s "$M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH.part" || ! -s "$M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH.part" ]]; then
+#   _m55_r8_sign_cleanup_all
+#   _m55_r8_sign_abort HOLD_FRESH_EXECUTION_SIGNING_PROCEDURE_FAILED
+# fi
+# if ! /bin/mv -f "$M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH.part" "$M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH"; then
+#   _m55_r8_sign_cleanup_all
+#   _m55_r8_sign_abort HOLD_FRESH_EXECUTION_SIGNING_PROCEDURE_FAILED
+# fi
+# if ! /bin/mv -f "$M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH.part" "$M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH"; then
+#   _m55_r8_sign_cleanup_all
+#   _m55_r8_sign_abort HOLD_FRESH_EXECUTION_SIGNING_PROCEDURE_FAILED
+# fi
+# set +e
+# chmod 600 "$M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH" 2>/dev/null
+# APPROVAL_CHMOD_RC=$?
+# chmod 600 "$M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH" 2>/dev/null
+# SIGNATURE_CHMOD_RC=$?
+# set -e
+# if [[ $APPROVAL_CHMOD_RC -ne 0 || $SIGNATURE_CHMOD_RC -ne 0 ]]; then
+#   _m55_r8_sign_cleanup_all
+#   _m55_r8_sign_abort HOLD_FRESH_EXECUTION_SIGNING_OUTPUT_PERMISSION_FAILED
+# fi
+# if [[ ! -s "$M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH" || ! -s "$M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH" ]]; then
+#   _m55_r8_sign_cleanup_all
+#   _m55_r8_sign_abort HOLD_FRESH_EXECUTION_SIGNING_PROCEDURE_FAILED
+# fi
+# /usr/bin/printf 'M55_R8_FRESH_EXECUTION_SIGNING_ISSUANCE_COMPLETE\n'
+# END M55_R8_HUMAN_FRESH_EXECUTION_SIGNING_ISSUANCE_V1
+# END M55_R8_HUMAN_FRESH_EXECUTION_SIGNING_PROCEDURE_V1
+# Historical binding close remains pinned to deployment dpl_6qjkR9SVoPUki24ujDUFBABGtZru and is not current Production proof.
+# Fresh execution evidence uses scripts/production/m55_r8_runtime_binding_proof.ts with Human Ed25519 signed approval (domain m55-r8-fresh-execution-evidence-approval-v1); not Production server issuance.
+# Fresh authoritative Production metadata and independent Human/GPT confirmation are required immediately before each Production step.
+# binding_evidence_ref is a citation of independent close evidence; the typed string is not proof.
+# Unsubstituted placeholders, RESOLVED, arbitrary strings, and self-declared booleans are not binding proof.
+# Historical close consumption is not Production preapply or apply approval.
+# SQL gates: binding_gate + binding_evidence_ref + target_ref + per-step apply_go.
+# Hash check failure must stop the step (exit 1) before acquire/psql.
+# Acquire script SHA256 is verified before source; acquire retains runtime identity/host/ref/CA pin checks.
+# Prerequisite: RPC wave CLOSED GREEN (20261113153000, 20261119160000, 20261119170000). P3 (20261120181000) deferred.
+# Each step is a separate Human EXECUTE session. Do not continue after SHA mismatch.
+#
+# Step 0 (readonly preapply):
+cd "$(git rev-parse --show-toplevel)" || exit 1
+if ! shasum -a 256 -c scripts/sql/production/r8/m55_r8_prod_provider_p1_p2_sql_sha256_v1.txt; then
+  printf 'HOLD_SHA256_MISMATCH\n' >&2
+  exit 1
+fi
+ACQUIRE_SHA_EXPECTED='aaa1bc2b65faae664ad246c8fb1d62c00066c8e6dafbfa25a190d0fbf3a829e6'
+ACQUIRE_SHA_ACTUAL="$(shasum -a 256 scripts/sql/production/r8/m55_r8_prod_execution_connection_acquire_v1.sh | awk '{print $1}')"
+if [[ -z "$ACQUIRE_SHA_ACTUAL" || "$ACQUIRE_SHA_ACTUAL" != "$ACQUIRE_SHA_EXPECTED" ]]; then
+  printf 'HOLD_ACQUIRE_SCRIPT_SHA256_MISMATCH\n' >&2
+  exit 1
+fi
+if [[ -z "${M55_R8_PROVIDER_BINDING_EVIDENCE_REF:-}" ]]; then
+  printf 'HOLD_BINDING_EVIDENCE_REF_UNSET\n' >&2
+  exit 1
+fi
+if [[ "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == *'<'* || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == *'>'* \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == '<BINDING_CLOSE_EVIDENCE_ID>' \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == '<INDEPENDENT_BINDING_CLOSE_EVIDENCE_ID>' ]]; then
+  printf 'HOLD_BINDING_EVIDENCE_PLACEHOLDER_UNSUBSTITUTED\n' >&2
+  exit 1
+fi
+if [[ "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == 'RESOLVED' \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == 'UNKNOWN' \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == 'YES' \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == 'TRUE' \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == '1' \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == LOCAL_* \
+   || ${#M55_R8_PROVIDER_BINDING_EVIDENCE_REF} -lt 16 \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" != 'M55_R8_BINDING_CLOSE_dpl_6qjkR9SVoPUki24ujDUFBABGtZru' ]]; then
+  printf 'HOLD_BINDING_EVIDENCE_REF_NOT_INDEPENDENT_CITATION\n' >&2
+  exit 1
+fi
+# Historical close remains pinned to the collected deployment. It is not current Production proof.
+if [[ -z "${M55_R8_BINDING_CLOSE_DEPLOYMENT_ID:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_COMMIT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_HOSTNAME:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_CANONICAL_ALIAS:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_VERCEL_TEAM:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_VERCEL_PROJECT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_VERCEL_PROJECT_ID:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_ENVIRONMENT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_BRANCH:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_SUPABASE_REF:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_SOURCE_IDENTITY:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_PREFLIGHT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_PRODUCTION_IDENTITY_EXACT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_SUPABASE_URL_EXACT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_CREDENTIAL_EXACT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_EXIT_CODE:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_CREDENTIAL_KIND:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_PROVENANCE:-}" ]]; then
+  printf 'HOLD_BINDING_CLOSE_EVIDENCE_MISSING\n' >&2
+  exit 1
+fi
+if [[ "$M55_R8_BINDING_CLOSE_SOURCE_IDENTITY" != 'GREEN' \
+   || "$M55_R8_BINDING_CLOSE_PREFLIGHT" != 'GREEN' \
+   || "$M55_R8_BINDING_CLOSE_PRODUCTION_IDENTITY_EXACT" != 'true' \
+   || "$M55_R8_BINDING_CLOSE_SUPABASE_URL_EXACT" != 'true' \
+   || "$M55_R8_BINDING_CLOSE_CREDENTIAL_EXACT" != 'true' \
+   || "$M55_R8_BINDING_CLOSE_EXIT_CODE" != '0' \
+   || "$M55_R8_BINDING_CLOSE_CREDENTIAL_KIND" != 'LEGACY_SERVICE_ROLE' ]]; then
+  printf 'HOLD_BINDING_CLOSE_RESULT_NOT_GREEN\n' >&2
+  exit 1
+fi
+if [[ "$M55_R8_BINDING_CLOSE_DEPLOYMENT_ID" != 'dpl_6qjkR9SVoPUki24ujDUFBABGtZru' \
+   || "$M55_R8_BINDING_CLOSE_COMMIT" != '11b086fc8d5466ea11435c746171b73de0515355' \
+   || "$M55_R8_BINDING_CLOSE_HOSTNAME" != 'm55-webv2-9nffj6uae-m55-official.vercel.app' \
+   || "$M55_R8_BINDING_CLOSE_CANONICAL_ALIAS" != 'm-55.jp' \
+   || "$M55_R8_BINDING_CLOSE_VERCEL_TEAM" != 'm55-official' \
+   || "$M55_R8_BINDING_CLOSE_VERCEL_PROJECT" != 'm55-webv2' \
+   || "$M55_R8_BINDING_CLOSE_VERCEL_PROJECT_ID" != 'prj_xV9X6WGhIkBoowsrak8qQPJVJJbX' \
+   || "$M55_R8_BINDING_CLOSE_ENVIRONMENT" != 'production' \
+   || "$M55_R8_BINDING_CLOSE_BRANCH" != 'main' \
+   || "$M55_R8_BINDING_CLOSE_SUPABASE_REF" != 'hsdxixvoijuujhpyxgdo' \
+   || "$M55_R8_BINDING_CLOSE_PROVENANCE" != 'HUMAN_TERMINAL_ACTUAL_EXECUTION_GPT_SCREENSHOT_GITHUB_VERCEL_IDENTITY' ]]; then
+  printf 'HOLD_BINDING_CLOSE_EVIDENCE_MISMATCH\n' >&2
+  exit 1
+fi
+printf 'HISTORICAL_BINDING_CLOSE_CONSUMED\n'
+# Execute # BEGIN M55_R8_HUMAN_FRESH_EXECUTION_SIGNING_PROCEDURE_V1 block before this gate (proof capture, then independent confirmation, then signing issuance).
+# Fresh execution evidence route: scripts/production/m55_r8_runtime_binding_proof.ts
+# Human Ed25519 approval (domain m55-r8-fresh-execution-evidence-approval-v1) binds artifact SHA-256, proof times, metadata, and step GO.
+# This is independent Human approval — not Production server-issued signed proof.
+# Verifier launch: absolute pinned Node SHA + process.execPath match; env -i allowlist only; exact stdout success token (no partial match).
+# Trusted Node: path + SHA-256 must match an independent Human+GPT Node identity confirmation record for this wave.
+# Runtime checks below prove file/execPath self-consistency only; ad-hoc path+sha chosen only at gate time is not independent approval.
+if [[ -z "${M55_R8_TRUSTED_NODE_BIN:-}" || -z "${M55_R8_TRUSTED_NODE_SHA256:-}" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_NODE_BIN_UNTRUSTED\n' >&2
+  exit 1
+fi
+if [[ "${M55_R8_TRUSTED_NODE_BIN}" != /* || ! -f "${M55_R8_TRUSTED_NODE_BIN}" || ! -x "${M55_R8_TRUSTED_NODE_BIN}" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_NODE_BIN_UNTRUSTED\n' >&2
+  exit 1
+fi
+M55_R8_NODE_SHA_ACTUAL="$(/usr/bin/shasum -a 256 "${M55_R8_TRUSTED_NODE_BIN}" | /usr/bin/awk '{print $1}')"
+if [[ -z "$M55_R8_NODE_SHA_ACTUAL" || "$M55_R8_NODE_SHA_ACTUAL" != "${M55_R8_TRUSTED_NODE_SHA256}" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_NODE_BIN_MISMATCH\n' >&2
+  exit 1
+fi
+M55_R8_NODE_EXEC_PATH="$(/usr/bin/env -i "${M55_R8_TRUSTED_NODE_BIN}" -p 'process.execPath' 2>/dev/null || true)"
+if [[ -z "$M55_R8_NODE_EXEC_PATH" || "$M55_R8_NODE_EXEC_PATH" != "${M55_R8_TRUSTED_NODE_BIN}" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_NODE_EXEC_MISMATCH\n' >&2
+  exit 1
+fi
+if [[ -z "${M55_R8_FRESH_VERCEL_TEAM:-}" \
+   || -z "${M55_R8_FRESH_VERCEL_PROJECT:-}" \
+   || -z "${M55_R8_FRESH_VERCEL_PROJECT_ID:-}" \
+   || -z "${M55_R8_FRESH_VERCEL_TARGET:-}" \
+   || -z "${M55_R8_FRESH_DEPLOYMENT_ID:-}" \
+   || -z "${M55_R8_FRESH_COMMIT_SHA:-}" \
+   || -z "${M55_R8_FRESH_BRANCH:-}" \
+   || -z "${M55_R8_FRESH_DEPLOYMENT_HOSTNAME:-}" \
+   || -z "${M55_R8_FRESH_CANONICAL_PRODUCTION_ALIAS:-}" \
+   || -z "${M55_R8_FRESH_CANONICAL_ALIAS_BOUND:-}" \
+   || -z "${M55_R8_FRESH_SUPABASE_REF:-}" \
+   || -z "${M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH:-}" \
+   || -z "${M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH:-}" \
+   || -z "${M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH:-}" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISSING\n' >&2
+  exit 1
+fi
+if [[ ! -f "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" || ! -f "$M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH" || ! -f "$M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_ARTIFACT_UNREADABLE\n' >&2
+  exit 1
+fi
+FRESH_VERIFY_STDOUT="$(mktemp -t m55r8fv.out.XXXXXX)"
+FRESH_VERIFY_STDERR="$(mktemp -t m55r8fv.err.XXXXXX)"
+chmod 600 "$FRESH_VERIFY_STDOUT" "$FRESH_VERIFY_STDERR" 2>/dev/null || true
+_m55_r8_fresh_verify_cleanup() {
+  /bin/rm -f "$FRESH_VERIFY_STDOUT" "$FRESH_VERIFY_STDERR"
+}
+_m55_r8_fresh_verify_fail() {
+  local _combined
+  _combined="$(/bin/cat "$FRESH_VERIFY_STDERR" "$FRESH_VERIFY_STDOUT" 2>/dev/null || true)"
+  _m55_r8_fresh_verify_cleanup
+  if /usr/bin/printf '%s' "$_combined" | /usr/bin/grep -Eq 'HOLD_[A-Z0-9_]+'; then
+    /usr/bin/printf '%s\n' "$(/usr/bin/printf '%s' "$_combined" | /usr/bin/grep -Eo 'HOLD_[A-Z0-9_]+' | /usr/bin/tail -n 1)" >&2
+  else
+    printf 'HOLD_FRESH_EXECUTION_VERIFY_OUTPUT_MISMATCH\n' >&2
+  fi
+  exit 1
+}
+set +e
+/usr/bin/env -i \
+  "M55_R8_FRESH_VERCEL_TEAM=${M55_R8_FRESH_VERCEL_TEAM}" \
+  "M55_R8_FRESH_VERCEL_PROJECT=${M55_R8_FRESH_VERCEL_PROJECT}" \
+  "M55_R8_FRESH_VERCEL_PROJECT_ID=${M55_R8_FRESH_VERCEL_PROJECT_ID}" \
+  "M55_R8_FRESH_VERCEL_TARGET=${M55_R8_FRESH_VERCEL_TARGET}" \
+  "M55_R8_FRESH_DEPLOYMENT_ID=${M55_R8_FRESH_DEPLOYMENT_ID}" \
+  "M55_R8_FRESH_COMMIT_SHA=${M55_R8_FRESH_COMMIT_SHA}" \
+  "M55_R8_FRESH_BRANCH=${M55_R8_FRESH_BRANCH}" \
+  "M55_R8_FRESH_DEPLOYMENT_HOSTNAME=${M55_R8_FRESH_DEPLOYMENT_HOSTNAME}" \
+  "M55_R8_FRESH_CANONICAL_PRODUCTION_ALIAS=${M55_R8_FRESH_CANONICAL_PRODUCTION_ALIAS}" \
+  "M55_R8_FRESH_CANONICAL_ALIAS_BOUND=${M55_R8_FRESH_CANONICAL_ALIAS_BOUND}" \
+  "M55_R8_FRESH_SUPABASE_REF=${M55_R8_FRESH_SUPABASE_REF}" \
+  "${M55_R8_TRUSTED_NODE_BIN}" --input-type=module -e "$(/usr/bin/printf '%s' 'aW1wb3J0IHsgY3JlYXRlSGFzaCwgY3JlYXRlUHVibGljS2V5LCB2ZXJpZnkgfSBmcm9tICdub2RlOmNyeXB0byc7CmltcG9ydCB7IHJlYWRGaWxlU3luYyB9IGZyb20gJ25vZGU6ZnMnOwpjb25zdCBET01BSU49J201NS1yOC1mcmVzaC1leGVjdXRpb24tZXZpZGVuY2UtYXBwcm92YWwtdjEnOwpjb25zdCBTQ0hFTUE9J201NS5yOC5mcmVzaC1leGVjdXRpb24tZXZpZGVuY2UtYXBwcm92YWwudjEnOwpjb25zdCBNQVhfVFRMPTkwMDAwMDsKY29uc3QgTUFYX1BST09GX0FHRT04NjQwMDAwMDsKY29uc3QgTUFYX0NPTkZJUk1fVE9fSVNTVUU9MzAwMDAwOwpjb25zdCBISVNUT1JJQ0FMX0RQTD0nZHBsXzZxamtSOVNWb1BVa2kyNHVqRFVGQkFCR3RacnUnOwpjb25zdCBISVNUT1JJQ0FMX0NPTU1JVD0nMTFiMDg2ZmM4ZDU0NjZlYTExNDM1Yzc0NjE3MWI3M2RlMDUxNTM1NSc7CmNvbnN0IFBJTk5FRF9URUFNPSdtNTUtb2ZmaWNpYWwnOwpjb25zdCBQSU5ORURfUFJPSkVDVD0nbTU1LXdlYnYyJzsKY29uc3QgUElOTkVEX1BST0pFQ1RfSUQ9J3Byal94VjlYNldHaElrQm9vd3NyYWs4cVFQSlZKSmJYJzsKY29uc3QgUElOTkVEX0JSQU5DSD0nbWFpbic7CmNvbnN0IFBJTk5FRF9BTElBUz0nbS01NS5qcCc7CmNvbnN0IFBJTk5FRF9SRUY9J2hzZHhpeHZvaWp1dWpocHl4Z2RvJzsKY29uc3QgSE9TVF9SRT0vXm01NS13ZWJ2Mi1bYS16MC05XXs5fS1tNTUtb2ZmaWNpYWxcLnZlcmNlbFwuYXBwJC87CmNvbnN0IFRSVVNUPVt7aWQ6J201NS1wYWlyLXA1LWh1bWFuLWVkMjU1MTktdjEnLGI2NDonTUNvd0JRWURLMlZ3QXlFQUZSWUhQdS9hSTkzNWVqWmxGRlZKamcvTGU3UGlrK1BqODBtOUhZdDluWWc9JyxzaGE6J2VkMjY2Mjk4NzhiOGRiYTg1MmExZTdkNzRjYTFlZTA1ZjRkNmJiYTMyMDlhYTU3NDU0YmUxNDI5MGI4MzY3ZWUnfV07CmNvbnN0IEtFWVM9WydzY2hlbWEnLCdkb21haW4nLCd0cnVzdEtleUlkJywndHJ1c3RQdWJsaWNLZXlTcGtpU2hhMjU2JywncHJvb2ZBcnRpZmFjdFNoYTI1NicsJ3Byb29mRXhlY3V0ZWRBdE1zJywnaW5kZXBlbmRlbnRDb25maXJtZWRBdE1zJywnYXBwcm92YWxJc3N1ZWRBdE1zJywnYXBwcm92YWxFeHBpcmVzQXRNcycsJ3ZlcmNlbFRlYW0nLCd2ZXJjZWxQcm9qZWN0JywndmVyY2VsUHJvamVjdElkJywndmVyY2VsVGFyZ2V0JywnZGVwbG95bWVudElkJywnY29tbWl0U2hhJywnYnJhbmNoJywnZGVwbG95bWVudEhvc3RuYW1lJywnY2Fub25pY2FsUHJvZHVjdGlvbkFsaWFzJywnc3VwYWJhc2VQcm9qZWN0UmVmJywncHJvb2ZQcm9kdWN0aW9uSWRlbnRpdHlFeGFjdCcsJ3Byb29mU3VwYWJhc2VVcmxFeGFjdCcsJ3Byb29mQ3JlZGVudGlhbEV4YWN0JywncHJvZHVjdGlvblN0ZXBHbyddOwpjb25zdCBmYWlsPShtKT0+e2NvbnNvbGUuZXJyb3IobSk7cHJvY2Vzcy5leGl0KDEpO307CmNvbnN0IGxvYWRLZXk9KGI2NCxzaGEpPT57Y29uc3QgZGVyPUJ1ZmZlci5mcm9tKGI2NCwnYmFzZTY0Jyk7aWYoY3JlYXRlSGFzaCgnc2hhMjU2JykudXBkYXRlKGRlcikuZGlnZXN0KCdoZXgnKSE9PXNoYSlmYWlsKCdIT0xEX0ZSRVNIX0VYRUNVVElPTl9FVklERU5DRV9NSVNNQVRDSCcpO2NvbnN0IGtleT1jcmVhdGVQdWJsaWNLZXkoe2tleTpkZXIsdHlwZTonc3BraScsZm9ybWF0OidkZXInfSk7aWYoa2V5LmFzeW1tZXRyaWNLZXlUeXBlIT09J2VkMjU1MTknKWZhaWwoJ0hPTERfRlJFU0hfRVhFQ1VUSU9OX0VWSURFTkNFX01JU01BVENIJyk7cmV0dXJuIGtleTt9Owpjb25zdCBjYW5vbmljYWw9KG9iaik9PntpZighb2JqfHx0eXBlb2Ygb2JqIT09J29iamVjdCd8fEFycmF5LmlzQXJyYXkob2JqKSlmYWlsKCdIT0xEX0ZSRVNIX0VYRUNVVElPTl9SRVNVTFRfTk9UX0dSRUVOJyk7Y29uc3Qgc2Vlbj1uZXcgU2V0KE9iamVjdC5rZXlzKG9iaikpO2Zvcihjb25zdCBrIG9mIEtFWVMpe2lmKCFzZWVuLmhhcyhrKSlmYWlsKCdIT0xEX0ZSRVNIX0VYRUNVVElPTl9SRVNVTFRfTk9UX0dSRUVOJyk7c2Vlbi5kZWxldGUoayk7fWlmKHNlZW4uc2l6ZSlmYWlsKCdIT0xEX0ZSRVNIX0VYRUNVVElPTl9SRVNVTFRfTk9UX0dSRUVOJyk7Y29uc3Qgb3JkZXJlZD17fTtmb3IoY29uc3QgayBvZiBLRVlTKW9yZGVyZWRba109b2JqW2tdO3JldHVybiBKU09OLnN0cmluZ2lmeShvcmRlcmVkKTt9Owpjb25zdCBpbnQ9KHYpPT50eXBlb2Ygdj09PSdudW1iZXInJiZOdW1iZXIuaXNTYWZlSW50ZWdlcih2KTsKY29uc3Qgc2lnT2s9KHYpPT50eXBlb2Ygdj09PSdzdHJpbmcnJiYvXltBLVphLXowLTlfLV17ODZ9JC8udGVzdCh2KSYmQnVmZmVyLmZyb20odiwnYmFzZTY0dXJsJykubGVuZ3RoPT09NjQ7CmNvbnN0IF9jbGk9cHJvY2Vzcy5hcmd2LmluY2x1ZGVzKCctLScpP3Byb2Nlc3MuYXJndi5zbGljZShwcm9jZXNzLmFyZ3YuaW5kZXhPZignLS0nKSsxKTpwcm9jZXNzLmFyZ3Yuc2xpY2UoMSk7CmNvbnN0IFthcnRpZmFjdFBhdGgsYXBwcm92YWxQYXRoLHNpZ1BhdGgsc3RlcEdvXT1fY2xpOwpjb25zdCBlbnY9KGspPT5wcm9jZXNzLmVudltrXT8/Jyc7CmlmKCFhcnRpZmFjdFBhdGh8fCFhcHByb3ZhbFBhdGh8fCFzaWdQYXRofHwhc3RlcEdvKWZhaWwoJ0hPTERfRlJFU0hfRVhFQ1VUSU9OX0VWSURFTkNFX01JU1NJTkcnKTsKY29uc3QgYXJ0aWZhY3Q9cmVhZEZpbGVTeW5jKGFydGlmYWN0UGF0aCk7CmlmKGFydGlmYWN0Lmxlbmd0aDwxfHxhcnRpZmFjdC5sZW5ndGg+MjA0OClmYWlsKCdIT0xEX0ZSRVNIX0VYRUNVVElPTl9FVklERU5DRV9BUlRJRkFDVF9VTlJFQURBQkxFJyk7CmNvbnN0IGFydGlmYWN0U2hhPWNyZWF0ZUhhc2goJ3NoYTI1NicpLnVwZGF0ZShhcnRpZmFjdCkuZGlnZXN0KCdoZXgnKTsKbGV0IHByb29mO3RyeXtwcm9vZj1KU09OLnBhcnNlKGFydGlmYWN0LnRvU3RyaW5nKCd1dGY4JykudHJpbSgpKTt9Y2F0Y2h7ZmFpbCgnSE9MRF9GUkVTSF9FWEVDVVRJT05fUkVTVUxUX05PVF9HUkVFTicpO30KY29uc3QgcHJvb2ZSYXc9SlNPTi5zdHJpbmdpZnkoe2RlcGxveW1lbnQ6cHJvb2YuZGVwbG95bWVudCxjb21taXQ6cHJvb2YuY29tbWl0LHByb2R1Y3Rpb25JZGVudGl0eUV4YWN0OnRydWUsc3VwYWJhc2VVcmxFeGFjdDp0cnVlLGNyZWRlbnRpYWxFeGFjdDp0cnVlfSk7CmlmKGFydGlmYWN0LnRvU3RyaW5nKCd1dGY4JykudHJpbSgpIT09cHJvb2ZSYXd8fHByb29mLnByb2R1Y3Rpb25JZGVudGl0eUV4YWN0IT09dHJ1ZXx8cHJvb2Yuc3VwYWJhc2VVcmxFeGFjdCE9PXRydWV8fHByb29mLmNyZWRlbnRpYWxFeGFjdCE9PXRydWUpZmFpbCgnSE9MRF9GUkVTSF9FWEVDVVRJT05fUkVTVUxUX05PVF9HUkVFTicpOwpjb25zdCBhcHByb3ZhbFJhdz1yZWFkRmlsZVN5bmMoYXBwcm92YWxQYXRoLCd1dGY4JykudHJpbSgpOwpsZXQgYXBwcm92YWxPYmo7dHJ5e2FwcHJvdmFsT2JqPUpTT04ucGFyc2UoYXBwcm92YWxSYXcpO31jYXRjaHtmYWlsKCdIT0xEX0ZSRVNIX0VYRUNVVElPTl9SRVNVTFRfTk9UX0dSRUVOJyk7fQppZihjYW5vbmljYWwoYXBwcm92YWxPYmopIT09YXBwcm92YWxSYXcpZmFpbCgnSE9MRF9GUkVTSF9FWEVDVVRJT05fUkVTVUxUX05PVF9HUkVFTicpOwpjb25zdCBzaWdSYXc9cmVhZEZpbGVTeW5jKHNpZ1BhdGgsJ3V0ZjgnKS50cmltKCk7CmlmKCFzaWdPayhzaWdSYXcpKWZhaWwoJ0hPTERfRlJFU0hfRVhFQ1VUSU9OX1NJR05BVFVSRV9JTlZBTElEJyk7CmNvbnN0IGFuY2hvcj1UUlVTVC5maW5kKChyb3cpPT5yb3cuaWQ9PT1hcHByb3ZhbE9iai50cnVzdEtleUlkJiZyb3cuc2hhPT09YXBwcm92YWxPYmoudHJ1c3RQdWJsaWNLZXlTcGtpU2hhMjU2KTsKaWYoIWFuY2hvcilmYWlsKCdIT0xEX0ZSRVNIX0VYRUNVVElPTl9TSUdOQVRVUkVfSU5WQUxJRCcpOwpjb25zdCBrZXk9bG9hZEtleShhbmNob3IuYjY0LGFuY2hvci5zaGEpOwpjb25zdCBtZXNzYWdlPUJ1ZmZlci5mcm9tKEpTT04uc3RyaW5naWZ5KFtET01BSU4sSlNPTi5wYXJzZShjYW5vbmljYWwoYXBwcm92YWxPYmopKV0pKTsKaWYoIXZlcmlmeShudWxsLG1lc3NhZ2Usa2V5LEJ1ZmZlci5mcm9tKHNpZ1JhdywnYmFzZTY0dXJsJykpKWZhaWwoJ0hPTERfRlJFU0hfRVhFQ1VUSU9OX1NJR05BVFVSRV9JTlZBTElEJyk7CmNvbnN0IG5vdz1EYXRlLm5vdygpOwpjb25zdCB7cHJvb2ZFeGVjdXRlZEF0TXMsaW5kZXBlbmRlbnRDb25maXJtZWRBdE1zLGFwcHJvdmFsSXNzdWVkQXRNcyxhcHByb3ZhbEV4cGlyZXNBdE1zfT1hcHByb3ZhbE9iajsKaWYoIWludChwcm9vZkV4ZWN1dGVkQXRNcyl8fCFpbnQoaW5kZXBlbmRlbnRDb25maXJtZWRBdE1zKXx8IWludChhcHByb3ZhbElzc3VlZEF0TXMpfHwhaW50KGFwcHJvdmFsRXhwaXJlc0F0TXMpKWZhaWwoJ0hPTERfRlJFU0hfRVhFQ1VUSU9OX0VWSURFTkNFX1NUQUxFJyk7CmlmKGFwcHJvdmFsRXhwaXJlc0F0TXMtYXBwcm92YWxJc3N1ZWRBdE1zPk1BWF9UVEx8fGFwcHJvdmFsRXhwaXJlc0F0TXMtYXBwcm92YWxJc3N1ZWRBdE1zPD0wKWZhaWwoJ0hPTERfRlJFU0hfRVhFQ1VUSU9OX0VWSURFTkNFX1NUQUxFJyk7CmlmKGFwcHJvdmFsSXNzdWVkQXRNcy1pbmRlcGVuZGVudENvbmZpcm1lZEF0TXM+TUFYX0NPTkZJUk1fVE9fSVNTVUUpZmFpbCgnSE9MRF9GUkVTSF9FWEVDVVRJT05fRVZJREVOQ0VfU1RBTEUnKTsKaWYocHJvb2ZFeGVjdXRlZEF0TXM+bm93fHxpbmRlcGVuZGVudENvbmZpcm1lZEF0TXM8cHJvb2ZFeGVjdXRlZEF0TXN8fGFwcHJvdmFsSXNzdWVkQXRNczxpbmRlcGVuZGVudENvbmZpcm1lZEF0TXN8fGFwcHJvdmFsRXhwaXJlc0F0TXM8PWFwcHJvdmFsSXNzdWVkQXRNcylmYWlsKCdIT0xEX0ZSRVNIX0VYRUNVVElPTl9FVklERU5DRV9TVEFMRScpOwppZihub3c8YXBwcm92YWxJc3N1ZWRBdE1zfHxub3c+PWFwcHJvdmFsRXhwaXJlc0F0TXN8fG5vdy1wcm9vZkV4ZWN1dGVkQXRNcz5NQVhfUFJPT0ZfQUdFKWZhaWwoJ0hPTERfRlJFU0hfRVhFQ1VUSU9OX0VWSURFTkNFX1NUQUxFJyk7CmlmKGFwcHJvdmFsT2JqLnNjaGVtYSE9PVNDSEVNQXx8YXBwcm92YWxPYmouZG9tYWluIT09RE9NQUlOKWZhaWwoJ0hPTERfRlJFU0hfRVhFQ1VUSU9OX0VWSURFTkNFX01JU01BVENIJyk7CmlmKGFwcHJvdmFsT2JqLnByb29mQXJ0aWZhY3RTaGEyNTYhPT1hcnRpZmFjdFNoYSlmYWlsKCdIT0xEX0ZSRVNIX0VYRUNVVElPTl9FVklERU5DRV9NSVNNQVRDSCcpOwppZihhcHByb3ZhbE9iai5wcm9kdWN0aW9uU3RlcEdvIT09c3RlcEdvKWZhaWwoJ0hPTERfRlJFU0hfRVhFQ1VUSU9OX0VWSURFTkNFX01JU01BVENIJyk7CmlmKGFwcHJvdmFsT2JqLmRlcGxveW1lbnRJZCE9PXByb29mLmRlcGxveW1lbnR8fGFwcHJvdmFsT2JqLmNvbW1pdFNoYSE9PXByb29mLmNvbW1pdClmYWlsKCdIT0xEX0ZSRVNIX0VYRUNVVElPTl9FVklERU5DRV9NSVNNQVRDSCcpOwppZihhcHByb3ZhbE9iai5kZXBsb3ltZW50SWQ9PT1ISVNUT1JJQ0FMX0RQTCYmYXBwcm92YWxPYmouY29tbWl0U2hhPT09SElTVE9SSUNBTF9DT01NSVQpZmFpbCgnSE9MRF9ISVNUT1JJQ0FMX0NMT1NFX1JFVVNFRF9BU19GUkVTSF9FWEVDVVRJT04nKTsKaWYoZW52KCdNNTVfUjhfRlJFU0hfVkVSQ0VMX1RFQU0nKSE9PVBJTk5FRF9URUFNfHxlbnYoJ001NV9SOF9GUkVTSF9WRVJDRUxfUFJPSkVDVCcpIT09UElOTkVEX1BST0pFQ1R8fGVudignTTU1X1I4X0ZSRVNIX1ZFUkNFTF9QUk9KRUNUX0lEJykhPT1QSU5ORURfUFJPSkVDVF9JRHx8ZW52KCdNNTVfUjhfRlJFU0hfVkVSQ0VMX1RBUkdFVCcpIT09J3Byb2R1Y3Rpb24nfHxlbnYoJ001NV9SOF9GUkVTSF9CUkFOQ0gnKSE9PVBJTk5FRF9CUkFOQ0h8fGVudignTTU1X1I4X0ZSRVNIX0NBTk9OSUNBTF9QUk9EVUNUSU9OX0FMSUFTJykhPT1QSU5ORURfQUxJQVN8fGVudignTTU1X1I4X0ZSRVNIX0NBTk9OSUNBTF9BTElBU19CT1VORCcpIT09J3RydWUnfHxlbnYoJ001NV9SOF9GUkVTSF9TVVBBQkFTRV9SRUYnKSE9PVBJTk5FRF9SRUYpZmFpbCgnSE9MRF9GUkVTSF9FWEVDVVRJT05fRVZJREVOQ0VfTUlTTUFUQ0gnKTsKaWYoZW52KCdNNTVfUjhfRlJFU0hfREVQTE9ZTUVOVF9JRCcpIT09YXBwcm92YWxPYmouZGVwbG95bWVudElkfHxlbnYoJ001NV9SOF9GUkVTSF9DT01NSVRfU0hBJykhPT1hcHByb3ZhbE9iai5jb21taXRTaGF8fGVudignTTU1X1I4X0ZSRVNIX0RFUExPWU1FTlRfSE9TVE5BTUUnKSE9PWFwcHJvdmFsT2JqLmRlcGxveW1lbnRIb3N0bmFtZXx8YXBwcm92YWxPYmoudmVyY2VsVGVhbSE9PVBJTk5FRF9URUFNfHxhcHByb3ZhbE9iai52ZXJjZWxQcm9qZWN0IT09UElOTkVEX1BST0pFQ1R8fGFwcHJvdmFsT2JqLnZlcmNlbFByb2plY3RJZCE9PVBJTk5FRF9QUk9KRUNUX0lEfHxhcHByb3ZhbE9iai52ZXJjZWxUYXJnZXQhPT0ncHJvZHVjdGlvbid8fGFwcHJvdmFsT2JqLmJyYW5jaCE9PVBJTk5FRF9CUkFOQ0h8fGFwcHJvdmFsT2JqLmNhbm9uaWNhbFByb2R1Y3Rpb25BbGlhcyE9PVBJTk5FRF9BTElBU3x8YXBwcm92YWxPYmouc3VwYWJhc2VQcm9qZWN0UmVmIT09UElOTkVEX1JFRilmYWlsKCdIT0xEX0ZSRVNIX0VYRUNVVElPTl9FVklERU5DRV9NSVNNQVRDSCcpOwppZighL15kcGxfW2EtekEtWjAtOV17OCw2NH0kLy50ZXN0KGFwcHJvdmFsT2JqLmRlcGxveW1lbnRJZCl8fCEvXlthLWYwLTldezQwfSQvLnRlc3QoYXBwcm92YWxPYmouY29tbWl0U2hhKXx8IUhPU1RfUkUudGVzdChhcHByb3ZhbE9iai5kZXBsb3ltZW50SG9zdG5hbWUpKWZhaWwoJ0hPTERfRlJFU0hfRVhFQ1VUSU9OX0VWSURFTkNFX01JU01BVENIJyk7CmlmKGFwcHJvdmFsT2JqLnByb29mUHJvZHVjdGlvbklkZW50aXR5RXhhY3QhPT10cnVlfHxhcHByb3ZhbE9iai5wcm9vZlN1cGFiYXNlVXJsRXhhY3QhPT10cnVlfHxhcHByb3ZhbE9iai5wcm9vZkNyZWRlbnRpYWxFeGFjdCE9PXRydWUpZmFpbCgnSE9MRF9GUkVTSF9FWEVDVVRJT05fUkVTVUxUX05PVF9HUkVFTicpOwpjb25zb2xlLmxvZygnRlJFU0hfRVhFQ1VUSU9OX0VWSURFTkNFX1ZFUklGSUVEJyk7' | /usr/bin/base64 -d)" -- \
+  "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" \
+  "$M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH" \
+  "$M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH" \
+  'STEP_0_PREAPPLY' >"$FRESH_VERIFY_STDOUT" 2>"$FRESH_VERIFY_STDERR"
+FRESH_VERIFY_RC=$?
+set -e
+FRESH_VERIFY_STDERR_BYTES="$(/usr/bin/wc -c <"$FRESH_VERIFY_STDERR" | /usr/bin/tr -d '[:space:]')"
+if [[ $FRESH_VERIFY_RC -ne 0 ]]; then
+  _m55_r8_fresh_verify_fail
+fi
+if [[ -z "$FRESH_VERIFY_STDERR_BYTES" || "$FRESH_VERIFY_STDERR_BYTES" -ne 0 ]]; then
+  _m55_r8_fresh_verify_fail
+fi
+if ! /usr/bin/printf '%s' $'FRESH_EXECUTION_EVIDENCE_VERIFIED\n' | /usr/bin/cmp -s - "$FRESH_VERIFY_STDOUT"; then
+  _m55_r8_fresh_verify_fail
+fi
+_m55_r8_fresh_verify_cleanup
+printf 'FRESH_EXECUTION_EVIDENCE_ACCEPTED\n'
+if [[ -z "${M55_R8_PROVIDER_PRODUCTION_STEP_GO:-}" \
+   || "$M55_R8_PROVIDER_PRODUCTION_STEP_GO" != 'STEP_0_PREAPPLY' ]]; then
+  printf 'HOLD_PRODUCTION_STEP_GO_MISSING\n' >&2
+  exit 1
+fi
+# Historical close consumption is not Production preapply or apply approval.
+printf 'PRODUCTION_BINDING_GATE_READY\n'
+SQL_BASE="$(git rev-parse --show-toplevel)/scripts/sql/production/r8"
+PSQL_BIN="/opt/homebrew/opt/libpq/bin/psql"
+unset PGHOST PGPORT PGUSER PGPASSWORD PGDATABASE PGSSLMODE PGSSLROOTCERT PGPASSFILE
+unset M55_R8_CONNECTION_SYNTAX_PROBE M55_R8_TEST_HARNESS M55_R8_PASSFILE M55_R8_PASSFILE_OWNED M55_R8_CA_FILE M55_R8_PSQL_CONN_ARGS M55_R8_PGOPTIONS
+umask 077
+source "$SQL_BASE/m55_r8_prod_execution_connection_acquire_v1.sh"
+if ! m55_r8_prod_reject_inherited_connection_state; then
+  exit 6
+fi
+LOG_FILE="$(mktemp -t m55_r8_step.XXXXXX)" || { printf 'HOLD_LOG_MKTEMP_FAILED\n' >&2; exit 8; }
+chmod 600 "$LOG_FILE" || true
+cleanup_step() {
+  m55_r8_prod_finalize_step_cleanup || true
+  rm -f -- "$LOG_FILE"
+}
+trap cleanup_step EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM HUP
+# KEY: copy from Mac Passwords, then Enter when prompted.
+if ! m55_r8_prod_acquire_pg_connection readonly m55_r8_provider_p1_p2_preapply; then
+  printf 'HOLD_CREDENTIAL_ACQUISITION_FAILED\n' >&2
+  exit 5
+fi
+set +e
+set -o pipefail
+if [[ -n "${M55_R8_PGOPTIONS:-}" ]]; then
+  env -i PATH="/opt/homebrew/opt/libpq/bin:/usr/bin:/bin" \
+    PGPASSFILE="$M55_R8_PASSFILE" \
+    PGSSLROOTCERT="$M55_R8_CA_FILE" \
+    PGOPTIONS="$M55_R8_PGOPTIONS" \
+    "$PSQL_BIN" -X -w -v ON_ERROR_STOP=1 --pset=pager=off \
+    "$M55_R8_PSQL_CONN_ARGS" -v m55_r8_provider_binding_gate=RESOLVED -v m55_r8_provider_binding_evidence_ref="$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" -v m55_r8_provider_target_ref=hsdxixvoijuujhpyxgdo \
+    -f "$SQL_BASE/m55_r8_prod_provider_p1_p2_preapply_readonly_v1.sql" \
+    2>&1 | tee "$LOG_FILE"
+else
+  env -i PATH="/opt/homebrew/opt/libpq/bin:/usr/bin:/bin" \
+    PGPASSFILE="$M55_R8_PASSFILE" \
+    PGSSLROOTCERT="$M55_R8_CA_FILE" \
+    "$PSQL_BIN" -X -w -v ON_ERROR_STOP=1 --pset=pager=off \
+    "$M55_R8_PSQL_CONN_ARGS" -v m55_r8_provider_binding_gate=RESOLVED -v m55_r8_provider_binding_evidence_ref="$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" -v m55_r8_provider_target_ref=hsdxixvoijuujhpyxgdo \
+    -f "$SQL_BASE/m55_r8_prod_provider_p1_p2_preapply_readonly_v1.sql" \
+    2>&1 | tee "$LOG_FILE"
+fi
+_m55_r8_pipestatus=("${PIPESTATUS[@]}")
+PSQL_EXIT="${_m55_r8_pipestatus[0]:-99}"
+TEE_EXIT="${_m55_r8_pipestatus[1]:-99}"
+set -e
+if [[ "$PSQL_EXIT" -ne 0 || "$TEE_EXIT" -ne 0 ]]; then
+  m55_r8_prod_preserve_step_evidence "$LOG_FILE" "STOP_PSQL_TEE psql=$PSQL_EXIT tee=$TEE_EXIT" || true
+  printf 'STOP_PSQL_TEE psql=%s tee=%s\n' "$PSQL_EXIT" "$TEE_EXIT" >&2
+  exit 7
+fi
+
+
+m55_r8_prod_finalize_step_cleanup || exit 9
+#
+# Step 1 (mutate P1 — separate Human apply GO):
+cd "$(git rev-parse --show-toplevel)" || exit 1
+if ! shasum -a 256 -c scripts/sql/production/r8/m55_r8_prod_provider_p1_p2_sql_sha256_v1.txt; then
+  printf 'HOLD_SHA256_MISMATCH\n' >&2
+  exit 1
+fi
+ACQUIRE_SHA_EXPECTED='aaa1bc2b65faae664ad246c8fb1d62c00066c8e6dafbfa25a190d0fbf3a829e6'
+ACQUIRE_SHA_ACTUAL="$(shasum -a 256 scripts/sql/production/r8/m55_r8_prod_execution_connection_acquire_v1.sh | awk '{print $1}')"
+if [[ -z "$ACQUIRE_SHA_ACTUAL" || "$ACQUIRE_SHA_ACTUAL" != "$ACQUIRE_SHA_EXPECTED" ]]; then
+  printf 'HOLD_ACQUIRE_SCRIPT_SHA256_MISMATCH\n' >&2
+  exit 1
+fi
+if [[ -z "${M55_R8_PROVIDER_BINDING_EVIDENCE_REF:-}" ]]; then
+  printf 'HOLD_BINDING_EVIDENCE_REF_UNSET\n' >&2
+  exit 1
+fi
+if [[ "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == *'<'* || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == *'>'* \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == '<BINDING_CLOSE_EVIDENCE_ID>' \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == '<INDEPENDENT_BINDING_CLOSE_EVIDENCE_ID>' ]]; then
+  printf 'HOLD_BINDING_EVIDENCE_PLACEHOLDER_UNSUBSTITUTED\n' >&2
+  exit 1
+fi
+if [[ "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == 'RESOLVED' \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == 'UNKNOWN' \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == 'YES' \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == 'TRUE' \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == '1' \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == LOCAL_* \
+   || ${#M55_R8_PROVIDER_BINDING_EVIDENCE_REF} -lt 16 \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" != 'M55_R8_BINDING_CLOSE_dpl_6qjkR9SVoPUki24ujDUFBABGtZru' ]]; then
+  printf 'HOLD_BINDING_EVIDENCE_REF_NOT_INDEPENDENT_CITATION\n' >&2
+  exit 1
+fi
+# Historical close remains pinned to the collected deployment. It is not current Production proof.
+if [[ -z "${M55_R8_BINDING_CLOSE_DEPLOYMENT_ID:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_COMMIT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_HOSTNAME:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_CANONICAL_ALIAS:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_VERCEL_TEAM:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_VERCEL_PROJECT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_VERCEL_PROJECT_ID:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_ENVIRONMENT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_BRANCH:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_SUPABASE_REF:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_SOURCE_IDENTITY:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_PREFLIGHT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_PRODUCTION_IDENTITY_EXACT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_SUPABASE_URL_EXACT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_CREDENTIAL_EXACT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_EXIT_CODE:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_CREDENTIAL_KIND:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_PROVENANCE:-}" ]]; then
+  printf 'HOLD_BINDING_CLOSE_EVIDENCE_MISSING\n' >&2
+  exit 1
+fi
+if [[ "$M55_R8_BINDING_CLOSE_SOURCE_IDENTITY" != 'GREEN' \
+   || "$M55_R8_BINDING_CLOSE_PREFLIGHT" != 'GREEN' \
+   || "$M55_R8_BINDING_CLOSE_PRODUCTION_IDENTITY_EXACT" != 'true' \
+   || "$M55_R8_BINDING_CLOSE_SUPABASE_URL_EXACT" != 'true' \
+   || "$M55_R8_BINDING_CLOSE_CREDENTIAL_EXACT" != 'true' \
+   || "$M55_R8_BINDING_CLOSE_EXIT_CODE" != '0' \
+   || "$M55_R8_BINDING_CLOSE_CREDENTIAL_KIND" != 'LEGACY_SERVICE_ROLE' ]]; then
+  printf 'HOLD_BINDING_CLOSE_RESULT_NOT_GREEN\n' >&2
+  exit 1
+fi
+if [[ "$M55_R8_BINDING_CLOSE_DEPLOYMENT_ID" != 'dpl_6qjkR9SVoPUki24ujDUFBABGtZru' \
+   || "$M55_R8_BINDING_CLOSE_COMMIT" != '11b086fc8d5466ea11435c746171b73de0515355' \
+   || "$M55_R8_BINDING_CLOSE_HOSTNAME" != 'm55-webv2-9nffj6uae-m55-official.vercel.app' \
+   || "$M55_R8_BINDING_CLOSE_CANONICAL_ALIAS" != 'm-55.jp' \
+   || "$M55_R8_BINDING_CLOSE_VERCEL_TEAM" != 'm55-official' \
+   || "$M55_R8_BINDING_CLOSE_VERCEL_PROJECT" != 'm55-webv2' \
+   || "$M55_R8_BINDING_CLOSE_VERCEL_PROJECT_ID" != 'prj_xV9X6WGhIkBoowsrak8qQPJVJJbX' \
+   || "$M55_R8_BINDING_CLOSE_ENVIRONMENT" != 'production' \
+   || "$M55_R8_BINDING_CLOSE_BRANCH" != 'main' \
+   || "$M55_R8_BINDING_CLOSE_SUPABASE_REF" != 'hsdxixvoijuujhpyxgdo' \
+   || "$M55_R8_BINDING_CLOSE_PROVENANCE" != 'HUMAN_TERMINAL_ACTUAL_EXECUTION_GPT_SCREENSHOT_GITHUB_VERCEL_IDENTITY' ]]; then
+  printf 'HOLD_BINDING_CLOSE_EVIDENCE_MISMATCH\n' >&2
+  exit 1
+fi
+printf 'HISTORICAL_BINDING_CLOSE_CONSUMED\n'
+# Execute # BEGIN M55_R8_HUMAN_FRESH_EXECUTION_SIGNING_PROCEDURE_V1 block before this gate (proof capture, then independent confirmation, then signing issuance).
+# Fresh execution evidence route: scripts/production/m55_r8_runtime_binding_proof.ts
+# Human Ed25519 approval (domain m55-r8-fresh-execution-evidence-approval-v1) binds artifact SHA-256, proof times, metadata, and step GO.
+# This is independent Human approval — not Production server-issued signed proof.
+# Verifier launch: absolute pinned Node SHA + process.execPath match; env -i allowlist only; exact stdout success token (no partial match).
+# Trusted Node: path + SHA-256 must match an independent Human+GPT Node identity confirmation record for this wave.
+# Runtime checks below prove file/execPath self-consistency only; ad-hoc path+sha chosen only at gate time is not independent approval.
+if [[ -z "${M55_R8_TRUSTED_NODE_BIN:-}" || -z "${M55_R8_TRUSTED_NODE_SHA256:-}" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_NODE_BIN_UNTRUSTED\n' >&2
+  exit 1
+fi
+if [[ "${M55_R8_TRUSTED_NODE_BIN}" != /* || ! -f "${M55_R8_TRUSTED_NODE_BIN}" || ! -x "${M55_R8_TRUSTED_NODE_BIN}" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_NODE_BIN_UNTRUSTED\n' >&2
+  exit 1
+fi
+M55_R8_NODE_SHA_ACTUAL="$(/usr/bin/shasum -a 256 "${M55_R8_TRUSTED_NODE_BIN}" | /usr/bin/awk '{print $1}')"
+if [[ -z "$M55_R8_NODE_SHA_ACTUAL" || "$M55_R8_NODE_SHA_ACTUAL" != "${M55_R8_TRUSTED_NODE_SHA256}" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_NODE_BIN_MISMATCH\n' >&2
+  exit 1
+fi
+M55_R8_NODE_EXEC_PATH="$(/usr/bin/env -i "${M55_R8_TRUSTED_NODE_BIN}" -p 'process.execPath' 2>/dev/null || true)"
+if [[ -z "$M55_R8_NODE_EXEC_PATH" || "$M55_R8_NODE_EXEC_PATH" != "${M55_R8_TRUSTED_NODE_BIN}" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_NODE_EXEC_MISMATCH\n' >&2
+  exit 1
+fi
+if [[ -z "${M55_R8_FRESH_VERCEL_TEAM:-}" \
+   || -z "${M55_R8_FRESH_VERCEL_PROJECT:-}" \
+   || -z "${M55_R8_FRESH_VERCEL_PROJECT_ID:-}" \
+   || -z "${M55_R8_FRESH_VERCEL_TARGET:-}" \
+   || -z "${M55_R8_FRESH_DEPLOYMENT_ID:-}" \
+   || -z "${M55_R8_FRESH_COMMIT_SHA:-}" \
+   || -z "${M55_R8_FRESH_BRANCH:-}" \
+   || -z "${M55_R8_FRESH_DEPLOYMENT_HOSTNAME:-}" \
+   || -z "${M55_R8_FRESH_CANONICAL_PRODUCTION_ALIAS:-}" \
+   || -z "${M55_R8_FRESH_CANONICAL_ALIAS_BOUND:-}" \
+   || -z "${M55_R8_FRESH_SUPABASE_REF:-}" \
+   || -z "${M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH:-}" \
+   || -z "${M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH:-}" \
+   || -z "${M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH:-}" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISSING\n' >&2
+  exit 1
+fi
+if [[ ! -f "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" || ! -f "$M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH" || ! -f "$M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_ARTIFACT_UNREADABLE\n' >&2
+  exit 1
+fi
+FRESH_VERIFY_STDOUT="$(mktemp -t m55r8fv.out.XXXXXX)"
+FRESH_VERIFY_STDERR="$(mktemp -t m55r8fv.err.XXXXXX)"
+chmod 600 "$FRESH_VERIFY_STDOUT" "$FRESH_VERIFY_STDERR" 2>/dev/null || true
+_m55_r8_fresh_verify_cleanup() {
+  /bin/rm -f "$FRESH_VERIFY_STDOUT" "$FRESH_VERIFY_STDERR"
+}
+_m55_r8_fresh_verify_fail() {
+  local _combined
+  _combined="$(/bin/cat "$FRESH_VERIFY_STDERR" "$FRESH_VERIFY_STDOUT" 2>/dev/null || true)"
+  _m55_r8_fresh_verify_cleanup
+  if /usr/bin/printf '%s' "$_combined" | /usr/bin/grep -Eq 'HOLD_[A-Z0-9_]+'; then
+    /usr/bin/printf '%s\n' "$(/usr/bin/printf '%s' "$_combined" | /usr/bin/grep -Eo 'HOLD_[A-Z0-9_]+' | /usr/bin/tail -n 1)" >&2
+  else
+    printf 'HOLD_FRESH_EXECUTION_VERIFY_OUTPUT_MISMATCH\n' >&2
+  fi
+  exit 1
+}
+set +e
+/usr/bin/env -i \
+  "M55_R8_FRESH_VERCEL_TEAM=${M55_R8_FRESH_VERCEL_TEAM}" \
+  "M55_R8_FRESH_VERCEL_PROJECT=${M55_R8_FRESH_VERCEL_PROJECT}" \
+  "M55_R8_FRESH_VERCEL_PROJECT_ID=${M55_R8_FRESH_VERCEL_PROJECT_ID}" \
+  "M55_R8_FRESH_VERCEL_TARGET=${M55_R8_FRESH_VERCEL_TARGET}" \
+  "M55_R8_FRESH_DEPLOYMENT_ID=${M55_R8_FRESH_DEPLOYMENT_ID}" \
+  "M55_R8_FRESH_COMMIT_SHA=${M55_R8_FRESH_COMMIT_SHA}" \
+  "M55_R8_FRESH_BRANCH=${M55_R8_FRESH_BRANCH}" \
+  "M55_R8_FRESH_DEPLOYMENT_HOSTNAME=${M55_R8_FRESH_DEPLOYMENT_HOSTNAME}" \
+  "M55_R8_FRESH_CANONICAL_PRODUCTION_ALIAS=${M55_R8_FRESH_CANONICAL_PRODUCTION_ALIAS}" \
+  "M55_R8_FRESH_CANONICAL_ALIAS_BOUND=${M55_R8_FRESH_CANONICAL_ALIAS_BOUND}" \
+  "M55_R8_FRESH_SUPABASE_REF=${M55_R8_FRESH_SUPABASE_REF}" \
+  "${M55_R8_TRUSTED_NODE_BIN}" --input-type=module -e "$(/usr/bin/printf '%s' 'aW1wb3J0IHsgY3JlYXRlSGFzaCwgY3JlYXRlUHVibGljS2V5LCB2ZXJpZnkgfSBmcm9tICdub2RlOmNyeXB0byc7CmltcG9ydCB7IHJlYWRGaWxlU3luYyB9IGZyb20gJ25vZGU6ZnMnOwpjb25zdCBET01BSU49J201NS1yOC1mcmVzaC1leGVjdXRpb24tZXZpZGVuY2UtYXBwcm92YWwtdjEnOwpjb25zdCBTQ0hFTUE9J201NS5yOC5mcmVzaC1leGVjdXRpb24tZXZpZGVuY2UtYXBwcm92YWwudjEnOwpjb25zdCBNQVhfVFRMPTkwMDAwMDsKY29uc3QgTUFYX1BST09GX0FHRT04NjQwMDAwMDsKY29uc3QgTUFYX0NPTkZJUk1fVE9fSVNTVUU9MzAwMDAwOwpjb25zdCBISVNUT1JJQ0FMX0RQTD0nZHBsXzZxamtSOVNWb1BVa2kyNHVqRFVGQkFCR3RacnUnOwpjb25zdCBISVNUT1JJQ0FMX0NPTU1JVD0nMTFiMDg2ZmM4ZDU0NjZlYTExNDM1Yzc0NjE3MWI3M2RlMDUxNTM1NSc7CmNvbnN0IFBJTk5FRF9URUFNPSdtNTUtb2ZmaWNpYWwnOwpjb25zdCBQSU5ORURfUFJPSkVDVD0nbTU1LXdlYnYyJzsKY29uc3QgUElOTkVEX1BST0pFQ1RfSUQ9J3Byal94VjlYNldHaElrQm9vd3NyYWs4cVFQSlZKSmJYJzsKY29uc3QgUElOTkVEX0JSQU5DSD0nbWFpbic7CmNvbnN0IFBJTk5FRF9BTElBUz0nbS01NS5qcCc7CmNvbnN0IFBJTk5FRF9SRUY9J2hzZHhpeHZvaWp1dWpocHl4Z2RvJzsKY29uc3QgSE9TVF9SRT0vXm01NS13ZWJ2Mi1bYS16MC05XXs5fS1tNTUtb2ZmaWNpYWxcLnZlcmNlbFwuYXBwJC87CmNvbnN0IFRSVVNUPVt7aWQ6J201NS1wYWlyLXA1LWh1bWFuLWVkMjU1MTktdjEnLGI2NDonTUNvd0JRWURLMlZ3QXlFQUZSWUhQdS9hSTkzNWVqWmxGRlZKamcvTGU3UGlrK1BqODBtOUhZdDluWWc9JyxzaGE6J2VkMjY2Mjk4NzhiOGRiYTg1MmExZTdkNzRjYTFlZTA1ZjRkNmJiYTMyMDlhYTU3NDU0YmUxNDI5MGI4MzY3ZWUnfV07CmNvbnN0IEtFWVM9WydzY2hlbWEnLCdkb21haW4nLCd0cnVzdEtleUlkJywndHJ1c3RQdWJsaWNLZXlTcGtpU2hhMjU2JywncHJvb2ZBcnRpZmFjdFNoYTI1NicsJ3Byb29mRXhlY3V0ZWRBdE1zJywnaW5kZXBlbmRlbnRDb25maXJtZWRBdE1zJywnYXBwcm92YWxJc3N1ZWRBdE1zJywnYXBwcm92YWxFeHBpcmVzQXRNcycsJ3ZlcmNlbFRlYW0nLCd2ZXJjZWxQcm9qZWN0JywndmVyY2VsUHJvamVjdElkJywndmVyY2VsVGFyZ2V0JywnZGVwbG95bWVudElkJywnY29tbWl0U2hhJywnYnJhbmNoJywnZGVwbG95bWVudEhvc3RuYW1lJywnY2Fub25pY2FsUHJvZHVjdGlvbkFsaWFzJywnc3VwYWJhc2VQcm9qZWN0UmVmJywncHJvb2ZQcm9kdWN0aW9uSWRlbnRpdHlFeGFjdCcsJ3Byb29mU3VwYWJhc2VVcmxFeGFjdCcsJ3Byb29mQ3JlZGVudGlhbEV4YWN0JywncHJvZHVjdGlvblN0ZXBHbyddOwpjb25zdCBmYWlsPShtKT0+e2NvbnNvbGUuZXJyb3IobSk7cHJvY2Vzcy5leGl0KDEpO307CmNvbnN0IGxvYWRLZXk9KGI2NCxzaGEpPT57Y29uc3QgZGVyPUJ1ZmZlci5mcm9tKGI2NCwnYmFzZTY0Jyk7aWYoY3JlYXRlSGFzaCgnc2hhMjU2JykudXBkYXRlKGRlcikuZGlnZXN0KCdoZXgnKSE9PXNoYSlmYWlsKCdIT0xEX0ZSRVNIX0VYRUNVVElPTl9FVklERU5DRV9NSVNNQVRDSCcpO2NvbnN0IGtleT1jcmVhdGVQdWJsaWNLZXkoe2tleTpkZXIsdHlwZTonc3BraScsZm9ybWF0OidkZXInfSk7aWYoa2V5LmFzeW1tZXRyaWNLZXlUeXBlIT09J2VkMjU1MTknKWZhaWwoJ0hPTERfRlJFU0hfRVhFQ1VUSU9OX0VWSURFTkNFX01JU01BVENIJyk7cmV0dXJuIGtleTt9Owpjb25zdCBjYW5vbmljYWw9KG9iaik9PntpZighb2JqfHx0eXBlb2Ygb2JqIT09J29iamVjdCd8fEFycmF5LmlzQXJyYXkob2JqKSlmYWlsKCdIT0xEX0ZSRVNIX0VYRUNVVElPTl9SRVNVTFRfTk9UX0dSRUVOJyk7Y29uc3Qgc2Vlbj1uZXcgU2V0KE9iamVjdC5rZXlzKG9iaikpO2Zvcihjb25zdCBrIG9mIEtFWVMpe2lmKCFzZWVuLmhhcyhrKSlmYWlsKCdIT0xEX0ZSRVNIX0VYRUNVVElPTl9SRVNVTFRfTk9UX0dSRUVOJyk7c2Vlbi5kZWxldGUoayk7fWlmKHNlZW4uc2l6ZSlmYWlsKCdIT0xEX0ZSRVNIX0VYRUNVVElPTl9SRVNVTFRfTk9UX0dSRUVOJyk7Y29uc3Qgb3JkZXJlZD17fTtmb3IoY29uc3QgayBvZiBLRVlTKW9yZGVyZWRba109b2JqW2tdO3JldHVybiBKU09OLnN0cmluZ2lmeShvcmRlcmVkKTt9Owpjb25zdCBpbnQ9KHYpPT50eXBlb2Ygdj09PSdudW1iZXInJiZOdW1iZXIuaXNTYWZlSW50ZWdlcih2KTsKY29uc3Qgc2lnT2s9KHYpPT50eXBlb2Ygdj09PSdzdHJpbmcnJiYvXltBLVphLXowLTlfLV17ODZ9JC8udGVzdCh2KSYmQnVmZmVyLmZyb20odiwnYmFzZTY0dXJsJykubGVuZ3RoPT09NjQ7CmNvbnN0IF9jbGk9cHJvY2Vzcy5hcmd2LmluY2x1ZGVzKCctLScpP3Byb2Nlc3MuYXJndi5zbGljZShwcm9jZXNzLmFyZ3YuaW5kZXhPZignLS0nKSsxKTpwcm9jZXNzLmFyZ3Yuc2xpY2UoMSk7CmNvbnN0IFthcnRpZmFjdFBhdGgsYXBwcm92YWxQYXRoLHNpZ1BhdGgsc3RlcEdvXT1fY2xpOwpjb25zdCBlbnY9KGspPT5wcm9jZXNzLmVudltrXT8/Jyc7CmlmKCFhcnRpZmFjdFBhdGh8fCFhcHByb3ZhbFBhdGh8fCFzaWdQYXRofHwhc3RlcEdvKWZhaWwoJ0hPTERfRlJFU0hfRVhFQ1VUSU9OX0VWSURFTkNFX01JU1NJTkcnKTsKY29uc3QgYXJ0aWZhY3Q9cmVhZEZpbGVTeW5jKGFydGlmYWN0UGF0aCk7CmlmKGFydGlmYWN0Lmxlbmd0aDwxfHxhcnRpZmFjdC5sZW5ndGg+MjA0OClmYWlsKCdIT0xEX0ZSRVNIX0VYRUNVVElPTl9FVklERU5DRV9BUlRJRkFDVF9VTlJFQURBQkxFJyk7CmNvbnN0IGFydGlmYWN0U2hhPWNyZWF0ZUhhc2goJ3NoYTI1NicpLnVwZGF0ZShhcnRpZmFjdCkuZGlnZXN0KCdoZXgnKTsKbGV0IHByb29mO3RyeXtwcm9vZj1KU09OLnBhcnNlKGFydGlmYWN0LnRvU3RyaW5nKCd1dGY4JykudHJpbSgpKTt9Y2F0Y2h7ZmFpbCgnSE9MRF9GUkVTSF9FWEVDVVRJT05fUkVTVUxUX05PVF9HUkVFTicpO30KY29uc3QgcHJvb2ZSYXc9SlNPTi5zdHJpbmdpZnkoe2RlcGxveW1lbnQ6cHJvb2YuZGVwbG95bWVudCxjb21taXQ6cHJvb2YuY29tbWl0LHByb2R1Y3Rpb25JZGVudGl0eUV4YWN0OnRydWUsc3VwYWJhc2VVcmxFeGFjdDp0cnVlLGNyZWRlbnRpYWxFeGFjdDp0cnVlfSk7CmlmKGFydGlmYWN0LnRvU3RyaW5nKCd1dGY4JykudHJpbSgpIT09cHJvb2ZSYXd8fHByb29mLnByb2R1Y3Rpb25JZGVudGl0eUV4YWN0IT09dHJ1ZXx8cHJvb2Yuc3VwYWJhc2VVcmxFeGFjdCE9PXRydWV8fHByb29mLmNyZWRlbnRpYWxFeGFjdCE9PXRydWUpZmFpbCgnSE9MRF9GUkVTSF9FWEVDVVRJT05fUkVTVUxUX05PVF9HUkVFTicpOwpjb25zdCBhcHByb3ZhbFJhdz1yZWFkRmlsZVN5bmMoYXBwcm92YWxQYXRoLCd1dGY4JykudHJpbSgpOwpsZXQgYXBwcm92YWxPYmo7dHJ5e2FwcHJvdmFsT2JqPUpTT04ucGFyc2UoYXBwcm92YWxSYXcpO31jYXRjaHtmYWlsKCdIT0xEX0ZSRVNIX0VYRUNVVElPTl9SRVNVTFRfTk9UX0dSRUVOJyk7fQppZihjYW5vbmljYWwoYXBwcm92YWxPYmopIT09YXBwcm92YWxSYXcpZmFpbCgnSE9MRF9GUkVTSF9FWEVDVVRJT05fUkVTVUxUX05PVF9HUkVFTicpOwpjb25zdCBzaWdSYXc9cmVhZEZpbGVTeW5jKHNpZ1BhdGgsJ3V0ZjgnKS50cmltKCk7CmlmKCFzaWdPayhzaWdSYXcpKWZhaWwoJ0hPTERfRlJFU0hfRVhFQ1VUSU9OX1NJR05BVFVSRV9JTlZBTElEJyk7CmNvbnN0IGFuY2hvcj1UUlVTVC5maW5kKChyb3cpPT5yb3cuaWQ9PT1hcHByb3ZhbE9iai50cnVzdEtleUlkJiZyb3cuc2hhPT09YXBwcm92YWxPYmoudHJ1c3RQdWJsaWNLZXlTcGtpU2hhMjU2KTsKaWYoIWFuY2hvcilmYWlsKCdIT0xEX0ZSRVNIX0VYRUNVVElPTl9TSUdOQVRVUkVfSU5WQUxJRCcpOwpjb25zdCBrZXk9bG9hZEtleShhbmNob3IuYjY0LGFuY2hvci5zaGEpOwpjb25zdCBtZXNzYWdlPUJ1ZmZlci5mcm9tKEpTT04uc3RyaW5naWZ5KFtET01BSU4sSlNPTi5wYXJzZShjYW5vbmljYWwoYXBwcm92YWxPYmopKV0pKTsKaWYoIXZlcmlmeShudWxsLG1lc3NhZ2Usa2V5LEJ1ZmZlci5mcm9tKHNpZ1JhdywnYmFzZTY0dXJsJykpKWZhaWwoJ0hPTERfRlJFU0hfRVhFQ1VUSU9OX1NJR05BVFVSRV9JTlZBTElEJyk7CmNvbnN0IG5vdz1EYXRlLm5vdygpOwpjb25zdCB7cHJvb2ZFeGVjdXRlZEF0TXMsaW5kZXBlbmRlbnRDb25maXJtZWRBdE1zLGFwcHJvdmFsSXNzdWVkQXRNcyxhcHByb3ZhbEV4cGlyZXNBdE1zfT1hcHByb3ZhbE9iajsKaWYoIWludChwcm9vZkV4ZWN1dGVkQXRNcyl8fCFpbnQoaW5kZXBlbmRlbnRDb25maXJtZWRBdE1zKXx8IWludChhcHByb3ZhbElzc3VlZEF0TXMpfHwhaW50KGFwcHJvdmFsRXhwaXJlc0F0TXMpKWZhaWwoJ0hPTERfRlJFU0hfRVhFQ1VUSU9OX0VWSURFTkNFX1NUQUxFJyk7CmlmKGFwcHJvdmFsRXhwaXJlc0F0TXMtYXBwcm92YWxJc3N1ZWRBdE1zPk1BWF9UVEx8fGFwcHJvdmFsRXhwaXJlc0F0TXMtYXBwcm92YWxJc3N1ZWRBdE1zPD0wKWZhaWwoJ0hPTERfRlJFU0hfRVhFQ1VUSU9OX0VWSURFTkNFX1NUQUxFJyk7CmlmKGFwcHJvdmFsSXNzdWVkQXRNcy1pbmRlcGVuZGVudENvbmZpcm1lZEF0TXM+TUFYX0NPTkZJUk1fVE9fSVNTVUUpZmFpbCgnSE9MRF9GUkVTSF9FWEVDVVRJT05fRVZJREVOQ0VfU1RBTEUnKTsKaWYocHJvb2ZFeGVjdXRlZEF0TXM+bm93fHxpbmRlcGVuZGVudENvbmZpcm1lZEF0TXM8cHJvb2ZFeGVjdXRlZEF0TXN8fGFwcHJvdmFsSXNzdWVkQXRNczxpbmRlcGVuZGVudENvbmZpcm1lZEF0TXN8fGFwcHJvdmFsRXhwaXJlc0F0TXM8PWFwcHJvdmFsSXNzdWVkQXRNcylmYWlsKCdIT0xEX0ZSRVNIX0VYRUNVVElPTl9FVklERU5DRV9TVEFMRScpOwppZihub3c8YXBwcm92YWxJc3N1ZWRBdE1zfHxub3c+PWFwcHJvdmFsRXhwaXJlc0F0TXN8fG5vdy1wcm9vZkV4ZWN1dGVkQXRNcz5NQVhfUFJPT0ZfQUdFKWZhaWwoJ0hPTERfRlJFU0hfRVhFQ1VUSU9OX0VWSURFTkNFX1NUQUxFJyk7CmlmKGFwcHJvdmFsT2JqLnNjaGVtYSE9PVNDSEVNQXx8YXBwcm92YWxPYmouZG9tYWluIT09RE9NQUlOKWZhaWwoJ0hPTERfRlJFU0hfRVhFQ1VUSU9OX0VWSURFTkNFX01JU01BVENIJyk7CmlmKGFwcHJvdmFsT2JqLnByb29mQXJ0aWZhY3RTaGEyNTYhPT1hcnRpZmFjdFNoYSlmYWlsKCdIT0xEX0ZSRVNIX0VYRUNVVElPTl9FVklERU5DRV9NSVNNQVRDSCcpOwppZihhcHByb3ZhbE9iai5wcm9kdWN0aW9uU3RlcEdvIT09c3RlcEdvKWZhaWwoJ0hPTERfRlJFU0hfRVhFQ1VUSU9OX0VWSURFTkNFX01JU01BVENIJyk7CmlmKGFwcHJvdmFsT2JqLmRlcGxveW1lbnRJZCE9PXByb29mLmRlcGxveW1lbnR8fGFwcHJvdmFsT2JqLmNvbW1pdFNoYSE9PXByb29mLmNvbW1pdClmYWlsKCdIT0xEX0ZSRVNIX0VYRUNVVElPTl9FVklERU5DRV9NSVNNQVRDSCcpOwppZihhcHByb3ZhbE9iai5kZXBsb3ltZW50SWQ9PT1ISVNUT1JJQ0FMX0RQTCYmYXBwcm92YWxPYmouY29tbWl0U2hhPT09SElTVE9SSUNBTF9DT01NSVQpZmFpbCgnSE9MRF9ISVNUT1JJQ0FMX0NMT1NFX1JFVVNFRF9BU19GUkVTSF9FWEVDVVRJT04nKTsKaWYoZW52KCdNNTVfUjhfRlJFU0hfVkVSQ0VMX1RFQU0nKSE9PVBJTk5FRF9URUFNfHxlbnYoJ001NV9SOF9GUkVTSF9WRVJDRUxfUFJPSkVDVCcpIT09UElOTkVEX1BST0pFQ1R8fGVudignTTU1X1I4X0ZSRVNIX1ZFUkNFTF9QUk9KRUNUX0lEJykhPT1QSU5ORURfUFJPSkVDVF9JRHx8ZW52KCdNNTVfUjhfRlJFU0hfVkVSQ0VMX1RBUkdFVCcpIT09J3Byb2R1Y3Rpb24nfHxlbnYoJ001NV9SOF9GUkVTSF9CUkFOQ0gnKSE9PVBJTk5FRF9CUkFOQ0h8fGVudignTTU1X1I4X0ZSRVNIX0NBTk9OSUNBTF9QUk9EVUNUSU9OX0FMSUFTJykhPT1QSU5ORURfQUxJQVN8fGVudignTTU1X1I4X0ZSRVNIX0NBTk9OSUNBTF9BTElBU19CT1VORCcpIT09J3RydWUnfHxlbnYoJ001NV9SOF9GUkVTSF9TVVBBQkFTRV9SRUYnKSE9PVBJTk5FRF9SRUYpZmFpbCgnSE9MRF9GUkVTSF9FWEVDVVRJT05fRVZJREVOQ0VfTUlTTUFUQ0gnKTsKaWYoZW52KCdNNTVfUjhfRlJFU0hfREVQTE9ZTUVOVF9JRCcpIT09YXBwcm92YWxPYmouZGVwbG95bWVudElkfHxlbnYoJ001NV9SOF9GUkVTSF9DT01NSVRfU0hBJykhPT1hcHByb3ZhbE9iai5jb21taXRTaGF8fGVudignTTU1X1I4X0ZSRVNIX0RFUExPWU1FTlRfSE9TVE5BTUUnKSE9PWFwcHJvdmFsT2JqLmRlcGxveW1lbnRIb3N0bmFtZXx8YXBwcm92YWxPYmoudmVyY2VsVGVhbSE9PVBJTk5FRF9URUFNfHxhcHByb3ZhbE9iai52ZXJjZWxQcm9qZWN0IT09UElOTkVEX1BST0pFQ1R8fGFwcHJvdmFsT2JqLnZlcmNlbFByb2plY3RJZCE9PVBJTk5FRF9QUk9KRUNUX0lEfHxhcHByb3ZhbE9iai52ZXJjZWxUYXJnZXQhPT0ncHJvZHVjdGlvbid8fGFwcHJvdmFsT2JqLmJyYW5jaCE9PVBJTk5FRF9CUkFOQ0h8fGFwcHJvdmFsT2JqLmNhbm9uaWNhbFByb2R1Y3Rpb25BbGlhcyE9PVBJTk5FRF9BTElBU3x8YXBwcm92YWxPYmouc3VwYWJhc2VQcm9qZWN0UmVmIT09UElOTkVEX1JFRilmYWlsKCdIT0xEX0ZSRVNIX0VYRUNVVElPTl9FVklERU5DRV9NSVNNQVRDSCcpOwppZighL15kcGxfW2EtekEtWjAtOV17OCw2NH0kLy50ZXN0KGFwcHJvdmFsT2JqLmRlcGxveW1lbnRJZCl8fCEvXlthLWYwLTldezQwfSQvLnRlc3QoYXBwcm92YWxPYmouY29tbWl0U2hhKXx8IUhPU1RfUkUudGVzdChhcHByb3ZhbE9iai5kZXBsb3ltZW50SG9zdG5hbWUpKWZhaWwoJ0hPTERfRlJFU0hfRVhFQ1VUSU9OX0VWSURFTkNFX01JU01BVENIJyk7CmlmKGFwcHJvdmFsT2JqLnByb29mUHJvZHVjdGlvbklkZW50aXR5RXhhY3QhPT10cnVlfHxhcHByb3ZhbE9iai5wcm9vZlN1cGFiYXNlVXJsRXhhY3QhPT10cnVlfHxhcHByb3ZhbE9iai5wcm9vZkNyZWRlbnRpYWxFeGFjdCE9PXRydWUpZmFpbCgnSE9MRF9GUkVTSF9FWEVDVVRJT05fUkVTVUxUX05PVF9HUkVFTicpOwpjb25zb2xlLmxvZygnRlJFU0hfRVhFQ1VUSU9OX0VWSURFTkNFX1ZFUklGSUVEJyk7' | /usr/bin/base64 -d)" -- \
+  "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" \
+  "$M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH" \
+  "$M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH" \
+  'STEP_1_P1_APPLY' >"$FRESH_VERIFY_STDOUT" 2>"$FRESH_VERIFY_STDERR"
+FRESH_VERIFY_RC=$?
+set -e
+FRESH_VERIFY_STDERR_BYTES="$(/usr/bin/wc -c <"$FRESH_VERIFY_STDERR" | /usr/bin/tr -d '[:space:]')"
+if [[ $FRESH_VERIFY_RC -ne 0 ]]; then
+  _m55_r8_fresh_verify_fail
+fi
+if [[ -z "$FRESH_VERIFY_STDERR_BYTES" || "$FRESH_VERIFY_STDERR_BYTES" -ne 0 ]]; then
+  _m55_r8_fresh_verify_fail
+fi
+if ! /usr/bin/printf '%s' $'FRESH_EXECUTION_EVIDENCE_VERIFIED\n' | /usr/bin/cmp -s - "$FRESH_VERIFY_STDOUT"; then
+  _m55_r8_fresh_verify_fail
+fi
+_m55_r8_fresh_verify_cleanup
+printf 'FRESH_EXECUTION_EVIDENCE_ACCEPTED\n'
+if [[ -z "${M55_R8_PROVIDER_PRODUCTION_STEP_GO:-}" \
+   || "$M55_R8_PROVIDER_PRODUCTION_STEP_GO" != 'STEP_1_P1_APPLY' ]]; then
+  printf 'HOLD_PRODUCTION_STEP_GO_MISSING\n' >&2
+  exit 1
+fi
+# Historical close consumption is not Production preapply or apply approval.
+printf 'PRODUCTION_BINDING_GATE_READY\n'
+SQL_BASE="$(git rev-parse --show-toplevel)/scripts/sql/production/r8"
+PSQL_BIN="/opt/homebrew/opt/libpq/bin/psql"
+unset PGHOST PGPORT PGUSER PGPASSWORD PGDATABASE PGSSLMODE PGSSLROOTCERT PGPASSFILE
+unset M55_R8_CONNECTION_SYNTAX_PROBE M55_R8_TEST_HARNESS M55_R8_PASSFILE M55_R8_PASSFILE_OWNED M55_R8_CA_FILE M55_R8_PSQL_CONN_ARGS M55_R8_PGOPTIONS
+umask 077
+source "$SQL_BASE/m55_r8_prod_execution_connection_acquire_v1.sh"
+if ! m55_r8_prod_reject_inherited_connection_state; then
+  exit 6
+fi
+LOG_FILE="$(mktemp -t m55_r8_step.XXXXXX)" || { printf 'HOLD_LOG_MKTEMP_FAILED\n' >&2; exit 8; }
+chmod 600 "$LOG_FILE" || true
+cleanup_step() {
+  m55_r8_prod_finalize_step_cleanup || true
+  rm -f -- "$LOG_FILE"
+}
+trap cleanup_step EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM HUP
+# KEY: copy from Mac Passwords, then Enter when prompted.
+if ! m55_r8_prod_acquire_pg_connection apply m55_r8_provider_p1_apply; then
+  printf 'HOLD_CREDENTIAL_ACQUISITION_FAILED\n' >&2
+  exit 5
+fi
+set +e
+set -o pipefail
+if [[ -n "${M55_R8_PGOPTIONS:-}" ]]; then
+  env -i PATH="/opt/homebrew/opt/libpq/bin:/usr/bin:/bin" \
+    PGPASSFILE="$M55_R8_PASSFILE" \
+    PGSSLROOTCERT="$M55_R8_CA_FILE" \
+    PGOPTIONS="$M55_R8_PGOPTIONS" \
+    "$PSQL_BIN" -X -w -v ON_ERROR_STOP=1 --pset=pager=off \
+    "$M55_R8_PSQL_CONN_ARGS" -v m55_r8_provider_binding_gate=RESOLVED -v m55_r8_provider_binding_evidence_ref="$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" -v m55_r8_provider_target_ref=hsdxixvoijuujhpyxgdo -v m55_r8_provider_apply_go=P1 \
+    -f "$SQL_BASE/m55_r8_prod_provider_p1_apply_v1.sql" \
+    2>&1 | tee "$LOG_FILE"
+else
+  env -i PATH="/opt/homebrew/opt/libpq/bin:/usr/bin:/bin" \
+    PGPASSFILE="$M55_R8_PASSFILE" \
+    PGSSLROOTCERT="$M55_R8_CA_FILE" \
+    "$PSQL_BIN" -X -w -v ON_ERROR_STOP=1 --pset=pager=off \
+    "$M55_R8_PSQL_CONN_ARGS" -v m55_r8_provider_binding_gate=RESOLVED -v m55_r8_provider_binding_evidence_ref="$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" -v m55_r8_provider_target_ref=hsdxixvoijuujhpyxgdo -v m55_r8_provider_apply_go=P1 \
+    -f "$SQL_BASE/m55_r8_prod_provider_p1_apply_v1.sql" \
+    2>&1 | tee "$LOG_FILE"
+fi
+_m55_r8_pipestatus=("${PIPESTATUS[@]}")
+PSQL_EXIT="${_m55_r8_pipestatus[0]:-99}"
+TEE_EXIT="${_m55_r8_pipestatus[1]:-99}"
+set -e
+if [[ "$PSQL_EXIT" -ne 0 || "$TEE_EXIT" -ne 0 ]]; then
+  m55_r8_prod_preserve_step_evidence "$LOG_FILE" "STOP_PSQL_TEE psql=$PSQL_EXIT tee=$TEE_EXIT" || true
+  printf 'STOP_PSQL_TEE psql=%s tee=%s\n' "$PSQL_EXIT" "$TEE_EXIT" >&2
+  exit 7
+fi
+if ! grep -E '^COMMIT$' "$LOG_FILE" >/dev/null; then
+  m55_r8_prod_preserve_step_evidence "$LOG_FILE" "HOLD_NO_DEFINITIVE_COMMIT_ACK" || true
+  printf 'HOLD_NO_DEFINITIVE_COMMIT_ACK\n' >&2
+  exit 3
+fi
+
+m55_r8_prod_finalize_step_cleanup || exit 9
+#
+# Step 2 (readonly AFTER_P1):
+cd "$(git rev-parse --show-toplevel)" || exit 1
+if ! shasum -a 256 -c scripts/sql/production/r8/m55_r8_prod_provider_p1_p2_sql_sha256_v1.txt; then
+  printf 'HOLD_SHA256_MISMATCH\n' >&2
+  exit 1
+fi
+ACQUIRE_SHA_EXPECTED='aaa1bc2b65faae664ad246c8fb1d62c00066c8e6dafbfa25a190d0fbf3a829e6'
+ACQUIRE_SHA_ACTUAL="$(shasum -a 256 scripts/sql/production/r8/m55_r8_prod_execution_connection_acquire_v1.sh | awk '{print $1}')"
+if [[ -z "$ACQUIRE_SHA_ACTUAL" || "$ACQUIRE_SHA_ACTUAL" != "$ACQUIRE_SHA_EXPECTED" ]]; then
+  printf 'HOLD_ACQUIRE_SCRIPT_SHA256_MISMATCH\n' >&2
+  exit 1
+fi
+if [[ -z "${M55_R8_PROVIDER_BINDING_EVIDENCE_REF:-}" ]]; then
+  printf 'HOLD_BINDING_EVIDENCE_REF_UNSET\n' >&2
+  exit 1
+fi
+if [[ "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == *'<'* || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == *'>'* \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == '<BINDING_CLOSE_EVIDENCE_ID>' \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == '<INDEPENDENT_BINDING_CLOSE_EVIDENCE_ID>' ]]; then
+  printf 'HOLD_BINDING_EVIDENCE_PLACEHOLDER_UNSUBSTITUTED\n' >&2
+  exit 1
+fi
+if [[ "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == 'RESOLVED' \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == 'UNKNOWN' \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == 'YES' \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == 'TRUE' \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == '1' \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == LOCAL_* \
+   || ${#M55_R8_PROVIDER_BINDING_EVIDENCE_REF} -lt 16 \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" != 'M55_R8_BINDING_CLOSE_dpl_6qjkR9SVoPUki24ujDUFBABGtZru' ]]; then
+  printf 'HOLD_BINDING_EVIDENCE_REF_NOT_INDEPENDENT_CITATION\n' >&2
+  exit 1
+fi
+# Historical close remains pinned to the collected deployment. It is not current Production proof.
+if [[ -z "${M55_R8_BINDING_CLOSE_DEPLOYMENT_ID:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_COMMIT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_HOSTNAME:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_CANONICAL_ALIAS:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_VERCEL_TEAM:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_VERCEL_PROJECT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_VERCEL_PROJECT_ID:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_ENVIRONMENT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_BRANCH:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_SUPABASE_REF:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_SOURCE_IDENTITY:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_PREFLIGHT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_PRODUCTION_IDENTITY_EXACT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_SUPABASE_URL_EXACT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_CREDENTIAL_EXACT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_EXIT_CODE:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_CREDENTIAL_KIND:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_PROVENANCE:-}" ]]; then
+  printf 'HOLD_BINDING_CLOSE_EVIDENCE_MISSING\n' >&2
+  exit 1
+fi
+if [[ "$M55_R8_BINDING_CLOSE_SOURCE_IDENTITY" != 'GREEN' \
+   || "$M55_R8_BINDING_CLOSE_PREFLIGHT" != 'GREEN' \
+   || "$M55_R8_BINDING_CLOSE_PRODUCTION_IDENTITY_EXACT" != 'true' \
+   || "$M55_R8_BINDING_CLOSE_SUPABASE_URL_EXACT" != 'true' \
+   || "$M55_R8_BINDING_CLOSE_CREDENTIAL_EXACT" != 'true' \
+   || "$M55_R8_BINDING_CLOSE_EXIT_CODE" != '0' \
+   || "$M55_R8_BINDING_CLOSE_CREDENTIAL_KIND" != 'LEGACY_SERVICE_ROLE' ]]; then
+  printf 'HOLD_BINDING_CLOSE_RESULT_NOT_GREEN\n' >&2
+  exit 1
+fi
+if [[ "$M55_R8_BINDING_CLOSE_DEPLOYMENT_ID" != 'dpl_6qjkR9SVoPUki24ujDUFBABGtZru' \
+   || "$M55_R8_BINDING_CLOSE_COMMIT" != '11b086fc8d5466ea11435c746171b73de0515355' \
+   || "$M55_R8_BINDING_CLOSE_HOSTNAME" != 'm55-webv2-9nffj6uae-m55-official.vercel.app' \
+   || "$M55_R8_BINDING_CLOSE_CANONICAL_ALIAS" != 'm-55.jp' \
+   || "$M55_R8_BINDING_CLOSE_VERCEL_TEAM" != 'm55-official' \
+   || "$M55_R8_BINDING_CLOSE_VERCEL_PROJECT" != 'm55-webv2' \
+   || "$M55_R8_BINDING_CLOSE_VERCEL_PROJECT_ID" != 'prj_xV9X6WGhIkBoowsrak8qQPJVJJbX' \
+   || "$M55_R8_BINDING_CLOSE_ENVIRONMENT" != 'production' \
+   || "$M55_R8_BINDING_CLOSE_BRANCH" != 'main' \
+   || "$M55_R8_BINDING_CLOSE_SUPABASE_REF" != 'hsdxixvoijuujhpyxgdo' \
+   || "$M55_R8_BINDING_CLOSE_PROVENANCE" != 'HUMAN_TERMINAL_ACTUAL_EXECUTION_GPT_SCREENSHOT_GITHUB_VERCEL_IDENTITY' ]]; then
+  printf 'HOLD_BINDING_CLOSE_EVIDENCE_MISMATCH\n' >&2
+  exit 1
+fi
+printf 'HISTORICAL_BINDING_CLOSE_CONSUMED\n'
+# Execute # BEGIN M55_R8_HUMAN_FRESH_EXECUTION_SIGNING_PROCEDURE_V1 block before this gate (proof capture, then independent confirmation, then signing issuance).
+# Fresh execution evidence route: scripts/production/m55_r8_runtime_binding_proof.ts
+# Human Ed25519 approval (domain m55-r8-fresh-execution-evidence-approval-v1) binds artifact SHA-256, proof times, metadata, and step GO.
+# This is independent Human approval — not Production server-issued signed proof.
+# Verifier launch: absolute pinned Node SHA + process.execPath match; env -i allowlist only; exact stdout success token (no partial match).
+# Trusted Node: path + SHA-256 must match an independent Human+GPT Node identity confirmation record for this wave.
+# Runtime checks below prove file/execPath self-consistency only; ad-hoc path+sha chosen only at gate time is not independent approval.
+if [[ -z "${M55_R8_TRUSTED_NODE_BIN:-}" || -z "${M55_R8_TRUSTED_NODE_SHA256:-}" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_NODE_BIN_UNTRUSTED\n' >&2
+  exit 1
+fi
+if [[ "${M55_R8_TRUSTED_NODE_BIN}" != /* || ! -f "${M55_R8_TRUSTED_NODE_BIN}" || ! -x "${M55_R8_TRUSTED_NODE_BIN}" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_NODE_BIN_UNTRUSTED\n' >&2
+  exit 1
+fi
+M55_R8_NODE_SHA_ACTUAL="$(/usr/bin/shasum -a 256 "${M55_R8_TRUSTED_NODE_BIN}" | /usr/bin/awk '{print $1}')"
+if [[ -z "$M55_R8_NODE_SHA_ACTUAL" || "$M55_R8_NODE_SHA_ACTUAL" != "${M55_R8_TRUSTED_NODE_SHA256}" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_NODE_BIN_MISMATCH\n' >&2
+  exit 1
+fi
+M55_R8_NODE_EXEC_PATH="$(/usr/bin/env -i "${M55_R8_TRUSTED_NODE_BIN}" -p 'process.execPath' 2>/dev/null || true)"
+if [[ -z "$M55_R8_NODE_EXEC_PATH" || "$M55_R8_NODE_EXEC_PATH" != "${M55_R8_TRUSTED_NODE_BIN}" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_NODE_EXEC_MISMATCH\n' >&2
+  exit 1
+fi
+if [[ -z "${M55_R8_FRESH_VERCEL_TEAM:-}" \
+   || -z "${M55_R8_FRESH_VERCEL_PROJECT:-}" \
+   || -z "${M55_R8_FRESH_VERCEL_PROJECT_ID:-}" \
+   || -z "${M55_R8_FRESH_VERCEL_TARGET:-}" \
+   || -z "${M55_R8_FRESH_DEPLOYMENT_ID:-}" \
+   || -z "${M55_R8_FRESH_COMMIT_SHA:-}" \
+   || -z "${M55_R8_FRESH_BRANCH:-}" \
+   || -z "${M55_R8_FRESH_DEPLOYMENT_HOSTNAME:-}" \
+   || -z "${M55_R8_FRESH_CANONICAL_PRODUCTION_ALIAS:-}" \
+   || -z "${M55_R8_FRESH_CANONICAL_ALIAS_BOUND:-}" \
+   || -z "${M55_R8_FRESH_SUPABASE_REF:-}" \
+   || -z "${M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH:-}" \
+   || -z "${M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH:-}" \
+   || -z "${M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH:-}" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISSING\n' >&2
+  exit 1
+fi
+if [[ ! -f "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" || ! -f "$M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH" || ! -f "$M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_ARTIFACT_UNREADABLE\n' >&2
+  exit 1
+fi
+FRESH_VERIFY_STDOUT="$(mktemp -t m55r8fv.out.XXXXXX)"
+FRESH_VERIFY_STDERR="$(mktemp -t m55r8fv.err.XXXXXX)"
+chmod 600 "$FRESH_VERIFY_STDOUT" "$FRESH_VERIFY_STDERR" 2>/dev/null || true
+_m55_r8_fresh_verify_cleanup() {
+  /bin/rm -f "$FRESH_VERIFY_STDOUT" "$FRESH_VERIFY_STDERR"
+}
+_m55_r8_fresh_verify_fail() {
+  local _combined
+  _combined="$(/bin/cat "$FRESH_VERIFY_STDERR" "$FRESH_VERIFY_STDOUT" 2>/dev/null || true)"
+  _m55_r8_fresh_verify_cleanup
+  if /usr/bin/printf '%s' "$_combined" | /usr/bin/grep -Eq 'HOLD_[A-Z0-9_]+'; then
+    /usr/bin/printf '%s\n' "$(/usr/bin/printf '%s' "$_combined" | /usr/bin/grep -Eo 'HOLD_[A-Z0-9_]+' | /usr/bin/tail -n 1)" >&2
+  else
+    printf 'HOLD_FRESH_EXECUTION_VERIFY_OUTPUT_MISMATCH\n' >&2
+  fi
+  exit 1
+}
+set +e
+/usr/bin/env -i \
+  "M55_R8_FRESH_VERCEL_TEAM=${M55_R8_FRESH_VERCEL_TEAM}" \
+  "M55_R8_FRESH_VERCEL_PROJECT=${M55_R8_FRESH_VERCEL_PROJECT}" \
+  "M55_R8_FRESH_VERCEL_PROJECT_ID=${M55_R8_FRESH_VERCEL_PROJECT_ID}" \
+  "M55_R8_FRESH_VERCEL_TARGET=${M55_R8_FRESH_VERCEL_TARGET}" \
+  "M55_R8_FRESH_DEPLOYMENT_ID=${M55_R8_FRESH_DEPLOYMENT_ID}" \
+  "M55_R8_FRESH_COMMIT_SHA=${M55_R8_FRESH_COMMIT_SHA}" \
+  "M55_R8_FRESH_BRANCH=${M55_R8_FRESH_BRANCH}" \
+  "M55_R8_FRESH_DEPLOYMENT_HOSTNAME=${M55_R8_FRESH_DEPLOYMENT_HOSTNAME}" \
+  "M55_R8_FRESH_CANONICAL_PRODUCTION_ALIAS=${M55_R8_FRESH_CANONICAL_PRODUCTION_ALIAS}" \
+  "M55_R8_FRESH_CANONICAL_ALIAS_BOUND=${M55_R8_FRESH_CANONICAL_ALIAS_BOUND}" \
+  "M55_R8_FRESH_SUPABASE_REF=${M55_R8_FRESH_SUPABASE_REF}" \
+  "${M55_R8_TRUSTED_NODE_BIN}" --input-type=module -e "$(/usr/bin/printf '%s' 'aW1wb3J0IHsgY3JlYXRlSGFzaCwgY3JlYXRlUHVibGljS2V5LCB2ZXJpZnkgfSBmcm9tICdub2RlOmNyeXB0byc7CmltcG9ydCB7IHJlYWRGaWxlU3luYyB9IGZyb20gJ25vZGU6ZnMnOwpjb25zdCBET01BSU49J201NS1yOC1mcmVzaC1leGVjdXRpb24tZXZpZGVuY2UtYXBwcm92YWwtdjEnOwpjb25zdCBTQ0hFTUE9J201NS5yOC5mcmVzaC1leGVjdXRpb24tZXZpZGVuY2UtYXBwcm92YWwudjEnOwpjb25zdCBNQVhfVFRMPTkwMDAwMDsKY29uc3QgTUFYX1BST09GX0FHRT04NjQwMDAwMDsKY29uc3QgTUFYX0NPTkZJUk1fVE9fSVNTVUU9MzAwMDAwOwpjb25zdCBISVNUT1JJQ0FMX0RQTD0nZHBsXzZxamtSOVNWb1BVa2kyNHVqRFVGQkFCR3RacnUnOwpjb25zdCBISVNUT1JJQ0FMX0NPTU1JVD0nMTFiMDg2ZmM4ZDU0NjZlYTExNDM1Yzc0NjE3MWI3M2RlMDUxNTM1NSc7CmNvbnN0IFBJTk5FRF9URUFNPSdtNTUtb2ZmaWNpYWwnOwpjb25zdCBQSU5ORURfUFJPSkVDVD0nbTU1LXdlYnYyJzsKY29uc3QgUElOTkVEX1BST0pFQ1RfSUQ9J3Byal94VjlYNldHaElrQm9vd3NyYWs4cVFQSlZKSmJYJzsKY29uc3QgUElOTkVEX0JSQU5DSD0nbWFpbic7CmNvbnN0IFBJTk5FRF9BTElBUz0nbS01NS5qcCc7CmNvbnN0IFBJTk5FRF9SRUY9J2hzZHhpeHZvaWp1dWpocHl4Z2RvJzsKY29uc3QgSE9TVF9SRT0vXm01NS13ZWJ2Mi1bYS16MC05XXs5fS1tNTUtb2ZmaWNpYWxcLnZlcmNlbFwuYXBwJC87CmNvbnN0IFRSVVNUPVt7aWQ6J201NS1wYWlyLXA1LWh1bWFuLWVkMjU1MTktdjEnLGI2NDonTUNvd0JRWURLMlZ3QXlFQUZSWUhQdS9hSTkzNWVqWmxGRlZKamcvTGU3UGlrK1BqODBtOUhZdDluWWc9JyxzaGE6J2VkMjY2Mjk4NzhiOGRiYTg1MmExZTdkNzRjYTFlZTA1ZjRkNmJiYTMyMDlhYTU3NDU0YmUxNDI5MGI4MzY3ZWUnfV07CmNvbnN0IEtFWVM9WydzY2hlbWEnLCdkb21haW4nLCd0cnVzdEtleUlkJywndHJ1c3RQdWJsaWNLZXlTcGtpU2hhMjU2JywncHJvb2ZBcnRpZmFjdFNoYTI1NicsJ3Byb29mRXhlY3V0ZWRBdE1zJywnaW5kZXBlbmRlbnRDb25maXJtZWRBdE1zJywnYXBwcm92YWxJc3N1ZWRBdE1zJywnYXBwcm92YWxFeHBpcmVzQXRNcycsJ3ZlcmNlbFRlYW0nLCd2ZXJjZWxQcm9qZWN0JywndmVyY2VsUHJvamVjdElkJywndmVyY2VsVGFyZ2V0JywnZGVwbG95bWVudElkJywnY29tbWl0U2hhJywnYnJhbmNoJywnZGVwbG95bWVudEhvc3RuYW1lJywnY2Fub25pY2FsUHJvZHVjdGlvbkFsaWFzJywnc3VwYWJhc2VQcm9qZWN0UmVmJywncHJvb2ZQcm9kdWN0aW9uSWRlbnRpdHlFeGFjdCcsJ3Byb29mU3VwYWJhc2VVcmxFeGFjdCcsJ3Byb29mQ3JlZGVudGlhbEV4YWN0JywncHJvZHVjdGlvblN0ZXBHbyddOwpjb25zdCBmYWlsPShtKT0+e2NvbnNvbGUuZXJyb3IobSk7cHJvY2Vzcy5leGl0KDEpO307CmNvbnN0IGxvYWRLZXk9KGI2NCxzaGEpPT57Y29uc3QgZGVyPUJ1ZmZlci5mcm9tKGI2NCwnYmFzZTY0Jyk7aWYoY3JlYXRlSGFzaCgnc2hhMjU2JykudXBkYXRlKGRlcikuZGlnZXN0KCdoZXgnKSE9PXNoYSlmYWlsKCdIT0xEX0ZSRVNIX0VYRUNVVElPTl9FVklERU5DRV9NSVNNQVRDSCcpO2NvbnN0IGtleT1jcmVhdGVQdWJsaWNLZXkoe2tleTpkZXIsdHlwZTonc3BraScsZm9ybWF0OidkZXInfSk7aWYoa2V5LmFzeW1tZXRyaWNLZXlUeXBlIT09J2VkMjU1MTknKWZhaWwoJ0hPTERfRlJFU0hfRVhFQ1VUSU9OX0VWSURFTkNFX01JU01BVENIJyk7cmV0dXJuIGtleTt9Owpjb25zdCBjYW5vbmljYWw9KG9iaik9PntpZighb2JqfHx0eXBlb2Ygb2JqIT09J29iamVjdCd8fEFycmF5LmlzQXJyYXkob2JqKSlmYWlsKCdIT0xEX0ZSRVNIX0VYRUNVVElPTl9SRVNVTFRfTk9UX0dSRUVOJyk7Y29uc3Qgc2Vlbj1uZXcgU2V0KE9iamVjdC5rZXlzKG9iaikpO2Zvcihjb25zdCBrIG9mIEtFWVMpe2lmKCFzZWVuLmhhcyhrKSlmYWlsKCdIT0xEX0ZSRVNIX0VYRUNVVElPTl9SRVNVTFRfTk9UX0dSRUVOJyk7c2Vlbi5kZWxldGUoayk7fWlmKHNlZW4uc2l6ZSlmYWlsKCdIT0xEX0ZSRVNIX0VYRUNVVElPTl9SRVNVTFRfTk9UX0dSRUVOJyk7Y29uc3Qgb3JkZXJlZD17fTtmb3IoY29uc3QgayBvZiBLRVlTKW9yZGVyZWRba109b2JqW2tdO3JldHVybiBKU09OLnN0cmluZ2lmeShvcmRlcmVkKTt9Owpjb25zdCBpbnQ9KHYpPT50eXBlb2Ygdj09PSdudW1iZXInJiZOdW1iZXIuaXNTYWZlSW50ZWdlcih2KTsKY29uc3Qgc2lnT2s9KHYpPT50eXBlb2Ygdj09PSdzdHJpbmcnJiYvXltBLVphLXowLTlfLV17ODZ9JC8udGVzdCh2KSYmQnVmZmVyLmZyb20odiwnYmFzZTY0dXJsJykubGVuZ3RoPT09NjQ7CmNvbnN0IF9jbGk9cHJvY2Vzcy5hcmd2LmluY2x1ZGVzKCctLScpP3Byb2Nlc3MuYXJndi5zbGljZShwcm9jZXNzLmFyZ3YuaW5kZXhPZignLS0nKSsxKTpwcm9jZXNzLmFyZ3Yuc2xpY2UoMSk7CmNvbnN0IFthcnRpZmFjdFBhdGgsYXBwcm92YWxQYXRoLHNpZ1BhdGgsc3RlcEdvXT1fY2xpOwpjb25zdCBlbnY9KGspPT5wcm9jZXNzLmVudltrXT8/Jyc7CmlmKCFhcnRpZmFjdFBhdGh8fCFhcHByb3ZhbFBhdGh8fCFzaWdQYXRofHwhc3RlcEdvKWZhaWwoJ0hPTERfRlJFU0hfRVhFQ1VUSU9OX0VWSURFTkNFX01JU1NJTkcnKTsKY29uc3QgYXJ0aWZhY3Q9cmVhZEZpbGVTeW5jKGFydGlmYWN0UGF0aCk7CmlmKGFydGlmYWN0Lmxlbmd0aDwxfHxhcnRpZmFjdC5sZW5ndGg+MjA0OClmYWlsKCdIT0xEX0ZSRVNIX0VYRUNVVElPTl9FVklERU5DRV9BUlRJRkFDVF9VTlJFQURBQkxFJyk7CmNvbnN0IGFydGlmYWN0U2hhPWNyZWF0ZUhhc2goJ3NoYTI1NicpLnVwZGF0ZShhcnRpZmFjdCkuZGlnZXN0KCdoZXgnKTsKbGV0IHByb29mO3RyeXtwcm9vZj1KU09OLnBhcnNlKGFydGlmYWN0LnRvU3RyaW5nKCd1dGY4JykudHJpbSgpKTt9Y2F0Y2h7ZmFpbCgnSE9MRF9GUkVTSF9FWEVDVVRJT05fUkVTVUxUX05PVF9HUkVFTicpO30KY29uc3QgcHJvb2ZSYXc9SlNPTi5zdHJpbmdpZnkoe2RlcGxveW1lbnQ6cHJvb2YuZGVwbG95bWVudCxjb21taXQ6cHJvb2YuY29tbWl0LHByb2R1Y3Rpb25JZGVudGl0eUV4YWN0OnRydWUsc3VwYWJhc2VVcmxFeGFjdDp0cnVlLGNyZWRlbnRpYWxFeGFjdDp0cnVlfSk7CmlmKGFydGlmYWN0LnRvU3RyaW5nKCd1dGY4JykudHJpbSgpIT09cHJvb2ZSYXd8fHByb29mLnByb2R1Y3Rpb25JZGVudGl0eUV4YWN0IT09dHJ1ZXx8cHJvb2Yuc3VwYWJhc2VVcmxFeGFjdCE9PXRydWV8fHByb29mLmNyZWRlbnRpYWxFeGFjdCE9PXRydWUpZmFpbCgnSE9MRF9GUkVTSF9FWEVDVVRJT05fUkVTVUxUX05PVF9HUkVFTicpOwpjb25zdCBhcHByb3ZhbFJhdz1yZWFkRmlsZVN5bmMoYXBwcm92YWxQYXRoLCd1dGY4JykudHJpbSgpOwpsZXQgYXBwcm92YWxPYmo7dHJ5e2FwcHJvdmFsT2JqPUpTT04ucGFyc2UoYXBwcm92YWxSYXcpO31jYXRjaHtmYWlsKCdIT0xEX0ZSRVNIX0VYRUNVVElPTl9SRVNVTFRfTk9UX0dSRUVOJyk7fQppZihjYW5vbmljYWwoYXBwcm92YWxPYmopIT09YXBwcm92YWxSYXcpZmFpbCgnSE9MRF9GUkVTSF9FWEVDVVRJT05fUkVTVUxUX05PVF9HUkVFTicpOwpjb25zdCBzaWdSYXc9cmVhZEZpbGVTeW5jKHNpZ1BhdGgsJ3V0ZjgnKS50cmltKCk7CmlmKCFzaWdPayhzaWdSYXcpKWZhaWwoJ0hPTERfRlJFU0hfRVhFQ1VUSU9OX1NJR05BVFVSRV9JTlZBTElEJyk7CmNvbnN0IGFuY2hvcj1UUlVTVC5maW5kKChyb3cpPT5yb3cuaWQ9PT1hcHByb3ZhbE9iai50cnVzdEtleUlkJiZyb3cuc2hhPT09YXBwcm92YWxPYmoudHJ1c3RQdWJsaWNLZXlTcGtpU2hhMjU2KTsKaWYoIWFuY2hvcilmYWlsKCdIT0xEX0ZSRVNIX0VYRUNVVElPTl9TSUdOQVRVUkVfSU5WQUxJRCcpOwpjb25zdCBrZXk9bG9hZEtleShhbmNob3IuYjY0LGFuY2hvci5zaGEpOwpjb25zdCBtZXNzYWdlPUJ1ZmZlci5mcm9tKEpTT04uc3RyaW5naWZ5KFtET01BSU4sSlNPTi5wYXJzZShjYW5vbmljYWwoYXBwcm92YWxPYmopKV0pKTsKaWYoIXZlcmlmeShudWxsLG1lc3NhZ2Usa2V5LEJ1ZmZlci5mcm9tKHNpZ1JhdywnYmFzZTY0dXJsJykpKWZhaWwoJ0hPTERfRlJFU0hfRVhFQ1VUSU9OX1NJR05BVFVSRV9JTlZBTElEJyk7CmNvbnN0IG5vdz1EYXRlLm5vdygpOwpjb25zdCB7cHJvb2ZFeGVjdXRlZEF0TXMsaW5kZXBlbmRlbnRDb25maXJtZWRBdE1zLGFwcHJvdmFsSXNzdWVkQXRNcyxhcHByb3ZhbEV4cGlyZXNBdE1zfT1hcHByb3ZhbE9iajsKaWYoIWludChwcm9vZkV4ZWN1dGVkQXRNcyl8fCFpbnQoaW5kZXBlbmRlbnRDb25maXJtZWRBdE1zKXx8IWludChhcHByb3ZhbElzc3VlZEF0TXMpfHwhaW50KGFwcHJvdmFsRXhwaXJlc0F0TXMpKWZhaWwoJ0hPTERfRlJFU0hfRVhFQ1VUSU9OX0VWSURFTkNFX1NUQUxFJyk7CmlmKGFwcHJvdmFsRXhwaXJlc0F0TXMtYXBwcm92YWxJc3N1ZWRBdE1zPk1BWF9UVEx8fGFwcHJvdmFsRXhwaXJlc0F0TXMtYXBwcm92YWxJc3N1ZWRBdE1zPD0wKWZhaWwoJ0hPTERfRlJFU0hfRVhFQ1VUSU9OX0VWSURFTkNFX1NUQUxFJyk7CmlmKGFwcHJvdmFsSXNzdWVkQXRNcy1pbmRlcGVuZGVudENvbmZpcm1lZEF0TXM+TUFYX0NPTkZJUk1fVE9fSVNTVUUpZmFpbCgnSE9MRF9GUkVTSF9FWEVDVVRJT05fRVZJREVOQ0VfU1RBTEUnKTsKaWYocHJvb2ZFeGVjdXRlZEF0TXM+bm93fHxpbmRlcGVuZGVudENvbmZpcm1lZEF0TXM8cHJvb2ZFeGVjdXRlZEF0TXN8fGFwcHJvdmFsSXNzdWVkQXRNczxpbmRlcGVuZGVudENvbmZpcm1lZEF0TXN8fGFwcHJvdmFsRXhwaXJlc0F0TXM8PWFwcHJvdmFsSXNzdWVkQXRNcylmYWlsKCdIT0xEX0ZSRVNIX0VYRUNVVElPTl9FVklERU5DRV9TVEFMRScpOwppZihub3c8YXBwcm92YWxJc3N1ZWRBdE1zfHxub3c+PWFwcHJvdmFsRXhwaXJlc0F0TXN8fG5vdy1wcm9vZkV4ZWN1dGVkQXRNcz5NQVhfUFJPT0ZfQUdFKWZhaWwoJ0hPTERfRlJFU0hfRVhFQ1VUSU9OX0VWSURFTkNFX1NUQUxFJyk7CmlmKGFwcHJvdmFsT2JqLnNjaGVtYSE9PVNDSEVNQXx8YXBwcm92YWxPYmouZG9tYWluIT09RE9NQUlOKWZhaWwoJ0hPTERfRlJFU0hfRVhFQ1VUSU9OX0VWSURFTkNFX01JU01BVENIJyk7CmlmKGFwcHJvdmFsT2JqLnByb29mQXJ0aWZhY3RTaGEyNTYhPT1hcnRpZmFjdFNoYSlmYWlsKCdIT0xEX0ZSRVNIX0VYRUNVVElPTl9FVklERU5DRV9NSVNNQVRDSCcpOwppZihhcHByb3ZhbE9iai5wcm9kdWN0aW9uU3RlcEdvIT09c3RlcEdvKWZhaWwoJ0hPTERfRlJFU0hfRVhFQ1VUSU9OX0VWSURFTkNFX01JU01BVENIJyk7CmlmKGFwcHJvdmFsT2JqLmRlcGxveW1lbnRJZCE9PXByb29mLmRlcGxveW1lbnR8fGFwcHJvdmFsT2JqLmNvbW1pdFNoYSE9PXByb29mLmNvbW1pdClmYWlsKCdIT0xEX0ZSRVNIX0VYRUNVVElPTl9FVklERU5DRV9NSVNNQVRDSCcpOwppZihhcHByb3ZhbE9iai5kZXBsb3ltZW50SWQ9PT1ISVNUT1JJQ0FMX0RQTCYmYXBwcm92YWxPYmouY29tbWl0U2hhPT09SElTVE9SSUNBTF9DT01NSVQpZmFpbCgnSE9MRF9ISVNUT1JJQ0FMX0NMT1NFX1JFVVNFRF9BU19GUkVTSF9FWEVDVVRJT04nKTsKaWYoZW52KCdNNTVfUjhfRlJFU0hfVkVSQ0VMX1RFQU0nKSE9PVBJTk5FRF9URUFNfHxlbnYoJ001NV9SOF9GUkVTSF9WRVJDRUxfUFJPSkVDVCcpIT09UElOTkVEX1BST0pFQ1R8fGVudignTTU1X1I4X0ZSRVNIX1ZFUkNFTF9QUk9KRUNUX0lEJykhPT1QSU5ORURfUFJPSkVDVF9JRHx8ZW52KCdNNTVfUjhfRlJFU0hfVkVSQ0VMX1RBUkdFVCcpIT09J3Byb2R1Y3Rpb24nfHxlbnYoJ001NV9SOF9GUkVTSF9CUkFOQ0gnKSE9PVBJTk5FRF9CUkFOQ0h8fGVudignTTU1X1I4X0ZSRVNIX0NBTk9OSUNBTF9QUk9EVUNUSU9OX0FMSUFTJykhPT1QSU5ORURfQUxJQVN8fGVudignTTU1X1I4X0ZSRVNIX0NBTk9OSUNBTF9BTElBU19CT1VORCcpIT09J3RydWUnfHxlbnYoJ001NV9SOF9GUkVTSF9TVVBBQkFTRV9SRUYnKSE9PVBJTk5FRF9SRUYpZmFpbCgnSE9MRF9GUkVTSF9FWEVDVVRJT05fRVZJREVOQ0VfTUlTTUFUQ0gnKTsKaWYoZW52KCdNNTVfUjhfRlJFU0hfREVQTE9ZTUVOVF9JRCcpIT09YXBwcm92YWxPYmouZGVwbG95bWVudElkfHxlbnYoJ001NV9SOF9GUkVTSF9DT01NSVRfU0hBJykhPT1hcHByb3ZhbE9iai5jb21taXRTaGF8fGVudignTTU1X1I4X0ZSRVNIX0RFUExPWU1FTlRfSE9TVE5BTUUnKSE9PWFwcHJvdmFsT2JqLmRlcGxveW1lbnRIb3N0bmFtZXx8YXBwcm92YWxPYmoudmVyY2VsVGVhbSE9PVBJTk5FRF9URUFNfHxhcHByb3ZhbE9iai52ZXJjZWxQcm9qZWN0IT09UElOTkVEX1BST0pFQ1R8fGFwcHJvdmFsT2JqLnZlcmNlbFByb2plY3RJZCE9PVBJTk5FRF9QUk9KRUNUX0lEfHxhcHByb3ZhbE9iai52ZXJjZWxUYXJnZXQhPT0ncHJvZHVjdGlvbid8fGFwcHJvdmFsT2JqLmJyYW5jaCE9PVBJTk5FRF9CUkFOQ0h8fGFwcHJvdmFsT2JqLmNhbm9uaWNhbFByb2R1Y3Rpb25BbGlhcyE9PVBJTk5FRF9BTElBU3x8YXBwcm92YWxPYmouc3VwYWJhc2VQcm9qZWN0UmVmIT09UElOTkVEX1JFRilmYWlsKCdIT0xEX0ZSRVNIX0VYRUNVVElPTl9FVklERU5DRV9NSVNNQVRDSCcpOwppZighL15kcGxfW2EtekEtWjAtOV17OCw2NH0kLy50ZXN0KGFwcHJvdmFsT2JqLmRlcGxveW1lbnRJZCl8fCEvXlthLWYwLTldezQwfSQvLnRlc3QoYXBwcm92YWxPYmouY29tbWl0U2hhKXx8IUhPU1RfUkUudGVzdChhcHByb3ZhbE9iai5kZXBsb3ltZW50SG9zdG5hbWUpKWZhaWwoJ0hPTERfRlJFU0hfRVhFQ1VUSU9OX0VWSURFTkNFX01JU01BVENIJyk7CmlmKGFwcHJvdmFsT2JqLnByb29mUHJvZHVjdGlvbklkZW50aXR5RXhhY3QhPT10cnVlfHxhcHByb3ZhbE9iai5wcm9vZlN1cGFiYXNlVXJsRXhhY3QhPT10cnVlfHxhcHByb3ZhbE9iai5wcm9vZkNyZWRlbnRpYWxFeGFjdCE9PXRydWUpZmFpbCgnSE9MRF9GUkVTSF9FWEVDVVRJT05fUkVTVUxUX05PVF9HUkVFTicpOwpjb25zb2xlLmxvZygnRlJFU0hfRVhFQ1VUSU9OX0VWSURFTkNFX1ZFUklGSUVEJyk7' | /usr/bin/base64 -d)" -- \
+  "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" \
+  "$M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH" \
+  "$M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH" \
+  'STEP_2_AFTER_P1' >"$FRESH_VERIFY_STDOUT" 2>"$FRESH_VERIFY_STDERR"
+FRESH_VERIFY_RC=$?
+set -e
+FRESH_VERIFY_STDERR_BYTES="$(/usr/bin/wc -c <"$FRESH_VERIFY_STDERR" | /usr/bin/tr -d '[:space:]')"
+if [[ $FRESH_VERIFY_RC -ne 0 ]]; then
+  _m55_r8_fresh_verify_fail
+fi
+if [[ -z "$FRESH_VERIFY_STDERR_BYTES" || "$FRESH_VERIFY_STDERR_BYTES" -ne 0 ]]; then
+  _m55_r8_fresh_verify_fail
+fi
+if ! /usr/bin/printf '%s' $'FRESH_EXECUTION_EVIDENCE_VERIFIED\n' | /usr/bin/cmp -s - "$FRESH_VERIFY_STDOUT"; then
+  _m55_r8_fresh_verify_fail
+fi
+_m55_r8_fresh_verify_cleanup
+printf 'FRESH_EXECUTION_EVIDENCE_ACCEPTED\n'
+if [[ -z "${M55_R8_PROVIDER_PRODUCTION_STEP_GO:-}" \
+   || "$M55_R8_PROVIDER_PRODUCTION_STEP_GO" != 'STEP_2_AFTER_P1' ]]; then
+  printf 'HOLD_PRODUCTION_STEP_GO_MISSING\n' >&2
+  exit 1
+fi
+# Historical close consumption is not Production preapply or apply approval.
+printf 'PRODUCTION_BINDING_GATE_READY\n'
+SQL_BASE="$(git rev-parse --show-toplevel)/scripts/sql/production/r8"
+PSQL_BIN="/opt/homebrew/opt/libpq/bin/psql"
+unset PGHOST PGPORT PGUSER PGPASSWORD PGDATABASE PGSSLMODE PGSSLROOTCERT PGPASSFILE
+unset M55_R8_CONNECTION_SYNTAX_PROBE M55_R8_TEST_HARNESS M55_R8_PASSFILE M55_R8_PASSFILE_OWNED M55_R8_CA_FILE M55_R8_PSQL_CONN_ARGS M55_R8_PGOPTIONS
+umask 077
+source "$SQL_BASE/m55_r8_prod_execution_connection_acquire_v1.sh"
+if ! m55_r8_prod_reject_inherited_connection_state; then
+  exit 6
+fi
+LOG_FILE="$(mktemp -t m55_r8_step.XXXXXX)" || { printf 'HOLD_LOG_MKTEMP_FAILED\n' >&2; exit 8; }
+chmod 600 "$LOG_FILE" || true
+cleanup_step() {
+  m55_r8_prod_finalize_step_cleanup || true
+  rm -f -- "$LOG_FILE"
+}
+trap cleanup_step EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM HUP
+# KEY: copy from Mac Passwords, then Enter when prompted.
+if ! m55_r8_prod_acquire_pg_connection readonly m55_r8_provider_p1_p2_postcheck_after_p1; then
+  printf 'HOLD_CREDENTIAL_ACQUISITION_FAILED\n' >&2
+  exit 5
+fi
+set +e
+set -o pipefail
+if [[ -n "${M55_R8_PGOPTIONS:-}" ]]; then
+  env -i PATH="/opt/homebrew/opt/libpq/bin:/usr/bin:/bin" \
+    PGPASSFILE="$M55_R8_PASSFILE" \
+    PGSSLROOTCERT="$M55_R8_CA_FILE" \
+    PGOPTIONS="$M55_R8_PGOPTIONS" \
+    "$PSQL_BIN" -X -w -v ON_ERROR_STOP=1 --pset=pager=off \
+    "$M55_R8_PSQL_CONN_ARGS" -v m55_r8_provider_postcheck_phase=AFTER_P1 \
+    -f "$SQL_BASE/m55_r8_prod_provider_p1_p2_postcheck_readonly_v1.sql" \
+    2>&1 | tee "$LOG_FILE"
+else
+  env -i PATH="/opt/homebrew/opt/libpq/bin:/usr/bin:/bin" \
+    PGPASSFILE="$M55_R8_PASSFILE" \
+    PGSSLROOTCERT="$M55_R8_CA_FILE" \
+    "$PSQL_BIN" -X -w -v ON_ERROR_STOP=1 --pset=pager=off \
+    "$M55_R8_PSQL_CONN_ARGS" -v m55_r8_provider_postcheck_phase=AFTER_P1 \
+    -f "$SQL_BASE/m55_r8_prod_provider_p1_p2_postcheck_readonly_v1.sql" \
+    2>&1 | tee "$LOG_FILE"
+fi
+_m55_r8_pipestatus=("${PIPESTATUS[@]}")
+PSQL_EXIT="${_m55_r8_pipestatus[0]:-99}"
+TEE_EXIT="${_m55_r8_pipestatus[1]:-99}"
+set -e
+if [[ "$PSQL_EXIT" -ne 0 || "$TEE_EXIT" -ne 0 ]]; then
+  m55_r8_prod_preserve_step_evidence "$LOG_FILE" "STOP_PSQL_TEE psql=$PSQL_EXIT tee=$TEE_EXIT" || true
+  printf 'STOP_PSQL_TEE psql=%s tee=%s\n' "$PSQL_EXIT" "$TEE_EXIT" >&2
+  exit 7
+fi
+
+if ! grep -E 'M55_R8_POSTCHECK_VERDICT: PASS' "$LOG_FILE" >/dev/null; then
+  m55_r8_prod_preserve_step_evidence "$LOG_FILE" "HOLD_POSTCHECK_VERDICT_NOT_PASS" || true
+  printf 'HOLD_POSTCHECK_VERDICT_NOT_PASS\n' >&2
+  exit 4
+fi
+m55_r8_prod_finalize_step_cleanup || exit 9
+#
+# Step 3 (mutate P2 — separate Human apply GO):
+cd "$(git rev-parse --show-toplevel)" || exit 1
+if ! shasum -a 256 -c scripts/sql/production/r8/m55_r8_prod_provider_p1_p2_sql_sha256_v1.txt; then
+  printf 'HOLD_SHA256_MISMATCH\n' >&2
+  exit 1
+fi
+ACQUIRE_SHA_EXPECTED='aaa1bc2b65faae664ad246c8fb1d62c00066c8e6dafbfa25a190d0fbf3a829e6'
+ACQUIRE_SHA_ACTUAL="$(shasum -a 256 scripts/sql/production/r8/m55_r8_prod_execution_connection_acquire_v1.sh | awk '{print $1}')"
+if [[ -z "$ACQUIRE_SHA_ACTUAL" || "$ACQUIRE_SHA_ACTUAL" != "$ACQUIRE_SHA_EXPECTED" ]]; then
+  printf 'HOLD_ACQUIRE_SCRIPT_SHA256_MISMATCH\n' >&2
+  exit 1
+fi
+if [[ -z "${M55_R8_PROVIDER_BINDING_EVIDENCE_REF:-}" ]]; then
+  printf 'HOLD_BINDING_EVIDENCE_REF_UNSET\n' >&2
+  exit 1
+fi
+if [[ "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == *'<'* || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == *'>'* \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == '<BINDING_CLOSE_EVIDENCE_ID>' \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == '<INDEPENDENT_BINDING_CLOSE_EVIDENCE_ID>' ]]; then
+  printf 'HOLD_BINDING_EVIDENCE_PLACEHOLDER_UNSUBSTITUTED\n' >&2
+  exit 1
+fi
+if [[ "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == 'RESOLVED' \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == 'UNKNOWN' \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == 'YES' \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == 'TRUE' \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == '1' \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == LOCAL_* \
+   || ${#M55_R8_PROVIDER_BINDING_EVIDENCE_REF} -lt 16 \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" != 'M55_R8_BINDING_CLOSE_dpl_6qjkR9SVoPUki24ujDUFBABGtZru' ]]; then
+  printf 'HOLD_BINDING_EVIDENCE_REF_NOT_INDEPENDENT_CITATION\n' >&2
+  exit 1
+fi
+# Historical close remains pinned to the collected deployment. It is not current Production proof.
+if [[ -z "${M55_R8_BINDING_CLOSE_DEPLOYMENT_ID:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_COMMIT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_HOSTNAME:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_CANONICAL_ALIAS:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_VERCEL_TEAM:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_VERCEL_PROJECT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_VERCEL_PROJECT_ID:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_ENVIRONMENT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_BRANCH:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_SUPABASE_REF:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_SOURCE_IDENTITY:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_PREFLIGHT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_PRODUCTION_IDENTITY_EXACT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_SUPABASE_URL_EXACT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_CREDENTIAL_EXACT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_EXIT_CODE:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_CREDENTIAL_KIND:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_PROVENANCE:-}" ]]; then
+  printf 'HOLD_BINDING_CLOSE_EVIDENCE_MISSING\n' >&2
+  exit 1
+fi
+if [[ "$M55_R8_BINDING_CLOSE_SOURCE_IDENTITY" != 'GREEN' \
+   || "$M55_R8_BINDING_CLOSE_PREFLIGHT" != 'GREEN' \
+   || "$M55_R8_BINDING_CLOSE_PRODUCTION_IDENTITY_EXACT" != 'true' \
+   || "$M55_R8_BINDING_CLOSE_SUPABASE_URL_EXACT" != 'true' \
+   || "$M55_R8_BINDING_CLOSE_CREDENTIAL_EXACT" != 'true' \
+   || "$M55_R8_BINDING_CLOSE_EXIT_CODE" != '0' \
+   || "$M55_R8_BINDING_CLOSE_CREDENTIAL_KIND" != 'LEGACY_SERVICE_ROLE' ]]; then
+  printf 'HOLD_BINDING_CLOSE_RESULT_NOT_GREEN\n' >&2
+  exit 1
+fi
+if [[ "$M55_R8_BINDING_CLOSE_DEPLOYMENT_ID" != 'dpl_6qjkR9SVoPUki24ujDUFBABGtZru' \
+   || "$M55_R8_BINDING_CLOSE_COMMIT" != '11b086fc8d5466ea11435c746171b73de0515355' \
+   || "$M55_R8_BINDING_CLOSE_HOSTNAME" != 'm55-webv2-9nffj6uae-m55-official.vercel.app' \
+   || "$M55_R8_BINDING_CLOSE_CANONICAL_ALIAS" != 'm-55.jp' \
+   || "$M55_R8_BINDING_CLOSE_VERCEL_TEAM" != 'm55-official' \
+   || "$M55_R8_BINDING_CLOSE_VERCEL_PROJECT" != 'm55-webv2' \
+   || "$M55_R8_BINDING_CLOSE_VERCEL_PROJECT_ID" != 'prj_xV9X6WGhIkBoowsrak8qQPJVJJbX' \
+   || "$M55_R8_BINDING_CLOSE_ENVIRONMENT" != 'production' \
+   || "$M55_R8_BINDING_CLOSE_BRANCH" != 'main' \
+   || "$M55_R8_BINDING_CLOSE_SUPABASE_REF" != 'hsdxixvoijuujhpyxgdo' \
+   || "$M55_R8_BINDING_CLOSE_PROVENANCE" != 'HUMAN_TERMINAL_ACTUAL_EXECUTION_GPT_SCREENSHOT_GITHUB_VERCEL_IDENTITY' ]]; then
+  printf 'HOLD_BINDING_CLOSE_EVIDENCE_MISMATCH\n' >&2
+  exit 1
+fi
+printf 'HISTORICAL_BINDING_CLOSE_CONSUMED\n'
+# Execute # BEGIN M55_R8_HUMAN_FRESH_EXECUTION_SIGNING_PROCEDURE_V1 block before this gate (proof capture, then independent confirmation, then signing issuance).
+# Fresh execution evidence route: scripts/production/m55_r8_runtime_binding_proof.ts
+# Human Ed25519 approval (domain m55-r8-fresh-execution-evidence-approval-v1) binds artifact SHA-256, proof times, metadata, and step GO.
+# This is independent Human approval — not Production server-issued signed proof.
+# Verifier launch: absolute pinned Node SHA + process.execPath match; env -i allowlist only; exact stdout success token (no partial match).
+# Trusted Node: path + SHA-256 must match an independent Human+GPT Node identity confirmation record for this wave.
+# Runtime checks below prove file/execPath self-consistency only; ad-hoc path+sha chosen only at gate time is not independent approval.
+if [[ -z "${M55_R8_TRUSTED_NODE_BIN:-}" || -z "${M55_R8_TRUSTED_NODE_SHA256:-}" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_NODE_BIN_UNTRUSTED\n' >&2
+  exit 1
+fi
+if [[ "${M55_R8_TRUSTED_NODE_BIN}" != /* || ! -f "${M55_R8_TRUSTED_NODE_BIN}" || ! -x "${M55_R8_TRUSTED_NODE_BIN}" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_NODE_BIN_UNTRUSTED\n' >&2
+  exit 1
+fi
+M55_R8_NODE_SHA_ACTUAL="$(/usr/bin/shasum -a 256 "${M55_R8_TRUSTED_NODE_BIN}" | /usr/bin/awk '{print $1}')"
+if [[ -z "$M55_R8_NODE_SHA_ACTUAL" || "$M55_R8_NODE_SHA_ACTUAL" != "${M55_R8_TRUSTED_NODE_SHA256}" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_NODE_BIN_MISMATCH\n' >&2
+  exit 1
+fi
+M55_R8_NODE_EXEC_PATH="$(/usr/bin/env -i "${M55_R8_TRUSTED_NODE_BIN}" -p 'process.execPath' 2>/dev/null || true)"
+if [[ -z "$M55_R8_NODE_EXEC_PATH" || "$M55_R8_NODE_EXEC_PATH" != "${M55_R8_TRUSTED_NODE_BIN}" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_NODE_EXEC_MISMATCH\n' >&2
+  exit 1
+fi
+if [[ -z "${M55_R8_FRESH_VERCEL_TEAM:-}" \
+   || -z "${M55_R8_FRESH_VERCEL_PROJECT:-}" \
+   || -z "${M55_R8_FRESH_VERCEL_PROJECT_ID:-}" \
+   || -z "${M55_R8_FRESH_VERCEL_TARGET:-}" \
+   || -z "${M55_R8_FRESH_DEPLOYMENT_ID:-}" \
+   || -z "${M55_R8_FRESH_COMMIT_SHA:-}" \
+   || -z "${M55_R8_FRESH_BRANCH:-}" \
+   || -z "${M55_R8_FRESH_DEPLOYMENT_HOSTNAME:-}" \
+   || -z "${M55_R8_FRESH_CANONICAL_PRODUCTION_ALIAS:-}" \
+   || -z "${M55_R8_FRESH_CANONICAL_ALIAS_BOUND:-}" \
+   || -z "${M55_R8_FRESH_SUPABASE_REF:-}" \
+   || -z "${M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH:-}" \
+   || -z "${M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH:-}" \
+   || -z "${M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH:-}" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISSING\n' >&2
+  exit 1
+fi
+if [[ ! -f "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" || ! -f "$M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH" || ! -f "$M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_ARTIFACT_UNREADABLE\n' >&2
+  exit 1
+fi
+FRESH_VERIFY_STDOUT="$(mktemp -t m55r8fv.out.XXXXXX)"
+FRESH_VERIFY_STDERR="$(mktemp -t m55r8fv.err.XXXXXX)"
+chmod 600 "$FRESH_VERIFY_STDOUT" "$FRESH_VERIFY_STDERR" 2>/dev/null || true
+_m55_r8_fresh_verify_cleanup() {
+  /bin/rm -f "$FRESH_VERIFY_STDOUT" "$FRESH_VERIFY_STDERR"
+}
+_m55_r8_fresh_verify_fail() {
+  local _combined
+  _combined="$(/bin/cat "$FRESH_VERIFY_STDERR" "$FRESH_VERIFY_STDOUT" 2>/dev/null || true)"
+  _m55_r8_fresh_verify_cleanup
+  if /usr/bin/printf '%s' "$_combined" | /usr/bin/grep -Eq 'HOLD_[A-Z0-9_]+'; then
+    /usr/bin/printf '%s\n' "$(/usr/bin/printf '%s' "$_combined" | /usr/bin/grep -Eo 'HOLD_[A-Z0-9_]+' | /usr/bin/tail -n 1)" >&2
+  else
+    printf 'HOLD_FRESH_EXECUTION_VERIFY_OUTPUT_MISMATCH\n' >&2
+  fi
+  exit 1
+}
+set +e
+/usr/bin/env -i \
+  "M55_R8_FRESH_VERCEL_TEAM=${M55_R8_FRESH_VERCEL_TEAM}" \
+  "M55_R8_FRESH_VERCEL_PROJECT=${M55_R8_FRESH_VERCEL_PROJECT}" \
+  "M55_R8_FRESH_VERCEL_PROJECT_ID=${M55_R8_FRESH_VERCEL_PROJECT_ID}" \
+  "M55_R8_FRESH_VERCEL_TARGET=${M55_R8_FRESH_VERCEL_TARGET}" \
+  "M55_R8_FRESH_DEPLOYMENT_ID=${M55_R8_FRESH_DEPLOYMENT_ID}" \
+  "M55_R8_FRESH_COMMIT_SHA=${M55_R8_FRESH_COMMIT_SHA}" \
+  "M55_R8_FRESH_BRANCH=${M55_R8_FRESH_BRANCH}" \
+  "M55_R8_FRESH_DEPLOYMENT_HOSTNAME=${M55_R8_FRESH_DEPLOYMENT_HOSTNAME}" \
+  "M55_R8_FRESH_CANONICAL_PRODUCTION_ALIAS=${M55_R8_FRESH_CANONICAL_PRODUCTION_ALIAS}" \
+  "M55_R8_FRESH_CANONICAL_ALIAS_BOUND=${M55_R8_FRESH_CANONICAL_ALIAS_BOUND}" \
+  "M55_R8_FRESH_SUPABASE_REF=${M55_R8_FRESH_SUPABASE_REF}" \
+  "${M55_R8_TRUSTED_NODE_BIN}" --input-type=module -e "$(/usr/bin/printf '%s' 'aW1wb3J0IHsgY3JlYXRlSGFzaCwgY3JlYXRlUHVibGljS2V5LCB2ZXJpZnkgfSBmcm9tICdub2RlOmNyeXB0byc7CmltcG9ydCB7IHJlYWRGaWxlU3luYyB9IGZyb20gJ25vZGU6ZnMnOwpjb25zdCBET01BSU49J201NS1yOC1mcmVzaC1leGVjdXRpb24tZXZpZGVuY2UtYXBwcm92YWwtdjEnOwpjb25zdCBTQ0hFTUE9J201NS5yOC5mcmVzaC1leGVjdXRpb24tZXZpZGVuY2UtYXBwcm92YWwudjEnOwpjb25zdCBNQVhfVFRMPTkwMDAwMDsKY29uc3QgTUFYX1BST09GX0FHRT04NjQwMDAwMDsKY29uc3QgTUFYX0NPTkZJUk1fVE9fSVNTVUU9MzAwMDAwOwpjb25zdCBISVNUT1JJQ0FMX0RQTD0nZHBsXzZxamtSOVNWb1BVa2kyNHVqRFVGQkFCR3RacnUnOwpjb25zdCBISVNUT1JJQ0FMX0NPTU1JVD0nMTFiMDg2ZmM4ZDU0NjZlYTExNDM1Yzc0NjE3MWI3M2RlMDUxNTM1NSc7CmNvbnN0IFBJTk5FRF9URUFNPSdtNTUtb2ZmaWNpYWwnOwpjb25zdCBQSU5ORURfUFJPSkVDVD0nbTU1LXdlYnYyJzsKY29uc3QgUElOTkVEX1BST0pFQ1RfSUQ9J3Byal94VjlYNldHaElrQm9vd3NyYWs4cVFQSlZKSmJYJzsKY29uc3QgUElOTkVEX0JSQU5DSD0nbWFpbic7CmNvbnN0IFBJTk5FRF9BTElBUz0nbS01NS5qcCc7CmNvbnN0IFBJTk5FRF9SRUY9J2hzZHhpeHZvaWp1dWpocHl4Z2RvJzsKY29uc3QgSE9TVF9SRT0vXm01NS13ZWJ2Mi1bYS16MC05XXs5fS1tNTUtb2ZmaWNpYWxcLnZlcmNlbFwuYXBwJC87CmNvbnN0IFRSVVNUPVt7aWQ6J201NS1wYWlyLXA1LWh1bWFuLWVkMjU1MTktdjEnLGI2NDonTUNvd0JRWURLMlZ3QXlFQUZSWUhQdS9hSTkzNWVqWmxGRlZKamcvTGU3UGlrK1BqODBtOUhZdDluWWc9JyxzaGE6J2VkMjY2Mjk4NzhiOGRiYTg1MmExZTdkNzRjYTFlZTA1ZjRkNmJiYTMyMDlhYTU3NDU0YmUxNDI5MGI4MzY3ZWUnfV07CmNvbnN0IEtFWVM9WydzY2hlbWEnLCdkb21haW4nLCd0cnVzdEtleUlkJywndHJ1c3RQdWJsaWNLZXlTcGtpU2hhMjU2JywncHJvb2ZBcnRpZmFjdFNoYTI1NicsJ3Byb29mRXhlY3V0ZWRBdE1zJywnaW5kZXBlbmRlbnRDb25maXJtZWRBdE1zJywnYXBwcm92YWxJc3N1ZWRBdE1zJywnYXBwcm92YWxFeHBpcmVzQXRNcycsJ3ZlcmNlbFRlYW0nLCd2ZXJjZWxQcm9qZWN0JywndmVyY2VsUHJvamVjdElkJywndmVyY2VsVGFyZ2V0JywnZGVwbG95bWVudElkJywnY29tbWl0U2hhJywnYnJhbmNoJywnZGVwbG95bWVudEhvc3RuYW1lJywnY2Fub25pY2FsUHJvZHVjdGlvbkFsaWFzJywnc3VwYWJhc2VQcm9qZWN0UmVmJywncHJvb2ZQcm9kdWN0aW9uSWRlbnRpdHlFeGFjdCcsJ3Byb29mU3VwYWJhc2VVcmxFeGFjdCcsJ3Byb29mQ3JlZGVudGlhbEV4YWN0JywncHJvZHVjdGlvblN0ZXBHbyddOwpjb25zdCBmYWlsPShtKT0+e2NvbnNvbGUuZXJyb3IobSk7cHJvY2Vzcy5leGl0KDEpO307CmNvbnN0IGxvYWRLZXk9KGI2NCxzaGEpPT57Y29uc3QgZGVyPUJ1ZmZlci5mcm9tKGI2NCwnYmFzZTY0Jyk7aWYoY3JlYXRlSGFzaCgnc2hhMjU2JykudXBkYXRlKGRlcikuZGlnZXN0KCdoZXgnKSE9PXNoYSlmYWlsKCdIT0xEX0ZSRVNIX0VYRUNVVElPTl9FVklERU5DRV9NSVNNQVRDSCcpO2NvbnN0IGtleT1jcmVhdGVQdWJsaWNLZXkoe2tleTpkZXIsdHlwZTonc3BraScsZm9ybWF0OidkZXInfSk7aWYoa2V5LmFzeW1tZXRyaWNLZXlUeXBlIT09J2VkMjU1MTknKWZhaWwoJ0hPTERfRlJFU0hfRVhFQ1VUSU9OX0VWSURFTkNFX01JU01BVENIJyk7cmV0dXJuIGtleTt9Owpjb25zdCBjYW5vbmljYWw9KG9iaik9PntpZighb2JqfHx0eXBlb2Ygb2JqIT09J29iamVjdCd8fEFycmF5LmlzQXJyYXkob2JqKSlmYWlsKCdIT0xEX0ZSRVNIX0VYRUNVVElPTl9SRVNVTFRfTk9UX0dSRUVOJyk7Y29uc3Qgc2Vlbj1uZXcgU2V0KE9iamVjdC5rZXlzKG9iaikpO2Zvcihjb25zdCBrIG9mIEtFWVMpe2lmKCFzZWVuLmhhcyhrKSlmYWlsKCdIT0xEX0ZSRVNIX0VYRUNVVElPTl9SRVNVTFRfTk9UX0dSRUVOJyk7c2Vlbi5kZWxldGUoayk7fWlmKHNlZW4uc2l6ZSlmYWlsKCdIT0xEX0ZSRVNIX0VYRUNVVElPTl9SRVNVTFRfTk9UX0dSRUVOJyk7Y29uc3Qgb3JkZXJlZD17fTtmb3IoY29uc3QgayBvZiBLRVlTKW9yZGVyZWRba109b2JqW2tdO3JldHVybiBKU09OLnN0cmluZ2lmeShvcmRlcmVkKTt9Owpjb25zdCBpbnQ9KHYpPT50eXBlb2Ygdj09PSdudW1iZXInJiZOdW1iZXIuaXNTYWZlSW50ZWdlcih2KTsKY29uc3Qgc2lnT2s9KHYpPT50eXBlb2Ygdj09PSdzdHJpbmcnJiYvXltBLVphLXowLTlfLV17ODZ9JC8udGVzdCh2KSYmQnVmZmVyLmZyb20odiwnYmFzZTY0dXJsJykubGVuZ3RoPT09NjQ7CmNvbnN0IF9jbGk9cHJvY2Vzcy5hcmd2LmluY2x1ZGVzKCctLScpP3Byb2Nlc3MuYXJndi5zbGljZShwcm9jZXNzLmFyZ3YuaW5kZXhPZignLS0nKSsxKTpwcm9jZXNzLmFyZ3Yuc2xpY2UoMSk7CmNvbnN0IFthcnRpZmFjdFBhdGgsYXBwcm92YWxQYXRoLHNpZ1BhdGgsc3RlcEdvXT1fY2xpOwpjb25zdCBlbnY9KGspPT5wcm9jZXNzLmVudltrXT8/Jyc7CmlmKCFhcnRpZmFjdFBhdGh8fCFhcHByb3ZhbFBhdGh8fCFzaWdQYXRofHwhc3RlcEdvKWZhaWwoJ0hPTERfRlJFU0hfRVhFQ1VUSU9OX0VWSURFTkNFX01JU1NJTkcnKTsKY29uc3QgYXJ0aWZhY3Q9cmVhZEZpbGVTeW5jKGFydGlmYWN0UGF0aCk7CmlmKGFydGlmYWN0Lmxlbmd0aDwxfHxhcnRpZmFjdC5sZW5ndGg+MjA0OClmYWlsKCdIT0xEX0ZSRVNIX0VYRUNVVElPTl9FVklERU5DRV9BUlRJRkFDVF9VTlJFQURBQkxFJyk7CmNvbnN0IGFydGlmYWN0U2hhPWNyZWF0ZUhhc2goJ3NoYTI1NicpLnVwZGF0ZShhcnRpZmFjdCkuZGlnZXN0KCdoZXgnKTsKbGV0IHByb29mO3RyeXtwcm9vZj1KU09OLnBhcnNlKGFydGlmYWN0LnRvU3RyaW5nKCd1dGY4JykudHJpbSgpKTt9Y2F0Y2h7ZmFpbCgnSE9MRF9GUkVTSF9FWEVDVVRJT05fUkVTVUxUX05PVF9HUkVFTicpO30KY29uc3QgcHJvb2ZSYXc9SlNPTi5zdHJpbmdpZnkoe2RlcGxveW1lbnQ6cHJvb2YuZGVwbG95bWVudCxjb21taXQ6cHJvb2YuY29tbWl0LHByb2R1Y3Rpb25JZGVudGl0eUV4YWN0OnRydWUsc3VwYWJhc2VVcmxFeGFjdDp0cnVlLGNyZWRlbnRpYWxFeGFjdDp0cnVlfSk7CmlmKGFydGlmYWN0LnRvU3RyaW5nKCd1dGY4JykudHJpbSgpIT09cHJvb2ZSYXd8fHByb29mLnByb2R1Y3Rpb25JZGVudGl0eUV4YWN0IT09dHJ1ZXx8cHJvb2Yuc3VwYWJhc2VVcmxFeGFjdCE9PXRydWV8fHByb29mLmNyZWRlbnRpYWxFeGFjdCE9PXRydWUpZmFpbCgnSE9MRF9GUkVTSF9FWEVDVVRJT05fUkVTVUxUX05PVF9HUkVFTicpOwpjb25zdCBhcHByb3ZhbFJhdz1yZWFkRmlsZVN5bmMoYXBwcm92YWxQYXRoLCd1dGY4JykudHJpbSgpOwpsZXQgYXBwcm92YWxPYmo7dHJ5e2FwcHJvdmFsT2JqPUpTT04ucGFyc2UoYXBwcm92YWxSYXcpO31jYXRjaHtmYWlsKCdIT0xEX0ZSRVNIX0VYRUNVVElPTl9SRVNVTFRfTk9UX0dSRUVOJyk7fQppZihjYW5vbmljYWwoYXBwcm92YWxPYmopIT09YXBwcm92YWxSYXcpZmFpbCgnSE9MRF9GUkVTSF9FWEVDVVRJT05fUkVTVUxUX05PVF9HUkVFTicpOwpjb25zdCBzaWdSYXc9cmVhZEZpbGVTeW5jKHNpZ1BhdGgsJ3V0ZjgnKS50cmltKCk7CmlmKCFzaWdPayhzaWdSYXcpKWZhaWwoJ0hPTERfRlJFU0hfRVhFQ1VUSU9OX1NJR05BVFVSRV9JTlZBTElEJyk7CmNvbnN0IGFuY2hvcj1UUlVTVC5maW5kKChyb3cpPT5yb3cuaWQ9PT1hcHByb3ZhbE9iai50cnVzdEtleUlkJiZyb3cuc2hhPT09YXBwcm92YWxPYmoudHJ1c3RQdWJsaWNLZXlTcGtpU2hhMjU2KTsKaWYoIWFuY2hvcilmYWlsKCdIT0xEX0ZSRVNIX0VYRUNVVElPTl9TSUdOQVRVUkVfSU5WQUxJRCcpOwpjb25zdCBrZXk9bG9hZEtleShhbmNob3IuYjY0LGFuY2hvci5zaGEpOwpjb25zdCBtZXNzYWdlPUJ1ZmZlci5mcm9tKEpTT04uc3RyaW5naWZ5KFtET01BSU4sSlNPTi5wYXJzZShjYW5vbmljYWwoYXBwcm92YWxPYmopKV0pKTsKaWYoIXZlcmlmeShudWxsLG1lc3NhZ2Usa2V5LEJ1ZmZlci5mcm9tKHNpZ1JhdywnYmFzZTY0dXJsJykpKWZhaWwoJ0hPTERfRlJFU0hfRVhFQ1VUSU9OX1NJR05BVFVSRV9JTlZBTElEJyk7CmNvbnN0IG5vdz1EYXRlLm5vdygpOwpjb25zdCB7cHJvb2ZFeGVjdXRlZEF0TXMsaW5kZXBlbmRlbnRDb25maXJtZWRBdE1zLGFwcHJvdmFsSXNzdWVkQXRNcyxhcHByb3ZhbEV4cGlyZXNBdE1zfT1hcHByb3ZhbE9iajsKaWYoIWludChwcm9vZkV4ZWN1dGVkQXRNcyl8fCFpbnQoaW5kZXBlbmRlbnRDb25maXJtZWRBdE1zKXx8IWludChhcHByb3ZhbElzc3VlZEF0TXMpfHwhaW50KGFwcHJvdmFsRXhwaXJlc0F0TXMpKWZhaWwoJ0hPTERfRlJFU0hfRVhFQ1VUSU9OX0VWSURFTkNFX1NUQUxFJyk7CmlmKGFwcHJvdmFsRXhwaXJlc0F0TXMtYXBwcm92YWxJc3N1ZWRBdE1zPk1BWF9UVEx8fGFwcHJvdmFsRXhwaXJlc0F0TXMtYXBwcm92YWxJc3N1ZWRBdE1zPD0wKWZhaWwoJ0hPTERfRlJFU0hfRVhFQ1VUSU9OX0VWSURFTkNFX1NUQUxFJyk7CmlmKGFwcHJvdmFsSXNzdWVkQXRNcy1pbmRlcGVuZGVudENvbmZpcm1lZEF0TXM+TUFYX0NPTkZJUk1fVE9fSVNTVUUpZmFpbCgnSE9MRF9GUkVTSF9FWEVDVVRJT05fRVZJREVOQ0VfU1RBTEUnKTsKaWYocHJvb2ZFeGVjdXRlZEF0TXM+bm93fHxpbmRlcGVuZGVudENvbmZpcm1lZEF0TXM8cHJvb2ZFeGVjdXRlZEF0TXN8fGFwcHJvdmFsSXNzdWVkQXRNczxpbmRlcGVuZGVudENvbmZpcm1lZEF0TXN8fGFwcHJvdmFsRXhwaXJlc0F0TXM8PWFwcHJvdmFsSXNzdWVkQXRNcylmYWlsKCdIT0xEX0ZSRVNIX0VYRUNVVElPTl9FVklERU5DRV9TVEFMRScpOwppZihub3c8YXBwcm92YWxJc3N1ZWRBdE1zfHxub3c+PWFwcHJvdmFsRXhwaXJlc0F0TXN8fG5vdy1wcm9vZkV4ZWN1dGVkQXRNcz5NQVhfUFJPT0ZfQUdFKWZhaWwoJ0hPTERfRlJFU0hfRVhFQ1VUSU9OX0VWSURFTkNFX1NUQUxFJyk7CmlmKGFwcHJvdmFsT2JqLnNjaGVtYSE9PVNDSEVNQXx8YXBwcm92YWxPYmouZG9tYWluIT09RE9NQUlOKWZhaWwoJ0hPTERfRlJFU0hfRVhFQ1VUSU9OX0VWSURFTkNFX01JU01BVENIJyk7CmlmKGFwcHJvdmFsT2JqLnByb29mQXJ0aWZhY3RTaGEyNTYhPT1hcnRpZmFjdFNoYSlmYWlsKCdIT0xEX0ZSRVNIX0VYRUNVVElPTl9FVklERU5DRV9NSVNNQVRDSCcpOwppZihhcHByb3ZhbE9iai5wcm9kdWN0aW9uU3RlcEdvIT09c3RlcEdvKWZhaWwoJ0hPTERfRlJFU0hfRVhFQ1VUSU9OX0VWSURFTkNFX01JU01BVENIJyk7CmlmKGFwcHJvdmFsT2JqLmRlcGxveW1lbnRJZCE9PXByb29mLmRlcGxveW1lbnR8fGFwcHJvdmFsT2JqLmNvbW1pdFNoYSE9PXByb29mLmNvbW1pdClmYWlsKCdIT0xEX0ZSRVNIX0VYRUNVVElPTl9FVklERU5DRV9NSVNNQVRDSCcpOwppZihhcHByb3ZhbE9iai5kZXBsb3ltZW50SWQ9PT1ISVNUT1JJQ0FMX0RQTCYmYXBwcm92YWxPYmouY29tbWl0U2hhPT09SElTVE9SSUNBTF9DT01NSVQpZmFpbCgnSE9MRF9ISVNUT1JJQ0FMX0NMT1NFX1JFVVNFRF9BU19GUkVTSF9FWEVDVVRJT04nKTsKaWYoZW52KCdNNTVfUjhfRlJFU0hfVkVSQ0VMX1RFQU0nKSE9PVBJTk5FRF9URUFNfHxlbnYoJ001NV9SOF9GUkVTSF9WRVJDRUxfUFJPSkVDVCcpIT09UElOTkVEX1BST0pFQ1R8fGVudignTTU1X1I4X0ZSRVNIX1ZFUkNFTF9QUk9KRUNUX0lEJykhPT1QSU5ORURfUFJPSkVDVF9JRHx8ZW52KCdNNTVfUjhfRlJFU0hfVkVSQ0VMX1RBUkdFVCcpIT09J3Byb2R1Y3Rpb24nfHxlbnYoJ001NV9SOF9GUkVTSF9CUkFOQ0gnKSE9PVBJTk5FRF9CUkFOQ0h8fGVudignTTU1X1I4X0ZSRVNIX0NBTk9OSUNBTF9QUk9EVUNUSU9OX0FMSUFTJykhPT1QSU5ORURfQUxJQVN8fGVudignTTU1X1I4X0ZSRVNIX0NBTk9OSUNBTF9BTElBU19CT1VORCcpIT09J3RydWUnfHxlbnYoJ001NV9SOF9GUkVTSF9TVVBBQkFTRV9SRUYnKSE9PVBJTk5FRF9SRUYpZmFpbCgnSE9MRF9GUkVTSF9FWEVDVVRJT05fRVZJREVOQ0VfTUlTTUFUQ0gnKTsKaWYoZW52KCdNNTVfUjhfRlJFU0hfREVQTE9ZTUVOVF9JRCcpIT09YXBwcm92YWxPYmouZGVwbG95bWVudElkfHxlbnYoJ001NV9SOF9GUkVTSF9DT01NSVRfU0hBJykhPT1hcHByb3ZhbE9iai5jb21taXRTaGF8fGVudignTTU1X1I4X0ZSRVNIX0RFUExPWU1FTlRfSE9TVE5BTUUnKSE9PWFwcHJvdmFsT2JqLmRlcGxveW1lbnRIb3N0bmFtZXx8YXBwcm92YWxPYmoudmVyY2VsVGVhbSE9PVBJTk5FRF9URUFNfHxhcHByb3ZhbE9iai52ZXJjZWxQcm9qZWN0IT09UElOTkVEX1BST0pFQ1R8fGFwcHJvdmFsT2JqLnZlcmNlbFByb2plY3RJZCE9PVBJTk5FRF9QUk9KRUNUX0lEfHxhcHByb3ZhbE9iai52ZXJjZWxUYXJnZXQhPT0ncHJvZHVjdGlvbid8fGFwcHJvdmFsT2JqLmJyYW5jaCE9PVBJTk5FRF9CUkFOQ0h8fGFwcHJvdmFsT2JqLmNhbm9uaWNhbFByb2R1Y3Rpb25BbGlhcyE9PVBJTk5FRF9BTElBU3x8YXBwcm92YWxPYmouc3VwYWJhc2VQcm9qZWN0UmVmIT09UElOTkVEX1JFRilmYWlsKCdIT0xEX0ZSRVNIX0VYRUNVVElPTl9FVklERU5DRV9NSVNNQVRDSCcpOwppZighL15kcGxfW2EtekEtWjAtOV17OCw2NH0kLy50ZXN0KGFwcHJvdmFsT2JqLmRlcGxveW1lbnRJZCl8fCEvXlthLWYwLTldezQwfSQvLnRlc3QoYXBwcm92YWxPYmouY29tbWl0U2hhKXx8IUhPU1RfUkUudGVzdChhcHByb3ZhbE9iai5kZXBsb3ltZW50SG9zdG5hbWUpKWZhaWwoJ0hPTERfRlJFU0hfRVhFQ1VUSU9OX0VWSURFTkNFX01JU01BVENIJyk7CmlmKGFwcHJvdmFsT2JqLnByb29mUHJvZHVjdGlvbklkZW50aXR5RXhhY3QhPT10cnVlfHxhcHByb3ZhbE9iai5wcm9vZlN1cGFiYXNlVXJsRXhhY3QhPT10cnVlfHxhcHByb3ZhbE9iai5wcm9vZkNyZWRlbnRpYWxFeGFjdCE9PXRydWUpZmFpbCgnSE9MRF9GUkVTSF9FWEVDVVRJT05fUkVTVUxUX05PVF9HUkVFTicpOwpjb25zb2xlLmxvZygnRlJFU0hfRVhFQ1VUSU9OX0VWSURFTkNFX1ZFUklGSUVEJyk7' | /usr/bin/base64 -d)" -- \
+  "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" \
+  "$M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH" \
+  "$M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH" \
+  'STEP_3_P2_APPLY' >"$FRESH_VERIFY_STDOUT" 2>"$FRESH_VERIFY_STDERR"
+FRESH_VERIFY_RC=$?
+set -e
+FRESH_VERIFY_STDERR_BYTES="$(/usr/bin/wc -c <"$FRESH_VERIFY_STDERR" | /usr/bin/tr -d '[:space:]')"
+if [[ $FRESH_VERIFY_RC -ne 0 ]]; then
+  _m55_r8_fresh_verify_fail
+fi
+if [[ -z "$FRESH_VERIFY_STDERR_BYTES" || "$FRESH_VERIFY_STDERR_BYTES" -ne 0 ]]; then
+  _m55_r8_fresh_verify_fail
+fi
+if ! /usr/bin/printf '%s' $'FRESH_EXECUTION_EVIDENCE_VERIFIED\n' | /usr/bin/cmp -s - "$FRESH_VERIFY_STDOUT"; then
+  _m55_r8_fresh_verify_fail
+fi
+_m55_r8_fresh_verify_cleanup
+printf 'FRESH_EXECUTION_EVIDENCE_ACCEPTED\n'
+if [[ -z "${M55_R8_PROVIDER_PRODUCTION_STEP_GO:-}" \
+   || "$M55_R8_PROVIDER_PRODUCTION_STEP_GO" != 'STEP_3_P2_APPLY' ]]; then
+  printf 'HOLD_PRODUCTION_STEP_GO_MISSING\n' >&2
+  exit 1
+fi
+# Historical close consumption is not Production preapply or apply approval.
+printf 'PRODUCTION_BINDING_GATE_READY\n'
+SQL_BASE="$(git rev-parse --show-toplevel)/scripts/sql/production/r8"
+PSQL_BIN="/opt/homebrew/opt/libpq/bin/psql"
+unset PGHOST PGPORT PGUSER PGPASSWORD PGDATABASE PGSSLMODE PGSSLROOTCERT PGPASSFILE
+unset M55_R8_CONNECTION_SYNTAX_PROBE M55_R8_TEST_HARNESS M55_R8_PASSFILE M55_R8_PASSFILE_OWNED M55_R8_CA_FILE M55_R8_PSQL_CONN_ARGS M55_R8_PGOPTIONS
+umask 077
+source "$SQL_BASE/m55_r8_prod_execution_connection_acquire_v1.sh"
+if ! m55_r8_prod_reject_inherited_connection_state; then
+  exit 6
+fi
+LOG_FILE="$(mktemp -t m55_r8_step.XXXXXX)" || { printf 'HOLD_LOG_MKTEMP_FAILED\n' >&2; exit 8; }
+chmod 600 "$LOG_FILE" || true
+cleanup_step() {
+  m55_r8_prod_finalize_step_cleanup || true
+  rm -f -- "$LOG_FILE"
+}
+trap cleanup_step EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM HUP
+# KEY: copy from Mac Passwords, then Enter when prompted.
+if ! m55_r8_prod_acquire_pg_connection apply m55_r8_provider_p2_apply; then
+  printf 'HOLD_CREDENTIAL_ACQUISITION_FAILED\n' >&2
+  exit 5
+fi
+set +e
+set -o pipefail
+if [[ -n "${M55_R8_PGOPTIONS:-}" ]]; then
+  env -i PATH="/opt/homebrew/opt/libpq/bin:/usr/bin:/bin" \
+    PGPASSFILE="$M55_R8_PASSFILE" \
+    PGSSLROOTCERT="$M55_R8_CA_FILE" \
+    PGOPTIONS="$M55_R8_PGOPTIONS" \
+    "$PSQL_BIN" -X -w -v ON_ERROR_STOP=1 --pset=pager=off \
+    "$M55_R8_PSQL_CONN_ARGS" -v m55_r8_provider_binding_gate=RESOLVED -v m55_r8_provider_binding_evidence_ref="$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" -v m55_r8_provider_target_ref=hsdxixvoijuujhpyxgdo -v m55_r8_provider_apply_go=P2 \
+    -f "$SQL_BASE/m55_r8_prod_provider_p2_apply_v1.sql" \
+    2>&1 | tee "$LOG_FILE"
+else
+  env -i PATH="/opt/homebrew/opt/libpq/bin:/usr/bin:/bin" \
+    PGPASSFILE="$M55_R8_PASSFILE" \
+    PGSSLROOTCERT="$M55_R8_CA_FILE" \
+    "$PSQL_BIN" -X -w -v ON_ERROR_STOP=1 --pset=pager=off \
+    "$M55_R8_PSQL_CONN_ARGS" -v m55_r8_provider_binding_gate=RESOLVED -v m55_r8_provider_binding_evidence_ref="$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" -v m55_r8_provider_target_ref=hsdxixvoijuujhpyxgdo -v m55_r8_provider_apply_go=P2 \
+    -f "$SQL_BASE/m55_r8_prod_provider_p2_apply_v1.sql" \
+    2>&1 | tee "$LOG_FILE"
+fi
+_m55_r8_pipestatus=("${PIPESTATUS[@]}")
+PSQL_EXIT="${_m55_r8_pipestatus[0]:-99}"
+TEE_EXIT="${_m55_r8_pipestatus[1]:-99}"
+set -e
+if [[ "$PSQL_EXIT" -ne 0 || "$TEE_EXIT" -ne 0 ]]; then
+  m55_r8_prod_preserve_step_evidence "$LOG_FILE" "STOP_PSQL_TEE psql=$PSQL_EXIT tee=$TEE_EXIT" || true
+  printf 'STOP_PSQL_TEE psql=%s tee=%s\n' "$PSQL_EXIT" "$TEE_EXIT" >&2
+  exit 7
+fi
+if ! grep -E '^COMMIT$' "$LOG_FILE" >/dev/null; then
+  m55_r8_prod_preserve_step_evidence "$LOG_FILE" "HOLD_NO_DEFINITIVE_COMMIT_ACK" || true
+  printf 'HOLD_NO_DEFINITIVE_COMMIT_ACK\n' >&2
+  exit 3
+fi
+
+m55_r8_prod_finalize_step_cleanup || exit 9
+#
+# Step 4 (readonly AFTER_P2):
+cd "$(git rev-parse --show-toplevel)" || exit 1
+if ! shasum -a 256 -c scripts/sql/production/r8/m55_r8_prod_provider_p1_p2_sql_sha256_v1.txt; then
+  printf 'HOLD_SHA256_MISMATCH\n' >&2
+  exit 1
+fi
+ACQUIRE_SHA_EXPECTED='aaa1bc2b65faae664ad246c8fb1d62c00066c8e6dafbfa25a190d0fbf3a829e6'
+ACQUIRE_SHA_ACTUAL="$(shasum -a 256 scripts/sql/production/r8/m55_r8_prod_execution_connection_acquire_v1.sh | awk '{print $1}')"
+if [[ -z "$ACQUIRE_SHA_ACTUAL" || "$ACQUIRE_SHA_ACTUAL" != "$ACQUIRE_SHA_EXPECTED" ]]; then
+  printf 'HOLD_ACQUIRE_SCRIPT_SHA256_MISMATCH\n' >&2
+  exit 1
+fi
+if [[ -z "${M55_R8_PROVIDER_BINDING_EVIDENCE_REF:-}" ]]; then
+  printf 'HOLD_BINDING_EVIDENCE_REF_UNSET\n' >&2
+  exit 1
+fi
+if [[ "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == *'<'* || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == *'>'* \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == '<BINDING_CLOSE_EVIDENCE_ID>' \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == '<INDEPENDENT_BINDING_CLOSE_EVIDENCE_ID>' ]]; then
+  printf 'HOLD_BINDING_EVIDENCE_PLACEHOLDER_UNSUBSTITUTED\n' >&2
+  exit 1
+fi
+if [[ "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == 'RESOLVED' \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == 'UNKNOWN' \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == 'YES' \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == 'TRUE' \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == '1' \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" == LOCAL_* \
+   || ${#M55_R8_PROVIDER_BINDING_EVIDENCE_REF} -lt 16 \
+   || "$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" != 'M55_R8_BINDING_CLOSE_dpl_6qjkR9SVoPUki24ujDUFBABGtZru' ]]; then
+  printf 'HOLD_BINDING_EVIDENCE_REF_NOT_INDEPENDENT_CITATION\n' >&2
+  exit 1
+fi
+# Historical close remains pinned to the collected deployment. It is not current Production proof.
+if [[ -z "${M55_R8_BINDING_CLOSE_DEPLOYMENT_ID:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_COMMIT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_HOSTNAME:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_CANONICAL_ALIAS:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_VERCEL_TEAM:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_VERCEL_PROJECT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_VERCEL_PROJECT_ID:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_ENVIRONMENT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_BRANCH:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_SUPABASE_REF:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_SOURCE_IDENTITY:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_PREFLIGHT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_PRODUCTION_IDENTITY_EXACT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_SUPABASE_URL_EXACT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_CREDENTIAL_EXACT:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_EXIT_CODE:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_CREDENTIAL_KIND:-}" \
+   || -z "${M55_R8_BINDING_CLOSE_PROVENANCE:-}" ]]; then
+  printf 'HOLD_BINDING_CLOSE_EVIDENCE_MISSING\n' >&2
+  exit 1
+fi
+if [[ "$M55_R8_BINDING_CLOSE_SOURCE_IDENTITY" != 'GREEN' \
+   || "$M55_R8_BINDING_CLOSE_PREFLIGHT" != 'GREEN' \
+   || "$M55_R8_BINDING_CLOSE_PRODUCTION_IDENTITY_EXACT" != 'true' \
+   || "$M55_R8_BINDING_CLOSE_SUPABASE_URL_EXACT" != 'true' \
+   || "$M55_R8_BINDING_CLOSE_CREDENTIAL_EXACT" != 'true' \
+   || "$M55_R8_BINDING_CLOSE_EXIT_CODE" != '0' \
+   || "$M55_R8_BINDING_CLOSE_CREDENTIAL_KIND" != 'LEGACY_SERVICE_ROLE' ]]; then
+  printf 'HOLD_BINDING_CLOSE_RESULT_NOT_GREEN\n' >&2
+  exit 1
+fi
+if [[ "$M55_R8_BINDING_CLOSE_DEPLOYMENT_ID" != 'dpl_6qjkR9SVoPUki24ujDUFBABGtZru' \
+   || "$M55_R8_BINDING_CLOSE_COMMIT" != '11b086fc8d5466ea11435c746171b73de0515355' \
+   || "$M55_R8_BINDING_CLOSE_HOSTNAME" != 'm55-webv2-9nffj6uae-m55-official.vercel.app' \
+   || "$M55_R8_BINDING_CLOSE_CANONICAL_ALIAS" != 'm-55.jp' \
+   || "$M55_R8_BINDING_CLOSE_VERCEL_TEAM" != 'm55-official' \
+   || "$M55_R8_BINDING_CLOSE_VERCEL_PROJECT" != 'm55-webv2' \
+   || "$M55_R8_BINDING_CLOSE_VERCEL_PROJECT_ID" != 'prj_xV9X6WGhIkBoowsrak8qQPJVJJbX' \
+   || "$M55_R8_BINDING_CLOSE_ENVIRONMENT" != 'production' \
+   || "$M55_R8_BINDING_CLOSE_BRANCH" != 'main' \
+   || "$M55_R8_BINDING_CLOSE_SUPABASE_REF" != 'hsdxixvoijuujhpyxgdo' \
+   || "$M55_R8_BINDING_CLOSE_PROVENANCE" != 'HUMAN_TERMINAL_ACTUAL_EXECUTION_GPT_SCREENSHOT_GITHUB_VERCEL_IDENTITY' ]]; then
+  printf 'HOLD_BINDING_CLOSE_EVIDENCE_MISMATCH\n' >&2
+  exit 1
+fi
+printf 'HISTORICAL_BINDING_CLOSE_CONSUMED\n'
+# Execute # BEGIN M55_R8_HUMAN_FRESH_EXECUTION_SIGNING_PROCEDURE_V1 block before this gate (proof capture, then independent confirmation, then signing issuance).
+# Fresh execution evidence route: scripts/production/m55_r8_runtime_binding_proof.ts
+# Human Ed25519 approval (domain m55-r8-fresh-execution-evidence-approval-v1) binds artifact SHA-256, proof times, metadata, and step GO.
+# This is independent Human approval — not Production server-issued signed proof.
+# Verifier launch: absolute pinned Node SHA + process.execPath match; env -i allowlist only; exact stdout success token (no partial match).
+# Trusted Node: path + SHA-256 must match an independent Human+GPT Node identity confirmation record for this wave.
+# Runtime checks below prove file/execPath self-consistency only; ad-hoc path+sha chosen only at gate time is not independent approval.
+if [[ -z "${M55_R8_TRUSTED_NODE_BIN:-}" || -z "${M55_R8_TRUSTED_NODE_SHA256:-}" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_NODE_BIN_UNTRUSTED\n' >&2
+  exit 1
+fi
+if [[ "${M55_R8_TRUSTED_NODE_BIN}" != /* || ! -f "${M55_R8_TRUSTED_NODE_BIN}" || ! -x "${M55_R8_TRUSTED_NODE_BIN}" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_NODE_BIN_UNTRUSTED\n' >&2
+  exit 1
+fi
+M55_R8_NODE_SHA_ACTUAL="$(/usr/bin/shasum -a 256 "${M55_R8_TRUSTED_NODE_BIN}" | /usr/bin/awk '{print $1}')"
+if [[ -z "$M55_R8_NODE_SHA_ACTUAL" || "$M55_R8_NODE_SHA_ACTUAL" != "${M55_R8_TRUSTED_NODE_SHA256}" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_NODE_BIN_MISMATCH\n' >&2
+  exit 1
+fi
+M55_R8_NODE_EXEC_PATH="$(/usr/bin/env -i "${M55_R8_TRUSTED_NODE_BIN}" -p 'process.execPath' 2>/dev/null || true)"
+if [[ -z "$M55_R8_NODE_EXEC_PATH" || "$M55_R8_NODE_EXEC_PATH" != "${M55_R8_TRUSTED_NODE_BIN}" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_NODE_EXEC_MISMATCH\n' >&2
+  exit 1
+fi
+if [[ -z "${M55_R8_FRESH_VERCEL_TEAM:-}" \
+   || -z "${M55_R8_FRESH_VERCEL_PROJECT:-}" \
+   || -z "${M55_R8_FRESH_VERCEL_PROJECT_ID:-}" \
+   || -z "${M55_R8_FRESH_VERCEL_TARGET:-}" \
+   || -z "${M55_R8_FRESH_DEPLOYMENT_ID:-}" \
+   || -z "${M55_R8_FRESH_COMMIT_SHA:-}" \
+   || -z "${M55_R8_FRESH_BRANCH:-}" \
+   || -z "${M55_R8_FRESH_DEPLOYMENT_HOSTNAME:-}" \
+   || -z "${M55_R8_FRESH_CANONICAL_PRODUCTION_ALIAS:-}" \
+   || -z "${M55_R8_FRESH_CANONICAL_ALIAS_BOUND:-}" \
+   || -z "${M55_R8_FRESH_SUPABASE_REF:-}" \
+   || -z "${M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH:-}" \
+   || -z "${M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH:-}" \
+   || -z "${M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH:-}" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_MISSING\n' >&2
+  exit 1
+fi
+if [[ ! -f "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" || ! -f "$M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH" || ! -f "$M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH" ]]; then
+  printf 'HOLD_FRESH_EXECUTION_EVIDENCE_ARTIFACT_UNREADABLE\n' >&2
+  exit 1
+fi
+FRESH_VERIFY_STDOUT="$(mktemp -t m55r8fv.out.XXXXXX)"
+FRESH_VERIFY_STDERR="$(mktemp -t m55r8fv.err.XXXXXX)"
+chmod 600 "$FRESH_VERIFY_STDOUT" "$FRESH_VERIFY_STDERR" 2>/dev/null || true
+_m55_r8_fresh_verify_cleanup() {
+  /bin/rm -f "$FRESH_VERIFY_STDOUT" "$FRESH_VERIFY_STDERR"
+}
+_m55_r8_fresh_verify_fail() {
+  local _combined
+  _combined="$(/bin/cat "$FRESH_VERIFY_STDERR" "$FRESH_VERIFY_STDOUT" 2>/dev/null || true)"
+  _m55_r8_fresh_verify_cleanup
+  if /usr/bin/printf '%s' "$_combined" | /usr/bin/grep -Eq 'HOLD_[A-Z0-9_]+'; then
+    /usr/bin/printf '%s\n' "$(/usr/bin/printf '%s' "$_combined" | /usr/bin/grep -Eo 'HOLD_[A-Z0-9_]+' | /usr/bin/tail -n 1)" >&2
+  else
+    printf 'HOLD_FRESH_EXECUTION_VERIFY_OUTPUT_MISMATCH\n' >&2
+  fi
+  exit 1
+}
+set +e
+/usr/bin/env -i \
+  "M55_R8_FRESH_VERCEL_TEAM=${M55_R8_FRESH_VERCEL_TEAM}" \
+  "M55_R8_FRESH_VERCEL_PROJECT=${M55_R8_FRESH_VERCEL_PROJECT}" \
+  "M55_R8_FRESH_VERCEL_PROJECT_ID=${M55_R8_FRESH_VERCEL_PROJECT_ID}" \
+  "M55_R8_FRESH_VERCEL_TARGET=${M55_R8_FRESH_VERCEL_TARGET}" \
+  "M55_R8_FRESH_DEPLOYMENT_ID=${M55_R8_FRESH_DEPLOYMENT_ID}" \
+  "M55_R8_FRESH_COMMIT_SHA=${M55_R8_FRESH_COMMIT_SHA}" \
+  "M55_R8_FRESH_BRANCH=${M55_R8_FRESH_BRANCH}" \
+  "M55_R8_FRESH_DEPLOYMENT_HOSTNAME=${M55_R8_FRESH_DEPLOYMENT_HOSTNAME}" \
+  "M55_R8_FRESH_CANONICAL_PRODUCTION_ALIAS=${M55_R8_FRESH_CANONICAL_PRODUCTION_ALIAS}" \
+  "M55_R8_FRESH_CANONICAL_ALIAS_BOUND=${M55_R8_FRESH_CANONICAL_ALIAS_BOUND}" \
+  "M55_R8_FRESH_SUPABASE_REF=${M55_R8_FRESH_SUPABASE_REF}" \
+  "${M55_R8_TRUSTED_NODE_BIN}" --input-type=module -e "$(/usr/bin/printf '%s' 'aW1wb3J0IHsgY3JlYXRlSGFzaCwgY3JlYXRlUHVibGljS2V5LCB2ZXJpZnkgfSBmcm9tICdub2RlOmNyeXB0byc7CmltcG9ydCB7IHJlYWRGaWxlU3luYyB9IGZyb20gJ25vZGU6ZnMnOwpjb25zdCBET01BSU49J201NS1yOC1mcmVzaC1leGVjdXRpb24tZXZpZGVuY2UtYXBwcm92YWwtdjEnOwpjb25zdCBTQ0hFTUE9J201NS5yOC5mcmVzaC1leGVjdXRpb24tZXZpZGVuY2UtYXBwcm92YWwudjEnOwpjb25zdCBNQVhfVFRMPTkwMDAwMDsKY29uc3QgTUFYX1BST09GX0FHRT04NjQwMDAwMDsKY29uc3QgTUFYX0NPTkZJUk1fVE9fSVNTVUU9MzAwMDAwOwpjb25zdCBISVNUT1JJQ0FMX0RQTD0nZHBsXzZxamtSOVNWb1BVa2kyNHVqRFVGQkFCR3RacnUnOwpjb25zdCBISVNUT1JJQ0FMX0NPTU1JVD0nMTFiMDg2ZmM4ZDU0NjZlYTExNDM1Yzc0NjE3MWI3M2RlMDUxNTM1NSc7CmNvbnN0IFBJTk5FRF9URUFNPSdtNTUtb2ZmaWNpYWwnOwpjb25zdCBQSU5ORURfUFJPSkVDVD0nbTU1LXdlYnYyJzsKY29uc3QgUElOTkVEX1BST0pFQ1RfSUQ9J3Byal94VjlYNldHaElrQm9vd3NyYWs4cVFQSlZKSmJYJzsKY29uc3QgUElOTkVEX0JSQU5DSD0nbWFpbic7CmNvbnN0IFBJTk5FRF9BTElBUz0nbS01NS5qcCc7CmNvbnN0IFBJTk5FRF9SRUY9J2hzZHhpeHZvaWp1dWpocHl4Z2RvJzsKY29uc3QgSE9TVF9SRT0vXm01NS13ZWJ2Mi1bYS16MC05XXs5fS1tNTUtb2ZmaWNpYWxcLnZlcmNlbFwuYXBwJC87CmNvbnN0IFRSVVNUPVt7aWQ6J201NS1wYWlyLXA1LWh1bWFuLWVkMjU1MTktdjEnLGI2NDonTUNvd0JRWURLMlZ3QXlFQUZSWUhQdS9hSTkzNWVqWmxGRlZKamcvTGU3UGlrK1BqODBtOUhZdDluWWc9JyxzaGE6J2VkMjY2Mjk4NzhiOGRiYTg1MmExZTdkNzRjYTFlZTA1ZjRkNmJiYTMyMDlhYTU3NDU0YmUxNDI5MGI4MzY3ZWUnfV07CmNvbnN0IEtFWVM9WydzY2hlbWEnLCdkb21haW4nLCd0cnVzdEtleUlkJywndHJ1c3RQdWJsaWNLZXlTcGtpU2hhMjU2JywncHJvb2ZBcnRpZmFjdFNoYTI1NicsJ3Byb29mRXhlY3V0ZWRBdE1zJywnaW5kZXBlbmRlbnRDb25maXJtZWRBdE1zJywnYXBwcm92YWxJc3N1ZWRBdE1zJywnYXBwcm92YWxFeHBpcmVzQXRNcycsJ3ZlcmNlbFRlYW0nLCd2ZXJjZWxQcm9qZWN0JywndmVyY2VsUHJvamVjdElkJywndmVyY2VsVGFyZ2V0JywnZGVwbG95bWVudElkJywnY29tbWl0U2hhJywnYnJhbmNoJywnZGVwbG95bWVudEhvc3RuYW1lJywnY2Fub25pY2FsUHJvZHVjdGlvbkFsaWFzJywnc3VwYWJhc2VQcm9qZWN0UmVmJywncHJvb2ZQcm9kdWN0aW9uSWRlbnRpdHlFeGFjdCcsJ3Byb29mU3VwYWJhc2VVcmxFeGFjdCcsJ3Byb29mQ3JlZGVudGlhbEV4YWN0JywncHJvZHVjdGlvblN0ZXBHbyddOwpjb25zdCBmYWlsPShtKT0+e2NvbnNvbGUuZXJyb3IobSk7cHJvY2Vzcy5leGl0KDEpO307CmNvbnN0IGxvYWRLZXk9KGI2NCxzaGEpPT57Y29uc3QgZGVyPUJ1ZmZlci5mcm9tKGI2NCwnYmFzZTY0Jyk7aWYoY3JlYXRlSGFzaCgnc2hhMjU2JykudXBkYXRlKGRlcikuZGlnZXN0KCdoZXgnKSE9PXNoYSlmYWlsKCdIT0xEX0ZSRVNIX0VYRUNVVElPTl9FVklERU5DRV9NSVNNQVRDSCcpO2NvbnN0IGtleT1jcmVhdGVQdWJsaWNLZXkoe2tleTpkZXIsdHlwZTonc3BraScsZm9ybWF0OidkZXInfSk7aWYoa2V5LmFzeW1tZXRyaWNLZXlUeXBlIT09J2VkMjU1MTknKWZhaWwoJ0hPTERfRlJFU0hfRVhFQ1VUSU9OX0VWSURFTkNFX01JU01BVENIJyk7cmV0dXJuIGtleTt9Owpjb25zdCBjYW5vbmljYWw9KG9iaik9PntpZighb2JqfHx0eXBlb2Ygb2JqIT09J29iamVjdCd8fEFycmF5LmlzQXJyYXkob2JqKSlmYWlsKCdIT0xEX0ZSRVNIX0VYRUNVVElPTl9SRVNVTFRfTk9UX0dSRUVOJyk7Y29uc3Qgc2Vlbj1uZXcgU2V0KE9iamVjdC5rZXlzKG9iaikpO2Zvcihjb25zdCBrIG9mIEtFWVMpe2lmKCFzZWVuLmhhcyhrKSlmYWlsKCdIT0xEX0ZSRVNIX0VYRUNVVElPTl9SRVNVTFRfTk9UX0dSRUVOJyk7c2Vlbi5kZWxldGUoayk7fWlmKHNlZW4uc2l6ZSlmYWlsKCdIT0xEX0ZSRVNIX0VYRUNVVElPTl9SRVNVTFRfTk9UX0dSRUVOJyk7Y29uc3Qgb3JkZXJlZD17fTtmb3IoY29uc3QgayBvZiBLRVlTKW9yZGVyZWRba109b2JqW2tdO3JldHVybiBKU09OLnN0cmluZ2lmeShvcmRlcmVkKTt9Owpjb25zdCBpbnQ9KHYpPT50eXBlb2Ygdj09PSdudW1iZXInJiZOdW1iZXIuaXNTYWZlSW50ZWdlcih2KTsKY29uc3Qgc2lnT2s9KHYpPT50eXBlb2Ygdj09PSdzdHJpbmcnJiYvXltBLVphLXowLTlfLV17ODZ9JC8udGVzdCh2KSYmQnVmZmVyLmZyb20odiwnYmFzZTY0dXJsJykubGVuZ3RoPT09NjQ7CmNvbnN0IF9jbGk9cHJvY2Vzcy5hcmd2LmluY2x1ZGVzKCctLScpP3Byb2Nlc3MuYXJndi5zbGljZShwcm9jZXNzLmFyZ3YuaW5kZXhPZignLS0nKSsxKTpwcm9jZXNzLmFyZ3Yuc2xpY2UoMSk7CmNvbnN0IFthcnRpZmFjdFBhdGgsYXBwcm92YWxQYXRoLHNpZ1BhdGgsc3RlcEdvXT1fY2xpOwpjb25zdCBlbnY9KGspPT5wcm9jZXNzLmVudltrXT8/Jyc7CmlmKCFhcnRpZmFjdFBhdGh8fCFhcHByb3ZhbFBhdGh8fCFzaWdQYXRofHwhc3RlcEdvKWZhaWwoJ0hPTERfRlJFU0hfRVhFQ1VUSU9OX0VWSURFTkNFX01JU1NJTkcnKTsKY29uc3QgYXJ0aWZhY3Q9cmVhZEZpbGVTeW5jKGFydGlmYWN0UGF0aCk7CmlmKGFydGlmYWN0Lmxlbmd0aDwxfHxhcnRpZmFjdC5sZW5ndGg+MjA0OClmYWlsKCdIT0xEX0ZSRVNIX0VYRUNVVElPTl9FVklERU5DRV9BUlRJRkFDVF9VTlJFQURBQkxFJyk7CmNvbnN0IGFydGlmYWN0U2hhPWNyZWF0ZUhhc2goJ3NoYTI1NicpLnVwZGF0ZShhcnRpZmFjdCkuZGlnZXN0KCdoZXgnKTsKbGV0IHByb29mO3RyeXtwcm9vZj1KU09OLnBhcnNlKGFydGlmYWN0LnRvU3RyaW5nKCd1dGY4JykudHJpbSgpKTt9Y2F0Y2h7ZmFpbCgnSE9MRF9GUkVTSF9FWEVDVVRJT05fUkVTVUxUX05PVF9HUkVFTicpO30KY29uc3QgcHJvb2ZSYXc9SlNPTi5zdHJpbmdpZnkoe2RlcGxveW1lbnQ6cHJvb2YuZGVwbG95bWVudCxjb21taXQ6cHJvb2YuY29tbWl0LHByb2R1Y3Rpb25JZGVudGl0eUV4YWN0OnRydWUsc3VwYWJhc2VVcmxFeGFjdDp0cnVlLGNyZWRlbnRpYWxFeGFjdDp0cnVlfSk7CmlmKGFydGlmYWN0LnRvU3RyaW5nKCd1dGY4JykudHJpbSgpIT09cHJvb2ZSYXd8fHByb29mLnByb2R1Y3Rpb25JZGVudGl0eUV4YWN0IT09dHJ1ZXx8cHJvb2Yuc3VwYWJhc2VVcmxFeGFjdCE9PXRydWV8fHByb29mLmNyZWRlbnRpYWxFeGFjdCE9PXRydWUpZmFpbCgnSE9MRF9GUkVTSF9FWEVDVVRJT05fUkVTVUxUX05PVF9HUkVFTicpOwpjb25zdCBhcHByb3ZhbFJhdz1yZWFkRmlsZVN5bmMoYXBwcm92YWxQYXRoLCd1dGY4JykudHJpbSgpOwpsZXQgYXBwcm92YWxPYmo7dHJ5e2FwcHJvdmFsT2JqPUpTT04ucGFyc2UoYXBwcm92YWxSYXcpO31jYXRjaHtmYWlsKCdIT0xEX0ZSRVNIX0VYRUNVVElPTl9SRVNVTFRfTk9UX0dSRUVOJyk7fQppZihjYW5vbmljYWwoYXBwcm92YWxPYmopIT09YXBwcm92YWxSYXcpZmFpbCgnSE9MRF9GUkVTSF9FWEVDVVRJT05fUkVTVUxUX05PVF9HUkVFTicpOwpjb25zdCBzaWdSYXc9cmVhZEZpbGVTeW5jKHNpZ1BhdGgsJ3V0ZjgnKS50cmltKCk7CmlmKCFzaWdPayhzaWdSYXcpKWZhaWwoJ0hPTERfRlJFU0hfRVhFQ1VUSU9OX1NJR05BVFVSRV9JTlZBTElEJyk7CmNvbnN0IGFuY2hvcj1UUlVTVC5maW5kKChyb3cpPT5yb3cuaWQ9PT1hcHByb3ZhbE9iai50cnVzdEtleUlkJiZyb3cuc2hhPT09YXBwcm92YWxPYmoudHJ1c3RQdWJsaWNLZXlTcGtpU2hhMjU2KTsKaWYoIWFuY2hvcilmYWlsKCdIT0xEX0ZSRVNIX0VYRUNVVElPTl9TSUdOQVRVUkVfSU5WQUxJRCcpOwpjb25zdCBrZXk9bG9hZEtleShhbmNob3IuYjY0LGFuY2hvci5zaGEpOwpjb25zdCBtZXNzYWdlPUJ1ZmZlci5mcm9tKEpTT04uc3RyaW5naWZ5KFtET01BSU4sSlNPTi5wYXJzZShjYW5vbmljYWwoYXBwcm92YWxPYmopKV0pKTsKaWYoIXZlcmlmeShudWxsLG1lc3NhZ2Usa2V5LEJ1ZmZlci5mcm9tKHNpZ1JhdywnYmFzZTY0dXJsJykpKWZhaWwoJ0hPTERfRlJFU0hfRVhFQ1VUSU9OX1NJR05BVFVSRV9JTlZBTElEJyk7CmNvbnN0IG5vdz1EYXRlLm5vdygpOwpjb25zdCB7cHJvb2ZFeGVjdXRlZEF0TXMsaW5kZXBlbmRlbnRDb25maXJtZWRBdE1zLGFwcHJvdmFsSXNzdWVkQXRNcyxhcHByb3ZhbEV4cGlyZXNBdE1zfT1hcHByb3ZhbE9iajsKaWYoIWludChwcm9vZkV4ZWN1dGVkQXRNcyl8fCFpbnQoaW5kZXBlbmRlbnRDb25maXJtZWRBdE1zKXx8IWludChhcHByb3ZhbElzc3VlZEF0TXMpfHwhaW50KGFwcHJvdmFsRXhwaXJlc0F0TXMpKWZhaWwoJ0hPTERfRlJFU0hfRVhFQ1VUSU9OX0VWSURFTkNFX1NUQUxFJyk7CmlmKGFwcHJvdmFsRXhwaXJlc0F0TXMtYXBwcm92YWxJc3N1ZWRBdE1zPk1BWF9UVEx8fGFwcHJvdmFsRXhwaXJlc0F0TXMtYXBwcm92YWxJc3N1ZWRBdE1zPD0wKWZhaWwoJ0hPTERfRlJFU0hfRVhFQ1VUSU9OX0VWSURFTkNFX1NUQUxFJyk7CmlmKGFwcHJvdmFsSXNzdWVkQXRNcy1pbmRlcGVuZGVudENvbmZpcm1lZEF0TXM+TUFYX0NPTkZJUk1fVE9fSVNTVUUpZmFpbCgnSE9MRF9GUkVTSF9FWEVDVVRJT05fRVZJREVOQ0VfU1RBTEUnKTsKaWYocHJvb2ZFeGVjdXRlZEF0TXM+bm93fHxpbmRlcGVuZGVudENvbmZpcm1lZEF0TXM8cHJvb2ZFeGVjdXRlZEF0TXN8fGFwcHJvdmFsSXNzdWVkQXRNczxpbmRlcGVuZGVudENvbmZpcm1lZEF0TXN8fGFwcHJvdmFsRXhwaXJlc0F0TXM8PWFwcHJvdmFsSXNzdWVkQXRNcylmYWlsKCdIT0xEX0ZSRVNIX0VYRUNVVElPTl9FVklERU5DRV9TVEFMRScpOwppZihub3c8YXBwcm92YWxJc3N1ZWRBdE1zfHxub3c+PWFwcHJvdmFsRXhwaXJlc0F0TXN8fG5vdy1wcm9vZkV4ZWN1dGVkQXRNcz5NQVhfUFJPT0ZfQUdFKWZhaWwoJ0hPTERfRlJFU0hfRVhFQ1VUSU9OX0VWSURFTkNFX1NUQUxFJyk7CmlmKGFwcHJvdmFsT2JqLnNjaGVtYSE9PVNDSEVNQXx8YXBwcm92YWxPYmouZG9tYWluIT09RE9NQUlOKWZhaWwoJ0hPTERfRlJFU0hfRVhFQ1VUSU9OX0VWSURFTkNFX01JU01BVENIJyk7CmlmKGFwcHJvdmFsT2JqLnByb29mQXJ0aWZhY3RTaGEyNTYhPT1hcnRpZmFjdFNoYSlmYWlsKCdIT0xEX0ZSRVNIX0VYRUNVVElPTl9FVklERU5DRV9NSVNNQVRDSCcpOwppZihhcHByb3ZhbE9iai5wcm9kdWN0aW9uU3RlcEdvIT09c3RlcEdvKWZhaWwoJ0hPTERfRlJFU0hfRVhFQ1VUSU9OX0VWSURFTkNFX01JU01BVENIJyk7CmlmKGFwcHJvdmFsT2JqLmRlcGxveW1lbnRJZCE9PXByb29mLmRlcGxveW1lbnR8fGFwcHJvdmFsT2JqLmNvbW1pdFNoYSE9PXByb29mLmNvbW1pdClmYWlsKCdIT0xEX0ZSRVNIX0VYRUNVVElPTl9FVklERU5DRV9NSVNNQVRDSCcpOwppZihhcHByb3ZhbE9iai5kZXBsb3ltZW50SWQ9PT1ISVNUT1JJQ0FMX0RQTCYmYXBwcm92YWxPYmouY29tbWl0U2hhPT09SElTVE9SSUNBTF9DT01NSVQpZmFpbCgnSE9MRF9ISVNUT1JJQ0FMX0NMT1NFX1JFVVNFRF9BU19GUkVTSF9FWEVDVVRJT04nKTsKaWYoZW52KCdNNTVfUjhfRlJFU0hfVkVSQ0VMX1RFQU0nKSE9PVBJTk5FRF9URUFNfHxlbnYoJ001NV9SOF9GUkVTSF9WRVJDRUxfUFJPSkVDVCcpIT09UElOTkVEX1BST0pFQ1R8fGVudignTTU1X1I4X0ZSRVNIX1ZFUkNFTF9QUk9KRUNUX0lEJykhPT1QSU5ORURfUFJPSkVDVF9JRHx8ZW52KCdNNTVfUjhfRlJFU0hfVkVSQ0VMX1RBUkdFVCcpIT09J3Byb2R1Y3Rpb24nfHxlbnYoJ001NV9SOF9GUkVTSF9CUkFOQ0gnKSE9PVBJTk5FRF9CUkFOQ0h8fGVudignTTU1X1I4X0ZSRVNIX0NBTk9OSUNBTF9QUk9EVUNUSU9OX0FMSUFTJykhPT1QSU5ORURfQUxJQVN8fGVudignTTU1X1I4X0ZSRVNIX0NBTk9OSUNBTF9BTElBU19CT1VORCcpIT09J3RydWUnfHxlbnYoJ001NV9SOF9GUkVTSF9TVVBBQkFTRV9SRUYnKSE9PVBJTk5FRF9SRUYpZmFpbCgnSE9MRF9GUkVTSF9FWEVDVVRJT05fRVZJREVOQ0VfTUlTTUFUQ0gnKTsKaWYoZW52KCdNNTVfUjhfRlJFU0hfREVQTE9ZTUVOVF9JRCcpIT09YXBwcm92YWxPYmouZGVwbG95bWVudElkfHxlbnYoJ001NV9SOF9GUkVTSF9DT01NSVRfU0hBJykhPT1hcHByb3ZhbE9iai5jb21taXRTaGF8fGVudignTTU1X1I4X0ZSRVNIX0RFUExPWU1FTlRfSE9TVE5BTUUnKSE9PWFwcHJvdmFsT2JqLmRlcGxveW1lbnRIb3N0bmFtZXx8YXBwcm92YWxPYmoudmVyY2VsVGVhbSE9PVBJTk5FRF9URUFNfHxhcHByb3ZhbE9iai52ZXJjZWxQcm9qZWN0IT09UElOTkVEX1BST0pFQ1R8fGFwcHJvdmFsT2JqLnZlcmNlbFByb2plY3RJZCE9PVBJTk5FRF9QUk9KRUNUX0lEfHxhcHByb3ZhbE9iai52ZXJjZWxUYXJnZXQhPT0ncHJvZHVjdGlvbid8fGFwcHJvdmFsT2JqLmJyYW5jaCE9PVBJTk5FRF9CUkFOQ0h8fGFwcHJvdmFsT2JqLmNhbm9uaWNhbFByb2R1Y3Rpb25BbGlhcyE9PVBJTk5FRF9BTElBU3x8YXBwcm92YWxPYmouc3VwYWJhc2VQcm9qZWN0UmVmIT09UElOTkVEX1JFRilmYWlsKCdIT0xEX0ZSRVNIX0VYRUNVVElPTl9FVklERU5DRV9NSVNNQVRDSCcpOwppZighL15kcGxfW2EtekEtWjAtOV17OCw2NH0kLy50ZXN0KGFwcHJvdmFsT2JqLmRlcGxveW1lbnRJZCl8fCEvXlthLWYwLTldezQwfSQvLnRlc3QoYXBwcm92YWxPYmouY29tbWl0U2hhKXx8IUhPU1RfUkUudGVzdChhcHByb3ZhbE9iai5kZXBsb3ltZW50SG9zdG5hbWUpKWZhaWwoJ0hPTERfRlJFU0hfRVhFQ1VUSU9OX0VWSURFTkNFX01JU01BVENIJyk7CmlmKGFwcHJvdmFsT2JqLnByb29mUHJvZHVjdGlvbklkZW50aXR5RXhhY3QhPT10cnVlfHxhcHByb3ZhbE9iai5wcm9vZlN1cGFiYXNlVXJsRXhhY3QhPT10cnVlfHxhcHByb3ZhbE9iai5wcm9vZkNyZWRlbnRpYWxFeGFjdCE9PXRydWUpZmFpbCgnSE9MRF9GUkVTSF9FWEVDVVRJT05fUkVTVUxUX05PVF9HUkVFTicpOwpjb25zb2xlLmxvZygnRlJFU0hfRVhFQ1VUSU9OX0VWSURFTkNFX1ZFUklGSUVEJyk7' | /usr/bin/base64 -d)" -- \
+  "$M55_R8_FRESH_RUNTIME_PROOF_ARTIFACT_PATH" \
+  "$M55_R8_FRESH_EXECUTION_EVIDENCE_APPROVAL_PATH" \
+  "$M55_R8_FRESH_EXECUTION_EVIDENCE_SIGNATURE_PATH" \
+  'STEP_4_AFTER_P2' >"$FRESH_VERIFY_STDOUT" 2>"$FRESH_VERIFY_STDERR"
+FRESH_VERIFY_RC=$?
+set -e
+FRESH_VERIFY_STDERR_BYTES="$(/usr/bin/wc -c <"$FRESH_VERIFY_STDERR" | /usr/bin/tr -d '[:space:]')"
+if [[ $FRESH_VERIFY_RC -ne 0 ]]; then
+  _m55_r8_fresh_verify_fail
+fi
+if [[ -z "$FRESH_VERIFY_STDERR_BYTES" || "$FRESH_VERIFY_STDERR_BYTES" -ne 0 ]]; then
+  _m55_r8_fresh_verify_fail
+fi
+if ! /usr/bin/printf '%s' $'FRESH_EXECUTION_EVIDENCE_VERIFIED\n' | /usr/bin/cmp -s - "$FRESH_VERIFY_STDOUT"; then
+  _m55_r8_fresh_verify_fail
+fi
+_m55_r8_fresh_verify_cleanup
+printf 'FRESH_EXECUTION_EVIDENCE_ACCEPTED\n'
+if [[ -z "${M55_R8_PROVIDER_PRODUCTION_STEP_GO:-}" \
+   || "$M55_R8_PROVIDER_PRODUCTION_STEP_GO" != 'STEP_4_AFTER_P2' ]]; then
+  printf 'HOLD_PRODUCTION_STEP_GO_MISSING\n' >&2
+  exit 1
+fi
+# Historical close consumption is not Production preapply or apply approval.
+printf 'PRODUCTION_BINDING_GATE_READY\n'
+SQL_BASE="$(git rev-parse --show-toplevel)/scripts/sql/production/r8"
+PSQL_BIN="/opt/homebrew/opt/libpq/bin/psql"
+unset PGHOST PGPORT PGUSER PGPASSWORD PGDATABASE PGSSLMODE PGSSLROOTCERT PGPASSFILE
+unset M55_R8_CONNECTION_SYNTAX_PROBE M55_R8_TEST_HARNESS M55_R8_PASSFILE M55_R8_PASSFILE_OWNED M55_R8_CA_FILE M55_R8_PSQL_CONN_ARGS M55_R8_PGOPTIONS
+umask 077
+source "$SQL_BASE/m55_r8_prod_execution_connection_acquire_v1.sh"
+if ! m55_r8_prod_reject_inherited_connection_state; then
+  exit 6
+fi
+LOG_FILE="$(mktemp -t m55_r8_step.XXXXXX)" || { printf 'HOLD_LOG_MKTEMP_FAILED\n' >&2; exit 8; }
+chmod 600 "$LOG_FILE" || true
+cleanup_step() {
+  m55_r8_prod_finalize_step_cleanup || true
+  rm -f -- "$LOG_FILE"
+}
+trap cleanup_step EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM HUP
+# KEY: copy from Mac Passwords, then Enter when prompted.
+if ! m55_r8_prod_acquire_pg_connection readonly m55_r8_provider_p1_p2_postcheck_after_p2; then
+  printf 'HOLD_CREDENTIAL_ACQUISITION_FAILED\n' >&2
+  exit 5
+fi
+set +e
+set -o pipefail
+if [[ -n "${M55_R8_PGOPTIONS:-}" ]]; then
+  env -i PATH="/opt/homebrew/opt/libpq/bin:/usr/bin:/bin" \
+    PGPASSFILE="$M55_R8_PASSFILE" \
+    PGSSLROOTCERT="$M55_R8_CA_FILE" \
+    PGOPTIONS="$M55_R8_PGOPTIONS" \
+    "$PSQL_BIN" -X -w -v ON_ERROR_STOP=1 --pset=pager=off \
+    "$M55_R8_PSQL_CONN_ARGS" -v m55_r8_provider_postcheck_phase=AFTER_P2 \
+    -f "$SQL_BASE/m55_r8_prod_provider_p1_p2_postcheck_readonly_v1.sql" \
+    2>&1 | tee "$LOG_FILE"
+else
+  env -i PATH="/opt/homebrew/opt/libpq/bin:/usr/bin:/bin" \
+    PGPASSFILE="$M55_R8_PASSFILE" \
+    PGSSLROOTCERT="$M55_R8_CA_FILE" \
+    "$PSQL_BIN" -X -w -v ON_ERROR_STOP=1 --pset=pager=off \
+    "$M55_R8_PSQL_CONN_ARGS" -v m55_r8_provider_postcheck_phase=AFTER_P2 \
+    -f "$SQL_BASE/m55_r8_prod_provider_p1_p2_postcheck_readonly_v1.sql" \
+    2>&1 | tee "$LOG_FILE"
+fi
+_m55_r8_pipestatus=("${PIPESTATUS[@]}")
+PSQL_EXIT="${_m55_r8_pipestatus[0]:-99}"
+TEE_EXIT="${_m55_r8_pipestatus[1]:-99}"
+set -e
+if [[ "$PSQL_EXIT" -ne 0 || "$TEE_EXIT" -ne 0 ]]; then
+  m55_r8_prod_preserve_step_evidence "$LOG_FILE" "STOP_PSQL_TEE psql=$PSQL_EXIT tee=$TEE_EXIT" || true
+  printf 'STOP_PSQL_TEE psql=%s tee=%s\n' "$PSQL_EXIT" "$TEE_EXIT" >&2
+  exit 7
+fi
+
+if ! grep -E 'M55_R8_POSTCHECK_VERDICT: PASS' "$LOG_FILE" >/dev/null; then
+  m55_r8_prod_preserve_step_evidence "$LOG_FILE" "HOLD_POSTCHECK_VERDICT_NOT_PASS" || true
+  printf 'HOLD_POSTCHECK_VERDICT_NOT_PASS\n' >&2
+  exit 4
+fi
+m55_r8_prod_finalize_step_cleanup || exit 9
+#
+# Bounded local validation: node scripts/sql/production/r8/m55_r8_prod_provider_p1_p2_local_validation_v1.mjs

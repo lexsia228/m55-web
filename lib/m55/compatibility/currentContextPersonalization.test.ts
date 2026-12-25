@@ -159,7 +159,8 @@ describe('current-context questionnaire contract', () => {
     assert.doesNotMatch(component, /今、このレポートで特に整理したいことはありますか/);
     assert.match(component, /stripFocusForPublicGuestAnswers|sanitizeGuestSessionAnswers/);
     assert.match(component, /pairReadingGuestClientSafe/);
-    assert.match(component, /parseSanitizedGuestJourneyV3/);
+    assert.match(component, /readCompatibilityGuestJourneyV3FromSession/);
+    assert.match(component, /sanitizeGuestSessionAnswers/);
     assert.doesNotMatch(component, /useUser|SignedIn|SignInButton|auth wall/i);
   });
 
@@ -182,7 +183,7 @@ describe('current-context questionnaire contract', () => {
     assert.doesNotMatch(component, /href="#compatibility-mapped-chapters"/);
     assert.match(component, /loopSteps/);
     assert.match(component, /glanceLabel/);
-    assert.match(component, /土台は生年月日、表れ方と連鎖は今の回答を重ねています。/);
+    assert.match(component, /PAIR_READING_FREE_STRUCTURE_ITEMS/);
     assert.doesNotMatch(component, /質問が重なったところ/);
     assert.doesNotMatch(component, /購入する|永久保存|ずっと見返せる|今だけ|人気/);
     assert.match(css, /transition: border-color 200ms ease, background-color 200ms ease/);
@@ -397,8 +398,13 @@ describe('current-context privacy, safety, and funnel', () => {
   it('keeps raw answers in same-tab storage only and removes result input DOM', () => {
     const component = read('components/compatibility/CompatibilityGuestExperience.tsx');
     const action = read('app/synastry/actions.ts');
-    assert.match(component, /sessionStorage\.setItem/);
-    assert.match(component, /sessionStorage\.removeItem/);
+    const store = read('lib/m55/compatibility/pairGuestClientStore.ts');
+    const clientSafe = read('lib/m55/compatibility/pairReadingGuestClientSafe.ts');
+    assert.match(component, /persistCompletedPairJourney\(sessionStorage/);
+    assert.match(component, /clearGuestSessionStorage\(sessionStorage\)/);
+    assert.match(component, /sessionStorage\.getItem/);
+    assert.match(store, /storage\?\.setItem\(COMPATIBILITY_GUEST_SESSION_KEY_V3/);
+    assert.match(clientSafe, /storage\.removeItem\(COMPATIBILITY_GUEST_SESSION_KEY_V3\)/);
     assert.doesNotMatch(component, /localStorage/);
     assert.doesNotMatch(component, /value=\{choice\.answerId\}|data-answer|data-question/);
     assert.match(component, /phase === 'dob'/);

@@ -371,7 +371,19 @@ describe('paid compatibility reader, bridge, analytics, and preview boundary', (
       'components/compatibility/__preview__/PaidCompatibilityReportPreviewClient.tsx',
     );
     const middleware = read('middleware.ts');
-    assert.doesNotMatch(fixture, /\d{4}-\d{2}-\d{2}|checkout|fetch\(|\/api\//i);
+    // Mock fixture helper name contains "Fetch(" under the case-insensitive guard.
+    // Neutralize only that identifier; keep the original real-network regex.
+    const fixtureWithoutMockHelper = fixture.replaceAll(
+      'createPairIncludedReplyDevFixtureFetch(',
+      'createPairIncludedReplyDevFixtureTransport(',
+    );
+    assert.doesNotMatch(
+      fixtureWithoutMockHelper,
+      /\d{4}-\d{2}-\d{2}|checkout|fetch\(|\/api\//i,
+    );
+    assert.match(fixture, /createPairIncludedReplyDevFixtureFetch/);
+    assert.match(fixture, /IncludedReplyConsultFixtureFetchProvider/);
+    assert.match(fixture, /fetchImpl=\{includedFixture\.fetchImpl\}/);
     assert.match(middleware, /'\/dev\/synastry-paid-report-preview'/);
   });
 });

@@ -183,9 +183,10 @@ describe('pair free commercial authority — no pre-result theme selector', () =
 describe('free pair result renders a relationship dynamic, not two profiles', () => {
   it('surfaces the pair-level dynamic field in the free result', () => {
     const component = read(GUEST);
-    assert.match(component, /result\.free\.relationshipDynamic/);
-    assert.match(component, /この違いが、二人の間でどう動くか/);
-    assert.match(component, /data-testid="compatibility-relationship-dynamic"/);
+    assert.match(component, /result\.free\.overlap/);
+    assert.match(component, /result\.free\.difference/);
+    assert.match(component, /context\.currentExpression/);
+    assert.match(component, /relationshipLoopSteps/);
     assert.match(component, /pair-free-conviction-stack/);
     assert.match(component, /PairFreeShareCTA/);
   });
@@ -225,7 +226,7 @@ describe('free result completes before paid curiosity', () => {
 
   it('keeps a revisit explanation without urgency', () => {
     const component = read(GUEST);
-    assert.match(component, /別の相手との関係を見るときは/);
+    assert.match(component, /別の相手を見る/);
     assert.doesNotMatch(component, /今だけ|残り\d|期間限定|急いで/);
   });
 });
@@ -444,8 +445,8 @@ describe('profile-owned personA birth date affordance', () => {
 
   it('keeps guest personA and personB as editable date inputs', () => {
     const component = read(GUEST);
-    const dateInputs = component.match(/type="date"/g) ?? [];
-    assert.equal(dateInputs.length, 2);
+    const segmentedDobFields = component.match(/<PairSegmentedDobFields/g) ?? [];
+    assert.equal(segmentedDobFields.length, 2);
     assert.match(component, /updateInput\('personA'/);
     assert.match(component, /updateInput\('personB'/);
   });

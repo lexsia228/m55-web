@@ -10,6 +10,7 @@ import {
   validateSegmentedDob,
   type SegmentedDobParts,
 } from '../../lib/m55/freeResult/segmentedDobInputV1';
+import type { ProfileIntakeSaveOperation } from '../../lib/m55/selfFunnel/coreEssenceOwnerBinding';
 import styles from './BirthProfileIntakeLayer.module.css';
 import dobStyles from '../core/CoreExperience.module.css';
 
@@ -21,6 +22,12 @@ type Props = {
   onSaved: () => void;
   /** E2E など用（例: m55-home-birth-intake-layer / m55-core-birth-intake-layer） */
   dataTestId?: string;
+  /** /core owner-bound save gate; omit on Home and other default consumers. */
+  profileSaveOperation?: ProfileIntakeSaveOperation;
+  onTryCommitProfile?: (
+    operation: ProfileIntakeSaveOperation,
+    profile: BirthProfile,
+  ) => boolean;
 };
 
 function SegmentedDobFieldsInline({
@@ -219,6 +226,8 @@ export default function BirthProfileIntakeLayer({
   onClose,
   onSaved,
   dataTestId = 'm55-birth-profile-intake-layer',
+  profileSaveOperation,
+  onTryCommitProfile,
 }: Props) {
   const id = useId();
   const nickId = `${id}-nick`;
@@ -287,8 +296,12 @@ export default function BirthProfileIntakeLayer({
     setDobError(null);
 
     const profile: BirthProfile = { nickname: nick, birthDate: validated.birthDate };
-    ProfileRepository.save(ownerId, profile);
-    window.dispatchEvent(new Event('m55:profile_updated'));
+    if (profileSaveOperation && onTryCommitProfile) {
+      if (!onTryCommitProfile(profileSaveOperation, profile)) return;
+    } else {
+      ProfileRepository.save(ownerId, profile);
+      window.dispatchEvent(new Event('m55:profile_updated'));
+    }
     onSaved();
     onClose();
   };

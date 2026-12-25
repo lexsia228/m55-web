@@ -1,4 +1,6 @@
 import { clerkMiddleware, createRouteMatcher } from '@clerk/nextjs/server';
+import { NextResponse } from 'next/server';
+import { normalizePathname } from './lib/m55/authRouting/routeAccessContract';
 import {
   createPlainUnknownApi404Response,
   createUnknownDocumentRecoveryRewrite,
@@ -27,6 +29,7 @@ const isPublicRoute = createRouteMatcher([
   '/creator',
   '/creator/apply',
   '/creator/portal',
+  '/m55/r',
   '/creator/invite/:token',
   '/synastry',
   '/synastry/purchase/confirm',
@@ -36,6 +39,7 @@ const isPublicRoute = createRouteMatcher([
   '/dev/my-owned-preview',
   '/dev/pair-share-preview',
   '/api/stripe/webhook',
+  '/api/stripe/connect/webhook',
   '/api/clerk/webhook',
   '/api/compatibility/checkout',
   '/api/purchase/checkout',
@@ -87,6 +91,12 @@ export default clerkMiddleware(async (auth, req) => {
 
   switch (outcome.action) {
     case 'continue':
+      if (normalizePathname(pathname) === '/m55/r') {
+        const referralEntry = NextResponse.next();
+        referralEntry.headers.set('Referrer-Policy', 'no-referrer');
+        referralEntry.headers.set('Cache-Control', 'private, no-store, max-age=0');
+        return referralEntry;
+      }
       return;
     case 'protect':
       await auth.protect();

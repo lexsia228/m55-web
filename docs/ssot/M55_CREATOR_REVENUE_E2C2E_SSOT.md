@@ -76,7 +76,7 @@ Zero-omission traceability matrix and canonical development order: `docs/ssot/M5
 
 ## A-00. Rev4 operating-model reconciliation (Human-frozen 2026-09-13)
 
-This parent SSOT remains the Creator Revenue program/roadmap contract. Frozen operating-model values below are owned by `docs/ssot/M55_CREATOR_AFFILIATE_OPERATING_MODEL_SSOT.md`. R1 Four Surface Creator Readiness remains **CLOSED GREEN**. R2 is **CLOSED GREEN** — Human final R2 acceptance 2026-09-13. R3 is **CLOSED GREEN** — PR #204 merged, Human Preview visual GREEN, and Production READY at `e8d9773cd7a04830f4cdb1208fbe2aa811027114`. R4 `M55-CREATOR-DISTRIBUTION-FOUNDATION` is **CLOSED GREEN** — PR #210 **MERGED** at `a23ce3188cf874521d6cfc750072cd95d34e60d0`, feature head `5b3d3689232f64af2c1136979872bfc7b9fbe7df`, Human visual **GREEN**, Production **READY** at exact merge SHA, Creator production routes **3/3 HTTP 200**. R5 `ATTRIBUTION_AND_COMPLIANCE` is **CLOSED GREEN**. R6 `COMMISSION_LEDGER` is **CLOSED GREEN**. Canonical current product stage is R7 `CREATOR_DASHBOARD` — **SELECTED / NOT YET IMPLEMENTED**. Executable CURRENT/NEXT is `CREATOR_DASHBOARD`. R8 `PAYOUT_AND_SETTLEMENT` is **NOT_IMPLEMENTED**. Creator cash remains **NOT IMPLEMENTED**. `PRODUCTION_CASH_ACTIVATION = FALSE`. Provider status remains `UNSELECTED`; provider runtime is not activated. Stripe Connect remains target architecture only.
+This parent SSOT remains the Creator Revenue program/roadmap contract. Frozen operating-model values below are owned by `docs/ssot/M55_CREATOR_AFFILIATE_OPERATING_MODEL_SSOT.md`. R1 Four Surface Creator Readiness remains **CLOSED GREEN**. R2 is **CLOSED GREEN** — Human final R2 acceptance 2026-09-13. R3 is **CLOSED GREEN** — PR #204 merged, Human Preview visual GREEN, and Production READY at `e8d9773cd7a04830f4cdb1208fbe2aa811027114`. R4 `M55-CREATOR-DISTRIBUTION-FOUNDATION` is **CLOSED GREEN** — PR #210 **MERGED** at `a23ce3188cf874521d6cfc750072cd95d34e60d0`, feature head `5b3d3689232f64af2c1136979872bfc7b9fbe7df`, Human visual **GREEN**, Production **READY** at exact merge SHA, Creator production routes **3/3 HTTP 200**. R5 `ATTRIBUTION_AND_COMPLIANCE` is **CLOSED GREEN**. R6 `COMMISSION_LEDGER` is **CLOSED GREEN**. R7 `CREATOR_DASHBOARD` is **CLOSED GREEN** on Production — main merge `20744bfca0ec6d00f211910680285ade6fc22106` (`feat/m55-r7-creator-dashboard-v1`). Executable CURRENT/NEXT is R8 `PAYOUT_AND_SETTLEMENT` (**SELECTED** — not Production-complete). R8 source exists locally on `feat/m55-r8-a-provider-onboarding-v1` (**LOCAL IMPLEMENTED** on isolated feature branch only); formal isolated E2E GREEN, PR/CI merge, Production settlement, and provider runtime activation remain **NOT** done. Creator cash remains **NOT IMPLEMENTED**. `PRODUCTION_CASH_ACTIVATION = FALSE`. Provider executable status remains `UNSELECTED`; provider runtime is not activated. Stripe Connect remains target architecture only.
 
 Executable provider status remains `stripePayoutProviderStatus = UNSELECTED` in `docs/ssot/M55_EXECUTION_STATE.json` until the separate provider/runtime activation gate updates executable state. This does not reopen or weaken the frozen target architecture `STRIPE_CONNECT = REQUIRED`.
 
@@ -215,7 +215,9 @@ This section is normative for implementation reuse.
 - A new chat, missing conversational memory, reassurance request, or stale subordinate comment is **NOT** an invalidator.
 - Reopening requires an actual changed dependency, discovered production defect, changed policy/contract, or explicit Human authorization.
 - **CLOSED_GREEN** does **NOT** mean Creator payout/cash is active.
-- R7 **SELECTED** does **NOT** mean completed.
+- R7 is **CLOSED GREEN** on Production; do not reimplement R7 dashboard/referral read models.
+- R8 **SELECTED** does **NOT** mean Production payout/settlement is complete; `payoutSettlementStatus = NOT_IMPLEMENTED` remains authoritative for executable Production settlement.
+- R8 **Production DB introduction** (`productionDbIntroductionStatus`) may be **CLOSED GREEN** on Production while `payoutSettlementStatus` remains **NOT_IMPLEMENTED** — schema/history/postcheck only; not provider runtime, not cash, not Revenue Ready.
 
 ### R4 — `M55-CREATOR-DISTRIBUTION-FOUNDATION`
 
@@ -346,12 +348,13 @@ Do not turn this docs patch into an implementation specification beyond the alre
 
 ### R8 boundary
 
-R8 remains **NOT_IMPLEMENTED** and owns payout/settlement execution.
+R8 **payout/settlement execution** remains **NOT_IMPLEMENTED** (`payoutSettlementStatus = NOT_IMPLEMENTED`). Production **DB schema introduction** (P3 + Settlement migration APPLY + AFTER_BATCH_B POSTCHECK) is **CLOSED GREEN** — see `r8ProductionDbIntroductionClosureTransition` in `docs/ssot/M55_EXECUTION_STATE.json`.
 
 Preserve:
 
 - `PRODUCTION_CASH_ACTIVATION = FALSE`
 - `stripePayoutProviderStatus = UNSELECTED`
+- `payoutSettlementStatus = NOT_IMPLEMENTED` until a separate Human-authorized payout/provider program closure
 
 Post-R8 sequence remains unchanged.
 
@@ -364,7 +367,7 @@ This section is the durable implementation-plan authority for R7 `CREATOR_DASHBO
 **Plan status:** `FROZEN_GREEN`  
 **Independent audit:** `R7_IMPLEMENTATION_PLAN_CODEX_GREEN_READY_FOR_HUMAN_FREEZE` · P0 = 0 · P1 = 0  
 **Human decisions required:** `NONE`  
-**Runtime status:** R7 remains **SELECTED / NOT YET IMPLEMENTED**. This freeze does **not** claim source, migration, env, Preview, Production, payout, or cash activation.
+**Runtime status:** R7 is **CLOSED GREEN** on Production. R8 remains **SELECTED** with **LOCAL IMPLEMENTED** source only on the isolated feature branch; this freeze does **not** claim Production settlement, provider activation, payout/cash, or formal isolated E2E GREEN.
 
 ### Human-frozen R7 v1 decisions
 
@@ -529,7 +532,7 @@ All dashboard/history reads use bounded time ranges and keyset cursors. No mater
 - Do **not** replay complete R4/R5/R6 suites absent a real invalidator.
 - This plan freeze is not implementation GO.
 - Local source implementation, migration apply, env mutation, commit/push, PR/merge, Preview, Production, provider, and cash operations remain distinct authorization gates where applicable.
-- Executable CURRENT/NEXT remains owned solely by `docs/ssot/M55_EXECUTION_STATE.json` and remains `CREATOR_DASHBOARD`.
+- Executable CURRENT/NEXT is owned solely by `docs/ssot/M55_EXECUTION_STATE.json`. Any wording that executable CURRENT/NEXT `remains CREATOR_DASHBOARD` reflects the **2026-10-08 plan-freeze historical snapshot only**; it is not the live CURRENT/NEXT after R7 Production CLOSED GREEN and the R8 `PAYOUT_AND_SETTLEMENT` control-plane advance (see execution state).
 
 ---
 
@@ -1251,12 +1254,31 @@ A referred customer may later become an approved promoter, which can create anot
 | R4 | `M55-CREATOR-DISTRIBUTION-FOUNDATION` | **CLOSED GREEN** — PR #210 **MERGED** · see R4 closure checkpoint below |
 | R5 | `ATTRIBUTION_AND_COMPLIANCE` | **CLOSED GREEN** |
 | R6 | `COMMISSION_LEDGER` | **CLOSED GREEN** |
-| R7 | `CREATOR_DASHBOARD` | **SELECTED** — **NOT YET IMPLEMENTED** |
-| R8 | `PAYOUT_AND_SETTLEMENT` | future · **NOT_IMPLEMENTED** |
+| R7 | `CREATOR_DASHBOARD` | **CLOSED GREEN** — Production @ `20744bfc…` |
+| R8 | `PAYOUT_AND_SETTLEMENT` | **SELECTED** — Production **DB introduction CLOSED GREEN** (`productionDbIntroductionStatus`); **payout/provider/cash NOT complete** (`payoutSettlementStatus = NOT_IMPLEMENTED`) |
 | — | `M55-CODEX-CREATOR-INFRA-AUDIT` | future |
 | — | `M55_CREATOR_REVENUE_READY` | future — **precedes** invite-only beta (Human decision 2026-09-16) |
 | — | `INVITE_ONLY_CREATOR_BETA` | future — **after** revenue readiness |
 | — | `CONTROLLED_SCALE` | future |
+
+### R8 Production DB introduction closure checkpoint (2026-12-25)
+
+**Status:** **CLOSED GREEN / NO REPLAY** — Human terminal confirmation; machine registry: `docs/ssot/M55_EXECUTION_STATE.json` → `r8ProductionDbIntroductionClosureTransition`.
+
+| Field | Value |
+|---|---|
+| Scope | Production Supabase schema/history only — Step 0 · P1 · P2 · P3 · Settlement PREAPPLY/APPLY · AFTER_BATCH_B POSTCHECK |
+| Main @ postcheck | `c856971bcca5e26f957ca122594bf45d63c38efa` |
+| Production deployment | `dpl_5UtuEcKy5PonxjXLT42yfeAs9jbv` |
+| P3 migration | `20261120181000` |
+| Settlement migration | `20261218193000` · SHA `47dfa7d3…` |
+| Postcheck SQL | SHA `408f4e54…` · blob `eba81ebb…` · PR **#293** |
+| APPLY COMMIT_ACK | `2026-12-24T18:15:37Z` |
+| Postcheck verdict | `M55_R8_SETTLEMENT_BATCH_B_POSTCHECK_VERDICT: PASS` · `phase=AFTER_BATCH_B` · `M55_R8_CLEANUP_DISPOSITION=OK` |
+| Primary evidence | Human actual terminal execution (psql step log not repo-persisted) |
+| Off-repo waves | `~/.m55/r8-step0-preapply-20261216` (no secrets in Git) |
+
+**Explicit non-promotion:** this checkpoint does **not** close `PAYOUT_AND_SETTLEMENT` program execution, provider runtime activation, `M55_CREATOR_REVENUE_READY`, or `PRODUCTION_CASH_ACTIVATION`.
 
 ### Post-R8 activation sequence (Human-approved 2026-09-16)
 
@@ -1410,6 +1432,107 @@ Owns Creator trust/control UX: performance, earnings, per-commission explainabil
 
 Owns Stripe/provider integration, hosted onboarding, KYC readiness, payout batching/threshold/cadence, idempotency, provider lifecycle, destination-change security hold, account-takeover controls, webhook/dead-letter/replay, negative-balance handling, post-payout reconciliation, payout statements. **No full bank details stored by M55 unless later unavoidable and explicitly approved.**
 
+### R8-A isolated LOCAL formal E2E — credential checkpoint (non-secret, 2026-11-12)
+
+**SSOT owner:** this document (Creator Revenue E2E program). **Implementation/runbook owner:** `docs/planning/M55_R8_STRIPE_CONNECT_V2_ISOLATED_TEST_E2E_RUNBOOK_2026-10-30.md`, feature branch `feat/m55-r8-a-provider-onboarding-v1`, PR **#257 (Draft)**. **Executable mutation gate owner:** `lib/m55/creatorProvider/r8IsolatedSupabaseAlignment.ts` (`LOCAL_STACK_MUTATION_PROBE`, `projectRefIdentity=UNVERIFIED` preserved).
+
+**Human-declared checkpoint (2026-11-12 — not runtime proof):**
+
+| Item | Declared state |
+|------|----------------|
+| Env single source | `.env.m55-r8-isolated.local`; worktree `.env.local` is symlink to same file |
+| Stripe | Sandbox **TEST** secret saved under `M55_STRIPE_CONNECT_SECRET_KEY` (or equivalent test-only key name) |
+| Clerk | **M55-core Development** instance; `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` + `CLERK_SECRET_KEY` saved in isolated env; Human also stored Clerk secret in Mac Passwords (out of repo) |
+| Production cash | `PRODUCTION_CASH_ACTIVATION = FALSE`; `formalIsolatedE2EGreen = false` |
+
+**Cursor runtime validation (2026-11-12 — separate from Human declare):**
+
+| Check | Result |
+|-------|--------|
+| Isolated file mode / gitignore | `600`, gitignored; `.env.local` → symlink OK |
+| Supabase URLs | Loopback API **54321** + Postgres **54322** |
+| Stripe key classification | **TEST** (`sk_test_*` prefix); `M55_STRIPE_CONNECT_TESTMODE_ENABLED=true` |
+| Clerk key classification | **TEST** (`pk_test_*` / `sk_test_*`) |
+| `LOCAL_STACK_MUTATION_PROBE` | **GREEN**; `projectRefIdentity=UNVERIFIED` |
+| Stripe HTTP (API smoke script) | **HOLD** — Stripe API `non_connect_platform_accounts_v2_access_blocked` (platform Accounts v2 / Connect setup on test merchant; no secret or account id recorded here) |
+| `M55_R8_ISOLATED_E2E_CLERK_USER_ID` | **unset** — Creator seed not applied |
+| Webhook signing secret env | **unset** — isolated webhook lane not armed |
+| Creator DB rows | `m55_creator_profiles` / `m55_creator_applications` count **0** |
+
+Replay of closed R4→R8-A migration, CI, or unrelated GREEN gates remains **prohibited** for this lane.
+
+### R8 Stripe TEST platform governance（2026-11-30 — explicit Human approval）
+
+**Human approval:** explicit authorization in gate **M55 R8 — STRIPE ENVIRONMENT GOVERNANCE CORRECTION & ATOMIC DURABILITY**（2026-11-30）.
+
+**Integrated R8 isolated TEST canonical platform:** Stripe TEST suffix **GUK14O**（Human-observed Dashboard display **M55-R8-INTEGRATED-TEST** 2026-12-02）— retains existing Creator, Connect, webhook, qualified-touch, and isolated DB assets.
+
+**Preserved commerce TEST environment:** suffix **K2DCT5**（M55WEB テスト環境）— retains existing product/price catalog and historical commerce verification assets; **not** the R8 integrated canonical platform.
+
+**Rejected:** commerce-only purchase on **K2DCT5** as an R8 integrated workaround; new sandbox creation; deletion or rename of either environment.
+
+**Same-platform integration rule:** under **Separate Charges and Transfers**, checkout charges and Connect connected accounts must share one Stripe **platform** identity. Canonical registry: `docs/ssot/M55_ENVIRONMENT_IDENTITY_REGISTRY_2026-05-18.md` §1d.
+
+**Integrated checkout fixture contract（platform GUK14O — frozen semantics; runtime bind pending）:**
+
+| Field | Contract |
+|---|---|
+| Product public name | M55 プレミアムレポート フル（`lib/m55/contracts/m55CommercialFunnelContract.ts` · `selfPremiumFull`） |
+| SKU / `product_key` | `dtr_core_full_v1` |
+| Currency / amount | JPY **1480** · one_time · **inclusive** tax（Human Dashboard create 2026-12-02） |
+| Checkout route | `POST /api/purchase/checkout` with `productId` + session `metadata.productId`（`lib/oneTimeCheckout.ts` env `STRIPE_PRICE_DTR_CORE_FULL_V1`） |
+| Webhook lane | `checkout.session.completed` + `payment_intent.succeeded` on `POST /api/stripe/webhook` with **buyer** `STRIPE_WEBHOOK_SECRET`（separate from Connect signing secret） |
+| Commerce credential | **UNKNOWN** whether same-platform buyer `STRIPE_SECRET_KEY` on **GUK14O** is authorized; Connect credential does **not** auto-authorize buyer checkout |
+| Dependencies | Supabase isolated stack · qualified-touch evidence · separate Connect vs buyer webhook lanes |
+
+**External asset state delta（2026-12-02 — do not conflate gates）:**
+
+| Gate | Record |
+|---|---|
+| Human Stripe Product/Price **create** GO | **2026-12-02** — Dashboard objects created; Human visual **GREEN**; **re-create prohibited**; **no purchase** |
+| Registry / SSOT documentation | **R8 — EXTERNAL ASSET REGISTRY CORRECTION & ATOMIC DURABILITY** — metadata only; not vault/API/env bind |
+| Dashboard display（observed） | **M55-R8-INTEGRATED-TEST**（suffix **GUK14O**） |
+| Default Price / lookup key（input） | yes · `m55_r8_test_dtr_core_full_v1_jpy1480` · API readback **pending** |
+| Stripe Price metadata | none · product category unset |
+| Registry row | `STRIPE_PRICE_DTR_CORE_FULL_V1_R8_CANONICAL_TEST` — `human_verified` remains **false** until API/readback gate |
+| Full Price / Product ids | **PRIVATE_EVIDENCE_VAULT_ONLY** — storage path **UNKNOWN** |
+
+**Future approvals（separate gates）:** Stripe API GET parity · same-platform commerce credential binding · buyer webhook secret · env Price id bind · one Human TEST purchase.
+
+### R8-A isolated LOCAL provider readiness checkpoint (2026-11-15)
+
+**Scope:** isolated LOCAL only (`m55_r8_isolated_stack_20261105`). **Does not** assert Production provider runtime, merged PR state, or `PRODUCTION_CASH_ACTIVATION`.
+
+| Evidence | SHA-256 (Downloads) |
+|---|---|
+| Successful authenticated `refreshProvider=1` sync | `e8dbf87a14bffecbfaa7de865708f70259485bdef264c7d690cb4781f8416a2a` |
+| Remaining delta mapping | `f5fb66ab5d2c0c860f2050cbe96e2f2e3bef75281fe02cb1d18c1e47588bbf00` |
+
+**LOCAL outcomes (Human + DB, 2026-11-15):** `PAYOUTS_CAPABILITY_ACTIVE` · persisted snapshot `detailsSubmitted=true` · `providerPayoutReadinessGreen=true` · `operatingModelReferralGateMet=true` · `PROVIDER_SNAPSHOT_SYNCED` 2→3 · `last_synced_at=2026-11-15T12:58:46.14Z` · same bound TEST account · EXPIRED onboarding session retained (not force-COMPLETED).
+
+**HTTP sync attempts (3 total, each GO consumed):** (1) headless 404 Clerk dev-browser-missing — **no provider DB mutation** · (2) wrong identity 403 `CREATOR_PROFILE_REQUIRED` — **no provider DB mutation** · (3) correct Creator **HTTP 200** — **provider DB persistence GREEN**. **Further refresh prohibited** without new Human GO (success attempt consumed).
+
+**Evidence levels:** Human browser outcome · Cursor runtime · Downloads JSON artifacts — distinct; LOCAL readiness GREEN here is **not** durable Production provider readiness.
+
+**Quality follow-up (deferred):** `compatibilityNote` / `nextActions` mojibake observed by Human on **API JSON display**; Creator portal UI rendering impact **unconfirmed**.
+
+**CLOSED GREEN (no replay):** recipient mapper 15/15 (patch `80293372…`) · webhook route 34/34 + LOCAL signed replay/idempotency (patch `632e9388…`) · clearance RPC isolated migration · Hosted onboarding (Human). **Not proven:** Stripe **TEST** environment direct webhook forward delivery (distinct from Production live) · webhook-driven snapshot auto-sync · settlement schema on isolated DB · formal full Creator E2E · cash payout. Residual delta artifact `f5fb66ab…` remains authoritative for open settlement/sync gaps.
+
+### R8 provider snapshot sync contract (frozen 2026-12-03 — explicit Human approval)
+
+**Canonical creator-initiated freshness (isolated LOCAL + feature branch hardening):**
+
+| Item | Contract |
+|------|----------|
+| Endpoint | `POST /api/creator/provider/sync-snapshot` — JSON `idempotencyKey` · browser `Origin` must match `M55_PUBLIC_ORIGIN` |
+| Portal UX | Creator portal **受取状態を再確認** → POST only |
+| Service | `syncCreatorProviderSnapshotForSessionV1` → `attemptProviderSnapshotSyncV1` (reserve / finalize / fail · `CREATOR_POST`) |
+| Status GET | `GET /api/creator/provider/status` — read bundle · optional owned `?session=` return poll only |
+| **Deprecated on hardened runtime** | `?refreshProvider=1` without owned pending session → `LEGACY_REFRESH_REJECTED` (do **not** restore inline GET poll) |
+| Historical evidence | 2026-11-15 `refreshProvider=1` success row above remains **history only** — not authorization to revert |
+
+**Human GO (2026-12-03):** adopt POST + atomic sync as current provider sync contract; durability commit on `feat/m55-r8-a-provider-onboarding-v1` / PR **#257**; **no** GET revival · **no** Production activation.
+
 ### Stage exit criteria (frozen 2026-09-06)
 
 | Stage | Exits only when |
@@ -1530,11 +1653,11 @@ The evidence file is authoritative for exact SQL, exact bounded observations, pr
 
 | Capability | Status |
 |---|---|
-| Creator referral | **NOT_IMPLEMENTED** |
+| Creator referral (R7 product surface; R5 tracking substrate reused) | **CLOSED GREEN** — Production R7 dashboard/link UX; not a claim that R5 backend was absent |
 | Attribution | **CLOSED GREEN** |
 | Commission ledger | **CLOSED GREEN** |
-| Creator dashboard | **SELECTED** — **NOT_IMPLEMENTED** |
-| Payout/settlement | **NOT_IMPLEMENTED** |
+| Creator dashboard | **CLOSED GREEN** — Production R7 merge |
+| Payout/settlement | **SELECTED** — LOCAL IMPLEMENTED on feature branch; formal isolated E2E / Production settlement / Revenue Ready **NOT** complete |
 | Stripe payout provider runtime | **NOT_IMPLEMENTED** · `PRODUCTION_CASH_ACTIVATION = FALSE` |
 
 ---

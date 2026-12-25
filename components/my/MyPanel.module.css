@@ -90,38 +90,150 @@
   margin-bottom: 0;
 }
 
+.ownedShelf {
+  display: grid;
+  grid-template-columns: minmax(0, 190px) minmax(0, 1fr);
+  gap: 22px 28px;
+  align-items: start;
+  margin: 4px 0 16px;
+  padding: 20px 18px 18px;
+  border-radius: 7px;
+  border: 1px solid #bfcac4;
+  border-top: 3px solid #285f61;
+  background: #fffdf8;
+  box-shadow: 0 16px 45px -28px #314b53;
+}
+
+.ownedDigitalCover {
+  margin: 0;
+  padding: 18px 16px 16px;
+  border-radius: 8px;
+  border: 1px solid rgba(82, 113, 116, 0.95);
+  background:
+    radial-gradient(ellipse at 70% 0%, #284c59 0%, #132c40 42%, #0d1e30 82%);
+  box-shadow:
+    0 12px 28px -20px #001522,
+    0 0 0 4px #e5e7e0;
+  color: #f1e8d6;
+}
+
+.ownedDigitalCoverCompact {
+  max-width: 190px;
+  width: 100%;
+}
+
+.ownedCoverKicker {
+  margin: 0;
+  font-size: 8px;
+  letter-spacing: 0.1em;
+  color: #9cc9bf;
+}
+
+.ownedCoverTitle {
+  margin: 14px 0 12px;
+  font-family: "Hiragino Mincho ProN", "Noto Serif JP", serif;
+  font-size: 1.05rem;
+  font-weight: 500;
+  line-height: 1.5;
+  letter-spacing: 0.04em;
+  color: #f5f0e7;
+}
+
+.ownedCoverTitle span {
+  display: block;
+}
+
+.ownedCoverIndex {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid rgba(69, 97, 107, 0.95);
+}
+
+.ownedCoverIndex li {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  margin: 0;
+  padding: 5px 0;
+  border-bottom: 1px solid rgba(52, 78, 93, 0.95);
+  font-family: "Hiragino Mincho ProN", "Noto Serif JP", serif;
+  font-size: 11px;
+  line-height: 1.45;
+  color: #efe7d8;
+}
+
+.ownedCoverRoman {
+  flex: 0 0 auto;
+  min-width: 1.2em;
+  color: #9cc9bf;
+  font-size: 10px;
+  letter-spacing: 0.05em;
+}
+
+.ownedCoverMeta {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  margin: 12px 0 0;
+  font-size: 8px;
+  letter-spacing: 0.08em;
+  color: rgba(187, 200, 202, 0.92);
+}
+
 .ownedValueSummary {
-  margin: 4px 0 14px;
+  margin: 0;
+  min-width: 0;
+  padding-bottom: 0;
+  border-bottom: 0;
 }
 
 .ownedValueTitle {
-  margin: 0 0 4px;
-  font-size: 17px;
-  font-weight: 700;
+  margin: 0 0 6px;
+  font-family: "Hiragino Mincho ProN", "Noto Serif JP", serif;
+  font-size: 20px;
+  font-weight: 600;
   line-height: 1.45;
-  color: #2c233a;
+  color: #0b1a2b;
 }
 
 .ownedValueBody {
   margin: 0;
   font-size: 14px;
   line-height: 1.7;
-  color: #6b667a;
+  color: rgba(11, 26, 43, 0.72);
+}
+
+@media (max-width: 639px) {
+  .ownedShelf {
+    grid-template-columns: 1fr;
+    gap: 18px;
+    padding: 18px 16px 16px;
+  }
+
+  .ownedDigitalCoverCompact {
+    max-width: 190px;
+    margin-inline: auto;
+  }
+
+  .ownedValueTitle {
+    font-size: 18px;
+  }
 }
 
 .usageSummary {
   margin: 0 0 12px;
   padding: 14px;
-  border-radius: 12px;
-  border: 1px solid rgba(107, 95, 168, 0.13);
-  background: rgba(255, 255, 255, 0.65);
+  border-radius: 4px;
+  border: 1px solid rgba(155, 175, 164, 0.55);
+  background: rgba(223, 228, 215, 0.55);
 }
 
 .usageLabel {
   margin: 0 0 6px;
   font-size: 12px;
   font-weight: 700;
-  color: #6b667a;
+  color: #285f61;
 }
 
 .usageCount {
@@ -129,7 +241,7 @@
   font-size: 16px;
   font-weight: 650;
   line-height: 1.5;
-  color: #2c233a;
+  color: #0b1a2b;
   font-variant-numeric: tabular-nums;
 }
 
@@ -154,6 +266,36 @@
   gap: 8px;
 }
 
+/* Owned Premium revisit CTAs only — do not restyle bare .ctaPrimary elsewhere in My */
+.actionStack .ctaPrimary {
+  border-radius: 3px;
+  background: #0b1a2b;
+  color: #f1e8d6;
+  border: 1px solid #0b1a2b;
+}
+
+.actionStack .ctaPrimary:hover {
+  filter: none;
+  background: #13263a;
+}
+
+.actionStack .ctaPrimary:focus-visible {
+  outline: 2px solid #285f61;
+  outline-offset: 2px;
+}
+
+.actionStack .ctaSecondary {
+  border-radius: 3px;
+  border: 1px solid rgba(11, 26, 43, 0.28);
+  color: #0b1a2b;
+  background: rgba(255, 252, 247, 0.72);
+}
+
+.actionStack .ctaSecondary:focus-visible {
+  outline: 2px solid #285f61;
+  outline-offset: 2px;
+}
+
 .ctaSecondary {
   display: inline-flex;
   align-items: center;
@@ -173,7 +315,7 @@
 .ownedContinuityNote {
   margin-top: 16px;
   padding-top: 14px;
-  border-top: 1px solid rgba(107, 95, 168, 0.13);
+  border-top: 1px solid rgba(40, 95, 97, 0.16);
 }
 
 /* ── Owned report list (hub) ───────────────────────────────────── */
@@ -187,10 +329,14 @@
 }
 
 .reportItem {
-  border-radius: 12px;
-  padding: 12px;
-  background: rgba(255, 255, 255, 0.65);
-  border: 1px solid rgba(107, 95, 168, 0.13);
+  border-radius: 4px;
+  padding: 14px;
+  background:
+    radial-gradient(90% 70% at 0% 0%, rgba(125, 168, 164, 0.1), transparent 55%),
+    rgba(255, 252, 247, 0.92);
+  border: 1px solid rgba(155, 175, 164, 0.4);
+  border-left: 3px solid rgba(40, 95, 97, 0.55);
+  box-shadow: 0 12px 32px rgba(11, 26, 43, 0.05);
 }
 
 .reportItemTop {
@@ -203,7 +349,7 @@
 .reportTitle {
   font-size: 14px;
   font-weight: 600;
-  color: #2c233a;
+  color: #0b1a2b;
   line-height: 1.35;
 }
 

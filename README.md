@@ -1,3 +1,20 @@
+# M55 現行開発入口
+
+このリポジトリで作業する前に、次の現行契約を読んでください。会話記憶や、このREADME後半の旧手順を権威として扱わないでください。
+
+1. `AGENTS.md` — Agent入口。Git-firstの順序と必須規則
+2. `docs/ssot/M55_GIT_FIRST_ENTRYPOINT.md` — 作業単位の必須入口
+3. `docs/ssot/M55_GIT_PREFLIGHT_MANIFEST.json` — profile / task class の機械可読ルーティング
+4. `docs/ssot/M55_EXECUTION_STATE.json` — CURRENT EXECUTION GATE と NEXT SINGLE ACTION の唯一の実行権威
+
+作業順は `IDENTIFY_TASK -> GIT_IDENTITY -> RELEVANT_AUTHORITY -> EXISTING_DECISION_CHECK -> WORK` です。現行の商品仕様、価格、金融契約、リリース権限、provider設定は、上記の現行権威と既存SSOTだけを根拠にしてください。
+
+---
+
+# Historical reference — Phase6 統合キット
+
+以下は Phase6 当時の開発・監査・配布手順の記録です。現行開発契約ではありません。本文はそのまま残しています。
+
 # M55 Phase6 Next.js Integration Kit (Audit-Gated)
 
 このZIPは **M55 Command Center HQ + Layer1（policies）統合済みの Legacy RC1** を、

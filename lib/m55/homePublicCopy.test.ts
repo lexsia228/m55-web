@@ -131,12 +131,15 @@ describe('homePublicCopy — lower HOME final IA (below the frozen poster)', () 
   it('renders lower sections in exact SSOT order', () => {
     const stages = [
       { label: 'm55-home-product-map', index: lowerSource.indexOf('data-testid="m55-home-product-map"') },
-      { label: 'm55-home-free-preview', index: lowerSource.indexOf('data-testid="m55-home-free-preview"') },
       { label: 'HomePairFreeSection', index: lowerSource.indexOf('<HomePairFreeSection') },
+      { label: 'm55-home-free-preview', index: lowerSource.indexOf('data-testid="m55-home-free-preview"') },
       { label: 'm55-home-premium-preview', index: lowerSource.indexOf('data-testid="m55-home-premium-preview"') },
       { label: 'm55-home-mechanism', index: lowerSource.indexOf('data-testid="m55-home-mechanism"') },
       { label: 'm55-home-final-cta', index: lowerSource.indexOf('data-testid="m55-home-final-cta"') },
     ] as const;
+    assert.match(lowerSource, /<HomeProductMap[\s\S]*?pairDetail=\{<>[\s\S]*?<HomePairFreeSection/);
+    const mapSource = readFileSync(new URL('../../components/home/HomeProductMap.tsx', import.meta.url), 'utf8');
+    assert.match(mapSource, /<details className=\{styles\.pairIntegratedDetail\}>[\s\S]*?\{pairDetail\}/);
     for (const stage of stages) {
       assert.notEqual(stage.index, -1, `missing lower HOME section: ${stage.label}`);
     }
@@ -221,10 +224,12 @@ describe('homePublicCopy — lower HOME final IA (below the frozen poster)', () 
     );
     assert.equal(home.mechanismEthicsJa, '一つの情報だけで、人を決めない。');
     assert.equal(home.mechanismDiagramOutputJa, '今表れやすい流れ');
-    assert.equal(home.premiumHeadlineJa, '自分の力が出やすい条件と、\n負担が重なり始める流れを読み解く。');
+    assert.equal(home.premiumEyebrowJa, 'M55 プレミアムレポート');
+    assert.equal(home.premiumHeadlineJa, '自分の「なぜ」から、日々の扱い方まで。');
+    assert.equal(Object.prototype.hasOwnProperty.call(home, 'premiumCuriosityBridgeJa'), false);
     assert.equal(
       home.premiumBodyJa,
-      '生年月日から見える基礎傾向と、いまの回答をもとに、\n自分の動き方、人との距離感、\n負担が重なり始める流れ、整え方を\nプレミアムレポートとして整理します。',
+      '無料で見えた反応を手がかりに、その背景や負担の重なり方、日々の扱い方を文章で掘り下げるデジタルレポートです。',
     );
     assert.equal(home.finalCtaHeadlineJa, 'まずは、今の自分を知るところから。');
     assert.equal(home.pairFreeCtaJa, '二人の関係を無料で見てみる');
@@ -276,7 +281,7 @@ describe('homePublicCopy — lower HOME final IA (below the frozen poster)', () 
     assert.ok(mechanismDetailsStart !== -1 && mechanismEnd !== -1);
     assert.match(mechanismBlock, /<details[\s\S]*data-testid="m55-home-mechanism"/);
     assert.match(mechanismBlock, /<summary className=\{styles\.mechanismSummary\}/);
-    assert.match(mechanismBlock, /mechanismSummaryHint/);
+    assert.match(mechanismBlock, /homeCopy\.mechanismHowLinkJa/);
     assert.match(mechanismBlock, /mechanismDisclosureBody/);
     assert.match(mechanismBlock, /<HomeMethodModel \/>/);
 
@@ -296,9 +301,11 @@ describe('homePublicCopy — lower HOME final IA (below the frozen poster)', () 
     assert.match(homePanelSource, /outcomeEditorial/);
     assert.doesNotMatch(homePanelSource, /outcomeGrid[\s\S]*className=\{styles\.card\}/);
     assert.match(homePanelSource, /premiumDarkStage/);
-    const premiumSlice = readFileSync(join(repoRoot, 'components/home/HomePremiumPreviewSlice.tsx'), 'utf8');
-    assert.match(premiumSlice, /premiumPreviewProductSheet/);
-    assert.match(premiumSlice, /premiumChapterBodyClip/);
+    assert.match(homePanelSource, /premiumPreviewProductSheet/);
+    assert.match(homePanelSource, /premiumChapterBodyOpen/);
+    assert.match(homePanelSource, /PLAN_COMPARISON.fullDeltaNoteJa/);
+    assert.match(homePanelSource, /PLAN_COMPARISON.upgradeNoteJa/);
+    assert.equal((homePanelSource.match(/textJa=\{homeCopy.mechanismHeadlineJa\}/g) ?? []).length, 1);
     assert.match(homePanelCss, /\.premiumDarkStage\s*\{[^}]*background:\s*#0b1a2b/);
   });
 
@@ -317,13 +324,13 @@ describe('homePublicCopy — lower HOME final IA (below the frozen poster)', () 
 describe('homePublicCopy — LIGHT / FULL product truth on HOME', () => {
   it('renders exact plan names, prices, and quantities', () => {
     const { home } = TOP_FREE_ENTRY_PUBLIC_COPY;
-    assert.equal(home.planLightNameJa, 'ライト');
+    assert.equal(home.planLightNameJa, 'M55 プレミアムレポート ライト');
     assert.equal(home.planLightPriceJa, '¥1,000（税込）');
     assert.equal(
       home.planLightSpecJa,
       `追加読み解き ${PAID_DTR_SAVED_REPORT_PRICING.light.includedReplyCount}件`,
     );
-    assert.equal(home.planFullNameJa, 'フル');
+    assert.equal(home.planFullNameJa, 'M55 プレミアムレポート フル');
     assert.equal(home.planFullPriceJa, '¥1,480（税込）');
     assert.equal(
       home.planFullSpecJa,

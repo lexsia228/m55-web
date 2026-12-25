@@ -15,6 +15,11 @@ export type DtrDraftSyncState = {
   lastSavedAt: number | null;
 };
 
+export type DtrDraftAuthResolution =
+  | { kind: 'UNRESOLVED' }
+  | { kind: 'RESOLVED_GUEST' }
+  | { kind: 'RESOLVED_AUTHENTICATED'; ownerId: string };
+
 export const DTR_DRAFT_SYNC_USER_COPY = {
   savingJa: '回答を保存しています…',
   savedJa: '回答を保存しました',
@@ -24,18 +29,76 @@ export const DTR_DRAFT_SYNC_USER_COPY = {
 
 type DraftSyncListener = (state: DtrDraftSyncState) => void;
 
+type SyncRequestContext = {
+  requestId: number;
+  authEpochAtStart: number;
+};
+
 const IDLE_STATE: DtrDraftSyncState = { status: 'idle', lastSavedAt: null };
 
 let currentState: DtrDraftSyncState = IDLE_STATE;
 const listeners = new Set<DraftSyncListener>();
-let syncGeneration = 0;
+/** Auth owner / session transition generation — not advanced by queue alone. */
+let authEpoch = 0;
+/** Same-owner sync request ordering — advanced by queue/retry. */
+let syncRequestSequence = 0;
+let authResolution: DtrDraftAuthResolution = { kind: 'UNRESOLVED' };
 let lastFailedPayload: { userId: string; profile: DtrDraftSyncPayload } | null = null;
+
+function sameAuthResolution(a: DtrDraftAuthResolution, b: DtrDraftAuthResolution): boolean {
+  if (a.kind !== b.kind) return false;
+  if (a.kind === 'RESOLVED_AUTHENTICATED' && b.kind === 'RESOLVED_AUTHENTICATED') {
+    return a.ownerId === b.ownerId;
+  }
+  return true;
+}
+
+function syncUserMatchesResolution(userId: string | null): boolean {
+  if (authResolution.kind === 'UNRESOLVED') return false;
+  if (authResolution.kind === 'RESOLVED_GUEST') return userId === null;
+  return userId === authResolution.ownerId;
+}
 
 function emitState(next: DtrDraftSyncState): void {
   currentState = next;
   for (const listener of listeners) {
     listener(currentState);
   }
+}
+
+/** Auth notification — only caller that may change resolved auth owner / epoch. */
+export function sealDtrDraftAuthOwner(resolution: DtrDraftAuthResolution): number {
+  if (sameAuthResolution(authResolution, resolution)) return authEpoch;
+
+  authResolution = resolution;
+  authEpoch += 1;
+  syncRequestSequence += 1;
+  if (
+    lastFailedPayload &&
+    (resolution.kind !== 'RESOLVED_AUTHENTICATED' ||
+      lastFailedPayload.userId !== resolution.ownerId)
+  ) {
+    lastFailedPayload = null;
+  }
+  emitState(IDLE_STATE);
+  return authEpoch;
+}
+
+export function isDtrDraftAuthEpochCurrent(
+  userId: string | null | undefined,
+  epoch: number,
+): boolean {
+  if (epoch !== authEpoch) return false;
+  const queueUserId = userId && userId.length > 0 ? userId : null;
+  return syncUserMatchesResolution(queueUserId);
+}
+
+function isSyncRequestLive(userId: string | null, ctx: SyncRequestContext): boolean {
+  return (
+    ctx.requestId === syncRequestSequence &&
+    ctx.authEpochAtStart === authEpoch &&
+    syncUserMatchesResolution(userId)
+  );
 }
 
 export function getDtrDraftSyncState(): DtrDraftSyncState {
@@ -54,11 +117,14 @@ function isLoggedInDraftSync(userId: string | null): userId is string {
   return typeof userId === 'string' && userId.length > 0;
 }
 
-async function performDraftSync(userId: string | null, profile: DtrDraftSyncPayload): Promise<void> {
+async function performDraftSync(
+  userId: string | null,
+  profile: DtrDraftSyncPayload,
+  ctx: SyncRequestContext,
+): Promise<void> {
   if (typeof window === 'undefined') return;
 
   const trackedRemote = isLoggedInDraftSync(userId);
-  const generation = ++syncGeneration;
 
   if (trackedRemote) {
     emitState({ status: 'saving', lastSavedAt: currentState.lastSavedAt });
@@ -76,7 +142,7 @@ async function performDraftSync(userId: string | null, profile: DtrDraftSyncPayl
       }),
     });
 
-    if (generation !== syncGeneration) return;
+    if (!isSyncRequestLive(userId, ctx)) return;
 
     if (!response.ok) {
       if (trackedRemote) {
@@ -87,7 +153,7 @@ async function performDraftSync(userId: string | null, profile: DtrDraftSyncPayl
     }
 
     const data = (await response.json().catch(() => null)) as { ok?: boolean } | null;
-    if (generation !== syncGeneration) return;
+    if (!isSyncRequestLive(userId, ctx)) return;
 
     if (!data?.ok) {
       if (trackedRemote) {
@@ -102,7 +168,7 @@ async function performDraftSync(userId: string | null, profile: DtrDraftSyncPayl
       emitState({ status: 'saved', lastSavedAt: Date.now() });
     }
   } catch {
-    if (generation !== syncGeneration) return;
+    if (!isSyncRequestLive(userId, ctx)) return;
     if (trackedRemote) {
       lastFailedPayload = { userId, profile };
       emitState({ status: 'error', lastSavedAt: currentState.lastSavedAt });
@@ -111,17 +177,43 @@ async function performDraftSync(userId: string | null, profile: DtrDraftSyncPayl
 }
 
 export function queueDtrDraftSync(userId: string | null, profile: DtrDraftSyncPayload): void {
-  void performDraftSync(userId, profile);
+  if (authResolution.kind === 'UNRESOLVED') return;
+  if (!syncUserMatchesResolution(userId)) return;
+
+  const ctx: SyncRequestContext = {
+    authEpochAtStart: authEpoch,
+    requestId: ++syncRequestSequence,
+  };
+  void performDraftSync(userId, profile, ctx);
 }
 
-export function retryDtrDraftSync(): void {
+export function retryDtrDraftSync(asUserId?: string | null): void {
   if (!lastFailedPayload) return;
-  void performDraftSync(lastFailedPayload.userId, lastFailedPayload.profile);
+  if (asUserId !== undefined && lastFailedPayload.userId !== asUserId) return;
+  if (!isDtrDraftAuthEpochCurrent(lastFailedPayload.userId, authEpoch)) return;
+  if (authResolution.kind === 'UNRESOLVED') return;
+  if (!syncUserMatchesResolution(lastFailedPayload.userId)) return;
+
+  const ctx: SyncRequestContext = {
+    authEpochAtStart: authEpoch,
+    requestId: ++syncRequestSequence,
+  };
+  void performDraftSync(lastFailedPayload.userId, lastFailedPayload.profile, ctx);
 }
 
 /** Test-only reset — not for production callers. */
 export function resetDtrDraftSyncStateForTest(): void {
-  syncGeneration = 0;
+  authEpoch = 0;
+  syncRequestSequence = 0;
+  authResolution = { kind: 'UNRESOLVED' };
   lastFailedPayload = null;
   emitState(IDLE_STATE);
+}
+
+export function getDtrDraftAuthEpochForTest(): number {
+  return authEpoch;
+}
+
+export function getDtrDraftAuthResolutionForTest(): DtrDraftAuthResolution {
+  return authResolution;
 }

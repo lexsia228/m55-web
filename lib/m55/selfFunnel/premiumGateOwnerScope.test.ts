@@ -56,14 +56,13 @@ function installBrowserGlobals(): void {
   });
 }
 
-function writeCompletedFreeResult(): void {
-  const committed = commitFreeResult(
-    emptyPersistedFunnel(),
-    BASIC,
-    COMPLETE_ANSWERS,
-  );
+function writeCompletedFreeResult(
+  ownerId: string | null,
+  basic: { nickname: string; birthDate: string },
+): void {
+  const committed = commitFreeResult(emptyPersistedFunnel(), basic, COMPLETE_ANSWERS);
   assert.ok(committed);
-  writePersistedFunnel(committed);
+  writePersistedFunnel(committed, ownerId);
 }
 
 describe('/dtr/lp owner-scoped prerequisite gate', () => {
@@ -81,7 +80,7 @@ describe('/dtr/lp owner-scoped prerequisite gate', () => {
 
   it('recognizes an authenticated owner with a completed free result', () => {
     ProfileRepository.save(CLERK_ID, BASIC);
-    writeCompletedFreeResult();
+    writeCompletedFreeResult(CLERK_ID, BASIC);
 
     assert.equal(ProfileRepository.get(null), null);
     assert.equal(
@@ -115,16 +114,7 @@ describe('/dtr/lp owner-scoped prerequisite gate', () => {
       nickname: 'guest',
       birthDate: '1983-02-28',
     });
-    const committed = commitFreeResult(
-      emptyPersistedFunnel(),
-      {
-        nickname: 'guest',
-        birthDate: '1983-02-28',
-      },
-      COMPLETE_ANSWERS,
-    );
-    assert.ok(committed);
-    writePersistedFunnel(committed);
+    writeCompletedFreeResult(null, { nickname: 'guest', birthDate: '1983-02-28' });
 
     assert.equal(
       resolveDtrLpGate(readSelfFunnelStage(null)),

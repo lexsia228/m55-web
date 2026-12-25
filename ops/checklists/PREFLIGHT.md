@@ -60,3 +60,14 @@
 
 - [ ] AI preflight review prompt executed
 - [ ] AI decision recorded in gate_record (L1 max without Human L2)
+
+## DEVOPS registry connector (additive pointer)
+
+Identity, ownership, and scope stay on the existing Git-first preflight (`AGENTS.md`, `docs/ssot/M55_GIT_FIRST_ENTRYPOINT.md`). This section does not add a second procedure. See `ops/M55_DEVOPS_SIDE_LANE_CONNECTOR.md`.
+
+- [ ] Lane, workspace, branch, and authority identity match the authorized DEVOPS scope
+- [ ] Mutation owner is the single authorized lane; no known overlap on the exact mutable paths
+- [ ] Exact authorized scope is the mutable allowlist for this work unit
+- [ ] Credential and price-config metadata stay separate from values; no value, suffix, or price ID is read or written
+- [ ] Unverified or placeholder storage (`M55-REL-PLACEHOLDER`, `UNKNOWN`, `UNVERIFIED`) is not treated as a verified location
+- [ ] Cross-lane collision checked against live worktree/branch ownership and open PRs that touch the allowlist

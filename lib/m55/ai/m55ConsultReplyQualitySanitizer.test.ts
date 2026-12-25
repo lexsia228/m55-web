@@ -1,6 +1,12 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyM55ConsultReplyQualityPasses } from './m55ConsultReplyQualitySanitizer';
+import {
+  applyM55ConsultReplyQualityPasses,
+  replacePairConsultInternalChapterIdentifiers,
+} from './m55ConsultReplyQualitySanitizer';
+
+const PRODUCTION_PAIR_GAP_LEAK_FIXTURE =
+  '主章であるch_pair_gapでは、相手の意図を確認することが重要であるとされています。';
 
 describe('applyM55ConsultReplyQualityPasses', () => {
   it('rewrites generic advice phrasing', () => {
@@ -17,7 +23,7 @@ describe('applyM55ConsultReplyQualityPasses', () => {
     const r = applyM55ConsultReplyQualityPasses(
       '言葉を選び直すことは、落ち着きにつながります。'
     );
-    assert.ok(r.text.includes('見えやすくする材料になります'));
+    assert.ok(r.text.includes('につながることがあります'));
     assert.ok(r.categoriesTriggered.includes('outcome_guarantee'));
   });
 
@@ -88,12 +94,13 @@ describe('applyM55ConsultReplyQualityPasses', () => {
     assert.ok(r.categoriesTriggered.includes('generic_advice'));
   });
 
-  it('collapses repeated かもしれません phrasing', () => {
-    const r = applyM55ConsultReplyQualityPasses(
-      '整理できるかもしれません。見直せるかもしれません。戻せるかもしれません。'
-    );
-    const count = (r.text.match(/かもしれません/g) ?? []).length;
-    assert.ok(count <= 1);
+  it('keeps repeated かもしれません instead of inventing a tendency', () => {
+    const input =
+      '整理できるかもしれません。見直せるかもしれません。戻せるかもしれません。';
+    const r = applyM55ConsultReplyQualityPasses(input);
+    assert.equal(r.text, input);
+    assert.equal(r.text.includes('せやすいです'), false);
+    assert.equal(r.text.includes('出やすいです'), false);
   });
 
   it('does not map repeated 重要です / 大切です to the same template phrase', () => {
@@ -105,10 +112,12 @@ describe('applyM55ConsultReplyQualityPasses', () => {
     assert.ok(handgrip <= 1);
   });
 
-  it('avoids ことがを when regex rewrites できるでしょう after ことが', () => {
-    const r = applyM55ConsultReplyQualityPasses('回復させることができるでしょう。');
+  it('keeps できるでしょう instead of mechanical 選び直しやすくなります rewrite', () => {
+    const input = '回復させることができるでしょう。';
+    const r = applyM55ConsultReplyQualityPasses(input);
+    assert.equal(r.text, input);
     assert.equal(r.text.includes('ことがを'), false);
-    assert.ok(r.text.includes('選び直しやすくなります'));
+    assert.equal(r.text.includes('選び直しやすくなります'), false);
   });
 
   it('rewrites forbidden cold and self-help phrasing in paid reply output', () => {
@@ -154,14 +163,74 @@ describe('applyM55ConsultReplyQualityPasses', () => {
   });
 
   it('fixes かもしれません overflow: no なるなりやすい fusion', () => {
+    const input =
+      '選び直しやすくなるかもしれません。選び直しやすくなるかもしれません。選び直しやすくなるかもしれません。選び直しやすくなるかもしれません。';
+    const r = applyM55ConsultReplyQualityPasses(input);
+    assert.equal(r.text, input);
+    assert.equal(r.text.includes('なるなりやすい'), false);
+    assert.equal(r.text.includes('なる出やすいです'), false);
+    assert.equal(r.text.includes('なりやすいです'), false);
+  });
+
+  it('regression: excess かもしれません does not splice 出やすいです after なる', () => {
+    const input =
+      '整理できるかもしれません。この小さな試みが、あなたの言葉の選び方を整える一歩になるかもしれません。';
+    const r = applyM55ConsultReplyQualityPasses(input);
+    assert.equal(r.text, input);
+    assert.equal(r.text.includes('なる出やすいです'), false);
+    assert.equal(r.text.includes('一歩になる出やすいです'), false);
+    assert.equal(r.text.includes('なりやすいです'), false);
+  });
+
+  it('regression: repeated できるかもしれません is not rewritten into できやすい', () => {
+    const input =
+      '整え直せるかもしれません。見直せるかもしれません。戻せるかもしれません。';
+    const r = applyM55ConsultReplyQualityPasses(input);
+    assert.equal(r.text, input);
+    assert.equal(r.text.includes('見直せやすいです'), false);
+    assert.equal(r.text.includes('できやすいです'), false);
+    assert.equal(r.text.includes('れやすいです'), false);
+  });
+
+  it('regression: 可能性があります is not rewritten into 見えやすいです', () => {
+    const input =
+      '影響するかもしれません。進められる可能性があります。整えられる可能性があります。';
+    const r = applyM55ConsultReplyQualityPasses(input);
+    assert.equal(r.text, input);
+    assert.equal(r.text.includes('られやすいです'), false);
+    assert.equal(r.text.includes('見えやすいです'), false);
+  });
+
+  it('regression: already-spliced 出やすいです is repaired without raising certainty', () => {
     const r = applyM55ConsultReplyQualityPasses(
-      '選び直しやすくなるかもしれません。選び直しやすくなるかもしれません。選び直しやすくなるかもしれません。選び直しやすくなるかもしれません。'
+      'この小さな試みが、あなたの言葉の選び方を整える一歩になる出やすいです。見直せる出やすいです。'
     );
-    assert.equal(r.text.includes('なるなりやすい'), false, 'fusion artifact must not appear');
-    assert.equal(r.text.includes('なるなりやすいです'), false);
-    const count = (r.text.match(/かもしれません/g) ?? []).length;
-    assert.ok(count <= 1, `かもしれません should appear at most 1 time, got ${count}`);
-    assert.ok(r.text.includes('出やすいです'), 'overflow replacement should be 出やすいです');
+    assert.equal(r.text.includes('一歩になる出やすいです'), false);
+    assert.equal(r.text.includes('見直せやすいです'), false);
+    assert.ok(r.text.includes('一歩になることがあります'));
+    assert.ok(r.text.includes('見直せることがあります'));
+  });
+
+  it('regression: natural copy survives without spurious hedge rewrites', () => {
+    const self =
+      '仕事では、区切りを先に置くと次の作業へ戻りやすいです。今日は確認だけにします。';
+    const pair =
+      '距離の取り方は、あなた側のペースと相手側の反応の差として読めます。今日は短い接点だけ置きます。';
+    assert.equal(applyM55ConsultReplyQualityPasses(self).text, self);
+    assert.equal(applyM55ConsultReplyQualityPasses(pair).text, pair);
+  });
+
+  it('regression: につながります softens certainty without changing the claim', () => {
+    const r = applyM55ConsultReplyQualityPasses('言葉を選び直すことは、落ち着きにつながります。');
+    assert.equal(r.text, '言葉を選び直すことは、落ち着きにつながることがあります。');
+    assert.equal(r.text.includes('見えやすくする材料になります'), false);
+  });
+
+  it('regression: paragraph breaks stay intact', () => {
+    const input = '整理できるかもしれません。\n\n距離を置くことがあります。';
+    const r = applyM55ConsultReplyQualityPasses(input);
+    assert.equal(r.text, input);
+    assert.equal(r.text.split('\n').length, 3);
   });
 
   it('rewrites より良いコミュニケーション to living-language', () => {
@@ -222,9 +291,10 @@ describe('applyM55ConsultReplyQualityPasses', () => {
         '進められる可能性があります。良いことが多いです。手助けになることが多いです。' +
         'プレミアムレポートの傾向に沿って、区切りを置きにくい流れとして見えます。'
     );
-    assert.ok((r.text.match(/かもしれません/g) ?? []).length <= 1);
-    assert.ok((r.text.match(/可能性があります/g) ?? []).length <= 1);
-    assert.ok((r.text.match(/ことが多いです/g) ?? []).length <= 2);
+    assert.ok((r.text.match(/かもしれません/g) ?? []).length >= 1);
+    assert.ok((r.text.match(/可能性があります/g) ?? []).length >= 1);
+    assert.equal(r.text.includes('出やすいです'), false);
+    assert.equal(r.text.includes('見えやすいです'), false);
     assert.equal(r.text.includes('手助けになることが多いです'), false);
     assert.equal(r.text.includes('良いことが多いです'), false);
   });
@@ -254,5 +324,58 @@ describe('applyM55ConsultReplyQualityPasses', () => {
     );
     assert.equal(r.text.includes('心に影響を与えているかもしれません'), false);
     assert.equal(r.text.includes('スムーズに進められる可能性があります'), false);
+  });
+
+  it('replaces production ch_pair_gap leak adjacent to Japanese (regression fixture)', () => {
+    const r = applyM55ConsultReplyQualityPasses(PRODUCTION_PAIR_GAP_LEAK_FIXTURE, {
+      productLane: 'pair_included_reply',
+    });
+    assert.ok(r.text.includes('2人の距離に出やすいズレ'));
+    assert.doesNotMatch(r.text, /ch_pair_gap/);
+    assert.equal(r.text.includes('主章であるでは'), false);
+    assert.equal(
+      r.text.includes('相手の意図を確認することが重要であるとされています'),
+      false,
+    );
+  });
+
+  it('scopes pair-only phrase rules to pair_included_reply productLane', () => {
+    const self =
+      '仕事の場面では、区切りを先に置くと次の作業へ戻りやすいです。今日は確認だけにします。';
+    assert.equal(applyM55ConsultReplyQualityPasses(self).text, self);
+    const relationshipFluff = '距離の場面では、関係性が良くなるでしょう。';
+    assert.ok(applyM55ConsultReplyQualityPasses(relationshipFluff).text.includes('関係性が良くなるでしょう'));
+    const pairScoped = applyM55ConsultReplyQualityPasses(relationshipFluff, {
+      productLane: 'pair_included_reply',
+    });
+    assert.equal(pairScoped.text.includes('関係性が良くなるでしょう'), false);
+  });
+
+  it('preserves healthy Japanese であるのではないか after pair chapter replacement', () => {
+    const healthy = [
+      'この読み方は、距離のズレであるのではないか、と考える余地があります。',
+      'いまの反応は、ペースの差であるのではないでしょうか。',
+      '二人のレポートから見ると、言葉の出方と距離の取り方を分けて見られます。',
+    ];
+    for (const sentence of healthy) {
+      assert.equal(replacePairConsultInternalChapterIdentifiers(sentence), sentence);
+      const passed = applyM55ConsultReplyQualityPasses(sentence, {
+        productLane: 'pair_included_reply',
+      });
+      assert.equal(passed.text, sentence);
+    }
+    const leaked = replacePairConsultInternalChapterIdentifiers(PRODUCTION_PAIR_GAP_LEAK_FIXTURE);
+    assert.ok(leaked.includes('2人の距離に出やすいズレ'));
+    assert.doesNotMatch(leaked, /ch_pair_gap/);
+    assert.equal(leaked.includes('であるのでは'), false);
+  });
+
+  it('replacePairConsultInternalChapterIdentifiers handles brackets and Japanese adjacency', () => {
+    const out = replacePairConsultInternalChapterIdentifiers(
+      '「ch_pair_gap」ではなく、二人の距離に出やすいズレ [ch_pair_gap] が続く場面です。ch_you_paceの視点も含みます。',
+    );
+    assert.doesNotMatch(out, /\bch_(?:you_pace|pair_gap)\b/);
+    assert.ok(out.includes('2人の距離に出やすいズレ'));
+    assert.ok(out.includes('あなた側に出やすい反応とペースの視点'));
   });
 });

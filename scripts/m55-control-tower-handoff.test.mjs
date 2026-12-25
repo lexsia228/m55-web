@@ -5,7 +5,8 @@
  */
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
@@ -37,6 +38,89 @@ function liveBranch() {
     encoding: 'utf8',
   }).trim();
 }
+
+test('Control Tower repository identity excludes credentials from both CLI outputs', (t) => {
+  const fixture = mkdtempSync(join(tmpdir(), 'm55-remote-identity-'));
+  t.after(() => rmSync(fixture, { recursive: true, force: true }));
+  const env = {
+    ...process.env,
+    GIT_DIR: join(fixture, '.git'),
+    GIT_WORK_TREE: fixture,
+    GIT_CONFIG_COUNT: '0',
+    GIT_CONFIG_GLOBAL: '/dev/null',
+    GIT_CONFIG_NOSYSTEM: '1',
+  };
+  delete env.GIT_CONFIG_PARAMETERS;
+  delete env.GIT_COMMON_DIR;
+
+  const gitFixture = (...args) => spawnSync('git', args, { cwd: fixture, env, encoding: 'utf8' });
+  assert.ok(gitFixture('init', '--quiet').status === 0, 'synthetic Git fixture initialization failed');
+
+  const identity = 'https://github.com/lexsia228/m55-web.git';
+  const cases = [
+    ['HTTPS username and password', 'https://dummy-user:dummy-pass@github.com/lexsia228/m55-web.git', identity],
+    ['HTTPS token-only user-info', 'https://dummy-token@github.com/lexsia228/m55-web.git', identity],
+    ['HTTPS encoded user-info', 'https://dummy%40encoded:dummy%3Aencoded@github.com/lexsia228/m55-web.git', identity],
+    ['HTTPS query and fragment', identity + '?auth=dummy-query#dummy-fragment', identity],
+    ['HTTPS encoded query and fragment', identity + '?auth=dummy%2Dquery#dummy%2Dfragment', identity],
+    ['plain HTTPS', identity, identity],
+    ['HTTPS without .git', 'https://github.com/lexsia228/m55-web', identity],
+    ['SSH URL', 'ssh://git@github.com/lexsia228/m55-web.git', identity],
+    ['SSH default port', 'ssh://git@github.com:22/lexsia228/m55-web.git', identity],
+    ['SCP form', 'git@github.com:lexsia228/m55-web.git', identity],
+    ['unsupported rsync URL', 'rsync://github.com/lexsia228/m55-web.git', 'unknown'],
+    ['unsupported ftp URL', 'ftp://dummy-token@github.com/lexsia228/m55-web.git', 'unknown'],
+    ['SSH empty password', 'ssh://dummy-user:@github.com/lexsia228/m55-web.git', 'unknown'],
+    ['SSH token-like user', 'ssh://dummy-token@github.com/lexsia228/m55-web.git', 'unknown'],
+    ['SCP token-like user', 'dummy-token@github.com:lexsia228/m55-web.git', 'unknown'],
+    ['SCP with URL delimiters', 'github.com://lexsia228/m55-web.git', 'unknown'],
+    ['SCP suffixes', 'git@github.com:lexsia228/m55-web.git?dummy-query#dummy-fragment', 'unknown'],
+    ['synthetic secret in path', 'git@github.com:lexsia228/dummy-path/m55-web.git', 'unknown'],
+    ['encoded path', 'https://github.com/lexsia228%2Fm55-web.git', 'unknown'],
+    ['encoded host', 'https://githu%62.com/lexsia228/m55-web.git', 'unknown'],
+    ['malformed authority', 'https://dummy-token@[invalid/lexsia228/m55-web.git', 'unknown'],
+    ['multiple authority separators', 'https://dummy-token@@github.com/lexsia228/m55-web.git', 'unknown'],
+    ['malformed SCP form', 'git@github.com:dummy-token\\lexsia228/m55-web.git', 'unknown'],
+    ['lookalike repository', identity + '-mirror', 'unknown'],
+    ['lookalike host', 'https://github.com.example/lexsia228/m55-web.git', 'unknown'],
+    ['missing origin', null, 'unknown'],
+  ];
+
+  for (const [label, remote, expected] of cases) {
+    const config = remote === null
+      ? gitFixture('config', '--unset-all', 'remote.origin.url')
+      : gitFixture('config', 'remote.origin.url', remote);
+    assert.ok(config.status === 0, label + ': synthetic remote configuration failed');
+
+    for (const [script, marker] of [
+      ['context', 'M55_CONTROL_TOWER_CONTEXT_JSON'],
+      ['handoff', 'M55_CONTROL_TOWER_HANDOFF_JSON'],
+    ]) {
+      const result = spawnSync(process.execPath, [join(ROOT, 'scripts', 'm55-control-tower-' + script + '.mjs')], {
+        cwd: fixture,
+        env,
+        encoding: 'utf8',
+      });
+      const description = label + ' (' + script + ')';
+      assert.ok(!/dummy[-%]/u.test(result.stdout + result.stderr), description + ': credential marker in output');
+      assert.ok(result.status === 0, description + ': CLI failed');
+      assert.ok(!result.stderr, description + ': unexpected stderr');
+
+      const [, payload, readable] = result.stdout.split(new RegExp(marker + '_(?:START|END)\\r?\\n', 'u'));
+      let repository;
+      try {
+        repository = JSON.parse(payload).repository;
+      } catch {
+        assert.fail(description + ': invalid JSON output');
+      }
+      assert.ok(repository === expected, description + ': repository identity mismatch');
+      if (script === 'context') {
+        assert.ok(readable?.split(/\r?\n/u).includes('repository: ' + expected),
+          description + ': missing human-readable repository identity');
+      }
+    }
+  }
+});
 
 /* ── Cold-start reconstruction ───────────────────────────────────────── */
 
@@ -73,22 +157,28 @@ test('fresh session recovers Creator Revenue / E2C2E contract from execution sta
     handoff.CREATOR_REVENUE_E2C2E.contractReference,
     'docs/ssot/M55_CREATOR_REVENUE_E2C2E_SSOT.md',
   );
-  assert.equal(handoff.CREATOR_REVENUE_E2C2E.fourSurfaceCreatorReadiness, 'CLOSED_GREEN');
-  assert.equal(handoff.CREATOR_REVENUE_E2C2E.productWorkAfterControlTower, 'CREATOR_DASHBOARD');
-  assert.equal(handoff.CREATOR_REVENUE_E2C2E.currentStage, 'CREATOR_DASHBOARD');
-  assert.equal(handoff.CREATOR_REVENUE_E2C2E.creatorReferralStatus, 'NOT_IMPLEMENTED');
-  assert.equal(handoff.CREATOR_REVENUE_E2C2E.attributionStatus, 'CLOSED_GREEN');
-  assert.equal(handoff.CREATOR_REVENUE_E2C2E.commissionLedgerStatus, 'CLOSED_GREEN');
-  assert.equal(handoff.CREATOR_REVENUE_E2C2E.creatorDashboardStatus, 'SELECTED');
-  assert.equal(handoff.CREATOR_REVENUE_E2C2E.payoutSettlementStatus, 'NOT_IMPLEMENTED');
-  assert.equal(handoff.CREATOR_REVENUE_E2C2E.stripePayoutProviderStatus, 'UNSELECTED');
-  assert.equal(handoff.CREATOR_REVENUE_E2C2E.nextDelta, 'CREATOR_DASHBOARD');
+  const authority = state.creatorRevenueRoadmapAuthority;
+  const creator = handoff.CREATOR_REVENUE_E2C2E;
+  assert.equal(creator.fourSurfaceCreatorReadiness, 'CLOSED_GREEN');
+  assert.equal(creator.productWorkAfterControlTower, state.productWorkAfterControlTower);
+  assert.equal(creator.currentStage, authority.currentStage);
+  for (const key of [
+    'creatorReferralStatus',
+    'attributionStatus',
+    'commissionLedgerStatus',
+    'creatorDashboardStatus',
+    'payoutSettlementStatus',
+    'stripePayoutProviderStatus',
+  ]) {
+    assert.equal(creator[key], authority[key], key);
+  }
+  assert.equal(creator.nextDelta, state.productWorkAfterControlTower);
   assert.equal(handoff.currentGate, state.currentExecutionGate);
   assert.equal(handoff.nextSingleAction, state.nextSingleAction);
   assert.ok(state.completedSubGates.includes('FOUR_SURFACE_CREATOR_READINESS'));
   assert.ok(state.completedSubGates.includes('ATTRIBUTION_AND_COMPLIANCE'));
   assert.ok(state.completedSubGates.includes('COMMISSION_LEDGER'));
-  assert.ok(!state.completedSubGates.includes('CREATOR_DASHBOARD'));
+  assert.ok(!state.completedSubGates.includes(authority.currentStage));
   assert.ok(handoff.CREATOR_REVENUE_E2C2E.stages.includes('FOUR_SURFACE_CREATOR_READINESS'));
   assert.ok(handoff.CREATOR_REVENUE_E2C2E.stages.includes('REVENUE_SAFETY_E2E'));
   assert.ok(
@@ -98,10 +188,11 @@ test('fresh session recovers Creator Revenue / E2C2E contract from execution sta
 });
 
 test('fresh session does not expose stale Social Share nextDelta in influencer readiness', () => {
+  const state = readExecutionState();
   const handoff = buildHandoff();
   assert.notEqual(handoff.INFLUENCER_PLATFORM_READINESS.nextDelta, 'CODEX_AFFECTED_DELTA_REAUDIT_THEN_SOCIAL_SHARE_EXPERIENCE');
   assert.notEqual(handoff.INFLUENCER_PLATFORM_READINESS.nextDelta, 'CLOSE_WAVE2_CREATOR_QUALITY_FOUNDATION');
-  assert.equal(handoff.INFLUENCER_PLATFORM_READINESS.nextDelta, 'CREATOR_DASHBOARD');
+  assert.equal(handoff.INFLUENCER_PLATFORM_READINESS.nextDelta, state.productWorkAfterControlTower);
 });
 
 test('fresh session recovers dirty/index state', () => {
@@ -232,11 +323,12 @@ test('handoff has no semantic validation errors on clean baseline', () => {
 });
 
 test('handoff derives sitewide Japanese and influencer readiness blocks', () => {
+  const authority = readExecutionState().creatorRevenueRoadmapAuthority;
   const handoff = buildHandoff();
   assert.equal(handoff.SITEWIDE_JAPANESE_EDITORIAL_QUALITY.isAuthority, false);
   assert.equal(handoff.INFLUENCER_PLATFORM_READINESS.isAuthority, false);
-  assert.equal(handoff.INFLUENCER_PLATFORM_READINESS.creatorReferralStatus, 'NOT_IMPLEMENTED');
-  assert.equal(handoff.INFLUENCER_PLATFORM_READINESS.creatorDashboardStatus, 'SELECTED');
+  assert.equal(handoff.INFLUENCER_PLATFORM_READINESS.creatorReferralStatus, authority.creatorReferralStatus);
+  assert.equal(handoff.INFLUENCER_PLATFORM_READINESS.creatorDashboardStatus, authority.creatorDashboardStatus);
   assert.equal(handoff.INFLUENCER_PLATFORM_READINESS.humanEconomicApprovalStatus, 'NOT_GRANTED');
   assert.ok(handoff.contentIntegritySummary);
   assert.equal(typeof handoff.contentIntegritySummary.unresolvedP0, 'number');

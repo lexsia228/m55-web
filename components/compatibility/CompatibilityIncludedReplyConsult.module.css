@@ -1,0 +1,296 @@
+.section {
+  margin-top: 2.5rem;
+  padding-top: 1.75rem;
+  border-top: 1px solid color-mix(in srgb, var(--m55-ink, #1a1a1a) 12%, transparent);
+}
+
+.heading {
+  font-size: 1.125rem;
+  font-weight: 600;
+  margin: 0 0 0.5rem;
+}
+
+.lead {
+  margin: 0 0 1rem;
+  font-size: 0.9375rem;
+  line-height: 1.6;
+  color: color-mix(in srgb, var(--m55-ink, #1a1a1a) 78%, transparent);
+}
+
+.credits {
+  font-size: 0.875rem;
+  margin: 0 0 1rem;
+}
+
+.messages {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+}
+
+.messageUser,
+.messageAssistant {
+  padding: 0.875rem 1rem;
+  border-radius: 0.5rem;
+  font-size: 0.9375rem;
+  line-height: 1.65;
+  white-space: pre-wrap;
+}
+
+.messageUser {
+  background: color-mix(in srgb, var(--m55-ink, #1a1a1a) 6%, transparent);
+}
+
+.messageAssistant {
+  background: color-mix(in srgb, var(--m55-ink, #1a1a1a) 4%, transparent);
+  line-height: 1.7;
+  padding: 1rem 1.125rem;
+}
+
+.compose {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.wizardShell {
+  gap: 0;
+  padding-top: 0.25rem;
+}
+
+.pairWizardSurface:global(.replyWizard) {
+  --wiz-space-step-indicator: 1rem;
+  --wiz-text-caption: rgba(210, 202, 235, 0.9);
+  --wiz-text-muted: rgba(192, 182, 218, 0.82);
+  gap: 0;
+}
+
+/* pairWizardProgress is co-located on the same ol as ConsultRoom wizardProgress (hashed). */
+.wizardShell .pairWizardProgress {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.375rem;
+  align-items: stretch;
+}
+
+.wizardShell .pairWizardProgress > li {
+  flex: unset;
+  min-width: 0;
+  width: 100%;
+}
+
+.wizardShell .pairWizardProgress > li > div {
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+}
+
+.wizardShell :global(.wizardConnector) {
+  display: none;
+}
+
+.wizardShell :global(.wizardStepPanel),
+.wizardShell :global(.wizardStepPanelActive) {
+  margin: 0;
+  padding-top: 0;
+  border-top: none;
+}
+
+.wizardShell :global(.wizardActions) {
+  margin-top: 1rem;
+}
+
+.pairWizardProgress {
+  margin: 0 0 1rem;
+  padding: 0;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid color-mix(in srgb, rgba(160, 140, 220, 0.35) 55%, transparent);
+  list-style: none;
+}
+
+.label {
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.themeGrid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.themeButton,
+.questionButton {
+  font: inherit;
+  cursor: pointer;
+  color: var(--ink, rgba(255, 255, 255, 0.91));
+  border: 1px solid color-mix(in srgb, var(--line, rgba(185, 165, 238, 0.22)) 85%, transparent);
+  background: color-mix(in srgb, var(--ink, rgba(255, 255, 255, 0.91)) 6%, transparent);
+  border-radius: 999px;
+  padding: 0.375rem 0.75rem;
+  font-size: 0.8125rem;
+}
+
+.themeButton:hover:not(:disabled),
+.questionButton:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ink, rgba(255, 255, 255, 0.91)) 11%, transparent);
+  border-color: color-mix(in srgb, var(--plum, rgba(210, 192, 252, 0.86)) 45%, transparent);
+}
+
+.themeButton[aria-pressed='true'],
+.questionButton[aria-pressed='true'] {
+  color: var(--plum, rgba(210, 192, 252, 0.96));
+  background: color-mix(in srgb, var(--plum, rgba(210, 192, 252, 0.86)) 18%, transparent);
+  border-color: color-mix(in srgb, var(--plum, rgba(210, 192, 252, 0.86)) 58%, transparent);
+  font-weight: 600;
+}
+
+.themeButton:focus-visible,
+.questionButton:focus-visible {
+  outline: 2px solid rgba(210, 192, 252, 0.85);
+  outline-offset: 2px;
+}
+
+.themeButton:disabled,
+.questionButton:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.textarea {
+  width: 100%;
+  min-height: 4.5rem;
+  resize: vertical;
+  font: inherit;
+  padding: 0.625rem 0.75rem;
+  border-radius: 0.375rem;
+  border: 1px solid color-mix(in srgb, var(--m55-ink, #1a1a1a) 18%, transparent);
+}
+
+.submit {
+  align-self: flex-start;
+  font: inherit;
+  cursor: pointer;
+  border: none;
+  border-radius: 999px;
+  padding: 0.625rem 1.25rem;
+  background: color-mix(in srgb, var(--m55-ink, #1a1a1a) 92%, transparent);
+  color: var(--m55-paper, #faf9f7);
+}
+
+.submit:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.error {
+  color: color-mix(in srgb, #8b2e2e 85%, var(--m55-ink, #1a1a1a));
+  font-size: 0.875rem;
+  margin: 0.5rem 0 0;
+}
+
+.hint {
+  font-size: 0.8125rem;
+  margin: 0;
+  line-height: 1.55;
+  color: color-mix(in srgb, var(--m55-ink, #1a1a1a) 68%, transparent);
+}
+
+.readonlyNotice {
+  margin-top: 0.25rem;
+  padding: 0.875rem 1rem;
+  border-radius: 0.5rem;
+  border: 1px solid color-mix(in srgb, var(--m55-ink, #1a1a1a) 12%, transparent);
+  background: color-mix(in srgb, var(--m55-ink, #1a1a1a) 4%, transparent);
+  font-size: 0.875rem;
+  color: color-mix(in srgb, var(--m55-ink, #1a1a1a) 82%, transparent);
+}
+
+.wizardHint {
+  font-size: 0.875rem;
+  line-height: 1.6;
+  margin: 0 0 1rem;
+  color: color-mix(in srgb, var(--m55-ink, #1a1a1a) 70%, transparent);
+}
+
+.selectionMemory {
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+  border-radius: 0.5rem;
+  border: 1px solid color-mix(in srgb, var(--line, rgba(185, 165, 238, 0.22)) 65%, transparent);
+  background: color-mix(in srgb, var(--ink, rgba(255, 255, 255, 0.91)) 5%, transparent);
+  display: grid;
+  gap: 0.25rem;
+}
+
+.selectionMemoryEyebrow {
+  font-size: 0.75rem;
+  color: color-mix(in srgb, var(--m55-ink, #1a1a1a) 58%, transparent);
+}
+
+.selectionMemoryValue {
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.assistantReply {
+  display: grid;
+  gap: 1.25rem;
+}
+
+.replySection {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.userSelectionCard {
+  display: grid;
+  gap: 0.4rem;
+  padding: 0.65rem 0.75rem;
+  border-radius: 0.5rem;
+  border: 1px solid color-mix(in srgb, var(--m55-ink, #1a1a1a) 14%, transparent);
+  background: color-mix(in srgb, var(--m55-paper, #faf9f7) 88%, var(--m55-ink, #1a1a1a));
+}
+
+.selectionEcho {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0 0 0.35rem;
+  padding: 0.55rem 0.65rem;
+  border-radius: 0.375rem;
+  border: 1px solid color-mix(in srgb, var(--line, rgba(185, 165, 238, 0.22)) 55%, transparent);
+  background: color-mix(in srgb, var(--ink, rgba(255, 255, 255, 0.91)) 4%, transparent);
+}
+
+.selectionEchoRow {
+  margin: 0;
+  display: grid;
+  gap: 0.15rem;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.selectionEchoLabel {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: color-mix(in srgb, var(--m55-ink, #1a1a1a) 58%, transparent);
+}
+
+.selectionEchoValue {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: color-mix(in srgb, var(--m55-ink, #1a1a1a) 92%, transparent);
+}
+
+@media (max-width: 480px) {
+  .wizardShell :global(.wizardStepLabel) {
+    font-size: 0.68rem;
+    line-height: 1.25;
+  }
+
+  .wizardShell :global(.wizardStep) {
+    min-height: 48px;
+    padding: 6px 6px;
+  }
+}

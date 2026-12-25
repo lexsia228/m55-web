@@ -65,7 +65,7 @@ This does **not** reorder the unrelated SSOT hierarchy above.
 
 When two or more ChatGPT/Cursor/Codex/Grok roles operate concurrently, read `M55_MULTI_AGENT_PARALLEL_OPERATING_MODEL_SSOT.md`.
 
-That SSOT is process authority for role separation, one-lane/one-mutation-owner, one-Bot/one-controller, isolated workspaces, **Mac local mutation vs Windows remote control/audit separation, GitHub cross-device handoff, Codex local vs Codex Replay roles, Grok read-only red-team usage, risk-weighted audit depth**, cross-lane sync, and fresh-chat recovery.
+That SSOT is process authority for role separation, one-lane/one-mutation-owner, one-Bot/one-controller, isolated workspaces, **Mac local mutation vs Windows remote control/audit separation, GitHub cross-device handoff, Codex local vs Codex Replay roles, Grok read-only red-team usage (Merge Manager batch authorization §Q), risk-weighted audit depth**, cross-lane sync, and fresh-chat recovery.
 
 For an eligible repository-contained work unit, the default review handoff is additionally governed by `M55_DRAFT_PR_FIRST_REVIEW_MODEL_SSOT.md`: after bounded local validation, create the atomic candidate commit and non-force push it to the dedicated Draft PR branch, then pin the exact remote HEAD SHA for CI and independent exact-diff review. Manual patch relay is the fallback when Draft push is not authorized or safe.
 

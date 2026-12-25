@@ -2,7 +2,7 @@ import {
   resolveInitialUxPhase,
   type FreeRevealUxPhase,
 } from '../freeResult/coreFreeRevealUxState';
-import { readBasicInfo, readPersistedFunnel } from './selfFunnelClientStore';
+import { readBasicInfo, readEffectivePersistedFunnel } from './selfFunnelClientStore';
 import {
   resolveCoreRouteView,
   resolveResumeQuestionIndex,
@@ -25,7 +25,7 @@ export function hydrateCoreEssenceFromStore(
   ownerId?: string | null,
 ): CoreEssenceHydration {
   const basic = readBasicInfo(ownerId);
-  const persisted = readPersistedFunnel();
+  const persisted = readEffectivePersistedFunnel(ownerId);
   if (!basic) {
     return {
       uxPhase: 'INTRO',

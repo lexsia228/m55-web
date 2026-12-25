@@ -237,8 +237,8 @@ describe('G4 organic discovery — hard non-changes', () => {
   it('/self-understanding body CTA routes directly to free entry', () => {
     const page = read('app/self-understanding/page.tsx');
     const anchor = '無料で自分の傾向を見る';
-    assert.equal((page.match(/href="\/core"/g) ?? []).length, 1);
-    assert.equal((page.match(new RegExp(anchor, 'g')) ?? []).length, 1);
+    assert.equal((page.match(/href="\/core"/g) ?? []).length, 2);
+    assert.equal((page.match(new RegExp(anchor, 'g')) ?? []).length, 2);
     assert.doesNotMatch(page, /M55で無料の見取り図を見る/);
     assert.match(page, /M55_METHOD_CANONICAL_ROUTE/);
     assert.match(page, /M55_METHOD_ROUTE_LINK_LABEL_JA/);
@@ -250,6 +250,53 @@ describe('G4 organic discovery — hard non-changes', () => {
     assert.match(sections, /<h1 id="m55-method-canonical-title"/);
     assert.equal((sections.match(/<h1\b/g) ?? []).length, 1);
     assert.doesNotMatch(sections, /<h2 id="m55-method-canonical-title"/);
+  });
+
+  it('/core recovers crawler-visible public initial HTML without a page-level null gate', () => {
+    const page = read('app/core/page.tsx');
+    const panel = read('components/core/CoreEssencePanel.tsx');
+    const intake = read('components/core/CoreFreeProfileIntakeSection.tsx');
+    assert.doesNotMatch(page, /if\s*\(\s*!ready\s*\)\s*return\s*null/);
+    assert.match(panel, /interactionEnabled=\{false\}/);
+    assert.match(intake, /CORE_PUBLIC_ENTRY_H1_JA\s*=\s*'無料で自分の傾向を見る'/);
+    assert.match(intake, /m55-core-public-initial/);
+    assert.match(intake, /href:\s*'\/home'/);
+    assert.match(intake, /href:\s*'\/self-understanding'/);
+  });
+
+  it('indexed acquisition surfaces mount one SSR discovery guide without core layout duplication', () => {
+    const guide = read('app/_components/PublicOrganicDiscoveryGuide.tsx');
+    const anchor = '自己理解について読む';
+    assert.match(guide, /href=\{M55_METHOD_CANONICAL_ROUTE\}/);
+    assert.match(guide, /href="\/self-understanding"/);
+    assert.match(guide, /m55-exp-inlineLink/);
+    assert.equal((guide.match(new RegExp(anchor, 'g')) ?? []).length, 1);
+
+    const synastry = read('app/synastry/page.tsx');
+    assert.equal((synastry.match(/<PublicOrganicDiscoveryGuide/g) ?? []).length, 1);
+    assert.doesNotMatch(synastry, /includeMethodLink=\{false\}/);
+
+    const dtrLp = read('app/dtr/lp/page.tsx');
+    assert.equal((dtrLp.match(/<PublicOrganicDiscoveryGuide/g) ?? []).length, 1);
+    assert.match(dtrLp, /includeMethodLink=\{false\}/);
+    assert.equal((dtrLp.match(/href="\/self-understanding"/g) ?? []).length, 0);
+    assert.doesNotMatch(read('app/core/layout.tsx'), /PublicOrganicDiscoveryGuide/);
+  });
+
+  it('synastry exposes one editorial link to people-fatigue discovery', () => {
+    const page = read('app/synastry/page.tsx');
+    const guide = read('app/_components/PublicOrganicDiscoveryGuide.tsx');
+    const anchor = '人といると疲れるときの整理方法';
+    assert.match(page, /includePeopleFatigueLink/);
+    assert.equal((guide.match(/href="\/self-understanding\/people-fatigue"/g) ?? []).length, 1);
+    assert.equal((guide.match(new RegExp(anchor, 'g')) ?? []).length, 1);
+  });
+
+  it('favicon.ico redirects to an existing icon asset', () => {
+    const config = read('next.config.mjs');
+    assert.match(config, /source:\s*['"]\/favicon\.ico['"]/);
+    assert.match(config, /destination:\s*['"]\/icons\/icon-192\.png['"]/);
+    assert.equal(exists('public/icons/icon-192.png'), true);
   });
 });
 
@@ -291,5 +338,42 @@ describe('G4 organic discovery — people-fatigue search intent', () => {
     const paths = [...block.matchAll(/["'](\/[^"']+)["']/g)].map((m) => m[1]);
     assert.deepEqual(paths, [...SITEMAP_EXPECTED]);
     assert.equal(paths.length, 13);
+  });
+});
+
+describe('G4 organic discovery — wave3 search intent surfaces', () => {
+  it('self-understanding answers uncertainty and personality-intent without type-test claims', () => {
+    const page = read('app/self-understanding/page.tsx');
+    assert.match(page, /自分のことがわからない/);
+    assert.match(page, /id="self-understanding-personality-intent"/);
+    assert.match(page, /自分の性格を知りたい/);
+    assert.doesNotMatch(page, /16タイプ/);
+    assert.doesNotMatch(page, /性格診断/);
+    assert.doesNotMatch(page, /%|％/);
+  });
+
+  it('people-fatigue names over-accommodation fatigue explicitly', () => {
+    const page = read('app/self-understanding/people-fatigue/page.tsx');
+    assert.match(page, /人に合わせすぎて疲れる/);
+  });
+
+  it('synastry editorial blocks cover lovers, values, and compatibility intent without score language', () => {
+    const page = read('app/synastry/page.tsx');
+    assert.match(page, /id="synastry-lovers-misalignment"/);
+    assert.match(page, /恋人とのすれ違い/);
+    assert.match(page, /id="synastry-values-difference"/);
+    assert.match(page, /価値観の違い/);
+    assert.match(page, /id="synastry-compatibility-intent"/);
+    assert.match(page, /二人の相性を知りたい/);
+    assert.match(page, /相性を点数で判定/);
+    assert.doesNotMatch(page, /おすすめ|最適|成功率/);
+  });
+
+  it('/core metadata clarifies tendency entry without changing page runtime', () => {
+    const layout = read('app/core/layout.tsx');
+    const page = read('app/core/page.tsx');
+    assert.match(layout, /自分に出やすい傾向の入口/);
+    assert.doesNotMatch(page, /self-understanding-personality-intent/);
+    assert.doesNotMatch(read('components/core/CoreHeroSection.tsx'), /synastry-lovers-misalignment/);
   });
 });

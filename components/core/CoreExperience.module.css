@@ -3419,6 +3419,16 @@
   min-height: min(62vh, 36rem);
 }
 
+/* Reserve the same intake form geometry before and after hydration. */
+.freeProfileIntakeFormRegion {
+  display: block;
+}
+
+.freeProfileIntakeFormRegion[data-m55-intake-inert='true'] {
+  pointer-events: none;
+  user-select: none;
+}
+
 .freeGuidedVisualCol {
   min-width: 0;
 }

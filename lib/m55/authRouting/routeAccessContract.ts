@@ -30,6 +30,7 @@ const PUBLIC_EXACT_PATHS = new Set<string>([
   '/creator',
   '/creator/apply',
   '/creator/portal',
+  '/m55/r',
   '/synastry',
   '/synastry/purchase/confirm',
   '/dev/synastry-paid-report-preview',
@@ -38,6 +39,7 @@ const PUBLIC_EXACT_PATHS = new Set<string>([
   '/dev/my-owned-preview',
   '/dev/pair-share-preview',
   '/api/stripe/webhook',
+  '/api/stripe/connect/webhook',
   '/api/clerk/webhook',
   '/api/compatibility/checkout',
   '/api/purchase/checkout',
@@ -79,6 +81,7 @@ export const PROTECTED_PAGE_PATHS = [
   '/dev/dtr-processing-preview',
   '/dev/premium-share-preview',
   '/internal/creator-review',
+  '/creator/dashboard',
   '/m55/attribution/creator-touch/continue',
 ] as const;
 
@@ -96,8 +99,20 @@ export const PROTECTED_API_PATHS = [
   '/api/creator/portal',
   '/api/creator/compliance/content',
   '/api/creator/compliance/appeal',
+  '/api/creator/compliance/cases',
+  '/api/creator/referrals/current',
+  '/api/creator/referrals/issue',
+  '/api/creator/referrals/rotate',
+  '/api/creator/dashboard',
+  '/api/creator/dashboard/export',
+  '/api/creator/provider/status',
+  '/api/creator/provider/tax-profile',
+  '/api/creator/provider/onboarding',
+  '/api/creator/provider/sync-snapshot',
+  '/api/creator/statement',
   '/api/internal/creator-review',
   '/api/internal/creator-compliance',
+  '/api/internal/creator-payout-exceptions',
   '/api/m55/attribution/creator-touch/continue',
 ] as const;
 
@@ -111,6 +126,8 @@ const PROTECTED_DYNAMIC_PATTERNS: readonly RegExp[] = [
   /^\/synastry\/report\/[^/]+$/,
   /^\/api\/reply\/session\/[^/]+$/,
   /^\/api\/internal\/creator-review\/[^/]+$/,
+  /^\/api\/compatibility\/reports\/[^/]+\/consult$/,
+  /^\/api\/compatibility\/reports\/[^/]+\/consult\/send$/,
 ];
 
 /** Public dynamic routes with exactly one opaque segment. */

@@ -19,6 +19,15 @@ export default function HomeTenAssetTeaser({ eyebrowJa, headlineJa, bodyJa, link
       <ul className={styles.tenAssetIndexGrid} aria-label={PUBLIC_NAV_TEN_VIEWS_LABEL_JA}>
         {TEN_ASSET_PUBLIC_CATALOG.map((entry) => (
           <li key={entry.stemChar} className={styles.tenAssetIndexCell}>
+            <img
+              className={styles.tenAssetIndexImage}
+              src={entry.imageSrc.replace('/ten-views/', '/ten-views/display/')}
+              alt=""
+              width={96}
+              height={120}
+              loading="lazy"
+              decoding="async"
+            />
             <p className={styles.tenAssetIndexPersona}>{entry.persona}</p>
             <p className={styles.tenAssetIndexQuality}>{entry.qualityLabel}</p>
           </li>

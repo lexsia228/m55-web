@@ -6,6 +6,7 @@ import {
   queueDtrDraftSync,
   resetDtrDraftSyncStateForTest,
   retryDtrDraftSync,
+  sealDtrDraftAuthOwner,
   subscribeDtrDraftSync,
 } from './dtrDraftClientSync';
 
@@ -76,6 +77,7 @@ describe('dtrDraftClientSync', () => {
     lastFetchBody = null;
     resetDtrDraftSyncStateForTest();
     installBrowserGlobals();
+    sealDtrDraftAuthOwner({ kind: 'RESOLVED_AUTHENTICATED', ownerId: LOGGED_IN_USER });
   });
 
   afterEach(() => {
@@ -195,6 +197,7 @@ describe('dtrDraftClientSync', () => {
   });
 
   it('does not track guest cookie-only sync as remote saved state', async () => {
+    sealDtrDraftAuthOwner({ kind: 'RESOLVED_GUEST' });
     queueFetch({ kind: 'ok' });
     queueDtrDraftSync(null, PROFILE);
     await sleep(0);

@@ -1,8 +1,17 @@
+import { CHAPTER_CATALOG, getChapterTitle } from '../compatibility/pairReadingCatalog.v1';
+import type { ChapterId } from '../compatibility/pairReadingTypes';
+
 /**
  * Post-generation quality / tone passes for Lane A consult replies.
  * Runs only after output-side safety sanitizer returns allow (no block / 422).
  * Does not replace medical/legal/financial/refusal handling — see m55AiOutputSanitizer.
  */
+
+export type M55ConsultReplyQualityProductLane = 'pair_included_reply';
+
+export type M55ConsultReplyQualityOptions = {
+  productLane?: M55ConsultReplyQualityProductLane;
+};
 export type M55ConsultReplyQualityCategory =
   | 'generic_advice'
   | 'over_empathy_counseling'
@@ -243,24 +252,39 @@ const PHRASE_RULES_UNSORTED: PhraseRule[] = [
   },
 ];
 
+const PAIR_INCLUDED_REPLY_PHRASE_RULES_UNSORTED: PhraseRule[] = [
+  {
+    category: 'generic_advice',
+    from: 'お互いを理解し合うことが大切です',
+    to: 'いまの距離感と言葉の出方を一度分けて見られます',
+  },
+  {
+    category: 'generic_advice',
+    from: '関係性が良くなるでしょう',
+    to: 'いまのやりとりの形を少し選び直しやすくなります',
+  },
+  {
+    category: 'generic_advice',
+    from: '関係がうまくいくはずです',
+    to: 'いまの場面では、ペースと距離を揃え直しやすいです',
+  },
+  {
+    category: 'other_check_first',
+    from: '相手の意図を確認することが重要であるとされています',
+    to: 'いまの距離と言葉の出方を一度分けて見る材料になります',
+  },
+];
+
 const PHRASE_RULES = [...PHRASE_RULES_UNSORTED].sort((a, b) => b.from.length - a.from.length);
+const PAIR_INCLUDED_REPLY_PHRASE_RULES = [...PAIR_INCLUDED_REPLY_PHRASE_RULES_UNSORTED].sort(
+  (a, b) => b.from.length - a.from.length,
+);
 
 const REGEX_RULES: RegexRule[] = [
   {
     category: 'outcome_guarantee',
     pattern: /([^。\n]{1,40})につながります/g,
-    replace: (lead) => `${lead.trimEnd()}を見えやすくする材料になります`,
-  },
-  {
-    category: 'outcome_guarantee',
-    pattern: /([^。\n]{1,40})できるでしょう/g,
-    replace: (lead) => {
-      const trimmed = lead.trimEnd();
-      if (trimmed.endsWith('ことが')) {
-        return `${trimmed}選び直しやすくなります`;
-      }
-      return `${trimmed}選び直しやすくなります`;
-    },
+    replace: (lead) => `${lead.trimEnd()}につながることがあります`,
   },
 ];
 
@@ -425,25 +449,19 @@ const LIVING_LANGUAGE_OUTPUT_REWRITES_SORTED = [...LIVING_LANGUAGE_OUTPUT_REWRIT
   (a, b) => b.from.length - a.from.length,
 );
 
+/**
+ * Repeat caps only where the replacement is a same-strength paraphrase of the whole phrase.
+ * 「かもしれません」「可能性があります」「ことが多いです」 are not capped here:
+ * CONSULT_REPLY_QUALITY_VOICE_JA asks generation to use them sparingly, but splicing
+ * 「出やすいです」 onto the preceding verb changes possibility into tendency and breaks grammar.
+ * When a safe same-strength rewrite cannot be fixed from the ending alone, the clause is kept.
+ */
 const PHRASE_OCCURRENCE_LIMITS: {
   phrase: string;
   maxKeep: number;
   replacement: string;
   category: M55ConsultReplyQualityCategory;
 }[] = [
-  { phrase: 'かもしれません', maxKeep: 1, replacement: '出やすいです', category: 'generic_advice' },
-  {
-    phrase: '可能性があります',
-    maxKeep: 1,
-    replacement: '見えやすいです',
-    category: 'generic_advice',
-  },
-  {
-    phrase: 'ことが多いです',
-    maxKeep: 2,
-    replacement: '出やすいです',
-    category: 'generic_advice',
-  },
   {
     phrase: '最初の手がかりになります',
     maxKeep: 1,
@@ -464,11 +482,12 @@ const CHAPTER_TITLE_LINE = /^\s*【[^】]+】\s*$/;
 function applyPhraseRules(
   line: string,
   categories: Set<M55ConsultReplyQualityCategory>,
+  phraseRules: readonly PhraseRule[] = PHRASE_RULES,
 ): { text: string; count: number } {
   let text = line;
   let count = 0;
 
-  for (const rule of PHRASE_RULES) {
+  for (const rule of phraseRules) {
     if (!text.includes(rule.from)) continue;
     const parts = text.split(rule.from);
     if (parts.length <= 1) continue;
@@ -598,6 +617,10 @@ export function repairConsultReplyGrammarArtifacts(text: string): string {
       '確認してみると、今の進め方を整えやすくなります',
     ],
     ['作るして', '作って'],
+    ['になる出やすいです', 'になることがあります'],
+    ['せる出やすいです', 'せることがあります'],
+    ['できる出やすいです', 'できることがあります'],
+    ['なる出やすいです', 'なることがあります'],
   ];
   for (const [from, to] of replacements) {
     if (!out.includes(from)) continue;
@@ -648,15 +671,68 @@ export function limitConsultReplyPhraseOccurrences(
 function applyToLine(
   line: string,
   categories: Set<M55ConsultReplyQualityCategory>,
+  phraseRules: readonly PhraseRule[] = PHRASE_RULES,
 ): { text: string; count: number } {
   if (CHAPTER_TITLE_LINE.test(line)) {
     return { text: line, count: 0 };
   }
 
-  const phrase = applyPhraseRules(line, categories);
+  const phrase = applyPhraseRules(line, categories, phraseRules);
   const living = applyLivingLanguageOutputRewrites(phrase.text, categories);
   const regex = applyRegexRules(living.text, categories);
   return { text: regex.text, count: phrase.count + living.count + regex.count };
+}
+
+const PAIR_CHAPTER_KEY_TOKEN = '(?:you_pace|other_pace|pair_gap|topic_deep|today_clue|about)';
+
+export function containsPairConsultChapterKeyLeakage(text: string): boolean {
+  return new RegExp(
+    `(?:^|[^\\w])ch_${PAIR_CHAPTER_KEY_TOKEN}(?:[^\\w]|$)|_ch_${PAIR_CHAPTER_KEY_TOKEN}\\b|\\[ch_${PAIR_CHAPTER_KEY_TOKEN}\\]`,
+    'i',
+  ).test(text);
+}
+
+function publicTitleForChapterKey(key: ChapterId, topicLabel?: string | null): string {
+  if (key === 'ch_topic_deep') {
+    return topicLabel?.trim() || '話題に沿った章';
+  }
+  return getChapterTitle(key);
+}
+
+function repairPairChapterReplacementArtifacts(text: string): string {
+  let out = text;
+  out = out.replace(/、\s+の/g, 'の');
+  out = out.replace(/。\s+の/g, '。');
+  out = out.replace(/[ \t]{2,}/g, ' ');
+  out = out.replace(/\n{3,}/g, '\n\n');
+  return out.trim();
+}
+
+/** Replace known Pair chapter keys with catalog public titles (no bare deletion). */
+export function replacePairConsultInternalChapterIdentifiers(
+  text: string,
+  options: { topicLabel?: string | null } = {},
+): string {
+  let out = text;
+  for (const entry of CHAPTER_CATALOG) {
+    const key = entry.id;
+    const title = publicTitleForChapterKey(key, options.topicLabel);
+    const esc = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    out = out.replace(new RegExp(`\\[${esc}\\]`, 'gi'), title);
+    out = out.replace(new RegExp(`[（(]\\s*${esc}\\s*[）)]`, 'gi'), `（${title}）`);
+    out = out.replace(new RegExp(`[「『"']${esc}[」』"']`, 'gi'), `「${title}」`);
+    out = out.replace(new RegExp(esc, 'gi'), title);
+  }
+  return repairPairChapterReplacementArtifacts(out);
+}
+
+/** @deprecated Use replacePairConsultInternalChapterIdentifiers */
+export function stripPairConsultInternalIdentifierLeakage(text: string): string {
+  return replacePairConsultInternalChapterIdentifiers(text);
+}
+
+function isPairConsultQualityMode(text: string, options?: M55ConsultReplyQualityOptions): boolean {
+  return options?.productLane === 'pair_included_reply' || containsPairConsultChapterKeyLeakage(text);
 }
 
 /**
@@ -665,19 +741,26 @@ function applyToLine(
  */
 export function applyM55ConsultReplyQualityPasses(
   input: string,
+  options?: M55ConsultReplyQualityOptions,
 ): ApplyM55ConsultReplyQualityResult {
   const trimmed = input.trim();
   if (!trimmed) {
     return { text: trimmed, replacementCount: 0, categoriesTriggered: [] };
   }
 
+  const pairMode = isPairConsultQualityMode(trimmed, options);
+  const baseText = pairMode ? replacePairConsultInternalChapterIdentifiers(trimmed) : trimmed;
+  const phraseRules = pairMode
+    ? [...PAIR_INCLUDED_REPLY_PHRASE_RULES, ...PHRASE_RULES]
+    : PHRASE_RULES;
+
   const categories = new Set<M55ConsultReplyQualityCategory>();
   let replacementCount = 0;
-  const lines = trimmed.split('\n');
+  const lines = baseText.split('\n');
   const outLines: string[] = [];
 
   for (const line of lines) {
-    const applied = applyToLine(line, categories);
+    const applied = applyToLine(line, categories, phraseRules);
     outLines.push(applied.text);
     replacementCount += applied.count;
   }
@@ -695,12 +778,20 @@ export function applyM55ConsultReplyQualityPasses(
     FIRST_HANDGRIP_OVERFLOW,
   );
 
+  if (pairMode) {
+    text = replacePairConsultInternalChapterIdentifiers(text);
+  }
+
   // Fail-closed only when a long reply would be over-shortened by replacements.
   if (
-    trimmed.length >= MIN_OUTPUT_LENGTH &&
+    baseText.length >= MIN_OUTPUT_LENGTH &&
     text.trim().length < MIN_OUTPUT_LENGTH
   ) {
-    return { text: trimmed, replacementCount: 0, categoriesTriggered: [] };
+    return {
+      text: baseText,
+      replacementCount: 0,
+      categoriesTriggered: [],
+    };
   }
 
   return {

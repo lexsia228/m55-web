@@ -69,49 +69,6 @@
   color: rgba(60, 60, 60, 0.72);
 }
 
-.systemOverviewGrid {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.systemOverviewItem {
-  min-width: 0;
-  display: grid;
-  gap: 6px;
-  justify-items: center;
-}
-
-.systemOverviewItem img {
-  display: block;
-  width: 100%;
-  aspect-ratio: 3 / 4;
-  object-fit: cover;
-  object-position: center 22%;
-  border-radius: 8px;
-  background: rgba(28, 24, 48, 0.08);
-}
-
-.systemOverviewItem span {
-  font-size: clamp(9px, 1.4vw, 12px);
-  line-height: 1.3;
-  color: #3d3d3d;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 100%;
-}
-
-@media (max-width: 479px) {
-  .systemOverviewGrid {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 6px;
-  }
-}
-
 /* Secondary: 仕組み案内 — 本文末尾の下線リンクに見えないよう輪郭ボタンに限定 */
 .introSecondaryCta {
   display: inline-flex;
@@ -197,6 +154,13 @@
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .viewCard {
+    transition: none;
+  }
+}
+
+
 .cardSymbol {
   width: 36px;
   height: 36px;
@@ -225,6 +189,7 @@
   height: 100%;
   display: block;
   object-fit: cover;
+  object-position: center 22%;
 }
 
 .cardBody {
@@ -243,6 +208,7 @@
   font-weight: 500;
   color: #1a1a1a;
   margin: 0 0 6px;
+  overflow-wrap: anywhere;
 }
 
 .viewTagline {
@@ -254,9 +220,10 @@
 
 .viewDesc {
   font-size: 12px;
-  color: rgba(60, 60, 60, 0.75);
+  color: #3c3c3c;
   margin: 0;
   line-height: 1.6;
+  overflow-wrap: anywhere;
 }
 
 /* ══════════════════════════════════════════════════════════════════════
@@ -435,5 +402,67 @@
 .depthPrimaryCta:focus-visible {
   outline: 2px solid rgba(107, 95, 168, 0.65);
   outline-offset: 3px;
+}
+
+/* ≤360: image + name/description row. Kept last so it wins over earlier card rules. */
+@media (max-width: 360px) {
+  .cardGrid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .viewCard {
+    display: grid;
+    grid-template-columns: 68px minmax(0, 1fr);
+    align-items: start;
+    height: auto;
+    text-align: left;
+  }
+
+  .cardImageWrap {
+    width: 68px;
+    height: auto;
+    aspect-ratio: 4 / 5;
+    border-radius: 12px 0 0 12px;
+    grid-row: 1;
+  }
+
+  .cardImage {
+    width: 68px;
+    height: auto;
+    aspect-ratio: 4 / 5;
+    object-fit: cover;
+  }
+
+  .cardBody {
+    min-width: 0;
+    padding: 10px 12px 12px;
+  }
+
+  .cardSymbol {
+    width: 28px;
+    height: 28px;
+    margin: 0 0 6px;
+  }
+
+  .viewName {
+    font-size: 16px;
+    line-height: 1.45;
+    overflow-wrap: break-word;
+    word-break: normal;
+    text-wrap: wrap;
+  }
+
+  .viewTagline {
+    font-size: 12px;
+    margin-bottom: 6px;
+  }
+
+  .viewDesc {
+    font-size: 13px;
+    line-height: 1.65;
+    overflow-wrap: break-word;
+    word-break: normal;
+  }
 }
 

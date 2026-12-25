@@ -14,6 +14,7 @@ type Props = {
   onValidSubmit: (birthDateIso: string) => void;
   submitLabelJa?: string;
   submitTestId?: string;
+  submitDisabled?: boolean;
 };
 
 export default function CoreFreeSegmentedDobFields({
@@ -21,6 +22,7 @@ export default function CoreFreeSegmentedDobFields({
   onValidSubmit,
   submitLabelJa = '無料結果づくりを始める',
   submitTestId,
+  submitDisabled = false,
 }: Props) {
   const initial = partsFromIsoDate(initialIsoDate) ?? { year: '', month: '', day: '' };
   const [year, setYear] = useState(initial.year);
@@ -154,7 +156,13 @@ export default function CoreFreeSegmentedDobFields({
         </p>
       ) : null}
 
-      <button type="submit" className={styles.freeIntroPrimaryBtn} data-testid={submitTestId}>
+      <button
+        type="submit"
+        className={styles.freeIntroPrimaryBtn}
+        data-testid={submitTestId}
+        disabled={submitDisabled}
+        aria-disabled={submitDisabled || undefined}
+      >
         {submitLabelJa}
       </button>
     </form>

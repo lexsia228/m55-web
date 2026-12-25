@@ -3,9 +3,14 @@
  * Invoked only from executable setups under clean-capture E2E.
  * Never available on Preview/Production. Never fabricates Prod users.
  */
-import type { Page } from '@playwright/test';
+import type { BrowserContext, Page } from '@playwright/test';
 
 import { MY_SAVED_REPORT_VALUE_TITLE } from '../../dtrProductLabels';
+import {
+  buildFreeResultFingerprint,
+  scopedFreeAnswersSessionKey,
+  scopedSelfFunnelSessionKey,
+} from '../../selfFunnel/selfFunnelRuntimeState';
 import {
   AUTH_GATE_FIXTURE_ATTR,
   AUTH_GATE_FIXTURE_SELECTOR,
@@ -30,6 +35,49 @@ const COMPLETE_FREE = {
   'free.change_style': 'free.change_style.observe_first',
   'free.primary_theme': 'free.primary_theme.report_preview',
 } as const;
+
+const CQ_FIXTURE_BASIC = { nickname: '試験', birthDate: '1983-02-28' } as const;
+export const CQ_FIXTURE_DEVICE_ID = 'playwright-cq-setup';
+
+/** Guest RESULT seed — owner-scoped session keys matching runtime store partition. */
+export async function installGuestCompleteFreeResultSeed(
+  context: BrowserContext,
+  deviceId: string,
+  free: Record<string, string> = { ...COMPLETE_FREE },
+): Promise<void> {
+  const funnelKey = scopedSelfFunnelSessionKey(deviceId);
+  const freeAnswersKey = scopedFreeAnswersSessionKey(deviceId);
+  const fingerprint = buildFreeResultFingerprint(CQ_FIXTURE_BASIC, free);
+  const funnelPayload = {
+    schemaVersion: 1 as const,
+    draftFreeAnswers: free,
+    committedFreeAnswers: free,
+    freeResultFingerprint: fingerprint,
+    questionIndex: 5,
+    generationCount: 1,
+  };
+
+  await context.addInitScript(
+    ({ id, profile, funnelKey, freeAnswersKey, funnel, freeAnswers }) => {
+      localStorage.setItem('m55_device_id_v1', id);
+      localStorage.setItem(`m55_profile_v1_${id}`, JSON.stringify(profile));
+      sessionStorage.removeItem('m55_self_funnel_v1');
+      sessionStorage.removeItem('m55_free_answers_v1');
+      sessionStorage.removeItem(funnelKey);
+      sessionStorage.removeItem(freeAnswersKey);
+      sessionStorage.setItem(funnelKey, JSON.stringify(funnel));
+      sessionStorage.setItem(freeAnswersKey, JSON.stringify(freeAnswers));
+    },
+    {
+      id: deviceId,
+      profile: CQ_FIXTURE_BASIC,
+      funnelKey,
+      freeAnswersKey,
+      funnel: funnelPayload,
+      freeAnswers: free,
+    },
+  );
+}
 
 export function requireLocalhostQualityFixture(label: string): void {
   if (process.env.M55_E2E_CLEAN_CAPTURE !== '1') {
@@ -134,46 +182,30 @@ export async function establishImageResponseFixture(
     .waitFor({ state: 'attached', timeout: 10_000 });
 }
 
-export async function seedBasicInfoOnly(page: Page, deviceId = 'playwright-cq-setup'): Promise<void> {
+export async function seedBasicInfoOnly(
+  page: Page,
+  deviceId: string = CQ_FIXTURE_DEVICE_ID,
+): Promise<void> {
+  const funnelKey = scopedSelfFunnelSessionKey(deviceId);
+  const freeAnswersKey = scopedFreeAnswersSessionKey(deviceId);
   await page.context().addInitScript(
-    ({ id }) => {
+    ({ id, profile, funnelKey, freeAnswersKey }) => {
       localStorage.setItem('m55_device_id_v1', id);
-      localStorage.setItem(
-        `m55_profile_v1_${id}`,
-        JSON.stringify({ nickname: '試験', birthDate: '1983-02-28' }),
-      );
+      localStorage.setItem(`m55_profile_v1_${id}`, JSON.stringify(profile));
       sessionStorage.removeItem('m55_self_funnel_v1');
       sessionStorage.removeItem('m55_free_answers_v1');
+      sessionStorage.removeItem(funnelKey);
+      sessionStorage.removeItem(freeAnswersKey);
     },
-    { id: deviceId },
+    { id: deviceId, profile: CQ_FIXTURE_BASIC, funnelKey, freeAnswersKey },
   );
 }
 
-export async function seedCompleteFreeAnswers(page: Page, deviceId = 'playwright-cq-setup'): Promise<void> {
-  await page.context().addInitScript(
-    ({ free, id }) => {
-      localStorage.setItem('m55_device_id_v1', id);
-      localStorage.setItem(
-        `m55_profile_v1_${id}`,
-        JSON.stringify({ nickname: '試験', birthDate: '1983-02-28' }),
-      );
-      const keys = Object.keys(free).sort();
-      const payload = keys.map((k) => `${k}=${(free as Record<string, string>)[k]}`).join('&');
-      sessionStorage.setItem(
-        'm55_self_funnel_v1',
-        JSON.stringify({
-          schemaVersion: 1,
-          draftFreeAnswers: free,
-          committedFreeAnswers: free,
-          freeResultFingerprint: `ffp1|試験|1983-02-28|${payload}`,
-          questionIndex: 5,
-          generationCount: 1,
-        }),
-      );
-      sessionStorage.setItem('m55_free_answers_v1', JSON.stringify(free));
-    },
-    { free: COMPLETE_FREE, id: deviceId },
-  );
+export async function seedCompleteFreeAnswers(
+  page: Page,
+  deviceId: string = CQ_FIXTURE_DEVICE_ID,
+): Promise<void> {
+  await installGuestCompleteFreeResultSeed(page.context(), deviceId, { ...COMPLETE_FREE });
 }
 
 export async function gotoLocal(page: Page, baseURL: string, path: string): Promise<void> {

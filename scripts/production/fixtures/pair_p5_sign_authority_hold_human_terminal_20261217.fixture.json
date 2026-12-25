@@ -1,0 +1,27 @@
+{
+  "schema_version": "pair_p5_sign_authority_regression_fixture_v1",
+  "source": "Human Terminal @ 2026-12-17T10:44:14Z — observe PASS, sign-authority HOLD",
+  "failed_flags_observed": [
+    "HOLD_COMPATIBILITY_UNPROVEN",
+    "HOLD_ROLLOUT_ORDER_MATRIX_MISMATCH"
+  ],
+  "human_compatibility_evidence": {
+    "compatibility_classification": "MIGRATE_THEN_DEPLOY_REQUIRED",
+    "selected_rollout_order": "MIGRATE_THEN_DEPLOY",
+    "old_app_new_schema_compatible": true,
+    "new_app_old_schema_compatible": false
+  },
+  "validation_pins": {
+    "observed_main_commit": "72dfaca96d79aed5db25dffeae927e0aadedefde",
+    "observed_feature_head": "6b4581a01be86ea9d1572deb8c72a0ca282bc121",
+    "observed_production_deployment_commit": "72dfaca96d79aed5db25dffeae927e0aadedefde",
+    "observed_preflight_identity": "e8d4fdec49261b5097af1c888c5ab64f",
+    "observed_required_apply_versions": [
+      "20261009000000",
+      "20261010000000",
+      "20261013110000",
+      "20261030180000",
+      "20261115175500"
+    ]
+  }
+}

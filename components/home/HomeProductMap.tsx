@@ -1,3 +1,5 @@
+import { PAIR_READING_GUEST_SUPPORT_LINES } from '../../lib/m55/compatibility/pairReadingPublicStructure';
+import type { ReactNode } from 'react';
 import Link from 'next/link';
 import {
   HOME_PAIR_READING_PUBLIC_HREF,
@@ -7,6 +9,7 @@ import HomeEditorialHeadline from './HomeEditorialHeadline';
 import styles from './HomePanel.module.css';
 
 type FreeCtaProps = {
+  href: string;
   hasProfile: boolean;
   isLoaded: boolean;
   label: string;
@@ -14,6 +17,7 @@ type FreeCtaProps = {
 };
 
 type Props = {
+  pairDetail: ReactNode;
   eyebrowJa: string;
   headlineJa: string;
   selfTitleJa: string;
@@ -38,6 +42,7 @@ type Props = {
 };
 
 function ProductMapSelfAction({
+  href,
   hasProfile,
   isLoaded,
   label,
@@ -69,19 +74,19 @@ function ProductMapSelfAction({
     );
   }
   return (
-    <Link href="/core" className={styles.productMapActionLink} data-testid="m55-home-product-map-self-core">
+    <Link href={href} className={styles.productMapActionLink} data-testid="m55-home-product-map-self-core">
       {label}
     </Link>
   );
 }
 
 export default function HomeProductMap({
+  pairDetail,
   eyebrowJa,
   headlineJa,
   selfTitleJa,
   selfBodyJa,
   selfStatusJa,
-  selfCtaJa,
   pairTitleJa,
   pairBodyJa,
   pairStatusJa,
@@ -109,18 +114,39 @@ export default function HomeProductMap({
         textJa={headlineJa}
       />
       <ul className={styles.productMapEditorial} aria-label={eyebrowJa}>
-        <li className={styles.productMapItem}>
+        <li
+          className={`${styles.productMapItem} ${styles.productMapItemPrimary}`}
+          data-map-lane="self-free"
+        >
+          <p className={styles.productMapLaneMark} aria-hidden="true">
+            無料
+          </p>
           <p className={styles.productMapTitle}>{selfTitleJa}</p>
           <p className={styles.productMapBody}>{selfBodyJa}</p>
           <p className={styles.productMapStatus}>{selfStatusJa}</p>
-          <ProductMapSelfAction {...freeCta} label={selfCtaJa} />
+          <ProductMapSelfAction {...freeCta} />
         </li>
-        <li className={styles.productMapItem}>
+        <li
+          className={`${styles.productMapItem} ${styles.productMapItemSecondary}`}
+          data-map-lane="pair-free"
+        >
           {pairLive ? (
             <>
+              <p className={styles.productMapLaneMark} aria-hidden="true">
+                無料
+              </p>
               <p className={styles.productMapTitle}>{pairTitleJa}</p>
               <p className={styles.productMapBody}>{pairBodyJa}</p>
+              {PAIR_READING_GUEST_SUPPORT_LINES.map((line) => (
+                <p key={line} className={styles.productMapStatus}>
+                  {line}
+                </p>
+              ))}
               <p className={styles.productMapStatus}>{pairStatusJa}</p>
+              <details className={styles.pairIntegratedDetail}>
+                <summary>{pairTitleJa}</summary>
+                <div className={styles.productMapPairDetailBody}>{pairDetail}</div>
+              </details>
               <Link
                 href={HOME_PAIR_READING_PUBLIC_HREF}
                 className={styles.productMapActionLink}
@@ -139,8 +165,16 @@ export default function HomeProductMap({
             </>
           )}
         </li>
-        <li className={styles.productMapItem}>
-          <p className={styles.productMapTitle}>{premiumTitleJa}</p>
+        <li
+          className={`${styles.productMapItem} ${styles.productMapItemSecondary} ${styles.productMapItemPremium}`}
+          data-map-lane="self-premium"
+        >
+          <p className={styles.productMapLaneMark} aria-hidden="true">
+            Premium
+          </p>
+          <p className={styles.productMapTitle} data-testid="m55-home-product-map-premium-title">
+            {premiumTitleJa}
+          </p>
           <p className={styles.productMapBody}>{premiumBodyJa}</p>
           <a
             href="#m55-home-premium-preview"
@@ -150,7 +184,14 @@ export default function HomeProductMap({
             {premiumLinkJa}
           </a>
         </li>
-        <li className={styles.productMapItem} data-testid="m55-home-product-map-pair-premium">
+        <li
+          className={`${styles.productMapItem} ${styles.productMapItemQuiet}`}
+          data-testid="m55-home-product-map-pair-premium"
+          data-map-lane="pair-premium"
+        >
+          <p className={styles.productMapLaneMark} aria-hidden="true">
+            準備中
+          </p>
           <p className={styles.productMapTitle}>{pairPremiumTitleJa}</p>
           <p className={styles.productMapBody}>{pairPremiumBodyJa}</p>
           <p className={styles.productMapStatus}>{pairPremiumStatusJa}</p>

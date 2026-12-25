@@ -50,3 +50,13 @@
 
 - [ ] Vault refs complete for any rotated secrets
 - [ ] recovery procedure ref points to existing product runbook where applicable
+
+## DEVOPS registry connector closeout (additive pointer)
+
+Durable handoff stays on `npm run m55:handoff` (derived; not authority). This section does not add a second handoff protocol. See `ops/M55_DEVOPS_SIDE_LANE_CONNECTOR.md`.
+
+- [ ] Actual changed paths listed and contained in the authorized allowlist
+- [ ] Validation result and evidence identity recorded (command, scope, pass/fail). An unrun check is not PASS
+- [ ] Local uncommitted, local committed, and remote durable states distinguished
+- [ ] Next authorized action recorded. GLOBAL `nextSingleAction` is not rewritten here
+- [ ] Credential recovery confirmation remains a separate Human GO. This closeout does not claim recovery

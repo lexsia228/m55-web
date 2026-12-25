@@ -3,6 +3,7 @@
 import { useRef, useState } from 'react';
 import { useAuth } from '@clerk/nextjs';
 import { ProfileRepository } from '../lib/soul/profile';
+import { readCheckoutAnswerSets } from '../lib/m55/selfFunnel/selfFunnelClientStore';
 import { validateDtrCheckoutProfile } from '../lib/m55/compositeStem/checkoutProfileGate';
 import {
   DTR_CORE_FULL_V1,
@@ -80,18 +81,10 @@ export default function PurchaseButton({
     setFulfillmentPending(null);
     setLoading(true);
 
-    let freeAnswerSet: Record<string, string> | undefined;
-    let paidAnswerSet: Record<string, string> | undefined;
-    try {
-      const freeRaw = sessionStorage.getItem('m55_free_answers_v1');
-      const paidRaw = sessionStorage.getItem('m55_paid_answers_v1');
-      if (freeRaw) freeAnswerSet = JSON.parse(freeRaw) as Record<string, string>;
-      if (paidRaw) paidAnswerSet = JSON.parse(paidRaw) as Record<string, string>;
-    } catch {
-      /* no-op */
-    }
-
     const profile = userId ? ProfileRepository.get(userId) : null;
+    const { freeAnswerSet, paidAnswerSet } = userId
+      ? readCheckoutAnswerSets(userId)
+      : { freeAnswerSet: undefined, paidAnswerSet: undefined };
     const outcome = await runPurchaseCheckoutAttempt({
       productId,
       profile,

@@ -6,6 +6,7 @@ import {
   M55_METHOD_ROUTE_LINK_LABEL_JA,
   M55_METHOD_SECTIONS,
 } from '../lib/m55/method/m55MethodAuthority';
+import { installGuestCompleteFreeResultSeed } from '../lib/m55/commercialUx/qualityControl/m55QualityFixtures';
 import {
   prepareCleanCapturePage,
   requireCleanCaptureEnvironment,
@@ -27,32 +28,10 @@ const COMPLETE_FREE = {
   'free.primary_theme': 'free.primary_theme.report_preview',
 } as const;
 
+const METHOD_PLACEMENT_DEVICE_ID = 'playwright-method-placement';
+
 async function seedFreeResult(context: BrowserContext) {
-  await context.addInitScript(
-    ({ free }) => {
-      const id = 'playwright-method-placement';
-      localStorage.setItem('m55_device_id_v1', id);
-      localStorage.setItem(
-        `m55_profile_v1_${id}`,
-        JSON.stringify({ nickname: '試験', birthDate: '1983-02-28' }),
-      );
-      const keys = Object.keys(free).sort();
-      const payload = keys.map((k) => `${k}=${(free as Record<string, string>)[k]}`).join('&');
-      sessionStorage.setItem(
-        'm55_self_funnel_v1',
-        JSON.stringify({
-          schemaVersion: 1,
-          draftFreeAnswers: free,
-          committedFreeAnswers: free,
-          freeResultFingerprint: `ffp1|試験|1983-02-28|${payload}`,
-          questionIndex: 5,
-          generationCount: 1,
-        }),
-      );
-      sessionStorage.setItem('m55_free_answers_v1', JSON.stringify(free));
-    },
-    { free: COMPLETE_FREE },
-  );
+  await installGuestCompleteFreeResultSeed(context, METHOD_PLACEMENT_DEVICE_ID, { ...COMPLETE_FREE });
 }
 
 async function openFreeResult(page: Page) {

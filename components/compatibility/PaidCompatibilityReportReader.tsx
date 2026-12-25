@@ -13,6 +13,7 @@ import {
 } from '../../lib/m55/privacySafeFunnelAnalytics';
 import PairResultSignature from './PairResultSignature';
 import CompatibilityPaidShareBlock from '../narrative/CompatibilityPaidShareBlock';
+import CompatibilityIncludedReplyConsult from './CompatibilityIncludedReplyConsult';
 import styles from './PaidCompatibilityReportReader.module.css';
 import {
   legacyPairDisplayIdentity,
@@ -112,10 +113,13 @@ function PaidReportExperimentSection({
 export default function PaidCompatibilityReportReader({
   snapshot,
   owned = false,
+  ownedReportId,
   analyticsEnabled = true,
 }: {
   snapshot: PaidCompatibilityReportSnapshot;
   owned?: boolean;
+  /** Required for purchaser-only included additional reading (#251). Omit on previews. */
+  ownedReportId?: string;
   analyticsEnabled?: boolean;
 }) {
   const [openChapterKeys, setOpenChapterKeys] = useState<readonly string[]>([]);
@@ -478,6 +482,10 @@ export default function PaidCompatibilityReportReader({
           );
         })}
       </div>
+
+      {owned && ownedReportId ? (
+        <CompatibilityIncludedReplyConsult reportId={ownedReportId} />
+      ) : null}
 
       <footer className={styles.safetyNote}>
         <h2>このレポートについて</h2>
