@@ -20,6 +20,21 @@ function gitBlob(rel) {
   }).trim();
 }
 
+function assertHistoryInsertBeforeTxnGuard(applySql, guardToken) {
+  const begin = applySql.indexOf('BEGIN;');
+  const commit = applySql.lastIndexOf('COMMIT;');
+  assert.ok(begin >= 0 && commit > begin, 'transaction block');
+  const txn = applySql.slice(begin, commit);
+  const insertIdx = txn.indexOf('INSERT INTO supabase_migrations.schema_migrations');
+  const guardIdx = txn.indexOf(guardToken);
+  assert.ok(insertIdx >= 0, 'history insert in txn');
+  assert.ok(guardIdx >= 0, guardToken);
+  assert.ok(
+    insertIdx < guardIdx,
+    `${guardToken} post-apply guard must run after schema_migrations insert (got insert@${insertIdx} guard@${guardIdx})`,
+  );
+}
+
 const STEP_GOS = [
   'STEP_P3_PREAPPLY_READONLY',
   'STEP_P3_APPLY',
@@ -115,6 +130,13 @@ describe('m55 r8 p3 settlement production packet', () => {
     assert.equal(index.includes('m55_r8_p3_settlement_production_sql_sha256_v1.txt'), true);
     assert.equal(index.includes('HOLD_NO_DEFINITIVE_COMMIT_ACK'), true);
     assert.equal(index.includes("m55_r8_settlement_postcheck_phase=AFTER_BATCH_B"), true);
+  });
+
+  it('orders schema_migrations insert before in-txn post-apply guards', () => {
+    const p3Apply = readFileSync(join(OUT, 'm55_r8_prod_provider_p3_apply_v1.sql'), 'utf8');
+    assertHistoryInsertBeforeTxnGuard(p3Apply, 'HOLD_P3_HISTORY_MISSING');
+    const settlementApply = readFileSync(join(OUT, 'm55_r8_prod_settlement_batch_b_apply_v1.sql'), 'utf8');
+    assertHistoryInsertBeforeTxnGuard(settlementApply, 'HOLD_SETTLEMENT_TABLE_MISSING_AFTER_APPLY');
   });
 
   it('encodes P3 creator-impact and settlement preapply fail-closed holds', () => {

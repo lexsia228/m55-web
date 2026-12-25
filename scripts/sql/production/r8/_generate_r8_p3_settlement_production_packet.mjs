@@ -470,8 +470,9 @@ function buildMigrationApply(pack, { waveLock, applyGo, preludeSql, postApplySql
     verifyRpcAndProviderWavePresent(),
     preludeSql || '',
     ...statements.map((s, i) => `-- statement ${i + 1} sha256 ${statementSha256(s)}\n${emitExecStatement(s)}`),
-    postApplySql || '',
+    // History row must exist before post-apply guards that reference schema_migrations (P3 present checks).
     historyInsert(pack.version, pack.name, statements),
+    postApplySql || '',
     `COMMIT;`,
     ``,
   ].join('\n');
@@ -509,6 +510,31 @@ ${verifySettlementAbsent()}
 ${creatorImpactAggregateSql()}
 ROLLBACK;
 `;
+}
+
+function buildP3ApplyInterruptedStateReadonlySql() {
+  const guards = sliceGuardsFromP1Apply();
+  return `-- READ ONLY — post-failed P3 apply tx probe (expect full rollback; not preapply replay) ${PATCH}
+-- Requires: psql ${humanBindVarsPlaceholder()} (binding_gate=RESOLVED)
+\\set ON_ERROR_STOP on
+BEGIN READ ONLY;
+SELECT current_database(), current_user, pg_is_in_recovery();
+SHOW transaction_read_only;
+${guards.identity}
+${guards.historySchema}
+${verifyRpcAndProviderWavePresent()}
+${verifyP3Absent()}
+${verifySettlementAbsent()}
+DO $$
+BEGIN
+  RAISE NOTICE 'M55_R8_P3_APPLY_INTERRUPTED_STATE_PROBE: PASS (P3 absent; no committed apply wave)';
+END $$;
+ROLLBACK;
+`;
+}
+
+function humanBindVarsPlaceholder() {
+  return `-v m55_r8_provider_binding_gate=RESOLVED -v m55_r8_provider_binding_evidence_ref="$M55_R8_PROVIDER_BINDING_EVIDENCE_REF" -v m55_r8_provider_target_ref=${PRODUCTION_REF}`;
 }
 
 function buildP3PostcheckSql(p3Pack) {
@@ -597,6 +623,7 @@ const paths = {
   p3Preapply: join(OUT, 'm55_r8_prod_provider_p3_preapply_readonly_v1.sql'),
   p3Apply: join(OUT, 'm55_r8_prod_provider_p3_apply_v1.sql'),
   p3Postcheck: join(OUT, 'm55_r8_prod_provider_p3_postcheck_readonly_v1.sql'),
+  p3InterruptedProbe: join(OUT, 'm55_r8_prod_provider_p3_apply_interrupted_state_readonly_v1.sql'),
   settlementPreapply: join(OUT, 'm55_r8_prod_settlement_batch_b_preapply_readonly_v1.sql'),
   settlementApply: join(OUT, 'm55_r8_prod_settlement_batch_b_apply_v1.sql'),
   manifest: join(OUT, 'M55_R8_P3_SETTLEMENT_STATEMENT_MANIFEST_v1.json'),
@@ -608,6 +635,7 @@ mkdirSync(OUT, { recursive: true });
 writeFileSync(paths.p3Preapply, buildP3PreapplySql());
 writeFileSync(paths.p3Apply, p3Pack.body);
 writeFileSync(paths.p3Postcheck, buildP3PostcheckSql(p3Pack));
+writeFileSync(paths.p3InterruptedProbe, buildP3ApplyInterruptedStateReadonlySql());
 writeFileSync(paths.settlementPreapply, buildSettlementPreapplySql());
 writeFileSync(paths.settlementApply, settlementPack.body);
 writeFileSync(
@@ -637,6 +665,7 @@ writeFileSync(
 const shaFiles = [
   'm55_r8_prod_provider_p3_preapply_readonly_v1.sql',
   'm55_r8_prod_provider_p3_apply_v1.sql',
+  'm55_r8_prod_provider_p3_apply_interrupted_state_readonly_v1.sql',
   'm55_r8_prod_provider_p3_postcheck_readonly_v1.sql',
   'm55_r8_prod_settlement_batch_b_preapply_readonly_v1.sql',
   'm55_r8_prod_settlement_batch_b_apply_v1.sql',

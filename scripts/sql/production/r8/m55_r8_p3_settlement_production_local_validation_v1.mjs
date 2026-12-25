@@ -156,6 +156,14 @@ const p3Apply = existsSync(join(OUT, 'm55_r8_prod_provider_p3_apply_v1.sql'))
 check('p3_apply_wave_lock', p3Apply.includes("hashtext('m55_r8_prod_provider_p3_v1')"));
 check('p3_apply_history_insert', p3Apply.includes("INSERT INTO supabase_migrations.schema_migrations"));
 check('p3_apply_commit', /\nCOMMIT;\n?$/.test(p3Apply) || p3Apply.includes('\nCOMMIT;\n'));
+if (p3Apply) {
+  const begin = p3Apply.indexOf('BEGIN;');
+  const commit = p3Apply.lastIndexOf('COMMIT;');
+  const txn = begin >= 0 && commit > begin ? p3Apply.slice(begin, commit) : '';
+  const insertIdx = txn.indexOf('INSERT INTO supabase_migrations.schema_migrations');
+  const guardIdx = txn.indexOf('HOLD_P3_HISTORY_MISSING');
+  check('p3_apply_history_before_post_guard', insertIdx >= 0 && guardIdx > insertIdx, `${insertIdx},${guardIdx}`);
+}
 
 const settlementPre = existsSync(join(OUT, 'm55_r8_prod_settlement_batch_b_preapply_readonly_v1.sql'))
   ? readFileSync(join(OUT, 'm55_r8_prod_settlement_batch_b_preapply_readonly_v1.sql'), 'utf8')
@@ -170,6 +178,18 @@ const settlementApply = existsSync(join(OUT, 'm55_r8_prod_settlement_batch_b_app
   : '';
 check('settlement_apply_wave_lock', settlementApply.includes("hashtext('m55_r8_prod_settlement_batch_b_v1')"));
 check('settlement_apply_history_insert', settlementApply.includes('20261218193000'));
+if (settlementApply) {
+  const begin = settlementApply.indexOf('BEGIN;');
+  const commit = settlementApply.lastIndexOf('COMMIT;');
+  const txn = begin >= 0 && commit > begin ? settlementApply.slice(begin, commit) : '';
+  const insertIdx = txn.indexOf('INSERT INTO supabase_migrations.schema_migrations');
+  const guardIdx = txn.indexOf('HOLD_SETTLEMENT_TABLE_MISSING_AFTER_APPLY');
+  check(
+    'settlement_apply_history_before_post_guard',
+    insertIdx >= 0 && guardIdx > insertIdx,
+    `${insertIdx},${guardIdx}`,
+  );
+}
 
 const failed = checks.filter((c) => !c.ok);
 for (const c of checks) {
