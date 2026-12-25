@@ -371,6 +371,9 @@ describe('Pair included reply consult v1', () => {
       assert.match(ctx, /EXPR_ch_you_pace/);
       assert.match(ctx, /REFLECT_ch_you_pace/);
       assert.match(ctx, /RESET_ch_today_clue/);
+      const primarySection = extractCompatibilityConsultChapterSection(ctx, 'ch_you_pace');
+      assert.match(primarySection, /視点A: VIEWA_ch_you_pace/);
+      assert.match(primarySection, /視点B: VIEWB_ch_you_pace/);
       if (relation === 'R1') {
         assert.match(ctx, /まだ返信はない/);
         assert.doesNotMatch(ctx, /相手が返信した|相手の同意|相手も望んで/);
@@ -1065,6 +1068,62 @@ describe('Pair included reply consult v1', () => {
     }
   });
 
+  it('representative R1/R3 focus-primary consult context surfaces both perspectives (deterministic)', () => {
+    const cases = [
+      { relationStatusId: 'R1' as const, questionId: 'relation.distance' as const },
+      { relationStatusId: 'R3' as const, questionId: 'report.next_step' as const },
+    ];
+    for (const testCase of cases) {
+      const paid = buildPaidCompatibilityReportV1({
+        pairAxisId: 'A2',
+        paidTopicId: 'T2',
+        relationStatusId: testCase.relationStatusId,
+        temperatureId: 'E2',
+        personAUsesFirstPerspective: true,
+      });
+      const entry = CONSULT_QUESTION_CATALOG_V1.find(
+        (e) => e.reply_question_id === testCase.questionId,
+      );
+      assert.ok(entry);
+      const focus = resolveCompatibilityConsultQuestionChapterFocus(entry!);
+      const primaryKey = focus[0]!;
+      const secondaryKey = focus[1];
+      const primary = paid.chapters.find((chapter) => chapter.key === primaryKey);
+      assert.ok(primary);
+      const ctx = buildCompatibilityConsultReportContext(paid, { focusChapterKeys: focus });
+      const primarySection = extractCompatibilityConsultChapterSection(ctx, primaryKey);
+      assert.match(
+        primarySection,
+        new RegExp(
+          `視点A: ${primary.personAPerspective.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').slice(0, 24)}`,
+        ),
+        testCase.questionId,
+      );
+      assert.match(
+        primarySection,
+        new RegExp(
+          `視点B: ${primary.personBPerspective.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').slice(0, 24)}`,
+        ),
+        testCase.questionId,
+      );
+      if (secondaryKey) {
+        const secondary = paid.chapters.find((chapter) => chapter.key === secondaryKey);
+        assert.ok(secondary);
+        const secondarySection = extractCompatibilityConsultChapterSection(ctx, secondaryKey);
+        assert.match(
+          secondarySection,
+          /視点A:/,
+          `${testCase.questionId} secondary A`,
+        );
+        assert.match(
+          secondarySection,
+          /視点B:/,
+          `${testCase.questionId} secondary B`,
+        );
+      }
+    }
+  });
+
   it('pair consult prompt requires five-paragraph minimum depth for six-chapter grounding', () => {
     const snapshot = buildSixChapterSnapshot('R3');
     const ctx = buildCompatibilityConsultReportContext(snapshot);
@@ -1079,6 +1138,8 @@ describe('Pair included reply consult v1', () => {
     assert.match(prompt, /1000日本語文字以上/);
     assert.match(prompt, /今日やることは1つだけです/);
     assert.match(prompt, /二人の相性レポートから見ると/);
+    assert.match(prompt, /視点A（あなた側）/);
+    assert.match(prompt, /あなた側／お相手側として自然に言い換える/);
   });
 
   it('included reply consult uses a three-step wizard and posts only from confirm', () => {

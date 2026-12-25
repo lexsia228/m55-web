@@ -15,8 +15,8 @@ export const COMPATIBILITY_CONSULT_SIX_CHAPTER_KEYS: readonly ChapterId[] = [
 
 const INTRO_CAP = 340;
 const CHAPTER_BUDGET = {
-  primary: 360,
-  secondary: 210,
+  primary: 430,
+  secondary: 230,
   baseline: 145,
 } as const;
 
@@ -297,10 +297,22 @@ function candidatesForTier(tier: ChapterTier): readonly FieldCandidate[] {
   if (tier === 'primary') {
     return [
       {
-        label: '小さな試し',
-        kind: 'action',
-        maxChars: 96,
-        text: (c) => c.smallExperiment,
+        label: '場面',
+        kind: 'default',
+        maxChars: 88,
+        text: (c) => c.scene,
+      },
+      {
+        label: '視点A',
+        kind: 'default',
+        maxChars: 76,
+        text: (c) => c.personAPerspective,
+      },
+      {
+        label: '視点B',
+        kind: 'default',
+        maxChars: 76,
+        text: (c) => c.personBPerspective,
       },
       {
         label: 'ループ',
@@ -309,15 +321,15 @@ function candidatesForTier(tier: ChapterTier): readonly FieldCandidate[] {
         text: (c) => c.relationshipLoop as unknown as string,
       },
       {
-        label: '振り返り',
-        kind: 'default',
-        maxChars: 56,
-        text: (c) => c.reflectionQuestion,
+        label: '小さな試し',
+        kind: 'action',
+        maxChars: 96,
+        text: (c) => c.smallExperiment,
       },
       {
         label: '使える言い回し',
         kind: 'default',
-        maxChars: 48,
+        maxChars: 52,
         text: (c) => c.usablePhrase,
       },
       {
@@ -327,19 +339,20 @@ function candidatesForTier(tier: ChapterTier): readonly FieldCandidate[] {
         text: (c) => c.resetSteps as unknown as string,
       },
       {
-        label: '場面',
+        label: '振り返り',
         kind: 'default',
-        maxChars: 80,
-        text: (c) => c.scene,
+        maxChars: 56,
+        text: (c) => c.reflectionQuestion,
       },
     ];
   }
   if (tier === 'secondary') {
     return [
+      { label: '場面', kind: 'default', maxChars: 72, text: (c) => c.scene },
+      { label: '視点A', kind: 'default', maxChars: 52, text: (c) => c.personAPerspective },
+      { label: '視点B', kind: 'default', maxChars: 52, text: (c) => c.personBPerspective },
       { label: 'ループ', kind: 'loop', maxChars: 160, text: (c) => c.relationshipLoop as unknown as string },
       { label: '戻し方', kind: 'reset', maxChars: 52, text: (c) => c.resetSteps as unknown as string },
-      { label: '場面', kind: 'default', maxChars: 72, text: (c) => c.scene },
-      { label: '視点A', kind: 'default', maxChars: 36, text: (c) => c.personAPerspective },
     ];
   }
   return [
