@@ -11,13 +11,15 @@
  * - Fortune-telling hard claims, medical/financial/relationship assertions forbidden.
  * - Each section has a role constraint; the AI must respect it.
  * - This module is pure-function: no network, no AI, no DB.
+ * - Answer-derived meaning is prepared only on the offline candidate path.
+ *   Live fulfillment still uses buildHybridAiPromptPayload and does not send it.
  */
 import type { ChapterMaterialPack } from './dtrPaidChapterMaterialPack';
 import type { PaidDtrIndividualization } from './dtrPaidIndividualization';
 
 // ── Prompt version ─────────────────────────────────────────────────────────────
 
-export const HYBRID_AI_PROMPT_VERSION = 'hybrid-prompt-v1-2026-07' as const;
+export const HYBRID_AI_PROMPT_VERSION = 'hybrid-prompt-v2-2026-12' as const;
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -114,30 +116,30 @@ const HARD_CLAIM_PATTERNS: readonly string[] = [
 const SECTION_SPECS: readonly SectionPromptSpec[] = [
   {
     sectionId: 's1_identity',
-    roleDescription: '「あなたという人物」— 自分の輪郭・力の出やすい状況を伝える章。読んだ人が「自分の形」を感じられること。',
+    roleDescription: '「輪郭を見る」— 人物像、同じ人の中の二面、傾向が切り替わる条件を伝える章。読んだ人が「自分の形」を感じられること。',
     forbiddenTopics: ['仕事の成功/失敗の断定', '恋愛/結婚の断定', '健康の断定', '金銭的断定'],
-    requiredThemes: ['自分の形・輪郭', '力の出やすい場面', '過負荷の兆し'],
+    requiredThemes: ['自分の形・輪郭', '二面が切り替わる条件', '力の出やすい場面'],
     lengthGuidance: '200〜400字程度。1〜3段落。自然な読み物として。',
   },
   {
     sectionId: 's2_composition',
-    roleDescription: '「構成と傾向の全体像」— 仕事での判断基準・優先順位・進め方を伝える章。疲労回復やリセット手順は書かない。',
+    roleDescription: '「構造を読む」— 仕事での判断基準・迷いの原因・具体的な対応を伝える章。疲労回復やリセット手順は書かない。',
     forbiddenTopics: ['仕事の断定', '能力の優劣評価', '達成の保証'],
-    requiredThemes: ['進め方のコツ', '判断の切り方', '仕事の場面'],
+    requiredThemes: ['判断の切り方', '迷いの原因', '仕事の場面'],
     lengthGuidance: '250〜450字程度。実践的で読みやすく。',
   },
   {
     sectionId: 's3_essence',
-    roleDescription: '「本質と安定の条件」— 安定条件と判断のぶれを抑える置き方を伝える章。暦名や「生まれとして」で性格を説明しない。',
-    forbiddenTopics: ['断定的な運命言及', '他者との比較評価', '月の前半/中頃/後半の生まれとして'],
-    requiredThemes: ['安定の核心', '判断のぶれ', 'いまの条件'],
+    roleDescription: '「無理を知る」— 人との関わり、言葉、伝えるタイミングを伝える章。相手の内心は決めつけない。暦名や「生まれとして」で性格を説明しない。',
+    forbiddenTopics: ['断定的な運命言及', '他者との比較評価', '月の前半/中頃/後半の生まれとして', '相手の内心の断定'],
+    requiredThemes: ['近い人との距離', '言葉と伝え方', 'やりとりのタイミング'],
     lengthGuidance: '300〜500字程度。プレミアムレポートとして読み返せる深さ。',
   },
   {
     sectionId: 's4_strengths',
-    roleDescription: '「自分の出やすい面」— 生活・疲れ・戻し方を伝える章。体調断定でなく「戻し方・切り替え方」に寄せる。',
+    roleDescription: '「楽に扱う」— 負荷が生じる時点、休み方、再開条件を伝える章。体調断定でなく「戻し方・切り替え方」に寄せる。',
     forbiddenTopics: ['健康断定', '病気の示唆', '金銭・恋愛の断定'],
-    requiredThemes: ['疲れの戻し方', '生活リズムのコツ', '切り替えのサイン'],
+    requiredThemes: ['負荷が出る時点', '休み方', '再開の条件'],
     lengthGuidance: '200〜400字程度。生活語として読める文体。',
   },
 ];
@@ -176,7 +178,7 @@ export function buildHybridAiPromptPayload(
         'ユーザーを決めつけず、「〜しやすくなります」「〜が合いやすくなります」の形を基本にすること。',
         '「あなたは必ず〜」「絶対に〜」は使わないこと。',
         '占い断定・医療断定・金銭断定・恋愛断定は一切しないこと。',
-        'プレミアムレポートだけで完結しすぎず、返書購入につながる余白を残すこと。',
+        '購入済みの本文だけで読み終えられるよう、各章の結論を欠かさないこと。追加の読み解きを促すために結論をぼかさないこと。',
         '見出し・markdown記法は使わないこと。',
         '章の役割を必ず守ること。',
         '天干・地支・五行・節気などの中国思想専門語や、甲木・乙木・丙火などの干支コードは出力に使わないこと。辛い・辛さ・丁寧・甲斐・乙女などの一般的な日本語は問題なく使ってよい。',
@@ -189,6 +191,8 @@ export function buildHybridAiPromptPayload(
         '節気名（雨水など）や旧暦・「時期の生まれとして」といった暦の因果説明は使わないこと。',
         '「月初め／中頃／後半に近い生まれとして」と行動結論を結び付けないこと。',
         '同じ助言を言い換えて全章に配らないこと。各章は別の判断と別の行動を書くこと。',
+        '出生由来の傾向と、いま与えられた材料を一つの人物像として結ぶこと。根拠のない性格・感情・過去・能力は書かないこと。',
+        '内部の回答ID、CASE名、解析用ラベルは本文に出さないこと。',
       ].join('\n'),
     },
     traitContext,
@@ -201,4 +205,116 @@ export function buildHybridAiPromptPayload(
       s4Note: fallbackInd.s4StrengthsRhythmNote ?? '',
     },
   };
+}
+
+// ── Offline candidate path (not wired to live fulfillment / provider send) ─────
+
+/**
+ * Candidate prompt version for offline/mock Hybrid answer-meaning evaluation.
+ * Distinct from HYBRID_AI_PROMPT_VERSION so live snapshots keep the current contract.
+ */
+export const HYBRID_AI_ANSWER_MEANING_CANDIDATE_VERSION =
+  'hybrid-prompt-answer-meaning-candidate-v1' as const;
+
+/**
+ * Minimum life-language pack derived from current answers.
+ * Field names stay internal to the candidate payload; they are not live send fields.
+ */
+export type HybridAiAnswerMeaningJaV1 = {
+  portraitJa: string;
+  workJa: string;
+  relationJa: string;
+  handlingJa: string;
+};
+
+export type HybridAiAnswerMeaningCandidatePayloadV1 = HybridAiPromptPayload & {
+  candidatePromptVersion: typeof HYBRID_AI_ANSWER_MEANING_CANDIDATE_VERSION;
+  answerMeaning: HybridAiAnswerMeaningJaV1;
+};
+
+const CANDIDATE_UNSAFE_MEANING =
+  /\d{4}-\d{2}-\d{2}|(?:paid|free)\.[a-z0-9_.]+|user[_-]?id|nickname|checkout|stripe|raw[_-]?(?:draft|snapshot)/i;
+
+function assertCandidateMeaningSafe(answerMeaning: HybridAiAnswerMeaningJaV1): void {
+  const fields: Array<keyof HybridAiAnswerMeaningJaV1> = [
+    'portraitJa',
+    'workJa',
+    'relationJa',
+    'handlingJa',
+  ];
+  for (const field of fields) {
+    const value = answerMeaning[field]?.trim() ?? '';
+    if (!value) {
+      throw new Error(`hybrid_answer_meaning_candidate_empty:${field}`);
+    }
+    if (CANDIDATE_UNSAFE_MEANING.test(value)) {
+      throw new Error(`hybrid_answer_meaning_candidate_unsafe:${field}`);
+    }
+  }
+}
+
+/**
+ * Build an offline Hybrid candidate payload that can receive answer-derived meaning.
+ * Pure function. Not called by snapshot generation, fulfillment hook, or live serializer.
+ */
+export function buildHybridAiAnswerMeaningCandidatePayloadV1(
+  materialPack: ChapterMaterialPack,
+  fallbackInd: PaidDtrIndividualization,
+  answerMeaning: HybridAiAnswerMeaningJaV1,
+): HybridAiAnswerMeaningCandidatePayloadV1 {
+  assertCandidateMeaningSafe(answerMeaning);
+  return {
+    ...buildHybridAiPromptPayload(materialPack, fallbackInd),
+    candidatePromptVersion: HYBRID_AI_ANSWER_MEANING_CANDIDATE_VERSION,
+    answerMeaning: {
+      portraitJa: answerMeaning.portraitJa.trim(),
+      workJa: answerMeaning.workJa.trim(),
+      relationJa: answerMeaning.relationJa.trim(),
+      handlingJa: answerMeaning.handlingJa.trim(),
+    },
+  };
+}
+
+/**
+ * Serialize the offline candidate into system/user messages.
+ * Reuses already-serialized live messages so current send fields stay unchanged,
+ * then appends answer-meaning integration instructions for mock evaluation only.
+ */
+export function serializeHybridAnswerMeaningCandidateToMessagesV1(
+  liveMessages: { systemMessage: string; userMessage: string },
+  candidate: HybridAiAnswerMeaningCandidatePayloadV1,
+): { systemMessage: string; userMessage: string } {
+  assertCandidateMeaningSafe(candidate.answerMeaning);
+  const { answerMeaning } = candidate;
+
+  const systemMessage = [
+    liveMessages.systemMessage,
+    '',
+    '【回答材料の統合 — 候補経路のみ】',
+    '出生由来の基調と、いまの回答から置く材料を分けて読むこと。',
+    '一致と相違を一人の人物像として結ぶこと。',
+    '本人の回答を出生由来の仮説で上書きしないこと。',
+    '回答材料を列挙するだけで終わらず、行動が変わる条件を書くこと。',
+    '仕事、判断、人間関係、負荷、回復を具体的な日常場面で書くこと。',
+    '強みと負担が同じ傾向から生じる場合は、その関係を説明すること。',
+    '根拠のない性格、過去、能力、相手の内心は書かないこと。',
+    '章の役割を守り、同じ助言を言い換えて繰り返さないこと。',
+    '内部の回答ID、CASE名、解析用ラベルは本文に出さないこと。',
+    '購入本文だけで読み解きが完結するよう、各章の結論を欠かさないこと。',
+  ].join('\n');
+
+  const userMessage = [
+    liveMessages.userMessage,
+    '',
+    '【いまの回答から置く材料（生活語。出生由来の基調とは分けて読む）】',
+    `人物像: ${answerMeaning.portraitJa}`,
+    `仕事と判断: ${answerMeaning.workJa}`,
+    `関わりと言葉: ${answerMeaning.relationJa}`,
+    `負荷と戻り方: ${answerMeaning.handlingJa}`,
+    '',
+    '上記の回答材料は本人の現在の出方です。出生由来の基調で上書きしないこと。',
+    '出生由来の基調と回答材料を一つの人物像として結び、4章構成のプレミアムレポート本文をJSON形式で生成すること。',
+  ].join('\n');
+
+  return { systemMessage, userMessage };
 }

@@ -1,0 +1,611 @@
+/**
+ * Wave 2 Self composite analysis quality — affected fixture checks.
+ * Deterministic / mock only. No live AI, purchase, or production calls.
+ */
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, it } from 'node:test';
+import { DTR_CORE_LIGHT_V1 } from '../../oneTimeCheckout';
+import { resetCalendarBundleCacheForTests } from '../calendar/loadCalendarBundle';
+import { buildV2FulfillmentSnapshotFromFields } from '../compositeStem/buildV2FulfillmentSnapshot';
+import { ENGINE_VERSION_V2 } from '../compositeStem/constants';
+import { resolveDisplayedDtrEnvelope } from '../compositeStem/resolveDisplayedDtrEnvelope';
+import type { DtrReportSnapshotReadRow } from '../compositeStem/storedEnvelopeRead';
+import { composePaidIndividualizationFromEngineContext } from '../dtrPaidIndividualizationCompose';
+import { buildPaidDtrChapterMaterialPack } from '../dtrPaidChapterMaterialPack';
+import {
+  buildHybridAiAnswerMeaningCandidatePayloadV1,
+  buildHybridAiPromptPayload,
+  serializeHybridAnswerMeaningCandidateToMessagesV1,
+} from '../dtrHybridAiPrompt';
+import { serializeHybridPayloadToMessages } from '../dtrOpenAiHybridAiProvider';
+import { createMockHybridAiProvider } from '../dtrHybridAiProvider';
+import { runHybridAiSnapshotGeneration } from '../dtrHybridAiSnapshotGeneration';
+import { ensureCompleteFreeAnswerSet } from '../freeResult/ensureFreeAnswerSetCompleteV1';
+import { buildFreeDepthAnalysisV1 } from '../freeResult/buildFreeDepthAnalysisV1';
+import { lintPersonalPrimaryCopy } from '../freeResult/personalFreeManifestationV4';
+import {
+  buildAnswerDerivedMeaningJaV1,
+  buildPaidSavedReportChapterBodiesV1,
+  hashChapterBodiesForEquality,
+} from './buildPaidSavedReportChapterBodiesV1';
+import {
+  buildPurchaseInputSnapshotV1,
+  purchaseInputExtraJson,
+} from './purchaseInputSnapshotV1';
+
+const INTERNAL_LEAK =
+  /paid\.|free\.|paid_ch|report_preview|CASE|stemLane|s1_identity|s2_composition/;
+
+function freeCore(overrides: Record<string, string> = {}): Record<string, string> {
+  return {
+    'free.start_style': 'free.start_style.map_first',
+    'free.decision_style': 'free.decision_style.sort_first',
+    'free.recovery_style': 'free.recovery_style.pause_short',
+    'free.distance_style': 'free.distance_style.close_careful',
+    'free.change_style': 'free.change_style.adjust_fast',
+    ...overrides,
+  };
+}
+
+function paidCore(overrides: Record<string, string> = {}): Record<string, string> {
+  return {
+    'paid.work_focus': 'paid.work_focus.priority',
+    'paid.decision_friction': 'paid.decision_friction.too_many',
+    'paid.relation_focus': 'paid.relation_focus.words',
+    'paid.fatigue_signal': 'paid.fatigue_signal.after_push',
+    'paid.recovery_sequence': 'paid.recovery_sequence.pause_first',
+    'paid.restart_condition': 'paid.restart_condition.overview_first',
+    ...overrides,
+  };
+}
+
+function profile(birthDate: string, nickname = 'QA') {
+  return {
+    nickname,
+    birthDate,
+    birthTimeUnknown: true as const,
+    country: 'JP',
+  };
+}
+
+function buildPremium(params: {
+  birthDate: string;
+  freeAnswerSet: Record<string, string>;
+  paidAnswerSet: Record<string, string>;
+  nickname?: string;
+}) {
+  resetCalendarBundleCacheForTests();
+  const fields = profile(params.birthDate, params.nickname);
+  const completeFree = ensureCompleteFreeAnswerSet(params.freeAnswerSet);
+  assert.ok(completeFree);
+  const v2 = buildV2FulfillmentSnapshotFromFields(fields);
+  const purchase = buildPurchaseInputSnapshotV1({
+    userId: 'wave2_fixture_user',
+    productId: DTR_CORE_LIGHT_V1,
+    profile: fields,
+    freeAnswerSet: completeFree!,
+    paidAnswerSet: params.paidAnswerSet,
+    stemLaneIndex: v2.engine_context_json.stemLaneIndex,
+    createdAt: '2026-12-26T00:00:00.000Z',
+  });
+  assert.equal(purchase.ok, true);
+  if (!purchase.ok) throw new Error(purchase.code);
+  const report = buildV2FulfillmentSnapshotFromFields(fields, {
+    purchaseInput: purchase.value,
+  });
+  const ind = composePaidIndividualizationFromEngineContext(report.engine_context_json);
+  const pack = buildPaidDtrChapterMaterialPack(report.engine_context_json, ind);
+  const bodies = buildPaidSavedReportChapterBodiesV1({
+    draft: purchase.value.individualization,
+    materialPack: pack,
+  });
+  const prompt = buildHybridAiPromptPayload(pack, ind);
+  const messages = serializeHybridPayloadToMessages(prompt);
+  const meaning = buildAnswerDerivedMeaningJaV1(purchase.value.individualization);
+  const candidate = buildHybridAiAnswerMeaningCandidatePayloadV1(pack, ind, meaning);
+  const candidateMessages = serializeHybridAnswerMeaningCandidateToMessagesV1(
+    messages,
+    candidate,
+  );
+  return {
+    fields,
+    purchase: purchase.value,
+    report,
+    bodies,
+    prompt,
+    messages,
+    meaning,
+    candidate,
+    candidateMessages,
+    ind,
+    pack,
+  };
+}
+
+describe('Wave 2 Self free-result answer grounding', () => {
+  it('does not overwrite an adjust answer with a rebuild intention', () => {
+    const built = buildFreeDepthAnalysisV1({
+      birthDate: '1983-02-28',
+      stemLaneIndex: 9,
+      freeAnswerSet: ensureCompleteFreeAnswerSet(freeCore())!,
+    });
+    assert.equal(built.ok, true);
+    if (!built.ok) return;
+    assert.doesNotMatch(built.value.manifestationJa, /やり直すつもり/);
+    assert.match(built.value.manifestationJa, /変わったところだけ直している/);
+    assert.deepEqual(lintPersonalPrimaryCopy(built.value.headlineJa), []);
+  });
+
+  it('same DOB with different free answers changes the free reading', () => {
+    const a = buildFreeDepthAnalysisV1({
+      birthDate: '1990-01-15',
+      stemLaneIndex: 2,
+      freeAnswerSet: ensureCompleteFreeAnswerSet(freeCore())!,
+    });
+    const b = buildFreeDepthAnalysisV1({
+      birthDate: '1990-01-15',
+      stemLaneIndex: 2,
+      freeAnswerSet: ensureCompleteFreeAnswerSet(
+        freeCore({
+          'free.start_style': 'free.start_style.try_first',
+          'free.change_style': 'free.change_style.rebuild_slow',
+        }),
+      )!,
+    });
+    assert.equal(a.ok && b.ok, true);
+    if (!a.ok || !b.ok) return;
+    assert.notEqual(a.value.manifestationJa, b.value.manifestationJa);
+  });
+
+  it('same free answers with different DOB keep answer-side facts and can change birth-side reading', () => {
+    const answers = ensureCompleteFreeAnswerSet(freeCore())!;
+    const x = buildFreeDepthAnalysisV1({
+      birthDate: '1983-02-28',
+      stemLaneIndex: 9,
+      freeAnswerSet: answers,
+    });
+    const y = buildFreeDepthAnalysisV1({
+      birthDate: '1992-08-20',
+      stemLaneIndex: 3,
+      freeAnswerSet: answers,
+    });
+    assert.equal(x.ok && y.ok, true);
+    if (!x.ok || !y.ok) return;
+    assert.notEqual(x.value.manifestationJa, y.value.manifestationJa);
+  });
+});
+
+describe('Wave 2 Self Premium chapter grounding', () => {
+  it('rejects incomplete free or paid answers instead of inventing missing facts', () => {
+    assert.equal(ensureCompleteFreeAnswerSet({ 'free.start_style': 'free.start_style.map_first' }), null);
+    const purchase = buildPurchaseInputSnapshotV1({
+      userId: 'wave2_fixture_user',
+      productId: DTR_CORE_LIGHT_V1,
+      profile: profile('1990-01-15'),
+      freeAnswerSet: ensureCompleteFreeAnswerSet(freeCore())!,
+      paidAnswerSet: { 'paid.work_focus': 'paid.work_focus.priority' },
+      stemLaneIndex: 2,
+      createdAt: '2026-12-26T00:00:00.000Z',
+    });
+    assert.equal(purchase.ok, false);
+  });
+
+  it('does not present an auto-completed default theme as a chosen interest', () => {
+    const built = buildPremium({
+      birthDate: '1990-01-15',
+      freeAnswerSet: freeCore(),
+      paidAnswerSet: paidCore(),
+    });
+    assert.equal(
+      built.purchase.individualization.fingerprint.freeExpression.primaryReplyTheme,
+      'report',
+    );
+    assert.doesNotMatch(built.bodies.s1_identity ?? '', /いまの読み|全体の整理|自分全体をまとめて見たい/);
+    assert.match(built.bodies.s1_identity ?? '', /いまの入口は、いま表に出ている動き方から置きます/);
+    const opening = (built.bodies.s1_identity ?? '').split('\n\n')[0] ?? '';
+    assert.match(opening, /このレポートで生年月日から置く基調と、今の回答を分けて見ると/);
+    assert.match(opening, /着手の場面では/);
+  });
+
+  it('keeps an explicitly chosen theme as the chapter I entry', () => {
+    const built = buildPremium({
+      birthDate: '1990-01-15',
+      freeAnswerSet: freeCore({ 'free.primary_theme': 'free.primary_theme.work' }),
+      paidAnswerSet: paidCore(),
+    });
+    assert.match(built.bodies.s1_identity ?? '', /仕事・進め方/);
+  });
+
+  it('same DOB with different answers changes Premium chapters without leaking IDs', () => {
+    const a = buildPremium({
+      birthDate: '1990-01-15',
+      freeAnswerSet: freeCore({ 'free.primary_theme': 'free.primary_theme.work' }),
+      paidAnswerSet: paidCore(),
+    });
+    const b = buildPremium({
+      birthDate: '1990-01-15',
+      freeAnswerSet: freeCore({
+        'free.primary_theme': 'free.primary_theme.work',
+        'free.start_style': 'free.start_style.try_first',
+        'free.change_style': 'free.change_style.observe_first',
+      }),
+      paidAnswerSet: paidCore({
+        'paid.work_focus': 'paid.work_focus.boundary',
+        'paid.relation_focus': 'paid.relation_focus.timing',
+        'paid.fatigue_signal': 'paid.fatigue_signal.before_start',
+      }),
+    });
+    assert.notEqual(hashChapterBodiesForEquality(a.bodies), hashChapterBodiesForEquality(b.bodies));
+    assert.notEqual(a.bodies.s2_composition, b.bodies.s2_composition);
+    assert.notEqual(a.bodies.s3_essence, b.bodies.s3_essence);
+    assert.notEqual(a.bodies.s4_strengths, b.bodies.s4_strengths);
+    for (const body of Object.values(a.bodies)) {
+      assert.doesNotMatch(body ?? '', INTERNAL_LEAK);
+    }
+  });
+
+  it('same answers with different DOB keep shared answer facts', () => {
+    const free = freeCore({ 'free.primary_theme': 'free.primary_theme.relation' });
+    const paid = paidCore({ 'paid.relation_focus': 'paid.relation_focus.timing' });
+    const a = buildPremium({ birthDate: '1990-01-15', freeAnswerSet: free, paidAnswerSet: paid });
+    const b = buildPremium({ birthDate: '1983-02-28', freeAnswerSet: free, paidAnswerSet: paid });
+    assert.match(a.bodies.s3_essence ?? '', /結論の前に返すタイミング/);
+    assert.match(b.bodies.s3_essence ?? '', /結論の前に返すタイミング/);
+    assert.notEqual(a.bodies.s1_identity, b.bodies.s1_identity);
+    assert.match(a.bodies.s2_composition ?? '', /先に全体を整えてから動く/);
+    assert.match(b.bodies.s2_composition ?? '', /先に全体を整えてから動く/);
+    assert.doesNotMatch(a.bodies.s2_composition ?? '', /仕事の判断では/);
+    assert.doesNotMatch(a.bodies.s3_essence ?? '', /人との関わりでは、/);
+    assert.doesNotMatch(a.bodies.s4_strengths ?? '', /負荷は、/);
+  });
+
+  it('does not claim a start-style switch when birth and answers share the same start', () => {
+    const built = buildPremium({
+      birthDate: '1990-01-15',
+      freeAnswerSet: freeCore({ 'free.primary_theme': 'free.primary_theme.work' }),
+      paidAnswerSet: paidCore(),
+    });
+    assert.doesNotMatch(
+      built.bodies.s1_identity ?? '',
+      /始め方が「先に全体を整えてから動く」寄りでも、いまの回答では「先に全体を整えてから動く」/,
+    );
+  });
+
+  it('changing only Premium answers changes chapters II–IV and keeps chapter I answer facts', () => {
+    const free = freeCore({ 'free.primary_theme': 'free.primary_theme.work' });
+    const a = buildPremium({
+      birthDate: '1990-01-15',
+      freeAnswerSet: free,
+      paidAnswerSet: paidCore(),
+    });
+    const b = buildPremium({
+      birthDate: '1990-01-15',
+      freeAnswerSet: free,
+      paidAnswerSet: paidCore({
+        'paid.work_focus': 'paid.work_focus.pace',
+        'paid.restart_condition': 'paid.restart_condition.shrink_scope',
+      }),
+    });
+    assert.equal(a.bodies.s1_identity, b.bodies.s1_identity);
+    assert.notEqual(a.bodies.s2_composition, b.bodies.s2_composition);
+    assert.notEqual(a.bodies.s4_strengths, b.bodies.s4_strengths);
+  });
+
+  it('does not repeat the same chapter-specific advice across II–IV', () => {
+    const built = buildPremium({
+      birthDate: '1990-01-15',
+      freeAnswerSet: freeCore({ 'free.primary_theme': 'free.primary_theme.work' }),
+      paidAnswerSet: paidCore(),
+    });
+    assert.match(built.bodies.s2_composition ?? '', /先に全体を整えてから動く/);
+    assert.match(built.bodies.s3_essence ?? '', /相手の内心は決めつけません/);
+    assert.match(built.bodies.s4_strengths ?? '', /いまの再開条件は/);
+    assert.doesNotMatch(built.bodies.s2_composition ?? '', /いまの再開条件は/);
+    assert.doesNotMatch(built.bodies.s4_strengths ?? '', /相手の内心は決めつけません/);
+    assert.doesNotMatch(built.bodies.s2_composition ?? '', /いま戻りやすい休み方は/);
+    assert.doesNotMatch(built.bodies.s2_composition ?? '', /仕事の判断では/);
+    assert.doesNotMatch(built.bodies.s1_identity ?? '', /動きの輪郭|内側だけが先に止まる/);
+  });
+});
+
+describe('Wave 2 Hybrid prompt contract', () => {
+  it('aligns chapter III/IV instructions and keeps transmission fields unchanged', () => {
+    const a = buildPremium({
+      birthDate: '1990-01-15',
+      freeAnswerSet: freeCore({ 'free.primary_theme': 'free.primary_theme.work' }),
+      paidAnswerSet: paidCore(),
+    });
+    const b = buildPremium({
+      birthDate: '1990-01-15',
+      freeAnswerSet: freeCore({
+        'free.primary_theme': 'free.primary_theme.relation',
+        'free.start_style': 'free.start_style.try_first',
+      }),
+      paidAnswerSet: paidCore({ 'paid.work_focus': 'paid.work_focus.boundary' }),
+    });
+    const s3 = a.prompt.sections.find((section) => section.sectionId === 's3_essence');
+    const s4 = a.prompt.sections.find((section) => section.sectionId === 's4_strengths');
+    assert.match(s3?.roleDescription ?? '', /人との関わり/);
+    assert.match(s4?.roleDescription ?? '', /再開条件/);
+    assert.doesNotMatch(a.prompt.systemConstraints.styleGuidance, /返書購入につながる余白/);
+    assert.match(a.prompt.systemConstraints.styleGuidance, /結論を欠かさない/);
+    assert.equal(a.messages.userMessage, b.messages.userMessage);
+    assert.doesNotMatch(a.messages.userMessage, /1990-01-15|paid\.|free\./);
+    assert.doesNotMatch(a.messages.systemMessage, /paid\.work_focus|free\.start_style/);
+    const meaningA = buildAnswerDerivedMeaningJaV1(a.purchase.individualization);
+    const meaningB = buildAnswerDerivedMeaningJaV1(b.purchase.individualization);
+    assert.notEqual(meaningA.portraitJa, meaningB.portraitJa);
+    assert.notEqual(meaningA.workJa, meaningB.workJa);
+    assert.doesNotMatch(a.messages.userMessage, /いまの回答では|着手の場面では/);
+    assert.doesNotMatch(JSON.stringify(a.prompt), /answerDerived|portraitJa|workJa/);
+  });
+
+  it('offline candidate prompt changes with answers while live send fields stay frozen', () => {
+    const a = buildPremium({
+      birthDate: '1990-01-15',
+      freeAnswerSet: freeCore({ 'free.primary_theme': 'free.primary_theme.work' }),
+      paidAnswerSet: paidCore(),
+    });
+    const b = buildPremium({
+      birthDate: '1990-01-15',
+      freeAnswerSet: freeCore({
+        'free.primary_theme': 'free.primary_theme.work',
+        'free.start_style': 'free.start_style.try_first',
+        'free.change_style': 'free.change_style.observe_first',
+      }),
+      paidAnswerSet: paidCore({
+        'paid.work_focus': 'paid.work_focus.boundary',
+        'paid.relation_focus': 'paid.relation_focus.timing',
+        'paid.fatigue_signal': 'paid.fatigue_signal.before_start',
+      }),
+    });
+    const c = buildPremium({
+      birthDate: '1983-02-28',
+      freeAnswerSet: freeCore({
+        'free.primary_theme': 'free.primary_theme.work',
+        'free.start_style': 'free.start_style.try_first',
+        'free.change_style': 'free.change_style.observe_first',
+      }),
+      paidAnswerSet: paidCore({
+        'paid.work_focus': 'paid.work_focus.boundary',
+        'paid.relation_focus': 'paid.relation_focus.timing',
+        'paid.fatigue_signal': 'paid.fatigue_signal.before_start',
+      }),
+    });
+
+    assert.equal(a.messages.userMessage, b.messages.userMessage);
+    assert.notEqual(a.candidateMessages.userMessage, b.candidateMessages.userMessage);
+    assert.notEqual(a.meaning.portraitJa, b.meaning.portraitJa);
+    assert.notEqual(a.meaning.workJa, b.meaning.workJa);
+    assert.notEqual(a.meaning.relationJa, b.meaning.relationJa);
+    assert.notEqual(a.meaning.handlingJa, b.meaning.handlingJa);
+    assert.match(a.candidateMessages.userMessage, /先に全体を整えてから動く/);
+    assert.match(b.candidateMessages.userMessage, /小さく試してから広げる/);
+    assert.match(a.candidateMessages.systemMessage, /本人の回答を出生由来の仮説で上書きしない/);
+    assert.match(a.candidateMessages.userMessage, /出生由来の基調とは分けて読む/);
+
+    assert.equal(b.meaning.workJa, c.meaning.workJa);
+    assert.equal(b.meaning.relationJa, c.meaning.relationJa);
+    assert.equal(b.meaning.handlingJa, c.meaning.handlingJa);
+    assert.notEqual(b.prompt.traitContext.publicTitle, c.prompt.traitContext.publicTitle);
+    assert.notEqual(b.messages.userMessage, c.messages.userMessage);
+    assert.match(b.candidateMessages.userMessage, /小さく試してから広げる/);
+    assert.match(c.candidateMessages.userMessage, /小さく試してから広げる/);
+
+    const liveFromCandidate = serializeHybridPayloadToMessages(a.candidate);
+    assert.equal(liveFromCandidate.userMessage, a.messages.userMessage);
+    assert.doesNotMatch(liveFromCandidate.userMessage, /いまの回答から置く材料|人物像:/);
+  });
+
+  it('candidate messages omit identifiers and do not treat auto-completed theme as a chosen interest', () => {
+    const chosen = buildPremium({
+      birthDate: '1990-01-15',
+      freeAnswerSet: freeCore({ 'free.primary_theme': 'free.primary_theme.work' }),
+      paidAnswerSet: paidCore(),
+      nickname: 'QA-NICK',
+    });
+    const autoTheme = buildPremium({
+      birthDate: '1990-01-15',
+      freeAnswerSet: freeCore(),
+      paidAnswerSet: paidCore(),
+      nickname: 'QA-NICK',
+    });
+    const missingPaid = buildAnswerDerivedMeaningJaV1({
+      ...chosen.purchase.individualization,
+      questionnaire: {
+        ...chosen.purchase.individualization.questionnaire,
+        paidAnswerSet: null,
+      },
+    });
+    const missingCandidate = buildHybridAiAnswerMeaningCandidatePayloadV1(
+      chosen.pack,
+      chosen.ind,
+      missingPaid,
+    );
+    const missingMessages = serializeHybridAnswerMeaningCandidateToMessagesV1(
+      chosen.messages,
+      missingCandidate,
+    );
+
+    for (const text of [
+      chosen.candidateMessages.userMessage,
+      autoTheme.candidateMessages.userMessage,
+      missingMessages.userMessage,
+    ]) {
+      assert.doesNotMatch(text, /1990-01-15|QA-NICK|wave2_fixture_user|paid\.|free\.|report_preview/);
+      assert.doesNotMatch(text, INTERNAL_LEAK);
+    }
+    assert.match(chosen.candidateMessages.userMessage, /仕事・進め方/);
+    assert.doesNotMatch(autoTheme.candidateMessages.userMessage, /仕事・進め方|人との関係/);
+    assert.match(autoTheme.candidateMessages.userMessage, /いま表に出ている動き方から置きます/);
+    assert.match(missingMessages.userMessage, /仕事の進め方を具体的に切る|判断が止まりやすい条件/);
+  });
+
+  it('live fulfillment and provider sources stay disconnected from the candidate path', () => {
+    const snapshotSrc = readFileSync(
+      join(process.cwd(), 'lib/m55/dtrHybridAiSnapshotGeneration.ts'),
+      'utf8',
+    );
+    const hookSrc = readFileSync(
+      join(process.cwd(), 'lib/m55/dtrFulfillmentSnapshotGenerationHook.ts'),
+      'utf8',
+    );
+    const providerSrc = readFileSync(
+      join(process.cwd(), 'lib/m55/dtrOpenAiHybridAiProvider.ts'),
+      'utf8',
+    );
+    for (const src of [snapshotSrc, hookSrc, providerSrc]) {
+      assert.equal(src.includes('buildHybridAiAnswerMeaningCandidatePayloadV1'), false);
+      assert.equal(src.includes('serializeHybridAnswerMeaningCandidateToMessagesV1'), false);
+      assert.equal(src.includes('answerMeaning'), false);
+    }
+    assert.ok(snapshotSrc.includes('buildHybridAiPromptPayload(materialPack, fallbackInd)'));
+    assert.ok(providerSrc.includes('serializeHybridPayloadToMessages(payload)'));
+  });
+
+  it('mocked Hybrid success and failure stay fail-closed without a live provider', async () => {
+    const built = buildPremium({
+      birthDate: '1990-01-15',
+      freeAnswerSet: freeCore({ 'free.primary_theme': 'free.primary_theme.work' }),
+      paidAnswerSet: paidCore(),
+    });
+    const ok = await runHybridAiSnapshotGeneration(
+      built.report.engine_context_json,
+      built.ind,
+      createMockHybridAiProvider(),
+    );
+    assert.equal(ok.ok, true);
+    const failed = await runHybridAiSnapshotGeneration(
+      built.report.engine_context_json,
+      built.ind,
+      {
+        providerId: 'mock_throw',
+        async generate() {
+          throw new Error('provider_timeout');
+        },
+      },
+    );
+    assert.equal(failed.ok, false);
+    assert.equal(failed.mode, 'hybrid_ai_fallback');
+  });
+
+  it('mock Hybrid generation still uses the live payload and keeps stored bodies frozen', async () => {
+    const built = buildPremium({
+      birthDate: '1990-01-15',
+      freeAnswerSet: freeCore({ 'free.primary_theme': 'free.primary_theme.work' }),
+      paidAnswerSet: paidCore(),
+    });
+    let seenPayload: unknown;
+    const recordingProvider = {
+      providerId: 'mock_record_live_payload',
+      async generate(payload: typeof built.prompt) {
+        seenPayload = payload;
+        return createMockHybridAiProvider().generate(payload);
+      },
+    };
+    const ok = await runHybridAiSnapshotGeneration(
+      built.report.engine_context_json,
+      built.ind,
+      recordingProvider,
+    );
+    assert.equal(ok.ok, true);
+    assert.equal(JSON.stringify(seenPayload).includes('portraitJa'), false);
+    assert.equal(JSON.stringify(seenPayload).includes('answerMeaning'), false);
+    if (!ok.ok) return;
+    const hybridBuilt = buildV2FulfillmentSnapshotFromFields(built.fields, {
+      generatedChapterBodies: ok.sections,
+    });
+    const storedS1 = hybridBuilt.envelope_json.payload.fullSections.find(
+      (section) => section.id === 's1_identity',
+    )!.body;
+    assert.equal(typeof storedS1, 'string');
+    assert.ok((storedS1 ?? '').length > 20);
+  });
+});
+
+describe('Wave 2 purchased-report protection', () => {
+  it('does not rewrite stored Hybrid envelope bodies on re-read', async () => {
+    const built = buildPremium({
+      birthDate: '1983-02-28',
+      freeAnswerSet: freeCore({ 'free.primary_theme': 'free.primary_theme.relation' }),
+      paidAnswerSet: paidCore(),
+      nickname: 'GX',
+    });
+    const candidate = await runHybridAiSnapshotGeneration(
+      built.report.engine_context_json,
+      built.ind,
+      createMockHybridAiProvider(),
+    );
+    assert.equal(candidate.ok, true);
+    if (!candidate.ok) return;
+    const hybridBuilt = buildV2FulfillmentSnapshotFromFields(built.fields, {
+      generatedChapterBodies: candidate.sections,
+    });
+    const storedS1 = hybridBuilt.envelope_json.payload.fullSections.find(
+      (section) => section.id === 's1_identity',
+    )!.body;
+    const row: DtrReportSnapshotReadRow = {
+      reportInstanceId: 'wave2-hybrid',
+      user_id: 'wave2_fixture_user',
+      product_id: DTR_CORE_LIGHT_V1,
+      checkout_session_id: 'cs_wave2',
+      profile_snapshot: hybridBuilt.profile_snapshot,
+      draft_snapshot: {
+        extra_json: purchaseInputExtraJson(built.purchase, null),
+      },
+      envelope_json: hybridBuilt.envelope_json,
+      engine_version: ENGINE_VERSION_V2,
+      engine_context_json: hybridBuilt.engine_context_json,
+      generation_mode: 'hybrid_ai',
+      quality_passed: true,
+    };
+    const read = resolveDisplayedDtrEnvelope(row);
+    assert.equal(read.ok, true);
+    if (!read.ok) return;
+    assert.equal(read.mode, 'stored_v2_hybrid_ai');
+    const displayedS1 = read.envelope.payload.fullSections.find(
+      (section) => section.id === 's1_identity',
+    )!.body;
+    assert.equal(displayedS1, storedS1);
+    assert.equal(
+      JSON.stringify(row.envelope_json),
+      JSON.stringify(hybridBuilt.envelope_json),
+    );
+  });
+
+  it('keeps frozen purchase input while deterministic stored_v2 display recomposes from current catalog', () => {
+    const built = buildPremium({
+      birthDate: '1990-01-15',
+      freeAnswerSet: freeCore({ 'free.primary_theme': 'free.primary_theme.work' }),
+      paidAnswerSet: paidCore(),
+    });
+    const frozenHash = built.purchase.individualization.audit.outputHash;
+    const row: DtrReportSnapshotReadRow = {
+      reportInstanceId: 'wave2-det',
+      user_id: 'wave2_fixture_user',
+      product_id: DTR_CORE_LIGHT_V1,
+      checkout_session_id: 'cs_wave2_det',
+      profile_snapshot: built.report.profile_snapshot,
+      draft_snapshot: {
+        extra_json: purchaseInputExtraJson(built.purchase, null),
+      },
+      envelope_json: built.report.envelope_json,
+      engine_version: ENGINE_VERSION_V2,
+      engine_context_json: built.report.engine_context_json,
+      generation_mode: null,
+    };
+    const storedJson = JSON.stringify(row.envelope_json);
+    const read = resolveDisplayedDtrEnvelope(row);
+    assert.equal(read.ok, true);
+    if (!read.ok) return;
+    assert.equal(read.mode, 'stored_v2');
+    assert.equal(JSON.stringify(row.envelope_json), storedJson);
+    assert.equal(built.purchase.individualization.audit.outputHash, frozenHash);
+    const displayedS2 = read.envelope.payload.fullSections.find(
+      (section) => section.id === 's2_composition',
+    )!.body;
+    assert.match(displayedS2, /先に全体を整えてから動く/);
+  });
+});

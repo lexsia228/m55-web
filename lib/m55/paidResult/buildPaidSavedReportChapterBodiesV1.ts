@@ -5,6 +5,11 @@
  *
  * Q1 editorial progression:
  *   s1 portrait → s2 mechanism/conditions → s3 expression/load → s4 handling/return
+ *
+ * Wave 2 completion:
+ *   Chapter I opens with birth portrait already joined to current answers.
+ *   Chapters II–IV weave answer facts into existing editorial paragraphs.
+ *   Answer meaning is also exported for a future Hybrid payload; it is not sent.
  */
 import type { IndividualizationDraft } from '../individualization/types';
 import type { PaidChapterEmphasisIdV1 } from '../individualization/individualizationSelectorTypesV1';
@@ -14,26 +19,14 @@ import {
   PAID_CHAPTER_EMPHASIS_COPY_V1,
   PAID_CHAPTER_EMPHASIS_EXPLANATION_V1,
 } from './paidChapterEmphasisCopyV1';
-
-function selectorBoundSubstance(ids: readonly PaidChapterEmphasisIdV1[]): string {
-  const paragraphs = ids
-    .map((id) => PAID_CHAPTER_EMPHASIS_EXPLANATION_V1[id])
-    .filter((text): text is string => Boolean(text?.trim()));
-  if (!paragraphs.length) return '';
-  return `\n\n${paragraphs.join('\n\n')}`;
-}
-
-/** Fallback only — skip when substantive explanation already covers this ID. */
-function consequenceTail(ids: readonly PaidChapterEmphasisIdV1[]): string {
-  const lines = ids
-    .filter((id) => !PAID_CHAPTER_EMPHASIS_EXPLANATION_V1[id]?.trim())
-    .map((id) => PAID_CHAPTER_EMPHASIS_COPY_V1[id])
-    .filter(Boolean);
-  if (!lines.length) return '';
-  return `\n\n${lines.join('\n')}`;
-}
-
-import type { ExpressionAxisId } from '../individualization/types';
+import type {
+  ChangeTendency,
+  DecisionTendency,
+  DistanceTendency,
+  ExpressionAxisId,
+  RecoveryTendency,
+  StartTendency,
+} from '../individualization/types';
 
 const AXIS_LABEL_JA: Readonly<Record<ExpressionAxisId, string>> = {
   start: '始め方',
@@ -43,8 +36,112 @@ const AXIS_LABEL_JA: Readonly<Record<ExpressionAxisId, string>> = {
   change: '変化への向き合い方',
 };
 
-/** Portrait layer — one compact align/diverge read (chapter I only). */
-function alignDivergeParagraph(draft: IndividualizationDraft): string {
+const START_JA: Readonly<Record<StartTendency, string>> = {
+  map: '先に全体を整えてから動く',
+  try: '小さく試してから広げる',
+  ask: '周囲に確かめてから動く',
+};
+
+const DECISION_JA: Readonly<Record<DecisionTendency, string>> = {
+  sort: '比べてから決める',
+  deadline: '区切りを置いて決める',
+  wait: '一度置いてから決める',
+};
+
+const DISTANCE_JA: Readonly<Record<DistanceTendency, string>> = {
+  close: '近い距離で言葉を交わす',
+  middle: '一定の距離を保って関わる',
+  solo: '一人の時間で整えてから関わる',
+};
+
+const CHANGE_JA: Readonly<Record<ChangeTendency, string>> = {
+  observe: 'まず様子を見る',
+  adjust: '変わった部分だけ直す',
+  rebuild: '前提から組み直す',
+};
+
+const RECOVERY_JA: Readonly<Record<RecoveryTendency, string>> = {
+  pause: '短く区切って休む',
+  shrink: '抱える量を減らす',
+  scene: '場面を切り替えて戻る',
+};
+
+const WORK_FOCUS_JA: Readonly<Record<string, string>> = {
+  'paid.work_focus.priority': '後回しにする作業を先に決める',
+  'paid.work_focus.pace': '進め方の速さを生活のリズムに合わせる',
+  'paid.work_focus.boundary': '今日はここまで、と範囲を先に置く',
+};
+
+const DECISION_FRICTION_JA: Readonly<Record<string, string>> = {
+  'paid.decision_friction.too_many': '候補が多いこと',
+  'paid.decision_friction.unclear_end': '終わりが見えにくいこと',
+  'paid.decision_friction.fear_mistake': '失敗が気になること',
+};
+
+const RELATION_FOCUS_JA: Readonly<Record<string, string>> = {
+  'paid.relation_focus.words': '感じたことを一つ返す言葉',
+  'paid.relation_focus.timing': '結論の前に返すタイミング',
+  'paid.relation_focus.recovery': '違和感を小さく外に出すこと',
+};
+
+const FATIGUE_SIGNAL_JA: Readonly<Record<string, string>> = {
+  'paid.fatigue_signal.after_push': '無理をして押し切ったあと',
+  'paid.fatigue_signal.before_start': '着手の前に重さが先に立つとき',
+  'paid.fatigue_signal.long_stretch': '休めない続きや切り替えが多いとき',
+};
+
+const RECOVERY_SEQUENCE_JA: Readonly<Record<string, string>> = {
+  'paid.recovery_sequence.pause_first': '決めごとを減らして休む時間を先に作る',
+  'paid.recovery_sequence.small_start': '小さな完了を一つ置いて動きを戻す',
+  'paid.recovery_sequence.sort_materials': '比較と区切りを先に置いて材料を並べ直す',
+};
+
+const RESTART_CONDITION_JA: Readonly<Record<string, string>> = {
+  'paid.restart_condition.overview_first': '全体の図を一度置いて論点を一本化する',
+  'paid.restart_condition.shrink_scope': '今日決める範囲を小さくする',
+  'paid.restart_condition.trusted_support': '信頼できる相手に一度話す',
+};
+
+/**
+ * Answer-derived life-language pack shared by deterministic composition.
+ * Hybrid transmission of this pack is not authorized by the current send contract.
+ */
+export type AnswerDerivedMeaningJaV1 = {
+  portraitJa: string;
+  workJa: string;
+  relationJa: string;
+  handlingJa: string;
+};
+
+function paidAnswer(draft: IndividualizationDraft, questionId: string): string | null {
+  const value = draft.questionnaire.paidAnswerSet?.[questionId];
+  return typeof value === 'string' && value.trim() ? value : null;
+}
+
+function userChoseTheme(draft: IndividualizationDraft): boolean {
+  const primary = draft.fingerprint.freeExpression.primaryReplyTheme;
+  const chosenThemeId = draft.questionnaire.freeAnswerSet['free.primary_theme'];
+  return (
+    chosenThemeId != null &&
+    chosenThemeId !== 'free.primary_theme.report_preview' &&
+    primary != null &&
+    primary !== 'report'
+  );
+}
+
+function themeLabelJa(draft: IndividualizationDraft): string | null {
+  if (!userChoseTheme(draft)) return null;
+  const primary = draft.fingerprint.freeExpression.primaryReplyTheme;
+  const map: Record<string, string> = {
+    work: '仕事・進め方',
+    relation: '人との関係',
+    fatigue: '疲れ・生活のリズム',
+    tendency: '自分の傾向の読み方',
+  };
+  return primary != null ? (map[primary] ?? null) : null;
+}
+
+function alignDivergeCue(draft: IndividualizationDraft): string {
   const align = draft.fingerprint.alignItems[0];
   const diverge = draft.fingerprint.divergeItems[0];
   if (!align && !diverge) return '';
@@ -56,26 +153,100 @@ function alignDivergeParagraph(draft: IndividualizationDraft): string {
   if (diverge) {
     cues.push(`${AXIS_LABEL_JA[diverge.axisId]}の視点では少しずれる`);
   }
-  const cueText =
-    cues.length === 2
-      ? `${cues[0]}一方、${cues[1]}`
-      : cues[0] ?? '';
-
-  return `\n\nこのレポートで生年月日から置く基調と、今の回答を分けて見ると、${cueText}ことが手がかりになります。`;
+  return cues.length === 2 ? `${cues[0]}一方、${cues[1]}` : (cues[0] ?? '');
 }
 
-/** Portrait layer — primary theme entry point (chapter I only). */
-function themeParagraph(draft: IndividualizationDraft): string {
-  const primary = draft.fingerprint.freeExpression.primaryReplyTheme;
-  const map: Record<string, string> = {
-    work: '仕事・進め方',
-    relation: '人との関係',
-    fatigue: '疲れ・生活のリズム',
-    tendency: '自分の傾向の読み方',
-    report_preview: '全体の整理',
+function portraitSwitchSentence(draft: IndividualizationDraft): string {
+  const axes = draft.fingerprint.freeExpression.axes;
+  const dob = draft.fingerprint.dobBase.axes;
+  const answerStart = START_JA[axes.start];
+  const answerChange = CHANGE_JA[axes.change];
+  const birthStart = START_JA[dob.start];
+  const birthChange = CHANGE_JA[dob.change];
+  const startDiff = dob.start !== axes.start;
+  const changeDiff = dob.change !== axes.change;
+  const scene = `着手の場面では「${answerStart}」動きが出やすく、予定が変わった場面では「${answerChange}」動きが出やすいです。`;
+  if (!startDiff && !changeDiff) {
+    return `${scene}いまの回答でも、始め方と変化への向き合い方は基調と同じ方向に出やすいです。`;
+  }
+  const notes: string[] = [];
+  if (startDiff) {
+    notes.push(
+      `生年月日から置く基調では始め方が「${birthStart}」寄りでも、いまの回答では「${answerStart}」が先に立ちます`,
+    );
+  }
+  if (changeDiff) {
+    notes.push(
+      `変化への向き合い方は、基調では「${birthChange}」寄りでも、いまの回答では「${answerChange}」が先に立ちます`,
+    );
+  }
+  return `${scene}${notes.join('。')}。一見違う動きは、場面が切り替わったときの出方として読みます。`;
+}
+
+function workMeaningJa(draft: IndividualizationDraft): string {
+  const axes = draft.fingerprint.freeExpression.axes;
+  const work = WORK_FOCUS_JA[paidAnswer(draft, 'paid.work_focus') ?? ''] ?? '仕事の進め方を具体的に切る';
+  const friction =
+    DECISION_FRICTION_JA[paidAnswer(draft, 'paid.decision_friction') ?? ''] ?? '判断が止まりやすい条件';
+  return `仕事の入口では「${START_JA[axes.start]}」流れと「${DECISION_JA[axes.decision]}」流れが同じ順番で出ます。迷いやすいのは${friction}で、扱いやすい入口は${work}ことです。`;
+}
+
+function relationMeaningJa(draft: IndividualizationDraft): string {
+  const axes = draft.fingerprint.freeExpression.axes;
+  const relation =
+    RELATION_FOCUS_JA[paidAnswer(draft, 'paid.relation_focus') ?? ''] ?? '自分が使える言葉と返す順番';
+  return `人との関わりでは「${DISTANCE_JA[axes.distance]}」ことが先に出ます。相手の内心は決めつけず、いま使えるのは${relation}です。`;
+}
+
+function handlingMeaningJa(draft: IndividualizationDraft): string {
+  const axes = draft.fingerprint.freeExpression.axes;
+  const signal =
+    FATIGUE_SIGNAL_JA[paidAnswer(draft, 'paid.fatigue_signal') ?? ''] ?? '負荷が表に出る時点';
+  const rest =
+    RECOVERY_SEQUENCE_JA[paidAnswer(draft, 'paid.recovery_sequence') ?? ''] ??
+    RECOVERY_JA[axes.recovery];
+  const restart =
+    RESTART_CONDITION_JA[paidAnswer(draft, 'paid.restart_condition') ?? ''] ??
+    '今日戻れる範囲を小さく置く';
+  return `負荷は${signal}に先に出やすいです。休み方は${rest}こと、戻る条件は${restart}ことです。いまの回復の仕方は、${RECOVERY_JA[axes.recovery]}ことです。`;
+}
+
+function portraitMeaningJa(draft: IndividualizationDraft): string {
+  const cueText = alignDivergeCue(draft);
+  const theme = themeLabelJa(draft);
+  const themeSentence = theme
+    ? `いま確かめたい入口は、「${theme}」に近いところです。`
+    : 'いまの入口は、いま表に出ている動き方から置きます。';
+  const cueSentence = cueText
+    ? `このレポートで生年月日から置く基調と、今の回答を分けて見ると、${cueText}ことが手がかりになります。`
+    : '';
+  return `${cueSentence}${portraitSwitchSentence(draft)}${themeSentence}`;
+}
+
+/** Local meaning pack for deterministic chapters. Not a Hybrid send payload. */
+export function buildAnswerDerivedMeaningJaV1(
+  draft: IndividualizationDraft,
+): AnswerDerivedMeaningJaV1 {
+  return {
+    portraitJa: portraitMeaningJa(draft),
+    workJa: workMeaningJa(draft),
+    relationJa: relationMeaningJa(draft),
+    handlingJa: handlingMeaningJa(draft),
   };
-  const label = primary != null ? (map[primary] ?? 'いまの読み') : 'いまの読み';
-  return `\n\nいまの入口は、「${label}」に近いところです。`;
+}
+
+function softenAbstractDisplayPhrases(text: string): string {
+  return text
+    .replaceAll('動きの輪郭がはっきりします', '次の一手が見えやすくなります')
+    .replaceAll(
+      '次の一手の材料が足りず、内側だけが先に止まりやすい',
+      '次の一手の材料が足りず、着手が遅れやすい',
+    )
+    .replaceAll('内側だけが先に止まりやすい', '着手が遅れやすい')
+    .replaceAll('輪郭が整いやすい', '次の一手が見えやすい')
+    .replaceAll('輪郭が整う', '次の一手が見えやすくなる')
+    .replaceAll('輪郭が定まりにくい', '次の一手が決まりにくい')
+    .replaceAll('短いフィードバックループ', '短い反応の往復');
 }
 
 function chapterDomainBody(
@@ -100,18 +271,201 @@ function chapterDomainBody(
     domainNotes.push(`\n\n${materialPack.handlingHint}`);
   }
 
-  return domainNotes.join('');
+  return softenAbstractDisplayPhrases(domainNotes.join(''));
 }
 
-/** Chapter I — portrait bridge only; no ch1 catalog explanation/tail blocks. */
-function chapterPortraitEditorialLayer(draft: IndividualizationDraft): string {
-  return alignDivergeParagraph(draft) + themeParagraph(draft);
+/** Chapter I — join birth portrait and current answers from the opening. */
+function composeChapterOne(portraitBase: string, draft: IndividualizationDraft): string {
+  const blocks = portraitBase
+    .split(/\n\n+/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  const firstBlock = blocks[0] ?? '';
+  const sentenceEnd = firstBlock.indexOf('。');
+  const opening =
+    sentenceEnd >= 0 ? firstBlock.slice(0, sentenceEnd + 1) : firstBlock;
+  const remainderFirst =
+    sentenceEnd >= 0 ? firstBlock.slice(sentenceEnd + 1).replace(/^\n+/, '') : '';
+  const rest = [remainderFirst, ...blocks.slice(1)].filter(Boolean);
+  const meaning = portraitMeaningJa(draft);
+  const integratedOpening = opening ? `${opening}${meaning}` : meaning;
+  return [integratedOpening, ...rest].join('\n\n');
 }
 
-function chapterEditorialLayer(ids: readonly PaidChapterEmphasisIdV1[]): string {
-  const substance = selectorBoundSubstance(ids);
-  const tail = consequenceTail(ids);
-  return substance + tail;
+function insertAfterFirstSentence(text: string, insertion: string): string {
+  const end = text.indexOf('。');
+  if (end < 0) return `${insertion}${text}`;
+  return `${text.slice(0, end + 1)}${insertion}${text.slice(end + 1)}`;
+}
+
+function weaveEmphasisParagraph(
+  id: PaidChapterEmphasisIdV1,
+  text: string,
+  draft: IndividualizationDraft,
+): string {
+  const axes = draft.fingerprint.freeExpression.axes;
+  if (id === 'paid_ch2__start_rhythm') {
+    return insertAfterFirstSentence(
+      text,
+      `いまの回答では、着手は「${START_JA[axes.start]}」側に出やすく、この順番が崩れる日ほど仕事の入口の負荷が変わります。`,
+    );
+  }
+  if (id === 'paid_ch2__decision_flow') {
+    const friction =
+      DECISION_FRICTION_JA[paidAnswer(draft, 'paid.decision_friction') ?? ''] ??
+      '判断が止まりやすい条件';
+    return insertAfterFirstSentence(
+      text,
+      `いま迷うときは「${DECISION_JA[axes.decision]}」流れが先に出やすく、止まりやすいのは${friction}です。`,
+    );
+  }
+  if (id === 'paid_ch2__work_focus_priority') {
+    return `同時に頼まれる場面では、全部を等しく扱うより、先に「今日は後回しにする作業」を決めるほうが入口が整います。いまは「${START_JA[axes.start]}」順番が先に立つので、後回しの線を先に置くと着手前の比較が短くなります。逆に、後回しの線引きが曖昧なまま量だけ増えると、「${DECISION_JA[axes.decision]}」流れが長く残り、着手が遅れます。`;
+  }
+  if (id === 'paid_ch2__work_focus_pace') {
+    return `進め方のペースは、疲れのたまり方とセットで動きます。いまは「${START_JA[axes.start]}」入り方なので、生活のリズムに合わせて区切ると、同じ仕事量でも余白が戻ります。一方、区切りが薄いまま続くと、ペースを保とうとして内側の検討だけが増えます。`;
+  }
+  if (id === 'paid_ch2__work_focus_boundary') {
+    return `始める前に「今日はここまで」を自分の言葉で置くと、入口の幅が先に決まります。いまは「${START_JA[axes.start]}」順番が先に立つので、範囲を先に置く一手が、頼まれが続く日の負荷を外側で整えます。境界がないまま進むと、終わりの見えない仕事が積み上がります。`;
+  }
+  if (id === 'paid_ch2__decision_friction_too_many') {
+    return `候補が並ぶ場面では、比較そのものが仕事になります。いま止まりやすいのは候補が多いことで、「${DECISION_JA[axes.decision]}」流れが先に出ると、考える量が増えて判断がさらに重くなります。比較を先に終わらせるより、今日決める範囲を狭めるほうが戻りやすい日もあります。`;
+  }
+  if (id === 'paid_ch2__decision_friction_unclear_end') {
+    return `終わりの見えない仕事は、着手後も区切りが残ります。いま止まりやすいのは終わりが見えにくいことで、「${DECISION_JA[axes.decision]}」流れのまま進むと、一つ進めたあとも完了感が戻りません。一つ進めたらその日はそこで止める、という区切りが手当てになります。`;
+  }
+  if (id === 'paid_ch2__decision_friction_fear_mistake') {
+    return `失敗が気になる場面では、一度で決め切るより、見直せる小さな確認単位に分けたほうが次の一手が選べます。いま止まりやすいのは失敗が気になることで、「${DECISION_JA[axes.decision]}」流れのまま確認単位が大きいと、また一括判断に戻ります。`;
+  }
+  if (id === 'paid_ch3__distance_posture') {
+    return `距離の取り方は、関係の負荷を左右する入口です。いまの回答では「${DISTANCE_JA[axes.distance]}」ことが先に出るので、近すぎると調整が増え、遠すぎると材料が足りなくなる、という出方がこの距離で分かれます。相手の内心は決めつけません。`;
+  }
+  if (id === 'paid_ch3__relation_focus_words') {
+    return `言葉の場面では、正しさを先に整えるより、感じたことを一つ返すほうが関係の流れが軽くなります。いま使えるのは感じたことを一つ返す言葉で、これは相手を説得するためではなく、いま起きていることを共有するための一手です。正しさを急ぐ日は、返事が遅れて内側だけが忙しくなることがあります。`;
+  }
+  if (id === 'paid_ch3__relation_focus_timing') {
+    return `言葉が詰まる場面では、結論の前に一つだけ返す順番が有効です。いま使えるのは結論の前に返すタイミングで、短い返答が先に出ると、相手は待たずに材料を受け取れます。結論だけを先に出すと、途中の温度差が残りやすくなります。`;
+  }
+  if (id === 'paid_ch3__relation_focus_recovery') {
+    return `不快感を内部に溜めると、距離の戻し方が分からなくなります。いま使えるのは違和感を小さく外に出すことで、関係の中で起きた違和感を外に出さない日は、表面上は穏やかでも、次の会話の入口が重くなります。小さな違和感を一つ言葉にしたほうが、戻りの線が見えやすくなります。`;
+  }
+  if (id === 'paid_ch4__recovery_pace') {
+    return insertAfterFirstSentence(
+      text,
+      `いまの回答では、回復は「${RECOVERY_JA[axes.recovery]}」側に出やすいです。`,
+    );
+  }
+  if (id === 'paid_ch4__fatigue_signal_after_push') {
+    return `無理をして押し切ったあとは、余白が戻るまで動きが重くなります。いま負荷が先に出やすいのは無理をして押し切ったあとなので、押し切る前に一度止まるほうが、同じ仕事量でも翌日の入口が整います。余白が戻る前に次を積むと、疲れが「続けられない日」として表に出ます。`;
+  }
+  if (id === 'paid_ch4__fatigue_signal_before_start') {
+    return `着手の前に重さが先に立つ日は、始め方のリズムそのものが負荷になっています。いま負荷が先に出やすいのは着手の前に重さが先に立つときなので、入口を小さくする、比較を後ろに回す、どちらかを先に置くと動きが戻ります。入口を変えずに量だけ増やすと、始める前から一日が埋まります。`;
+  }
+  if (id === 'paid_ch4__fatigue_signal_long_stretch') {
+    return `休めない続きや切り替えの多さは、崩れやすい条件として先に置く価値があります。いま負荷が先に出やすいのは休めない続きや切り替えが多いときなので、条件が見えていると、「今日は区切りを増やす」という戻し方を選べます。条件を見ないまま続けると、原因が自分の意志のように感じられます。`;
+  }
+  if (id === 'paid_ch4__recovery_sequence_pause_first') {
+    return `今日決めなくていいことを一つ横に置き、休める時間を先に作ると、戻る場所が見えます。いま戻りやすい休み方は決めごとを減らして休む時間を先に作ることで、休みの前に決めごとを増やすと、休んでいるのに頭が動き続けます。`;
+  }
+  if (id === 'paid_ch4__recovery_sequence_small_start') {
+    return `小さな手ごたえが見えると、動きを戻す単位が小さくなります。いま戻りやすい休み方は小さな完了を一つ置いて動きを戻すことで、大きな成果を待つより、短い完了を一つ置くほうが続きやすい日があります。完了が遠いままだと、再開の入口自体が重くなります。`;
+  }
+  if (id === 'paid_ch4__recovery_sequence_sort_materials') {
+    return `迷いが出る場面では、比較と区切りを先に置くと戻りやすくなります。いま戻りやすい休み方は比較と区切りを先に置いて材料を並べ直すことで、並べずに進むと、同じ比較が作業の途中に何度も戻ります。`;
+  }
+  if (id === 'paid_ch4__restart_condition_overview_first') {
+    return `急かされる場面や見通しの立ちにくさでは、論点を一本化したほうが判断へ戻れます。いまの再開条件は全体の図を一度置いて論点を一本化することで、図がないまま細部だけ動くと、進んだのに迷いが残ります。`;
+  }
+  if (id === 'paid_ch4__restart_condition_shrink_scope') {
+    return `確かめたい点を一つに絞り、今日決める範囲を小さくすると、判断の入口が戻ります。いまの再開条件は今日決める範囲を小さくすることで、範囲が広いままだと、比較だけが増えて再開が遅れます。`;
+  }
+  if (id === 'paid_ch4__restart_condition_trusted_support') {
+    return `信頼できる相手に一度話すと、回復とつながりのバランスが整います。いまの再開条件は信頼できる相手に一度話すことで、一人で抱え続けると、つながりはあるのに距離だけが開きます。`;
+  }
+  return text;
+}
+
+function selectorBoundSubstance(
+  ids: readonly PaidChapterEmphasisIdV1[],
+  draft?: IndividualizationDraft,
+): string {
+  const paragraphs = ids
+    .map((id) => {
+      const text = PAID_CHAPTER_EMPHASIS_EXPLANATION_V1[id];
+      if (!text?.trim()) return '';
+      return draft ? weaveEmphasisParagraph(id, text, draft) : text;
+    })
+    .filter((text): text is string => Boolean(text.trim()));
+  if (!paragraphs.length) return '';
+  return `\n\n${paragraphs.join('\n\n')}`;
+}
+
+/** Fallback only — skip when substantive explanation already covers this ID. */
+function consequenceTail(ids: readonly PaidChapterEmphasisIdV1[]): string {
+  const lines = ids
+    .filter((id) => !PAID_CHAPTER_EMPHASIS_EXPLANATION_V1[id]?.trim())
+    .map((id) => PAID_CHAPTER_EMPHASIS_COPY_V1[id])
+    .filter(Boolean);
+  if (!lines.length) return '';
+  return `\n\n${lines.join('\n')}`;
+}
+
+function weaveMissingChapterFacts(
+  chapter: 2 | 3 | 4,
+  ids: readonly PaidChapterEmphasisIdV1[],
+  editorial: string,
+  draft: IndividualizationDraft,
+): string {
+  const axes = draft.fingerprint.freeExpression.axes;
+  const extras: string[] = [];
+  if (chapter === 2) {
+    if (!ids.includes('paid_ch2__start_rhythm') && !editorial.includes(START_JA[axes.start])) {
+      extras.push(
+        `いまの回答では、着手は「${START_JA[axes.start]}」側に出やすく、仕事の入口でも同じ順番が先に立ちます。`,
+      );
+    }
+    if (!ids.includes('paid_ch2__decision_flow') && !editorial.includes(DECISION_JA[axes.decision])) {
+      const friction =
+        DECISION_FRICTION_JA[paidAnswer(draft, 'paid.decision_friction') ?? ''] ??
+        '判断が止まりやすい条件';
+      extras.push(
+        `いま迷うときは「${DECISION_JA[axes.decision]}」流れが先に出やすく、止まりやすいのは${friction}です。`,
+      );
+    }
+  }
+  if (
+    chapter === 3 &&
+    !ids.includes('paid_ch3__distance_posture') &&
+    !editorial.includes(DISTANCE_JA[axes.distance])
+  ) {
+    extras.push(
+      `いまの回答では、「${DISTANCE_JA[axes.distance]}」ことが先に出ます。相手の内心は決めつけません。`,
+    );
+  }
+  if (
+    chapter === 4 &&
+    !ids.includes('paid_ch4__recovery_pace') &&
+    !editorial.includes(RECOVERY_JA[axes.recovery]) &&
+    !editorial.includes('休み方')
+  ) {
+    extras.push(`いまの回答では、回復は「${RECOVERY_JA[axes.recovery]}」側に出やすいです。`);
+  }
+  if (!extras.length) return editorial;
+  if (!editorial.trim()) return `\n\n${extras.join('')}`;
+  return editorial.replace(/^\n\n([^\n]+)/, (_match, first: string) => `\n\n${insertAfterFirstSentence(first, extras.join(''))}`);
+}
+
+function chapterEditorialLayer(
+  ids: readonly PaidChapterEmphasisIdV1[],
+  draft: IndividualizationDraft,
+  chapter: 2 | 3 | 4,
+): string {
+  return weaveMissingChapterFacts(
+    chapter,
+    ids,
+    selectorBoundSubstance(ids, draft) + consequenceTail(ids),
+    draft,
+  );
 }
 
 /**
@@ -133,10 +487,10 @@ export function buildPaidSavedReportChapterBodiesV1(params: {
   const handlingBase = chapterDomainBody(params.materialPack, 's4_strengths');
 
   return {
-    s1_identity: portraitBase + chapterPortraitEditorialLayer(params.draft),
-    s2_composition: mechanismBase + chapterEditorialLayer(emphasis.chapter2),
-    s3_essence: expressionBase + chapterEditorialLayer(emphasis.chapter3),
-    s4_strengths: handlingBase + chapterEditorialLayer(emphasis.chapter4),
+    s1_identity: composeChapterOne(portraitBase, params.draft),
+    s2_composition: mechanismBase + chapterEditorialLayer(emphasis.chapter2, params.draft, 2),
+    s3_essence: expressionBase + chapterEditorialLayer(emphasis.chapter3, params.draft, 3),
+    s4_strengths: handlingBase + chapterEditorialLayer(emphasis.chapter4, params.draft, 4),
   };
 }
 
