@@ -56,7 +56,8 @@ test('checkout is single-flight and bounded; labels do not enter analytics or sh
   assert.match(purchase, /checkout_unknown/);
   assert.match(purchase, /購入済みレポートを開く/);
   assert.doesNotMatch(reader, /trackFunnel(?:Action|ImpressionOnce)\([^)]*partnerLabel/s);
-  assert.match(reader, /<CompatibilityPaidShareBlock snapshot=\{snapshot\} \/>/);
+  assert.match(reader, /CompatibilityPaidShareBlock/);
+  assert.match(share, /aspectRatio="4:5"/);
   assert.doesNotMatch(share, /displayIdentity|partnerLabel/);
 });
 

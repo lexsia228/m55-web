@@ -254,6 +254,21 @@ describe('pair trait artwork export parity', () => {
     const spec = pairManualSpec();
     assert.equal(resolvePublicShareArtworkPathsFromToken(spec.token).length, 0);
   });
+
+  it('gives Satori an explicit flex display on multi-child export nodes', () => {
+    const renderer = readFileSync(join(ROOT, 'lib/m55/narrative/publicShareImageV1.tsx'), 'utf8');
+    assert.match(renderer, /pairPresentation\?\.ctaJa \|\| display\.cta/);
+    assert.match(
+      renderer,
+      /display: 'flex',\s*width: '100%',\s*marginTop: 0/s,
+    );
+    assert.match(renderer, /share-image\?aspect=/);
+    assert.match(renderer, /flexBasis: 'auto'/);
+    assert.match(renderer, /flexGrow: 1/);
+    assert.match(renderer, /justifyContent: 'center'/);
+    assert.doesNotMatch(renderer, /flex: pairGenericPortrait \? 0 : 1/);
+    assert.doesNotMatch(renderer, /marginTop: pairGenericPortrait \? 'auto'/);
+  });
 });
 
 describe('Pair aspect presentation authority', () => {

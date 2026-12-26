@@ -43,11 +43,194 @@
   border-color: var(--dtr-border-up);
 }
 
+.premiumClose > .card[data-m55-share-subsystem='self'][data-card-variant='premium_takeaway'][data-share-art='false'][data-share-aspect='4:5'] {
+  box-sizing: border-box;
+  padding: 16px;
+  gap: 10px;
+  align-content: center;
+  height: auto;
+  min-block-size: min-content;
+  aspect-ratio: 4 / 5;
+  overflow-wrap: anywhere;
+}
+
+.premiumClose > .card[data-m55-share-subsystem='self'][data-card-variant='premium_takeaway'][data-share-art='false'][data-share-aspect='4:5'] .poster {
+  padding: 0;
+  gap: 10px;
+}
+
+@media (max-width: 379px) {
+  .premiumClose > .card[data-m55-share-subsystem='self'][data-card-variant='premium_takeaway'][data-share-art='false'][data-share-aspect='4:5'] {
+    aspect-ratio: auto;
+  }
+}
+
 .chooserLead {
   margin: 0;
   font-size: 0.95rem;
   line-height: 1.65;
   color: rgba(45, 40, 70, 0.82);
+}
+
+/* PAIR paid report reader: dark host, light share card — stop inheriting reader --ink on card copy. */
+.chooser[data-m55-share-host='compatibility-paid-report'] > .chooserLead,
+.chooser[data-m55-share-host='compatibility-paid-report'] .paidSharePublic > .chooserLead {
+  color: rgba(228, 222, 242, 0.9);
+}
+
+.chooser[data-m55-share-host='compatibility-paid-report'] > .headline,
+.chooser[data-m55-share-host='compatibility-paid-report'] .paidSharePublic > .headline,
+.chooser[data-m55-share-host='compatibility-paid-report'] .manual > .headline {
+  color: rgba(255, 255, 255, 0.94);
+}
+
+.chooser[data-m55-share-host='compatibility-paid-report'] .manual .relationBody,
+.chooser[data-m55-share-host='compatibility-paid-report'] .manual .slotBody {
+  color: #2c2638;
+}
+
+.chooser[data-m55-share-host='compatibility-paid-report'] .manual .relationReturn .relationLabel {
+  color: rgba(228, 222, 242, 0.78);
+}
+
+.chooser[data-m55-share-host='compatibility-paid-report'] .manual .relationReturn .relationBody {
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.chooser[data-m55-share-host='compatibility-paid-report'] .preview {
+  gap: 12px;
+  padding: 4px;
+}
+
+.chooser[data-m55-share-host='compatibility-paid-report'] .preview > .secondary {
+  color: #f4efff;
+  border-color: #a99bc8;
+  background: #282338;
+}
+
+.chooser[data-m55-share-host='compatibility-paid-report'] .actions > button {
+  min-height: 46px;
+  min-width: 0;
+  max-width: 100%;
+  flex: 1 1 auto;
+  overflow-wrap: anywhere;
+}
+
+.chooser[data-m55-share-host='compatibility-paid-report'] .actions .primary:enabled {
+  background: #d2c0fc;
+  color: #211b31;
+  border-color: #d2c0fc;
+}
+
+.chooser[data-m55-share-host='compatibility-paid-report'] .actions .secondary:enabled {
+  background: #282338;
+  color: #f4efff;
+  border-color: #a99bc8;
+}
+
+.chooser[data-m55-share-host='compatibility-paid-report'] .actions button:disabled {
+  opacity: 1;
+  background: #272334;
+  color: #c6bed9;
+  border-color: #746b88;
+  border-style: dashed;
+  cursor: not-allowed;
+}
+
+.chooser[data-m55-share-host='compatibility-paid-report'] .preview .status {
+  color: #e4def2;
+}
+
+.chooser[data-m55-share-host='compatibility-paid-report'] .preview textarea.body {
+  background: #fffaf1;
+  color: #2c2638;
+  width: 100%;
+  min-width: 0;
+  font-size: 1rem;
+}
+
+.chooser[data-m55-share-host='compatibility-paid-report'] .preview button:focus-visible,
+.chooser[data-m55-share-host='compatibility-paid-report'] .actions button:focus-visible {
+  outline: 2px solid #d2c0fc;
+  outline-offset: 2px;
+}
+
+@media (max-width: 379px) {
+  .chooser[data-m55-share-host='compatibility-paid-report'] .actions > button {
+    flex-basis: 100%;
+  }
+
+  .chooser[data-m55-share-host='compatibility-paid-report'] .card[data-card-variant='pair_generic'][data-share-aspect='4:5'] {
+    padding-inline: 0.9rem;
+  }
+
+  .chooser[data-m55-share-host='compatibility-paid-report'] .card[data-card-variant='pair_generic'][data-share-aspect='4:5'] .headline {
+    font-size: 1rem;
+  }
+
+  .chooser[data-m55-share-host='compatibility-paid-report'] .card[data-card-variant='pair_generic'][data-share-aspect='4:5'] .pairGenericHeadlineLead,
+  .chooser[data-m55-share-host='compatibility-paid-report'] .card[data-card-variant='pair_generic'][data-share-aspect='4:5'] .pairGenericHeadlineTail {
+    display: block;
+  }
+}
+
+.chooser[data-m55-share-host='compatibility-paid-report'] .paidSharePublic {
+  display: grid;
+  gap: 16px;
+  margin-top: 8px;
+  padding-top: 32px;
+  border-top: 1px solid rgba(185, 165, 238, 0.22);
+  max-width: 800px;
+}
+
+.chooser[data-m55-share-host='compatibility-paid-report'] .card[data-card-variant='pair_generic'][data-share-aspect='4:5'] {
+  display: grid;
+  grid-template-rows: auto 1fr 1fr auto;
+  align-content: stretch;
+  gap: 12px;
+  min-height: 22rem;
+}
+
+.chooser[data-m55-share-host='compatibility-paid-report'] .card[data-card-variant='pair_generic'][data-share-aspect='4:5'] .headline {
+  margin: 0;
+  align-self: end;
+  font-size: clamp(1.05rem, 3.6vw, 1.32rem);
+  line-break: strict;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+
+.chooser[data-m55-share-host='compatibility-paid-report'] .card[data-card-variant='pair_generic'][data-share-aspect='4:5'] .body {
+  margin: 0;
+  align-self: start;
+}
+
+.chooser[data-m55-share-host='compatibility-paid-report'] .card[data-card-variant='pair_generic'][data-share-aspect='4:5'] .pairGenericHeadlineLead,
+.chooser[data-m55-share-host='compatibility-paid-report'] .card[data-card-variant='pair_generic'][data-share-aspect='4:5'] .pairGenericHeadlineTail {
+  display: inline;
+}
+
+.chooser[data-m55-share-host='compatibility-paid-report'] .card[data-card-variant='pair_generic'][data-share-aspect='4:5'] .cta {
+  margin: 0;
+  padding-top: 12px;
+  border-top: 1px solid rgba(44, 38, 56, 0.16);
+}
+
+@media (min-width: 800px) {
+  .chooser[data-m55-share-host='compatibility-paid-report'] .paidSharePublic {
+    grid-template-columns: minmax(0, 22rem) minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .chooser[data-m55-share-host='compatibility-paid-report'] .paidSharePublic > .headline,
+  .chooser[data-m55-share-host='compatibility-paid-report'] .paidSharePublic > .chooserLead {
+    grid-column: 1 / -1;
+  }
+}
+
+.card[data-share-card='true']:not([data-card-variant='hidden_spec']):not([data-card-variant='premium_takeaway'])
+  > .headline {
+  color: #2c2638;
 }
 
 .optionGrid {
