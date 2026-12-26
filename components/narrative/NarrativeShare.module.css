@@ -73,18 +73,68 @@
   color: rgba(255, 255, 255, 0.9);
 }
 
-.chooser[data-m55-share-host='compatibility-paid-report'] .preview > .secondary {
-  color: rgba(255, 255, 255, 0.92);
-  border-color: rgba(228, 222, 242, 0.42);
-  background: rgba(255, 255, 255, 0.06);
+.chooser[data-m55-share-host='compatibility-paid-report'] .preview {
+  gap: 12px;
+  padding: 4px;
 }
 
-.chooser[data-m55-share-host='compatibility-paid-report'] .preview .primary:disabled,
-.chooser[data-m55-share-host='compatibility-paid-report'] .preview .secondary:disabled {
-  opacity: 0.62;
-  color: rgba(228, 222, 242, 0.78);
-  border-color: rgba(185, 165, 238, 0.32);
+.chooser[data-m55-share-host='compatibility-paid-report'] .preview > .secondary {
+  color: #f4efff;
+  border-color: #a99bc8;
+  background: #282338;
+}
+
+.chooser[data-m55-share-host='compatibility-paid-report'] .actions > button {
+  min-height: 46px;
+  min-width: 0;
+  max-width: 100%;
+  flex: 1 1 auto;
+  overflow-wrap: anywhere;
+}
+
+.chooser[data-m55-share-host='compatibility-paid-report'] .actions .primary:enabled {
+  background: #d2c0fc;
+  color: #211b31;
+  border-color: #d2c0fc;
+}
+
+.chooser[data-m55-share-host='compatibility-paid-report'] .actions .secondary:enabled {
+  background: #282338;
+  color: #f4efff;
+  border-color: #a99bc8;
+}
+
+.chooser[data-m55-share-host='compatibility-paid-report'] .actions button:disabled {
+  opacity: 1;
+  background: #272334;
+  color: #c6bed9;
+  border-color: #746b88;
+  border-style: dashed;
   cursor: not-allowed;
+}
+
+.chooser[data-m55-share-host='compatibility-paid-report'] .preview .status {
+  color: #e4def2;
+}
+
+.chooser[data-m55-share-host='compatibility-paid-report'] .preview textarea.body {
+  background: #fffaf1;
+  color: #2c2638;
+  width: 100%;
+  min-width: 0;
+  font-size: 1rem;
+}
+
+.chooser[data-m55-share-host='compatibility-paid-report'] .preview button:focus-visible,
+.chooser[data-m55-share-host='compatibility-paid-report'] .actions button:focus-visible {
+  outline: 2px solid #d2c0fc;
+  outline-offset: 2px;
+}
+
+@media (max-width: 379px) {
+  .chooser[data-m55-share-host='compatibility-paid-report'] .actions > button {
+    flex-basis: 100%;
+  }
 }
 
 .card[data-share-card='true']:not([data-card-variant='hidden_spec']):not([data-card-variant='premium_takeaway'])

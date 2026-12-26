@@ -148,7 +148,10 @@ export default function PaidCompatibilityReportReader({
     }
   }, [analyticsEnabled, owned]);
 
-  function openChapter(chapter: PaidCompatibilityChapter) {
+  function openChapter(
+    chapter: PaidCompatibilityChapter,
+    options?: { moveFocusToChapter?: boolean },
+  ) {
     const alreadyOpen = openChapterKeys.includes(chapter.key);
     setOpenChapterKeys((current) =>
       current.includes(chapter.key) ? current : [...current, chapter.key],
@@ -159,8 +162,14 @@ export default function PaidCompatibilityReportReader({
         'compatibility_paid_report',
       );
     }
+    const moveFocus = options?.moveFocusToChapter === true;
     window.requestAnimationFrame(() => {
       window.requestAnimationFrame(() => {
+        if (moveFocus) {
+          document
+            .getElementById(`${chapterAnchor(chapter)}-toggle`)
+            ?.focus({ preventScroll: true });
+        }
         scrollChapterIntoView(chapter);
       });
     });
@@ -341,7 +350,11 @@ export default function PaidCompatibilityReportReader({
               );
               if (!chapter) return null;
               return (
-                <button key={key} type="button" onClick={() => openChapter(chapter)}>
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => openChapter(chapter, { moveFocusToChapter: true })}
+                >
                   <span>第{chapter.number}章</span>
                   <strong>{chapter.title}</strong>
                   {preview ? (
@@ -365,7 +378,10 @@ export default function PaidCompatibilityReportReader({
         <ol>
           {displaySnapshot.chapters.map((chapter) => (
             <li key={chapter.key}>
-              <button type="button" onClick={() => openChapter(chapter)}>
+              <button
+                type="button"
+                onClick={() => openChapter(chapter, { moveFocusToChapter: true })}
+              >
                 <span className={styles.chapterNumber}>
                   {String(chapter.number).padStart(2, '0')}
                 </span>
@@ -391,6 +407,7 @@ export default function PaidCompatibilityReportReader({
               aria-labelledby={`${chapterAnchor(chapter)}-title`}
             >
               <button
+                id={`${chapterAnchor(chapter)}-toggle`}
                 className={styles.chapterToggle}
                 type="button"
                 aria-expanded={isOpen}

@@ -40,7 +40,12 @@ export default function CompatibilityPaidShareBlock({
       </p>
       <PairManualBlock manual={narrative.manualSpec} />
       <PublicShareCardPreview spec={spec} aspectRatio="4:5" shareSubsystem="pair" />
-      <NarrativeShareActions spec={spec} surface="compatibility_paid_report" requirePreviewAck />
+      <NarrativeShareActions
+        spec={spec}
+        surface="compatibility_paid_report"
+        requirePreviewAck
+        aspectRatio="4:5"
+      />
     </section>
   );
 }

@@ -517,9 +517,11 @@
 
 .chapterBody {
   display: grid;
-  gap: 18px;
+  gap: clamp(18px, 3vw, 22px);
   padding: 0 clamp(18px, 5vw, 46px) clamp(28px, 6vw, 52px);
   border-top: 1px solid var(--line);
+  font-size: 17px;
+  line-height: 1.9;
 }
 
 .sceneBlock {
@@ -537,14 +539,47 @@
 .perspectiveGrid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  gap: 20px;
+  align-items: start;
 }
 
 .perspectiveGrid section {
   padding: 20px;
-  border: 1px solid var(--line);
   border-radius: 14px;
   background: rgba(255, 255, 255, 0.04);
+  min-width: 0;
+}
+
+.perspectiveGrid section[data-pair-side='you'] {
+  border: 2px solid rgba(210, 192, 252, 0.55);
+}
+
+.perspectiveGrid section[data-pair-side='partner'] {
+  border: 2px dashed rgba(185, 165, 230, 0.55);
+}
+
+.chapterBody .blockLabel {
+  font-size: clamp(13px, 2.2vw, 14px);
+  line-height: 1.7;
+  letter-spacing: 0.06em;
+}
+
+.perspectiveGrid .blockLabel {
+  color: var(--plum);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.chapterBody .sceneBlock > p:last-child,
+.chapterBody .loopBlock li,
+.chapterBody .resetBlock li,
+.chapterBody .experimentBlock > p:last-child,
+.chapterBody .reflectionBlock > p:last-child,
+.chapterBody .perspectiveGrid p:last-child {
+  max-width: 38em;
+  text-align: left;
+  overflow-wrap: anywhere;
+  min-inline-size: 0;
 }
 
 .loopBlock,
@@ -694,12 +729,16 @@
 }
 
 .highlighted button:focus-visible,
-.chapterIndex button:focus-visible,
-.chapterToggle:focus-visible,
 .phraseBlock button:focus-visible,
 .indexReturn:focus-visible {
   outline: 2px solid rgba(210, 192, 252, 0.85);
   outline-offset: 3px;
+}
+
+.chapterIndex button:focus-visible,
+.chapterToggle:focus-visible {
+  outline: 2px solid rgba(210, 192, 252, 0.85);
+  outline-offset: -4px;
 }
 
 @media (max-width: 700px) {
@@ -714,6 +753,16 @@
   .chapterIndex ol,
   .perspectiveGrid {
     grid-template-columns: 1fr;
+    gap: 16px;
+  }
+
+  .perspectiveGrid section {
+    padding: 14px 12px;
+  }
+
+  .chapterBody {
+    font-size: 16px;
+    line-height: 1.85;
   }
 
   .reader [data-pair-side='partner'] {
@@ -774,12 +823,16 @@
 }
 .pairIdentity {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: 0.75rem;
   margin: 0.5rem 0 1rem;
+  max-width: 100%;
+  min-width: 0;
   color: var(--m55-pair-ink, #f7efe8);
   font-weight: 700;
+  overflow-wrap: anywhere;
 }
 
 .pairIdentity span {
