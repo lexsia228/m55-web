@@ -86,6 +86,7 @@ describe('dtrSavedReportOwnership — ownership behavior (structural)', () => {
 
   it('visible snapshot resolver prefers highest tier first', () => {
     const src = read('lib/m55/dtrSavedReportOwnership.ts');
+    assert.ok(src.includes('resolveSavedReportSnapshotCommerceStateV1'));
     const loop = src.slice(src.indexOf('getVisibleSavedReportSnapshot'));
     assert.ok(loop.includes('DTR_SAVED_REPORT_OWNERSHIP_PRODUCT_IDS'));
     assert.ok(loop.includes('getVisibleDtrReportSnapshot'));

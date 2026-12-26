@@ -366,6 +366,19 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ code: 'already_purchased' as const }, { status: 409 });
     }
 
+    if (snapGate.action === 'block_snapshot_read_error') {
+      console.warn(
+        '[checkout]',
+        JSON.stringify({
+          event: 'dtr_purchase_path',
+          path: 'saved_report_snapshot_read_error_fail_closed',
+          user_id_present: true,
+          note: 'strict saved-report snapshot read failed → checkout_unavailable (no Stripe session)',
+        })
+      );
+      return publicCheckoutError(503);
+    }
+
     dtrRepurchaseLane = snapGate.action === 'allow' && snapGate.repurchaseLane;
 
     const ownership = await resolveEntryReportOwnership(userId);
