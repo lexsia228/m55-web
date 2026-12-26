@@ -217,6 +217,7 @@ This section is normative for implementation reuse.
 - **CLOSED_GREEN** does **NOT** mean Creator payout/cash is active.
 - R7 is **CLOSED GREEN** on Production; do not reimplement R7 dashboard/referral read models.
 - R8 **SELECTED** does **NOT** mean Production payout/settlement is complete; `payoutSettlementStatus = NOT_IMPLEMENTED` remains authoritative for executable Production settlement.
+- R8 **Production DB introduction** (`productionDbIntroductionStatus`) may be **CLOSED GREEN** on Production while `payoutSettlementStatus` remains **NOT_IMPLEMENTED** — schema/history/postcheck only; not provider runtime, not cash, not Revenue Ready.
 
 ### R4 — `M55-CREATOR-DISTRIBUTION-FOUNDATION`
 
@@ -347,12 +348,13 @@ Do not turn this docs patch into an implementation specification beyond the alre
 
 ### R8 boundary
 
-R8 remains **NOT_IMPLEMENTED** and owns payout/settlement execution.
+R8 **payout/settlement execution** remains **NOT_IMPLEMENTED** (`payoutSettlementStatus = NOT_IMPLEMENTED`). Production **DB schema introduction** (P3 + Settlement migration APPLY + AFTER_BATCH_B POSTCHECK) is **CLOSED GREEN** — see `r8ProductionDbIntroductionClosureTransition` in `docs/ssot/M55_EXECUTION_STATE.json`.
 
 Preserve:
 
 - `PRODUCTION_CASH_ACTIVATION = FALSE`
 - `stripePayoutProviderStatus = UNSELECTED`
+- `payoutSettlementStatus = NOT_IMPLEMENTED` until a separate Human-authorized payout/provider program closure
 
 Post-R8 sequence remains unchanged.
 
@@ -1253,11 +1255,30 @@ A referred customer may later become an approved promoter, which can create anot
 | R5 | `ATTRIBUTION_AND_COMPLIANCE` | **CLOSED GREEN** |
 | R6 | `COMMISSION_LEDGER` | **CLOSED GREEN** |
 | R7 | `CREATOR_DASHBOARD` | **CLOSED GREEN** — Production @ `20744bfc…` |
-| R8 | `PAYOUT_AND_SETTLEMENT` | **SELECTED** — **LOCAL IMPLEMENTED** on feature branch only; **NOT** Production/provider/cash complete |
+| R8 | `PAYOUT_AND_SETTLEMENT` | **SELECTED** — Production **DB introduction CLOSED GREEN** (`productionDbIntroductionStatus`); **payout/provider/cash NOT complete** (`payoutSettlementStatus = NOT_IMPLEMENTED`) |
 | — | `M55-CODEX-CREATOR-INFRA-AUDIT` | future |
 | — | `M55_CREATOR_REVENUE_READY` | future — **precedes** invite-only beta (Human decision 2026-09-16) |
 | — | `INVITE_ONLY_CREATOR_BETA` | future — **after** revenue readiness |
 | — | `CONTROLLED_SCALE` | future |
+
+### R8 Production DB introduction closure checkpoint (2026-12-25)
+
+**Status:** **CLOSED GREEN / NO REPLAY** — Human terminal confirmation; machine registry: `docs/ssot/M55_EXECUTION_STATE.json` → `r8ProductionDbIntroductionClosureTransition`.
+
+| Field | Value |
+|---|---|
+| Scope | Production Supabase schema/history only — Step 0 · P1 · P2 · P3 · Settlement PREAPPLY/APPLY · AFTER_BATCH_B POSTCHECK |
+| Main @ postcheck | `c856971bcca5e26f957ca122594bf45d63c38efa` |
+| Production deployment | `dpl_5UtuEcKy5PonxjXLT42yfeAs9jbv` |
+| P3 migration | `20261120181000` |
+| Settlement migration | `20261218193000` · SHA `47dfa7d3…` |
+| Postcheck SQL | SHA `408f4e54…` · blob `eba81ebb…` · PR **#293** |
+| APPLY COMMIT_ACK | `2026-12-24T18:15:37Z` |
+| Postcheck verdict | `M55_R8_SETTLEMENT_BATCH_B_POSTCHECK_VERDICT: PASS` · `phase=AFTER_BATCH_B` · `M55_R8_CLEANUP_DISPOSITION=OK` |
+| Primary evidence | Human actual terminal execution (psql step log not repo-persisted) |
+| Off-repo waves | `~/.m55/r8-step0-preapply-20261216` (no secrets in Git) |
+
+**Explicit non-promotion:** this checkpoint does **not** close `PAYOUT_AND_SETTLEMENT` program execution, provider runtime activation, `M55_CREATOR_REVENUE_READY`, or `PRODUCTION_CASH_ACTIVATION`.
 
 ### Post-R8 activation sequence (Human-approved 2026-09-16)
 

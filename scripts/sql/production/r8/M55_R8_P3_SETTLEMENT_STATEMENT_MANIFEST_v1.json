@@ -8,7 +8,7 @@
   "production_target_ref": "hsdxixvoijuujhpyxgdo",
   "settlement_postcheck": {
     "relPath": "scripts/sql/production/r8/m55_r8_settlement_batch_b_postcheck_readonly_v1.sql",
-    "git_blob_sha1": "8e8e9e91612544b424120750cab25dd7722d438e"
+    "git_blob_sha1": "eba81ebbbe6b1b639e931a7fdef6b528d609b9bd"
   },
   "p3": {
     "version": "20261120181000",
