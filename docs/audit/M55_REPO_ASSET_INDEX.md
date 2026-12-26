@@ -1,6 +1,6 @@
 # M55_REPO_ASSET_INDEX
 
-Generated: 2026-12-25T01:18:00.760039+00:00
+Generated: 2026-12-26T01:08:47.336909+00:00
 Total records: 727
 
 - [ssot] `docs/ssot/CHECKPOINT_2026-03-02.md` (1717 bytes)
@@ -25,7 +25,7 @@ Total records: 727
 - [ssot] `docs/ssot/M55_CREATOR_AFFILIATE_OPERATING_MODEL_SSOT.md` (61481 bytes)
 - [ssot] `docs/ssot/M55_CREATOR_AFFILIATE_STRIPE_TAX_LEGAL_SSOT.md` (44226 bytes)
 - [ssot] `docs/ssot/M55_CREATOR_COMPLIANCE_AND_PAYOUT_AUTOMATION_SSOT.md` (64856 bytes)
-- [ssot] `docs/ssot/M55_CREATOR_REVENUE_E2C2E_SSOT.md` (93143 bytes)
+- [ssot] `docs/ssot/M55_CREATOR_REVENUE_E2C2E_SSOT.md` (95102 bytes)
 - [ssot] `docs/ssot/M55_CURRENT_STATE.md` (120256 bytes)
 - [ssot] `docs/ssot/M55_DAILY_DIGEST_AND_HABIT_LOOP_SSOT_v1_2026-03-07.md` (4728 bytes)
 - [ssot] `docs/ssot/M55_DECISION_LOG.md` (113150 bytes)
@@ -49,7 +49,7 @@ Total records: 727
 - [ssot] `docs/ssot/M55_ENVIRONMENT_IDENTITY_REGISTRY_2026-05-18.md` (177486 bytes)
 - [ssot] `docs/ssot/M55_ENVIRONMENT_MATRIX.md` (3019 bytes)
 - [ssot] `docs/ssot/M55_EVIDENCE_REGISTRY_PROTOCOL_2026-05-16.md` (8821 bytes)
-- [ssot] `docs/ssot/M55_EXECUTION_STATE.json` (60332 bytes)
+- [ssot] `docs/ssot/M55_EXECUTION_STATE.json` (62125 bytes)
 - [ssot] `docs/ssot/M55_FRESH_ADDITIONAL_REPLY_500_PAYMENT_SMOKE_R_2026-05-25.md` (8330 bytes)
 - [ssot] `docs/ssot/M55_FRESH_ADDITIONAL_REPLY_500_PRECHECKOUT_FAIL_DIAGNOSTIC_R_2026-05-24.md` (7679 bytes)
 - [ssot] `docs/ssot/M55_FRESH_ADDITIONAL_REPLY_PURCHASED_TICKET_CONSUME_R_2026-05-25.md` (6692 bytes)
@@ -64,7 +64,7 @@ Total records: 727
 - [ssot] `docs/ssot/M55_GIT_PREFLIGHT_MANIFEST.json` (7326 bytes)
 - [ssot] `docs/ssot/M55_GPT_COLD_START_ACCEPTANCE.md` (16653 bytes)
 - [ssot] `docs/ssot/M55_HEADER_VISUAL_FREEZE_v1.md` (1825 bytes)
-- [ssot] `docs/ssot/M55_HIGH_COST_EVIDENCE_LEDGER.md` (18232 bytes)
+- [ssot] `docs/ssot/M55_HIGH_COST_EVIDENCE_LEDGER.md` (19333 bytes)
 - [ssot] `docs/ssot/M55_HOME_CLUSTER_SSOT_FREEZE_v2.md` (11332 bytes)
 - [ssot] `docs/ssot/M55_HOME_MAIN_VISUAL_ART_BRIEF_v1.md` (5307 bytes)
 - [ssot] `docs/ssot/M55_HOME_POSTER_LAYOUT_SSOT_v1.md` (5927 bytes)
