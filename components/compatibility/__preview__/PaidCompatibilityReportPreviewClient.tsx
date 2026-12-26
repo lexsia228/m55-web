@@ -4,7 +4,14 @@ import { useMemo, useState } from 'react';
 import {
   buildPaidCompatibilityReportV1,
   type PaidCompatibilityReportInput,
+  type PaidCompatibilityReportSnapshot,
 } from '../../../lib/m55/compatibility/buildPaidCompatibilityReportV1';
+import { buildPairDisplayIdentity } from '../../../lib/m55/compatibility/pairDisplayIdentity';
+import { preparePaidCompatibilityReportForDisplay } from '../../../lib/m55/compatibility/paidCompatibilityReportDisplayV1';
+import type {
+  PaidCompatibilityPreviewLegacyKey,
+  PaidCompatibilityPreviewLegacySnapshots,
+} from '../../../lib/m55/compatibility/paidCompatibilityPreviewLegacyV1';
 import { IncludedReplyConsultFixtureFetchProvider } from '../CompatibilityIncludedReplyConsult';
 import PaidCompatibilityReportReader from '../PaidCompatibilityReportReader';
 import {
@@ -122,17 +129,86 @@ export const PAID_COMPATIBILITY_PREVIEW_SYNTHETIC_REPORTS: readonly {
   },
 ] as const;
 
+const LONG_NAME_JA_24 = '東'.repeat(24);
+const LONG_NAME_HW_24 = 'ABCDEFGHIJKLMNOPQRSTUVWX';
+
+const LONG_NAME_PREVIEW_SCENARIOS: readonly {
+  id: string;
+  label: string;
+  input: PaidCompatibilityReportInput;
+}[] = [
+  {
+    id: 'long-name-ja-24',
+    label: 'Display: partner label 24 chars (Japanese)',
+    input: {
+      pairAxisId: 'A3',
+      paidTopicId: 'T2',
+      relationStatusId: 'R3',
+      temperatureId: 'E2',
+      personAUsesFirstPerspective: true,
+      displayIdentity: buildPairDisplayIdentity(LONG_NAME_JA_24, 'R3'),
+      currentContextV2: {
+        decisionPace: 'decide_later',
+        expressionPace: 'words_soon',
+        focus: 'conversation_focus',
+      },
+    },
+  },
+  {
+    id: 'long-name-hw-24',
+    label: 'Display: partner label 24 chars (half-width)',
+    input: {
+      pairAxisId: 'A3',
+      paidTopicId: 'T2',
+      relationStatusId: 'R3',
+      temperatureId: 'E2',
+      personAUsesFirstPerspective: true,
+      displayIdentity: buildPairDisplayIdentity(LONG_NAME_HW_24, 'R3'),
+      currentContextV2: {
+        decisionPace: 'decide_later',
+        expressionPace: 'words_soon',
+        focus: 'conversation_focus',
+      },
+    },
+  },
+] as const;
+
+const BASE_LEGACY_PREVIEW_SCENARIOS = [
+  {
+    id: 'legacy-r2-false',
+    label: 'Base legacy owned R2_false (feeffe33, no generationContract)',
+    snapshotKey: 'R2_false' satisfies PaidCompatibilityPreviewLegacyKey,
+  },
+  {
+    id: 'legacy-r4-false',
+    label: 'Base legacy owned R4_false (feeffe33, no generationContract)',
+    snapshotKey: 'R4_false' satisfies PaidCompatibilityPreviewLegacyKey,
+  },
+] as const;
+
 /** Shared snapshot for included-reply dev fixtures (same surface as owned R3 reader). */
 const INCLUDED_REPLY_FIXTURE_REPORT_INPUT: PaidCompatibilityReportInput =
   PAID_COMPATIBILITY_PREVIEW_SYNTHETIC_REPORTS.find((entry) => entry.id === 'stage-r3')!.input;
 
 type SelectOption =
   | { kind: 'report'; id: string; label: string }
-  | { kind: 'included'; id: string; label: string };
+  | { kind: 'included'; id: string; label: string }
+  | { kind: 'legacy'; id: string; label: string }
+  | { kind: 'long-name'; id: string; label: string };
 
 const PREVIEW_SELECT_OPTIONS: readonly SelectOption[] = [
   ...PAID_COMPATIBILITY_PREVIEW_SYNTHETIC_REPORTS.map((entry) => ({
     kind: 'report' as const,
+    id: entry.id,
+    label: entry.label,
+  })),
+  ...BASE_LEGACY_PREVIEW_SCENARIOS.map((entry) => ({
+    kind: 'legacy' as const,
+    id: entry.id,
+    label: entry.label,
+  })),
+  ...LONG_NAME_PREVIEW_SCENARIOS.map((entry) => ({
+    kind: 'long-name' as const,
     id: entry.id,
     label: entry.label,
   })),
@@ -145,23 +221,39 @@ const PREVIEW_SELECT_OPTIONS: readonly SelectOption[] = [
 
 const DEFAULT_SELECT_ID = PAID_COMPATIBILITY_PREVIEW_SYNTHETIC_REPORTS[0]!.id;
 
-export default function PaidCompatibilityReportPreviewClient() {
+export default function PaidCompatibilityReportPreviewClient({
+  legacySnapshots,
+}: {
+  legacySnapshots: PaidCompatibilityPreviewLegacySnapshots;
+}) {
   const [selectId, setSelectId] = useState(DEFAULT_SELECT_ID);
 
   const reportFixture = PAID_COMPATIBILITY_PREVIEW_SYNTHETIC_REPORTS.find(
+    (candidate) => candidate.id === selectId,
+  );
+  const legacyScenario = BASE_LEGACY_PREVIEW_SCENARIOS.find(
+    (candidate) => candidate.id === selectId,
+  );
+  const longNameFixture = LONG_NAME_PREVIEW_SCENARIOS.find(
     (candidate) => candidate.id === selectId,
   );
   const includedScenario = PAIR_INCLUDED_REPLY_PREVIEW_SCENARIOS.find(
     (candidate) => candidate.selectId === selectId,
   );
 
-  const reportSnapshot = useMemo(
-    () =>
-      reportFixture
-        ? buildPaidCompatibilityReportV1(reportFixture.input)
-        : buildPaidCompatibilityReportV1(INCLUDED_REPLY_FIXTURE_REPORT_INPUT),
-    [reportFixture],
-  );
+  const reportSnapshot = useMemo(() => {
+    if (legacyScenario) {
+      const raw = legacySnapshots[legacyScenario.snapshotKey];
+      return raw ? preparePaidCompatibilityReportForDisplay(raw) : null;
+    }
+    if (longNameFixture) {
+      return buildPaidCompatibilityReportV1(longNameFixture.input);
+    }
+    if (reportFixture) {
+      return buildPaidCompatibilityReportV1(reportFixture.input);
+    }
+    return buildPaidCompatibilityReportV1(INCLUDED_REPLY_FIXTURE_REPORT_INPUT);
+  }, [legacyScenario, longNameFixture, reportFixture, legacySnapshots]);
 
   const includedFixture = useMemo(() => {
     if (!includedScenario) return null;
@@ -171,7 +263,8 @@ export default function PaidCompatibilityReportPreviewClient() {
     );
   }, [includedScenario]);
 
-  const reader = isPairIncludedReplyPreviewSelectId(selectId) && includedFixture ? (
+  const reader = !reportSnapshot ? null : isPairIncludedReplyPreviewSelectId(selectId) &&
+    includedFixture ? (
     <IncludedReplyConsultFixtureFetchProvider key={selectId} fetchImpl={includedFixture.fetchImpl}>
       <PaidCompatibilityReportReader
         snapshot={reportSnapshot}
@@ -180,6 +273,14 @@ export default function PaidCompatibilityReportPreviewClient() {
         analyticsEnabled={false}
       />
     </IncludedReplyConsultFixtureFetchProvider>
+  ) : legacyScenario ? (
+    <PaidCompatibilityReportReader
+      key={selectId}
+      snapshot={reportSnapshot}
+      owned
+      ownedReportId="dev-base-legacy-feeffe33-fixture"
+      analyticsEnabled={false}
+    />
   ) : (
     <PaidCompatibilityReportReader
       key={selectId}
@@ -203,7 +304,7 @@ export default function PaidCompatibilityReportPreviewClient() {
         }}
       >
         <label style={{ display: 'grid', gap: 7, fontSize: 13, color: '#4b3b60' }}>
-          Synthetic report / included-reply fixture
+          Synthetic report / base legacy / long-name / included-reply fixture (dev only)
           <select
             value={selectId}
             onChange={(event) => setSelectId(event.target.value)}

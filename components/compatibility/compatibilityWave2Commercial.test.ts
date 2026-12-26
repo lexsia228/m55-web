@@ -74,6 +74,18 @@ test('Wave 2 final SELF radar keeps narrow-axis glyphs and caption inset', () =>
   assert.doesNotMatch(css, /\.strMapLinksCaption,\s*\n\s*\.strMapReadLegend/);
 });
 
+test('Wave 2 remediation D-3 keeps radar and reading FAB transitions disabled under reduce', () => {
+  const css = read('components/dtr/DtrFullReader.module.css');
+  assert.match(
+    css,
+    /@media \(prefers-reduced-motion: reduce\)[\s\S]*\.radarAxisBtn[\s\S]*transition: none/,
+  );
+  assert.match(
+    css,
+    /@media \(prefers-reduced-motion: reduce\)[\s\S]*\.readingGuideFab[\s\S]*transition: none/,
+  );
+});
+
 test('Wave 2 final SELF premium takeaway preview keeps inner inset on 4:5 card', () => {
   const css = read('components/narrative/NarrativeShare.module.css');
   assert.match(

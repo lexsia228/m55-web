@@ -13,6 +13,16 @@ const PAID_BRIDGE_PRIMARY_IO: IntersectionObserverInit = {
   rootMargin: '0px 0px -6% 0px',
 };
 
+function scrollToTopBehavior(): ScrollBehavior {
+  if (
+    typeof window !== 'undefined' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  ) {
+    return 'auto';
+  }
+  return 'smooth';
+}
+
 export function ScrollToTopButton() {
   const [scrollVisible, setScrollVisible] = useState(false);
   const [ctaIntersecting, setCtaIntersecting] = useState(false);
@@ -133,11 +143,12 @@ export function ScrollToTopButton() {
   const visible = scrollVisible && !ctaIntersecting;
 
   const handleClick = () => {
+    const behavior = scrollToTopBehavior();
     const target = scrollTargetRef.current;
     if (target) {
-      target.scrollTo({ top: 0, behavior: 'smooth' });
+      target.scrollTo({ top: 0, behavior });
     } else {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      window.scrollTo({ top: 0, behavior });
     }
   };
 
