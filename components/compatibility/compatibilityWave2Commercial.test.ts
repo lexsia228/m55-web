@@ -51,3 +51,10 @@ test('Wave 2 chapter III motif is paired curves, not a warning triangle', () => 
   assert.match(reader, /M4 9 C 16 9, 16 15, 20 15/);
   assert.doesNotMatch(reader, /M20 6 L33 30 H7 Z/);
 });
+
+test('Wave 2 SELF FAB stays available on summary and yields during narrow chapter reading', () => {
+  const reader = read('components/dtr/DtrFullReader.tsx');
+  assert.match(reader, /suppressOnNarrowChapter=\{typeof openPanel === 'string' && openPanel\.startsWith\('chapter-'\)\}/);
+  assert.match(reader, /max-width: 430px/);
+  assert.doesNotMatch(read('components/dtr/DtrFullReader.module.css'), /\.readingGuideFab \{\s*display: none;/);
+});

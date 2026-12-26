@@ -3436,12 +3436,6 @@
   }
 }
 
-@media (max-width: 430px) {
-  .readingGuideFab {
-    display: none;
-  }
-}
-
 @media (max-width: 480px) {
   .readingGuideFab {
     width: 44px;
@@ -5720,9 +5714,8 @@
   .chapterPilotGuideText,
   .strMapReadCard,
   .strMapReadLegend,
-  .strMapLinksCaption,
-  .drawerSummaryPanel {
-    padding-inline-end: 56px;
+  .strMapLinksCaption {
+    padding-inline-end: 72px;
   }
 
   .strMapFig {

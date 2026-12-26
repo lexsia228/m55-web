@@ -153,8 +153,15 @@ function runAfterDrawerPanelPaint(fn: () => void): void {
 
 const DRAWER_HUB_SCROLL_FAB_THRESHOLD_PX = 400;
 
-function DrawerHubScrollFab({ hidden = false }: { hidden?: boolean }) {
+function DrawerHubScrollFab({
+  hidden = false,
+  suppressOnNarrowChapter = false,
+}: {
+  hidden?: boolean;
+  suppressOnNarrowChapter?: boolean;
+}) {
   const [visible, setVisible] = useState(false);
+  const [narrow, setNarrow] = useState(false);
 
   useEffect(() => {
     document.body.dataset.m55DtrCoreReader = '1';
@@ -166,22 +173,29 @@ function DrawerHubScrollFab({ hidden = false }: { hidden?: boolean }) {
         0;
       setVisible(y > DRAWER_HUB_SCROLL_FAB_THRESHOLD_PX);
     };
+    const mq = window.matchMedia('(max-width: 430px)');
+    const syncNarrow = () => setNarrow(mq.matches);
     onScroll();
+    syncNarrow();
     window.addEventListener('scroll', onScroll, { passive: true });
+    mq.addEventListener('change', syncNarrow);
     return () => {
       delete document.body.dataset.m55DtrCoreReader;
       window.removeEventListener('scroll', onScroll);
+      mq.removeEventListener('change', syncNarrow);
     };
   }, []);
+
+  const suppressed = hidden || (suppressOnNarrowChapter && narrow);
 
   return (
     <button
       type="button"
-      className={`${styles.readingGuideFab}${visible && !hidden ? ` ${styles.readingGuideFabVisible}` : ''}`}
+      className={`${styles.readingGuideFab}${visible && !suppressed ? ` ${styles.readingGuideFabVisible}` : ''}`}
       onClick={() => m55DtrScrollToChapterMap()}
       aria-label="あなただけの4章へ戻る"
-      aria-hidden={!visible || hidden}
-      tabIndex={visible && !hidden ? 0 : -1}
+      aria-hidden={!visible || suppressed}
+      tabIndex={visible && !suppressed ? 0 : -1}
     >
       <svg
         className={styles.readingGuideFabIcon}
@@ -3529,7 +3543,10 @@ function DtrFullReaderCore({
 
   return (
     <div className={styles.reportRoot} data-m55-dtr-scroll-root="true">
-      <DrawerHubScrollFab hidden={openPanel === 'consult'} />
+      <DrawerHubScrollFab
+        hidden={openPanel === 'consult'}
+        suppressOnNarrowChapter={typeof openPanel === 'string' && openPanel.startsWith('chapter-')}
+      />
       <div className={styles.reportMain}>
         <PremiumHero
           stem={stem}
