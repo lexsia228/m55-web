@@ -20,6 +20,7 @@ import { ensureCompleteFreeAnswerSet } from '../freeResult/ensureFreeAnswerSetCo
 import { buildFreeDepthAnalysisV1 } from '../freeResult/buildFreeDepthAnalysisV1';
 import { lintPersonalPrimaryCopy } from '../freeResult/personalFreeManifestationV4';
 import {
+  buildAnswerDerivedMeaningJaV1,
   buildPaidSavedReportChapterBodiesV1,
   hashChapterBodiesForEquality,
 } from './buildPaidSavedReportChapterBodiesV1';
@@ -177,8 +178,11 @@ describe('Wave 2 Self Premium chapter grounding', () => {
       built.purchase.individualization.fingerprint.freeExpression.primaryReplyTheme,
       'report',
     );
-    assert.doesNotMatch(built.bodies.s1_identity ?? '', /いまの読み|全体の整理/);
+    assert.doesNotMatch(built.bodies.s1_identity ?? '', /いまの読み|全体の整理|自分全体をまとめて見たい/);
     assert.match(built.bodies.s1_identity ?? '', /いまの入口は、いま表に出ている動き方から置きます/);
+    const opening = (built.bodies.s1_identity ?? '').split('\n\n')[0] ?? '';
+    assert.match(opening, /このレポートで生年月日から置く基調と、今の回答を分けて見ると/);
+    assert.match(opening, /着手の場面では/);
   });
 
   it('keeps an explicitly chosen theme as the chapter I entry', () => {
@@ -228,6 +232,9 @@ describe('Wave 2 Self Premium chapter grounding', () => {
     assert.notEqual(a.bodies.s1_identity, b.bodies.s1_identity);
     assert.match(a.bodies.s2_composition ?? '', /先に全体を整えてから動く/);
     assert.match(b.bodies.s2_composition ?? '', /先に全体を整えてから動く/);
+    assert.doesNotMatch(a.bodies.s2_composition ?? '', /仕事の判断では/);
+    assert.doesNotMatch(a.bodies.s3_essence ?? '', /人との関わりでは、/);
+    assert.doesNotMatch(a.bodies.s4_strengths ?? '', /負荷は、/);
   });
 
   it('does not claim a start-style switch when birth and answers share the same start', () => {
@@ -268,12 +275,14 @@ describe('Wave 2 Self Premium chapter grounding', () => {
       freeAnswerSet: freeCore({ 'free.primary_theme': 'free.primary_theme.work' }),
       paidAnswerSet: paidCore(),
     });
-    assert.match(built.bodies.s2_composition ?? '', /仕事の判断では/);
-    assert.match(built.bodies.s3_essence ?? '', /相手の内心は決めつけず/);
-    assert.match(built.bodies.s4_strengths ?? '', /再開の条件は/);
-    assert.doesNotMatch(built.bodies.s2_composition ?? '', /再開の条件は/);
-    assert.doesNotMatch(built.bodies.s4_strengths ?? '', /相手の内心は決めつけず/);
-    assert.doesNotMatch(built.bodies.s2_composition ?? '', /休み方は/);
+    assert.match(built.bodies.s2_composition ?? '', /先に全体を整えてから動く/);
+    assert.match(built.bodies.s3_essence ?? '', /相手の内心は決めつけません/);
+    assert.match(built.bodies.s4_strengths ?? '', /いまの再開条件は/);
+    assert.doesNotMatch(built.bodies.s2_composition ?? '', /いまの再開条件は/);
+    assert.doesNotMatch(built.bodies.s4_strengths ?? '', /相手の内心は決めつけません/);
+    assert.doesNotMatch(built.bodies.s2_composition ?? '', /いま戻りやすい休み方は/);
+    assert.doesNotMatch(built.bodies.s2_composition ?? '', /仕事の判断では/);
+    assert.doesNotMatch(built.bodies.s1_identity ?? '', /動きの輪郭|内側だけが先に止まる/);
   });
 });
 
@@ -301,6 +310,12 @@ describe('Wave 2 Hybrid prompt contract', () => {
     assert.equal(a.messages.userMessage, b.messages.userMessage);
     assert.doesNotMatch(a.messages.userMessage, /1990-01-15|paid\.|free\./);
     assert.doesNotMatch(a.messages.systemMessage, /paid\.work_focus|free\.start_style/);
+    const meaningA = buildAnswerDerivedMeaningJaV1(a.purchase.individualization);
+    const meaningB = buildAnswerDerivedMeaningJaV1(b.purchase.individualization);
+    assert.notEqual(meaningA.portraitJa, meaningB.portraitJa);
+    assert.notEqual(meaningA.workJa, meaningB.workJa);
+    assert.doesNotMatch(a.messages.userMessage, /いまの回答では|着手の場面では/);
+    assert.doesNotMatch(JSON.stringify(a.prompt), /answerDerived|portraitJa|workJa/);
   });
 
   it('mocked Hybrid success and failure stay fail-closed without a live provider', async () => {
@@ -411,6 +426,6 @@ describe('Wave 2 purchased-report protection', () => {
     const displayedS2 = read.envelope.payload.fullSections.find(
       (section) => section.id === 's2_composition',
     )!.body;
-    assert.match(displayedS2, /仕事の判断では/);
+    assert.match(displayedS2, /先に全体を整えてから動く/);
   });
 });
