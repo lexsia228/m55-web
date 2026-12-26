@@ -1,6 +1,5 @@
 import { NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
-import { DTR_CORE_STATIC_V1 } from '../../../../../lib/oneTimeCheckout';
 import { hideVisibleDtrReportSnapshotForUser } from '../../../../../lib/m55/hideDtrReportSnapshot';
 import { hashUserIdForLedgerLog } from '../../../../../lib/m55/reply/readReplyWalletProbe';
 
@@ -17,7 +16,7 @@ export async function POST() {
     return NextResponse.json({ code: 'unauthorized' }, { status: 401 });
   }
 
-  const result = await hideVisibleDtrReportSnapshotForUser(userId, DTR_CORE_STATIC_V1);
+  const result = await hideVisibleDtrReportSnapshotForUser(userId);
 
   if (result.ok) {
     console.info(
@@ -25,7 +24,7 @@ export async function POST() {
       JSON.stringify({
         event: 'dtr_snapshot_user_hide',
         userIdHash: hashUserIdForLedgerLog(userId),
-        productId: DTR_CORE_STATIC_V1,
+        productId: result.productId,
         ok: true,
       }),
     );
@@ -45,7 +44,6 @@ export async function POST() {
     JSON.stringify({
       event: 'dtr_snapshot_user_hide',
       userIdHash: hashUserIdForLedgerLog(userId),
-      productId: DTR_CORE_STATIC_V1,
       ok: false,
       code: result.code,
     }),

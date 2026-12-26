@@ -1,46 +1,46 @@
 /**
  * DTR core checkout snapshot gate — visible blocks; hidden-only enables repurchase lane.
  * Server-only. No Stripe calls.
+ *
+ * Uses the same saved-report SKU family resolution as ownership (FULL → LIGHT → legacy STATIC).
  */
-import { DTR_CORE_STATIC_V1 } from '../oneTimeCheckout';
+import type { DtrReportSnapshotRow } from './dtrDraftDb';
 import {
-  getLatestDtrReportSnapshotIncludingHidden,
-  getVisibleDtrReportSnapshot,
-  type DtrReportSnapshotRow,
-} from './dtrDraftDb';
+  getVisibleSavedReportSnapshot,
+  hasHiddenOnlySavedReportSnapshot,
+} from './dtrSavedReportOwnership';
 
 export type DtrCoreCheckoutSnapshotGateResult =
   | { action: 'block_already_purchased' }
   | { action: 'allow'; repurchaseLane: boolean };
 
 export type DtrCheckoutSnapshotReaders = {
-  getVisible: (userId: string, productId: string) => Promise<DtrReportSnapshotRow | null>;
-  getLatestIncludingHidden: (userId: string, productId: string) => Promise<DtrReportSnapshotRow | null>;
+  getVisibleSavedReport: (userId: string) => Promise<DtrReportSnapshotRow | null>;
+  hasHiddenOnlySavedReport: (userId: string) => Promise<boolean>;
 };
 
 const defaultReaders: DtrCheckoutSnapshotReaders = {
-  getVisible: getVisibleDtrReportSnapshot,
-  getLatestIncludingHidden: getLatestDtrReportSnapshotIncludingHidden,
+  getVisibleSavedReport: getVisibleSavedReportSnapshot,
+  hasHiddenOnlySavedReport: hasHiddenOnlySavedReportSnapshot,
 };
 
 /**
  * Resolves whether checkout must block on an existing saved report.
- * - Visible snapshot → block (already_purchased).
- * - Hidden-only rows → allow checkout (repurchase lane); entitlement alone must not block.
- * - No rows → allow; fulfillment_pending rules apply separately when owned without snapshot.
+ * - Visible snapshot on any saved-report SKU → block (already_purchased).
+ * - Hidden-only rows on any saved-report SKU → allow checkout (repurchase lane).
+ * - No snapshot rows → allow; fulfillment_pending rules apply separately when owned without snapshot.
  */
 export async function resolveDtrCoreCheckoutSnapshotGate(
   userId: string,
   readers: DtrCheckoutSnapshotReaders = defaultReaders,
-  productId: string = DTR_CORE_STATIC_V1,
 ): Promise<DtrCoreCheckoutSnapshotGateResult> {
-  const visible = await readers.getVisible(userId, productId);
+  const visible = await readers.getVisibleSavedReport(userId);
   if (visible) {
     return { action: 'block_already_purchased' };
   }
-  const latestIncludingHidden = await readers.getLatestIncludingHidden(userId, productId);
+  const hiddenOnly = await readers.hasHiddenOnlySavedReport(userId);
   return {
     action: 'allow',
-    repurchaseLane: latestIncludingHidden != null,
+    repurchaseLane: hiddenOnly,
   };
 }

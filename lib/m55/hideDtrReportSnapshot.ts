@@ -1,13 +1,14 @@
 /**
  * Server-only: soft-hide visible DTR report snapshot (user-facing 削除).
  * Updates hide columns only — no DELETE, no envelope/profile mutation.
+ *
+ * Targets the user's current visible saved-report snapshot (FULL → LIGHT → legacy STATIC).
  */
 import { getSupabaseAdmin } from '../supabaseAdmin';
-import { DTR_CORE_STATIC_V1 } from '../oneTimeCheckout';
 import {
-  getLatestDtrReportSnapshotIncludingHidden,
-  getVisibleDtrReportSnapshot,
-} from './dtrDraftDb';
+  getVisibleSavedReportSnapshot,
+  hasHiddenOnlySavedReportSnapshot,
+} from './dtrSavedReportOwnership';
 
 export const DTR_USER_HIDDEN_SOURCE_MY_PANEL = 'my_panel' as const;
 
@@ -26,7 +27,7 @@ export type HideDtrReportSnapshotErrorCode =
   | 'hide_failed';
 
 export type HideDtrReportSnapshotResult =
-  | { ok: true }
+  | { ok: true; productId: string }
   | { ok: false; code: HideDtrReportSnapshotErrorCode };
 
 export type UserHideSnapshotUpdateRow = {
@@ -51,22 +52,21 @@ export function isAllowedHideUpdatePayload(payload: Record<string, unknown>): bo
 }
 
 /**
- * Soft-hide the current visible snapshot for the user/product.
+ * Soft-hide the current visible saved-report snapshot for the user.
  * Hidden-only state returns `already_hidden` without a second UPDATE.
  */
 export async function hideVisibleDtrReportSnapshotForUser(
   userId: string,
-  productId: string = DTR_CORE_STATIC_V1,
 ): Promise<HideDtrReportSnapshotResult> {
-  const visible = await getVisibleDtrReportSnapshot(userId, productId);
+  const visible = await getVisibleSavedReportSnapshot(userId);
   if (!visible) {
-    const latest = await getLatestDtrReportSnapshotIncludingHidden(userId, productId);
-    if (latest) {
+    if (await hasHiddenOnlySavedReportSnapshot(userId)) {
       return { ok: false, code: 'already_hidden' };
     }
     return { ok: false, code: 'no_visible_snapshot' };
   }
 
+  const productId = visible.product_id;
   const patch = buildUserHideSnapshotUpdateRow();
   if (!isAllowedHideUpdatePayload(patch)) {
     return { ok: false, code: 'hide_failed' };
@@ -97,7 +97,7 @@ export async function hideVisibleDtrReportSnapshotForUser(
       return { ok: false, code: 'already_hidden' };
     }
 
-    return { ok: true };
+    return { ok: true, productId };
   } catch (e) {
     console.error('[hideDtrReportSnapshot] unexpected', String(e));
     return { ok: false, code: 'hide_failed' };
