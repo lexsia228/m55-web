@@ -5721,4 +5721,9 @@
   .strMapFig {
     padding-inline: 16px;
   }
+
+  .drawerSummaryPanel > :global([data-testid='m55-premium-narrative-close']),
+  .drawerSummaryPanel > :global([aria-label='プレミアムレポートの情報']) {
+    padding-inline-end: 72px;
+  }
 }

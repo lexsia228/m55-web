@@ -57,4 +57,8 @@ test('Wave 2 SELF FAB stays available on summary and yields during narrow chapte
   assert.match(reader, /suppressOnNarrowChapter=\{typeof openPanel === 'string' && openPanel\.startsWith\('chapter-'\)\}/);
   assert.match(reader, /max-width: 430px/);
   assert.doesNotMatch(read('components/dtr/DtrFullReader.module.css'), /\.readingGuideFab \{\s*display: none;/);
+  assert.match(
+    read('components/dtr/DtrFullReader.module.css'),
+    /\.drawerSummaryPanel > :global\(\[data-testid='m55-premium-narrative-close'\]\)[\s\S]*padding-inline-end: 72px/,
+  );
 });
