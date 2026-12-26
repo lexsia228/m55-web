@@ -66,12 +66,18 @@ describe('resolveDtrCoreCheckoutSnapshotGate', () => {
     assert.deepEqual(result, { action: 'allow', repurchaseLane: true });
   });
 
-  it('read_error → allow with repurchaseLane false (fail-closed)', async () => {
-    const result = await resolveDtrCoreCheckoutSnapshotGate(
+  it('read_error → block_snapshot_read_error (terminal, distinct from absent)', async () => {
+    const readError = await resolveDtrCoreCheckoutSnapshotGate(
       'user-1',
       gateReaders({ kind: 'read_error' }),
     );
-    assert.deepEqual(result, { action: 'allow', repurchaseLane: false });
+    const absent = await resolveDtrCoreCheckoutSnapshotGate(
+      'user-1',
+      gateReaders({ kind: 'absent' }),
+    );
+    assert.deepEqual(readError, { action: 'block_snapshot_read_error' });
+    assert.deepEqual(absent, { action: 'allow', repurchaseLane: false });
+    assert.notDeepEqual(readError, absent);
   });
 
   it('no snapshot rows → allow with repurchaseLane false', async () => {
@@ -83,12 +89,32 @@ describe('resolveDtrCoreCheckoutSnapshotGate', () => {
   });
 });
 
+describe('checkout route snapshot read_error terminal guard', () => {
+  it('handles block_snapshot_read_error before ownership and Stripe price resolution', () => {
+    const src = readFileSync(CHECKOUT_ROUTE, 'utf8');
+    const readErrorGuard = src.indexOf("snapGate.action === 'block_snapshot_read_error'");
+    const ownership = src.indexOf('await resolveEntryReportOwnership(userId)');
+    const staleEscape = src.indexOf('allowNewCheckoutForStaleProfile = isStaleSessionEscapeAllowed()');
+    const stripePrice = src.indexOf('const resolvedPrice = resolveOneTimeStripePriceId(productId)');
+    assert.ok(readErrorGuard > 0, 'read_error guard present');
+    assert.ok(ownership > 0, 'ownership resolution present');
+    assert.ok(staleEscape > 0, 'stale-session escape present');
+    assert.ok(stripePrice > 0, 'Stripe price resolution present');
+    assert.ok(readErrorGuard < ownership, 'before ownership');
+    assert.ok(readErrorGuard < staleEscape, 'before stale-session escape');
+    assert.ok(readErrorGuard < stripePrice, 'before Stripe session path');
+    const afterGuard = src.slice(readErrorGuard, readErrorGuard + 600);
+    assert.ok(afterGuard.includes('publicCheckoutError(503)'));
+  });
+});
+
 describe('checkout route repurchase wiring', () => {
   it('uses snapshot gate and skips fulfillment_pending when repurchaseLane', () => {
     const src = readFileSync(CHECKOUT_ROUTE, 'utf8');
     assert.ok(src.includes('resolveDtrCoreCheckoutSnapshotGate'));
     assert.ok(src.includes('repurchaseLane'));
     assert.ok(src.includes('block_already_purchased'));
+    assert.ok(src.includes('block_snapshot_read_error'));
     assert.equal(src.includes('getVisibleDtrReportSnapshot'), false);
     assert.equal(src.includes('getLatestDtrReportSnapshotIncludingHidden'), false);
     assert.ok(src.includes('repurchase_lane_hidden_only') || src.includes('repurchaseLane'));

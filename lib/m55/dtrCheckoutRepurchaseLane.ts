@@ -12,6 +12,7 @@ import {
 
 export type DtrCoreCheckoutSnapshotGateResult =
   | { action: 'block_already_purchased' }
+  | { action: 'block_snapshot_read_error' }
   | { action: 'allow'; repurchaseLane: boolean };
 
 export type DtrCheckoutSnapshotReaders = {
@@ -26,7 +27,7 @@ const defaultReaders: DtrCheckoutSnapshotReaders = {
  * Resolves whether checkout must block on an existing saved report.
  * - Visible snapshot on any saved-report SKU → block (already_purchased).
  * - Confirmed hidden-only → allow checkout (repurchase lane).
- * - Read errors or ambiguous state → allow with repurchaseLane false (fail-closed; owned → fulfillment_pending).
+ * - Snapshot read failure → terminal block (checkout must not create Stripe session).
  * - No snapshot rows → allow; fulfillment_pending rules apply separately when owned without snapshot.
  */
 export async function resolveDtrCoreCheckoutSnapshotGate(
@@ -36,6 +37,9 @@ export async function resolveDtrCoreCheckoutSnapshotGate(
   const state = await readers.resolveCommerceState(userId);
   if (state.kind === 'visible') {
     return { action: 'block_already_purchased' };
+  }
+  if (state.kind === 'read_error') {
+    return { action: 'block_snapshot_read_error' };
   }
   if (state.kind === 'hidden_only') {
     return { action: 'allow', repurchaseLane: true };
