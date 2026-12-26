@@ -3,6 +3,8 @@
  * Deterministic / mock only. No live AI, purchase, or production calls.
  */
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { DTR_CORE_LIGHT_V1 } from '../../oneTimeCheckout';
 import { resetCalendarBundleCacheForTests } from '../calendar/loadCalendarBundle';
@@ -12,7 +14,11 @@ import { resolveDisplayedDtrEnvelope } from '../compositeStem/resolveDisplayedDt
 import type { DtrReportSnapshotReadRow } from '../compositeStem/storedEnvelopeRead';
 import { composePaidIndividualizationFromEngineContext } from '../dtrPaidIndividualizationCompose';
 import { buildPaidDtrChapterMaterialPack } from '../dtrPaidChapterMaterialPack';
-import { buildHybridAiPromptPayload } from '../dtrHybridAiPrompt';
+import {
+  buildHybridAiAnswerMeaningCandidatePayloadV1,
+  buildHybridAiPromptPayload,
+  serializeHybridAnswerMeaningCandidateToMessagesV1,
+} from '../dtrHybridAiPrompt';
 import { serializeHybridPayloadToMessages } from '../dtrOpenAiHybridAiProvider';
 import { createMockHybridAiProvider } from '../dtrHybridAiProvider';
 import { runHybridAiSnapshotGeneration } from '../dtrHybridAiSnapshotGeneration';
@@ -97,7 +103,25 @@ function buildPremium(params: {
   });
   const prompt = buildHybridAiPromptPayload(pack, ind);
   const messages = serializeHybridPayloadToMessages(prompt);
-  return { fields, purchase: purchase.value, report, bodies, prompt, messages, ind, pack };
+  const meaning = buildAnswerDerivedMeaningJaV1(purchase.value.individualization);
+  const candidate = buildHybridAiAnswerMeaningCandidatePayloadV1(pack, ind, meaning);
+  const candidateMessages = serializeHybridAnswerMeaningCandidateToMessagesV1(
+    messages,
+    candidate,
+  );
+  return {
+    fields,
+    purchase: purchase.value,
+    report,
+    bodies,
+    prompt,
+    messages,
+    meaning,
+    candidate,
+    candidateMessages,
+    ind,
+    pack,
+  };
 }
 
 describe('Wave 2 Self free-result answer grounding', () => {
@@ -318,6 +342,129 @@ describe('Wave 2 Hybrid prompt contract', () => {
     assert.doesNotMatch(JSON.stringify(a.prompt), /answerDerived|portraitJa|workJa/);
   });
 
+  it('offline candidate prompt changes with answers while live send fields stay frozen', () => {
+    const a = buildPremium({
+      birthDate: '1990-01-15',
+      freeAnswerSet: freeCore({ 'free.primary_theme': 'free.primary_theme.work' }),
+      paidAnswerSet: paidCore(),
+    });
+    const b = buildPremium({
+      birthDate: '1990-01-15',
+      freeAnswerSet: freeCore({
+        'free.primary_theme': 'free.primary_theme.work',
+        'free.start_style': 'free.start_style.try_first',
+        'free.change_style': 'free.change_style.observe_first',
+      }),
+      paidAnswerSet: paidCore({
+        'paid.work_focus': 'paid.work_focus.boundary',
+        'paid.relation_focus': 'paid.relation_focus.timing',
+        'paid.fatigue_signal': 'paid.fatigue_signal.before_start',
+      }),
+    });
+    const c = buildPremium({
+      birthDate: '1983-02-28',
+      freeAnswerSet: freeCore({
+        'free.primary_theme': 'free.primary_theme.work',
+        'free.start_style': 'free.start_style.try_first',
+        'free.change_style': 'free.change_style.observe_first',
+      }),
+      paidAnswerSet: paidCore({
+        'paid.work_focus': 'paid.work_focus.boundary',
+        'paid.relation_focus': 'paid.relation_focus.timing',
+        'paid.fatigue_signal': 'paid.fatigue_signal.before_start',
+      }),
+    });
+
+    assert.equal(a.messages.userMessage, b.messages.userMessage);
+    assert.notEqual(a.candidateMessages.userMessage, b.candidateMessages.userMessage);
+    assert.notEqual(a.meaning.portraitJa, b.meaning.portraitJa);
+    assert.notEqual(a.meaning.workJa, b.meaning.workJa);
+    assert.notEqual(a.meaning.relationJa, b.meaning.relationJa);
+    assert.notEqual(a.meaning.handlingJa, b.meaning.handlingJa);
+    assert.match(a.candidateMessages.userMessage, /先に全体を整えてから動く/);
+    assert.match(b.candidateMessages.userMessage, /小さく試してから広げる/);
+    assert.match(a.candidateMessages.systemMessage, /本人の回答を出生由来の仮説で上書きしない/);
+    assert.match(a.candidateMessages.userMessage, /出生由来の基調とは分けて読む/);
+
+    assert.equal(b.meaning.workJa, c.meaning.workJa);
+    assert.equal(b.meaning.relationJa, c.meaning.relationJa);
+    assert.equal(b.meaning.handlingJa, c.meaning.handlingJa);
+    assert.notEqual(b.prompt.traitContext.publicTitle, c.prompt.traitContext.publicTitle);
+    assert.notEqual(b.messages.userMessage, c.messages.userMessage);
+    assert.match(b.candidateMessages.userMessage, /小さく試してから広げる/);
+    assert.match(c.candidateMessages.userMessage, /小さく試してから広げる/);
+
+    const liveFromCandidate = serializeHybridPayloadToMessages(a.candidate);
+    assert.equal(liveFromCandidate.userMessage, a.messages.userMessage);
+    assert.doesNotMatch(liveFromCandidate.userMessage, /いまの回答から置く材料|人物像:/);
+  });
+
+  it('candidate messages omit identifiers and do not treat auto-completed theme as a chosen interest', () => {
+    const chosen = buildPremium({
+      birthDate: '1990-01-15',
+      freeAnswerSet: freeCore({ 'free.primary_theme': 'free.primary_theme.work' }),
+      paidAnswerSet: paidCore(),
+      nickname: 'QA-NICK',
+    });
+    const autoTheme = buildPremium({
+      birthDate: '1990-01-15',
+      freeAnswerSet: freeCore(),
+      paidAnswerSet: paidCore(),
+      nickname: 'QA-NICK',
+    });
+    const missingPaid = buildAnswerDerivedMeaningJaV1({
+      ...chosen.purchase.individualization,
+      questionnaire: {
+        ...chosen.purchase.individualization.questionnaire,
+        paidAnswerSet: null,
+      },
+    });
+    const missingCandidate = buildHybridAiAnswerMeaningCandidatePayloadV1(
+      chosen.pack,
+      chosen.ind,
+      missingPaid,
+    );
+    const missingMessages = serializeHybridAnswerMeaningCandidateToMessagesV1(
+      chosen.messages,
+      missingCandidate,
+    );
+
+    for (const text of [
+      chosen.candidateMessages.userMessage,
+      autoTheme.candidateMessages.userMessage,
+      missingMessages.userMessage,
+    ]) {
+      assert.doesNotMatch(text, /1990-01-15|QA-NICK|wave2_fixture_user|paid\.|free\.|report_preview/);
+      assert.doesNotMatch(text, INTERNAL_LEAK);
+    }
+    assert.match(chosen.candidateMessages.userMessage, /仕事・進め方/);
+    assert.doesNotMatch(autoTheme.candidateMessages.userMessage, /仕事・進め方|人との関係/);
+    assert.match(autoTheme.candidateMessages.userMessage, /いま表に出ている動き方から置きます/);
+    assert.match(missingMessages.userMessage, /仕事の進め方を具体的に切る|判断が止まりやすい条件/);
+  });
+
+  it('live fulfillment and provider sources stay disconnected from the candidate path', () => {
+    const snapshotSrc = readFileSync(
+      join(process.cwd(), 'lib/m55/dtrHybridAiSnapshotGeneration.ts'),
+      'utf8',
+    );
+    const hookSrc = readFileSync(
+      join(process.cwd(), 'lib/m55/dtrFulfillmentSnapshotGenerationHook.ts'),
+      'utf8',
+    );
+    const providerSrc = readFileSync(
+      join(process.cwd(), 'lib/m55/dtrOpenAiHybridAiProvider.ts'),
+      'utf8',
+    );
+    for (const src of [snapshotSrc, hookSrc, providerSrc]) {
+      assert.equal(src.includes('buildHybridAiAnswerMeaningCandidatePayloadV1'), false);
+      assert.equal(src.includes('serializeHybridAnswerMeaningCandidateToMessagesV1'), false);
+      assert.equal(src.includes('answerMeaning'), false);
+    }
+    assert.ok(snapshotSrc.includes('buildHybridAiPromptPayload(materialPack, fallbackInd)'));
+    assert.ok(providerSrc.includes('serializeHybridPayloadToMessages(payload)'));
+  });
+
   it('mocked Hybrid success and failure stay fail-closed without a live provider', async () => {
     const built = buildPremium({
       birthDate: '1990-01-15',
@@ -342,6 +489,39 @@ describe('Wave 2 Hybrid prompt contract', () => {
     );
     assert.equal(failed.ok, false);
     assert.equal(failed.mode, 'hybrid_ai_fallback');
+  });
+
+  it('mock Hybrid generation still uses the live payload and keeps stored bodies frozen', async () => {
+    const built = buildPremium({
+      birthDate: '1990-01-15',
+      freeAnswerSet: freeCore({ 'free.primary_theme': 'free.primary_theme.work' }),
+      paidAnswerSet: paidCore(),
+    });
+    let seenPayload: unknown;
+    const recordingProvider = {
+      providerId: 'mock_record_live_payload',
+      async generate(payload: typeof built.prompt) {
+        seenPayload = payload;
+        return createMockHybridAiProvider().generate(payload);
+      },
+    };
+    const ok = await runHybridAiSnapshotGeneration(
+      built.report.engine_context_json,
+      built.ind,
+      recordingProvider,
+    );
+    assert.equal(ok.ok, true);
+    assert.equal(JSON.stringify(seenPayload).includes('portraitJa'), false);
+    assert.equal(JSON.stringify(seenPayload).includes('answerMeaning'), false);
+    if (!ok.ok) return;
+    const hybridBuilt = buildV2FulfillmentSnapshotFromFields(built.fields, {
+      generatedChapterBodies: ok.sections,
+    });
+    const storedS1 = hybridBuilt.envelope_json.payload.fullSections.find(
+      (section) => section.id === 's1_identity',
+    )!.body;
+    assert.equal(typeof storedS1, 'string');
+    assert.ok((storedS1 ?? '').length > 20);
   });
 });
 

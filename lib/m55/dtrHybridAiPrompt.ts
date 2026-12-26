@@ -11,6 +11,8 @@
  * - Fortune-telling hard claims, medical/financial/relationship assertions forbidden.
  * - Each section has a role constraint; the AI must respect it.
  * - This module is pure-function: no network, no AI, no DB.
+ * - Answer-derived meaning is prepared only on the offline candidate path.
+ *   Live fulfillment still uses buildHybridAiPromptPayload and does not send it.
  */
 import type { ChapterMaterialPack } from './dtrPaidChapterMaterialPack';
 import type { PaidDtrIndividualization } from './dtrPaidIndividualization';
@@ -203,4 +205,116 @@ export function buildHybridAiPromptPayload(
       s4Note: fallbackInd.s4StrengthsRhythmNote ?? '',
     },
   };
+}
+
+// ── Offline candidate path (not wired to live fulfillment / provider send) ─────
+
+/**
+ * Candidate prompt version for offline/mock Hybrid answer-meaning evaluation.
+ * Distinct from HYBRID_AI_PROMPT_VERSION so live snapshots keep the current contract.
+ */
+export const HYBRID_AI_ANSWER_MEANING_CANDIDATE_VERSION =
+  'hybrid-prompt-answer-meaning-candidate-v1' as const;
+
+/**
+ * Minimum life-language pack derived from current answers.
+ * Field names stay internal to the candidate payload; they are not live send fields.
+ */
+export type HybridAiAnswerMeaningJaV1 = {
+  portraitJa: string;
+  workJa: string;
+  relationJa: string;
+  handlingJa: string;
+};
+
+export type HybridAiAnswerMeaningCandidatePayloadV1 = HybridAiPromptPayload & {
+  candidatePromptVersion: typeof HYBRID_AI_ANSWER_MEANING_CANDIDATE_VERSION;
+  answerMeaning: HybridAiAnswerMeaningJaV1;
+};
+
+const CANDIDATE_UNSAFE_MEANING =
+  /\d{4}-\d{2}-\d{2}|(?:paid|free)\.[a-z0-9_.]+|user[_-]?id|nickname|checkout|stripe|raw[_-]?(?:draft|snapshot)/i;
+
+function assertCandidateMeaningSafe(answerMeaning: HybridAiAnswerMeaningJaV1): void {
+  const fields: Array<keyof HybridAiAnswerMeaningJaV1> = [
+    'portraitJa',
+    'workJa',
+    'relationJa',
+    'handlingJa',
+  ];
+  for (const field of fields) {
+    const value = answerMeaning[field]?.trim() ?? '';
+    if (!value) {
+      throw new Error(`hybrid_answer_meaning_candidate_empty:${field}`);
+    }
+    if (CANDIDATE_UNSAFE_MEANING.test(value)) {
+      throw new Error(`hybrid_answer_meaning_candidate_unsafe:${field}`);
+    }
+  }
+}
+
+/**
+ * Build an offline Hybrid candidate payload that can receive answer-derived meaning.
+ * Pure function. Not called by snapshot generation, fulfillment hook, or live serializer.
+ */
+export function buildHybridAiAnswerMeaningCandidatePayloadV1(
+  materialPack: ChapterMaterialPack,
+  fallbackInd: PaidDtrIndividualization,
+  answerMeaning: HybridAiAnswerMeaningJaV1,
+): HybridAiAnswerMeaningCandidatePayloadV1 {
+  assertCandidateMeaningSafe(answerMeaning);
+  return {
+    ...buildHybridAiPromptPayload(materialPack, fallbackInd),
+    candidatePromptVersion: HYBRID_AI_ANSWER_MEANING_CANDIDATE_VERSION,
+    answerMeaning: {
+      portraitJa: answerMeaning.portraitJa.trim(),
+      workJa: answerMeaning.workJa.trim(),
+      relationJa: answerMeaning.relationJa.trim(),
+      handlingJa: answerMeaning.handlingJa.trim(),
+    },
+  };
+}
+
+/**
+ * Serialize the offline candidate into system/user messages.
+ * Reuses already-serialized live messages so current send fields stay unchanged,
+ * then appends answer-meaning integration instructions for mock evaluation only.
+ */
+export function serializeHybridAnswerMeaningCandidateToMessagesV1(
+  liveMessages: { systemMessage: string; userMessage: string },
+  candidate: HybridAiAnswerMeaningCandidatePayloadV1,
+): { systemMessage: string; userMessage: string } {
+  assertCandidateMeaningSafe(candidate.answerMeaning);
+  const { answerMeaning } = candidate;
+
+  const systemMessage = [
+    liveMessages.systemMessage,
+    '',
+    '【回答材料の統合 — 候補経路のみ】',
+    '出生由来の基調と、いまの回答から置く材料を分けて読むこと。',
+    '一致と相違を一人の人物像として結ぶこと。',
+    '本人の回答を出生由来の仮説で上書きしないこと。',
+    '回答材料を列挙するだけで終わらず、行動が変わる条件を書くこと。',
+    '仕事、判断、人間関係、負荷、回復を具体的な日常場面で書くこと。',
+    '強みと負担が同じ傾向から生じる場合は、その関係を説明すること。',
+    '根拠のない性格、過去、能力、相手の内心は書かないこと。',
+    '章の役割を守り、同じ助言を言い換えて繰り返さないこと。',
+    '内部の回答ID、CASE名、解析用ラベルは本文に出さないこと。',
+    '購入本文だけで読み解きが完結するよう、各章の結論を欠かさないこと。',
+  ].join('\n');
+
+  const userMessage = [
+    liveMessages.userMessage,
+    '',
+    '【いまの回答から置く材料（生活語。出生由来の基調とは分けて読む）】',
+    `人物像: ${answerMeaning.portraitJa}`,
+    `仕事と判断: ${answerMeaning.workJa}`,
+    `関わりと言葉: ${answerMeaning.relationJa}`,
+    `負荷と戻り方: ${answerMeaning.handlingJa}`,
+    '',
+    '上記の回答材料は本人の現在の出方です。出生由来の基調で上書きしないこと。',
+    '出生由来の基調と回答材料を一つの人物像として結び、4章構成のプレミアムレポート本文をJSON形式で生成すること。',
+  ].join('\n');
+
+  return { systemMessage, userMessage };
 }
