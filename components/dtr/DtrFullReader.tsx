@@ -1517,6 +1517,8 @@ function StructureInteractionMapFigures({ stemIdx }: { stemIdx: number }) {
     return `${x.toFixed(1)},${y.toFixed(1)}`;
   }).join(' ');
 
+  const outerGridPoly = gridLevels[1];
+
   // Axis grouping for summary card
   const readRows: { label: string; accent: keyof typeof STR_MAP_READ_COLORS; axes: StructureAxisJa[] }[] = [
     {
@@ -1575,10 +1577,27 @@ function StructureInteractionMapFigures({ stemIdx }: { stemIdx: number }) {
               className={styles.strMapDataReveal}
             />
 
+            {activeAxis
+              ? STRUCTURE_AXIS_ORDER.map((axis, i) => {
+                  if (axis !== activeAxis) return null;
+                  const [vx, vy] = strPentPoint(i, STR_VIZ_R_MAX);
+                  return (
+                    <circle
+                      key={`vertex-${axis}`}
+                      cx={vx}
+                      cy={vy}
+                      r={4}
+                      className={styles.radarAxisVertexRing}
+                    />
+                  );
+                })
+              : null}
+
           </svg>
           {/* Axis label tap targets — sole visible labels; SVG text removed to eliminate duplication */}
           {STRUCTURE_AXIS_ORDER.map((axis, i) => {
             const [lx, ly] = strPentPoint(i, STR_VIZ_R_LABEL);
+            const [gx, gy] = strPentPoint(i, STR_VIZ_R_MAX);
             const isActive = activeAxis === axis;
             return (
               <button
@@ -1589,7 +1608,18 @@ function StructureInteractionMapFigures({ stemIdx }: { stemIdx: number }) {
                 aria-label={`${STRUCTURE_AXIS_DISPLAY[axis]}について詳しく見る`}
                 onClick={() => setActiveAxis(isActive ? null : axis)}
               >
-                {STRUCTURE_AXIS_DISPLAY[axis]}
+                <span className={styles.radarAxisGlyph} aria-hidden="true">
+                  <svg viewBox="0 0 100 100" focusable="false">
+                    <polygon
+                      points={outerGridPoly}
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth={1.25}
+                    />
+                    <circle cx={gx} cy={gy} r={5} fill="currentColor" />
+                  </svg>
+                </span>
+                <span className={styles.radarAxisBtnLabel}>{STRUCTURE_AXIS_DISPLAY[axis]}</span>
               </button>
             );
           })}

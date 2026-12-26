@@ -62,3 +62,23 @@ test('Wave 2 SELF FAB stays available on summary and yields during narrow chapte
     /\.drawerSummaryPanel > :global\(\[data-testid='m55-premium-narrative-close'\]\)[\s\S]*padding-inline-end: 72px/,
   );
 });
+
+test('Wave 2 final SELF radar keeps narrow-axis glyphs and caption inset', () => {
+  const reader = read('components/dtr/DtrFullReader.tsx');
+  const css = read('components/dtr/DtrFullReader.module.css');
+  assert.match(reader, /className=\{styles\.radarAxisGlyph\}/);
+  assert.match(reader, /className=\{styles\.radarAxisVertexRing\}/);
+  assert.match(reader, /outerGridPoly/);
+  assert.match(css, /\.strMapFig \.strMapLinksCaption[\s\S]*padding-inline-end: 4px/);
+  assert.match(css, /repeat\(auto-fit, minmax\(min\(100%, 7em\), 1fr\)\)/);
+  assert.doesNotMatch(css, /\.strMapLinksCaption,\s*\n\s*\.strMapReadLegend/);
+});
+
+test('Wave 2 final SELF premium takeaway preview keeps inner inset on 4:5 card', () => {
+  const css = read('components/narrative/NarrativeShare.module.css');
+  assert.match(
+    css,
+    /\.premiumClose > \.card\[data-m55-share-subsystem='self'\]\[data-card-variant='premium_takeaway'\]\[data-share-art='false'\]\[data-share-aspect='4:5'\][\s\S]*padding: 16px/,
+  );
+  assert.match(css, /gap: 10px/);
+});

@@ -43,6 +43,28 @@
   border-color: var(--dtr-border-up);
 }
 
+.premiumClose > .card[data-m55-share-subsystem='self'][data-card-variant='premium_takeaway'][data-share-art='false'][data-share-aspect='4:5'] {
+  box-sizing: border-box;
+  padding: 16px;
+  gap: 10px;
+  align-content: center;
+  height: auto;
+  min-block-size: min-content;
+  aspect-ratio: 4 / 5;
+  overflow-wrap: anywhere;
+}
+
+.premiumClose > .card[data-m55-share-subsystem='self'][data-card-variant='premium_takeaway'][data-share-art='false'][data-share-aspect='4:5'] .poster {
+  padding: 0;
+  gap: 10px;
+}
+
+@media (max-width: 379px) {
+  .premiumClose > .card[data-m55-share-subsystem='self'][data-card-variant='premium_takeaway'][data-share-art='false'][data-share-aspect='4:5'] {
+    aspect-ratio: auto;
+  }
+}
+
 .chooserLead {
   margin: 0;
   font-size: 0.95rem;
