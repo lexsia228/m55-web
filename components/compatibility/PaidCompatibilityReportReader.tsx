@@ -208,8 +208,14 @@ export default function PaidCompatibilityReportReader({
         aria-label="二人の関係"
         data-testid="m55-pair-relational-grammar"
       >
-        <div className={styles.relNode} data-node="you">
-          <span className={styles.relNodeLabel}>あなた</span>
+        <div
+          className={styles.relNode}
+          data-node="you"
+          aria-label={displayIdentity.selfLabel === 'あなた' ? 'あなた' : `あなた ${displayIdentity.selfLabel}`}
+        >
+          {displayIdentity.selfLabel === 'あなた' ? null : (
+            <span className={styles.relNodeLabel}>あなた</span>
+          )}
           <strong>{displayIdentity.selfLabel}</strong>
         </div>
         <div className={styles.relBridge} aria-hidden>
@@ -217,8 +223,14 @@ export default function PaidCompatibilityReportReader({
           <span className={styles.relBridgeWord}>間</span>
           <span className={styles.relBridgeLine} />
         </div>
-        <div className={styles.relNode} data-node="partner">
-          <span className={styles.relNodeLabel}>相手</span>
+        <div
+          className={styles.relNode}
+          data-node="partner"
+          aria-label={displayIdentity.partnerLabel === '相手' ? '相手' : `相手 ${displayIdentity.partnerLabel}`}
+        >
+          {displayIdentity.partnerLabel === '相手' ? null : (
+            <span className={styles.relNodeLabel}>相手</span>
+          )}
           <strong>{displayIdentity.partnerLabel}</strong>
         </div>
       </div>
@@ -370,7 +382,12 @@ export default function PaidCompatibilityReportReader({
         </div>
       </section>
 
-      <nav className={styles.chapterIndex} id="paid-compatibility-chapter-index" aria-label="6章の一覧">
+      <nav
+        className={styles.chapterIndex}
+        id="paid-compatibility-chapter-index"
+        aria-label="6章の一覧"
+        data-m55-float-suppress="true"
+      >
         <div className={styles.indexHeading}>
           <p className={styles.eyebrow}>章一覧</p>
           <h2>気になる場面から開く</h2>
@@ -420,7 +437,11 @@ export default function PaidCompatibilityReportReader({
               </button>
 
               {isOpen ? (
-                <div className={styles.chapterBody} id={`${chapterAnchor(chapter)}-body`}>
+                <div
+                  className={styles.chapterBody}
+                  id={`${chapterAnchor(chapter)}-body`}
+                  data-m55-float-suppress="true"
+                >
                   <section className={`${styles.sceneBlock} ${styles.roleThesis}`} data-visual-role="thesis">
                     <p className={styles.blockLabel}>場面</p>
                     <p>{chapter.scene}</p>

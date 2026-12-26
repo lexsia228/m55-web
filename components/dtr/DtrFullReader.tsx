@@ -575,9 +575,8 @@ function ReportPartMotif({ partId }: { partId: '1' | '2' | '3' | '4' }) {
   if (partId === '3') {
     return (
       <svg {...base} className={`${styles.reportPartMotif} ${styles.reportPartMotifAmber}`}>
-        <path d="M20 6 L33 30 H7 Z" fill="none" stroke="currentColor" strokeWidth="0.9" strokeLinejoin="round" opacity="0.55" />
-        <line x1="20" y1="14" x2="20" y2="22" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-        <circle cx="20" cy="26" r="1.8" fill="currentColor" />
+        <path d="M4 9 C 16 9, 16 15, 20 15 C 24 15, 24 9, 36 10" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" opacity="0.7" />
+        <path d="M4 27 C 16 27, 16 21, 20 21 C 24 21, 24 27, 36 26" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" opacity="0.55" />
       </svg>
     );
   }
@@ -1462,8 +1461,8 @@ function strPentPoint(i: number, radius: number): [number, number] {
 // Colour for each readability accent level (used as inline style to avoid dynamic CSS module keys)
 const STR_MAP_READ_COLORS = {
   front:  'rgba(155,135,225,0.95)',
-  bridge: 'rgba(140,120,200,0.75)',
-  quiet:  'rgba(160,148,200,0.55)',
+  bridge: '#c6b8ea',
+  quiet:  '#bcb0d7',
 } as const;
 
 // Display names for radar axis labels — plain language, used in buttons and tips
@@ -1534,6 +1533,7 @@ function StructureInteractionMapFigures({ stemIdx }: { stemIdx: number }) {
         </p>
 
         <div className={styles.strMapFig}>
+          <div className={styles.strMapPlot}>
           <svg
             className={styles.strMapSvg}
             viewBox="0 0 100 100"
@@ -1579,6 +1579,7 @@ function StructureInteractionMapFigures({ stemIdx }: { stemIdx: number }) {
               </button>
             );
           })}
+          </div>
           {activeAxis && (
             <div className={styles.radarAxisTip} role="status">
               <span className={styles.radarAxisTipName}>{STRUCTURE_AXIS_DISPLAY[activeAxis as StructureAxisJa]}</span>

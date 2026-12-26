@@ -35,10 +35,10 @@
   display: grid;
   gap: 4px;
   min-width: 0;
-  padding: 10px 12px;
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(185, 165, 238, 0.18);
+  padding: 8px 4px 8px 12px;
+  border-radius: 0;
+  background: transparent;
+  border: 0;
 }
 
 .relNode[data-node='you'] {
@@ -846,4 +846,118 @@
 .quietLink {
   color: var(--plum);
   text-underline-offset: 3px;
+}
+
+/* Wave 2 — identity, perspectives, chapter index, long-form measure, FAB clearance */
+.relNodeLabel {
+  font-size: 12px;
+}
+
+.relNode strong {
+  font-size: 1.02rem;
+}
+
+.perspectiveGrid section[data-pair-side='you'] {
+  border: 1px solid var(--line);
+  border-left: 2px solid rgba(210, 192, 252, 0.75);
+  padding: 18px 18px 18px 16px;
+}
+
+.perspectiveGrid section[data-pair-side='partner'] {
+  border: 1px solid var(--line);
+  border-left: 2px dashed rgba(185, 165, 230, 0.7);
+  padding: 18px 18px 18px 16px;
+}
+
+.chapterIndex button {
+  min-height: 76px;
+  height: 100%;
+}
+
+.chapterIndex strong {
+  font-size: 15px;
+  line-height: 1.5;
+  text-wrap: pretty;
+  line-break: strict;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+
+.chapterIndex small {
+  font-size: 13px;
+  line-height: 1.65;
+  text-wrap: pretty;
+  line-break: strict;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+
+.loopBlock,
+.resetBlock,
+.phraseBlock,
+.experimentBlock,
+.reflectionBlock {
+  width: 100%;
+  max-inline-size: 42rem;
+  margin-inline: auto;
+  box-sizing: border-box;
+}
+
+.loopBlock,
+.resetBlock {
+  border-color: transparent;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+}
+
+.reader {
+  padding-bottom: calc(112px + env(safe-area-inset-bottom, 0px));
+}
+
+@media (max-width: 700px) {
+  .perspectiveGrid section[data-pair-side='you'],
+  .perspectiveGrid section[data-pair-side='partner'] {
+    padding: 14px 12px;
+  }
+
+  .reader [data-pair-side='partner'] {
+    padding-right: 12px;
+  }
+}
+
+@media (max-width: 379px) {
+  .chapterIndex {
+    padding: 14px;
+  }
+
+  .chapterIndex ol {
+    gap: 8px;
+  }
+
+  .chapterIndex button {
+    grid-template-columns: 22px minmax(0, 1fr);
+    gap: 8px;
+    padding: 12px;
+  }
+
+  .chapterBody {
+    padding-inline: 12px;
+  }
+
+  .loopBlock,
+  .resetBlock,
+  .phraseBlock,
+  .experimentBlock,
+  .reflectionBlock {
+    padding: 14px 12px;
+  }
+
+  .loopBlock li {
+    padding: 10px 0 10px 22px;
+  }
+
+  .loopBlock li::before {
+    left: 2px;
+  }
 }

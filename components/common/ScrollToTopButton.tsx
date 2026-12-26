@@ -5,6 +5,7 @@ import styles from './ScrollToTopButton.module.css';
 
 const SHOW_THRESHOLD = 600; // px from top
 const PAID_BRIDGE_PRIMARY_SELECTOR = '[data-testid="m55-paid-bridge-primary"]';
+const FLOAT_SUPPRESS_SELECTOR = '[data-m55-float-suppress="true"]';
 /** Match CorePremiumStickyCta — suppress rail before CTA enters reading area. */
 const PAID_BRIDGE_PRIMARY_IO: IntersectionObserverInit = {
   root: null,
@@ -61,40 +62,55 @@ export function ScrollToTopButton() {
   useEffect(() => {
     let mounted = true;
     let observer: IntersectionObserver | null = null;
-    let observedTarget: Element | null = null;
+    let observedTargets: Element[] = [];
 
     const disconnectObserver = () => {
       observer?.disconnect();
       observer = null;
-      observedTarget = null;
+      observedTargets = [];
     };
 
-    const attachObserver = (target: Element) => {
-      if (observedTarget === target) return;
+    const intersecting = new Set<Element>();
+
+    const attachObserver = (targets: Element[]) => {
+      if (
+        observedTargets.length === targets.length &&
+        observedTargets.every((node, index) => node === targets[index])
+      ) {
+        return;
+      }
       disconnectObserver();
-      observedTarget = target;
+      intersecting.clear();
+      observedTargets = targets;
       observer = new IntersectionObserver(
         (entries) => {
           if (!mounted) return;
           for (const entry of entries) {
-            if (entry.target === target) {
-              setCtaIntersecting(entry.isIntersecting);
-              return;
-            }
+            if (entry.isIntersecting) intersecting.add(entry.target);
+            else intersecting.delete(entry.target);
           }
+          setCtaIntersecting(intersecting.size > 0);
         },
         PAID_BRIDGE_PRIMARY_IO,
       );
-      observer.observe(target);
+      for (const target of targets) observer.observe(target);
     };
 
     const syncTarget = () => {
-      const target = document.querySelector(PAID_BRIDGE_PRIMARY_SELECTOR);
-      if (target instanceof Element) {
-        attachObserver(target);
+      const paidBridge = document.querySelector(PAID_BRIDGE_PRIMARY_SELECTOR);
+      const suppress = Array.from(document.querySelectorAll(FLOAT_SUPPRESS_SELECTOR)).filter(
+        (node): node is Element => node instanceof Element,
+      );
+      const targets = [
+        ...(paidBridge instanceof Element ? [paidBridge] : []),
+        ...suppress,
+      ];
+      if (targets.length > 0) {
+        attachObserver(targets);
         return;
       }
       disconnectObserver();
+      intersecting.clear();
       if (mounted) setCtaIntersecting(false);
     };
 
@@ -104,7 +120,7 @@ export function ScrollToTopButton() {
       subtree: true,
       childList: true,
       attributes: true,
-      attributeFilter: ['data-testid'],
+      attributeFilter: ['data-testid', 'data-m55-float-suppress'],
     });
 
     return () => {

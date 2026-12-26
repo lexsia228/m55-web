@@ -51,11 +51,13 @@
 }
 
 /* PAIR paid report reader: dark host, light share card — stop inheriting reader --ink on card copy. */
-.chooser[data-m55-share-host='compatibility-paid-report'] > .chooserLead {
+.chooser[data-m55-share-host='compatibility-paid-report'] > .chooserLead,
+.chooser[data-m55-share-host='compatibility-paid-report'] .paidSharePublic > .chooserLead {
   color: rgba(228, 222, 242, 0.9);
 }
 
 .chooser[data-m55-share-host='compatibility-paid-report'] > .headline,
+.chooser[data-m55-share-host='compatibility-paid-report'] .paidSharePublic > .headline,
 .chooser[data-m55-share-host='compatibility-paid-report'] .manual > .headline {
   color: rgba(255, 255, 255, 0.94);
 }
@@ -134,6 +136,73 @@
 @media (max-width: 379px) {
   .chooser[data-m55-share-host='compatibility-paid-report'] .actions > button {
     flex-basis: 100%;
+  }
+
+  .chooser[data-m55-share-host='compatibility-paid-report'] .card[data-card-variant='pair_generic'][data-share-aspect='4:5'] {
+    padding-inline: 0.9rem;
+  }
+
+  .chooser[data-m55-share-host='compatibility-paid-report'] .card[data-card-variant='pair_generic'][data-share-aspect='4:5'] .headline {
+    font-size: 1rem;
+  }
+
+  .chooser[data-m55-share-host='compatibility-paid-report'] .card[data-card-variant='pair_generic'][data-share-aspect='4:5'] .pairGenericHeadlineLead,
+  .chooser[data-m55-share-host='compatibility-paid-report'] .card[data-card-variant='pair_generic'][data-share-aspect='4:5'] .pairGenericHeadlineTail {
+    display: block;
+  }
+}
+
+.chooser[data-m55-share-host='compatibility-paid-report'] .paidSharePublic {
+  display: grid;
+  gap: 16px;
+  margin-top: 8px;
+  padding-top: 32px;
+  border-top: 1px solid rgba(185, 165, 238, 0.22);
+  max-width: 800px;
+}
+
+.chooser[data-m55-share-host='compatibility-paid-report'] .card[data-card-variant='pair_generic'][data-share-aspect='4:5'] {
+  display: grid;
+  grid-template-rows: auto 1fr 1fr auto;
+  align-content: stretch;
+  gap: 12px;
+  min-height: 22rem;
+}
+
+.chooser[data-m55-share-host='compatibility-paid-report'] .card[data-card-variant='pair_generic'][data-share-aspect='4:5'] .headline {
+  margin: 0;
+  align-self: end;
+  font-size: clamp(1.05rem, 3.6vw, 1.32rem);
+  line-break: strict;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+
+.chooser[data-m55-share-host='compatibility-paid-report'] .card[data-card-variant='pair_generic'][data-share-aspect='4:5'] .body {
+  margin: 0;
+  align-self: start;
+}
+
+.chooser[data-m55-share-host='compatibility-paid-report'] .card[data-card-variant='pair_generic'][data-share-aspect='4:5'] .pairGenericHeadlineLead,
+.chooser[data-m55-share-host='compatibility-paid-report'] .card[data-card-variant='pair_generic'][data-share-aspect='4:5'] .pairGenericHeadlineTail {
+  display: inline;
+}
+
+.chooser[data-m55-share-host='compatibility-paid-report'] .card[data-card-variant='pair_generic'][data-share-aspect='4:5'] .cta {
+  margin: 0;
+  padding-top: 12px;
+  border-top: 1px solid rgba(44, 38, 56, 0.16);
+}
+
+@media (min-width: 800px) {
+  .chooser[data-m55-share-host='compatibility-paid-report'] .paidSharePublic {
+    grid-template-columns: minmax(0, 22rem) minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .chooser[data-m55-share-host='compatibility-paid-report'] .paidSharePublic > .headline,
+  .chooser[data-m55-share-host='compatibility-paid-report'] .paidSharePublic > .chooserLead {
+    grid-column: 1 / -1;
   }
 }
 
