@@ -5,10 +5,7 @@
  * Targets the user's current visible saved-report snapshot (FULL → LIGHT → legacy STATIC).
  */
 import { getSupabaseAdmin } from '../supabaseAdmin';
-import {
-  getVisibleSavedReportSnapshot,
-  hasHiddenOnlySavedReportSnapshot,
-} from './dtrSavedReportOwnership';
+import { resolveSavedReportSnapshotCommerceStateV1 } from './dtrSavedReportOwnership';
 
 export const DTR_USER_HIDDEN_SOURCE_MY_PANEL = 'my_panel' as const;
 
@@ -54,18 +51,23 @@ export function isAllowedHideUpdatePayload(payload: Record<string, unknown>): bo
 /**
  * Soft-hide the current visible saved-report snapshot for the user.
  * Hidden-only state returns `already_hidden` without a second UPDATE.
+ * Read failures return `hide_failed` (no cross-SKU fallthrough).
  */
 export async function hideVisibleDtrReportSnapshotForUser(
   userId: string,
 ): Promise<HideDtrReportSnapshotResult> {
-  const visible = await getVisibleSavedReportSnapshot(userId);
-  if (!visible) {
-    if (await hasHiddenOnlySavedReportSnapshot(userId)) {
-      return { ok: false, code: 'already_hidden' };
-    }
+  const state = await resolveSavedReportSnapshotCommerceStateV1(userId);
+  if (state.kind === 'read_error') {
+    return { ok: false, code: 'hide_failed' };
+  }
+  if (state.kind === 'hidden_only') {
+    return { ok: false, code: 'already_hidden' };
+  }
+  if (state.kind === 'absent') {
     return { ok: false, code: 'no_visible_snapshot' };
   }
 
+  const visible = state.row;
   const productId = visible.product_id;
   const patch = buildUserHideSnapshotUpdateRow();
   if (!isAllowedHideUpdatePayload(patch)) {

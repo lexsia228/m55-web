@@ -2,12 +2,12 @@
  * DTR core checkout snapshot gate — visible blocks; hidden-only enables repurchase lane.
  * Server-only. No Stripe calls.
  *
- * Uses the same saved-report SKU family resolution as ownership (FULL → LIGHT → legacy STATIC).
+ * Uses strict saved-report SKU family resolution (FULL → LIGHT → legacy STATIC).
  */
-import type { DtrReportSnapshotRow } from './dtrDraftDb';
 import {
-  getVisibleSavedReportSnapshot,
-  hasHiddenOnlySavedReportSnapshot,
+  resolveSavedReportSnapshotCommerceStateV1,
+  type SavedReportSnapshotCommerceReaders,
+  type SavedReportSnapshotCommerceState,
 } from './dtrSavedReportOwnership';
 
 export type DtrCoreCheckoutSnapshotGateResult =
@@ -15,32 +15,30 @@ export type DtrCoreCheckoutSnapshotGateResult =
   | { action: 'allow'; repurchaseLane: boolean };
 
 export type DtrCheckoutSnapshotReaders = {
-  getVisibleSavedReport: (userId: string) => Promise<DtrReportSnapshotRow | null>;
-  hasHiddenOnlySavedReport: (userId: string) => Promise<boolean>;
+  resolveCommerceState: (userId: string) => Promise<SavedReportSnapshotCommerceState>;
 };
 
 const defaultReaders: DtrCheckoutSnapshotReaders = {
-  getVisibleSavedReport: getVisibleSavedReportSnapshot,
-  hasHiddenOnlySavedReport: hasHiddenOnlySavedReportSnapshot,
+  resolveCommerceState: (userId) => resolveSavedReportSnapshotCommerceStateV1(userId),
 };
 
 /**
  * Resolves whether checkout must block on an existing saved report.
  * - Visible snapshot on any saved-report SKU → block (already_purchased).
- * - Hidden-only rows on any saved-report SKU → allow checkout (repurchase lane).
+ * - Confirmed hidden-only → allow checkout (repurchase lane).
+ * - Read errors or ambiguous state → allow with repurchaseLane false (fail-closed; owned → fulfillment_pending).
  * - No snapshot rows → allow; fulfillment_pending rules apply separately when owned without snapshot.
  */
 export async function resolveDtrCoreCheckoutSnapshotGate(
   userId: string,
   readers: DtrCheckoutSnapshotReaders = defaultReaders,
 ): Promise<DtrCoreCheckoutSnapshotGateResult> {
-  const visible = await readers.getVisibleSavedReport(userId);
-  if (visible) {
+  const state = await readers.resolveCommerceState(userId);
+  if (state.kind === 'visible') {
     return { action: 'block_already_purchased' };
   }
-  const hiddenOnly = await readers.hasHiddenOnlySavedReport(userId);
-  return {
-    action: 'allow',
-    repurchaseLane: hiddenOnly,
-  };
+  if (state.kind === 'hidden_only') {
+    return { action: 'allow', repurchaseLane: true };
+  }
+  return { action: 'allow', repurchaseLane: false };
 }

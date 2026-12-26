@@ -9,6 +9,7 @@ import {
 } from '../oneTimeCheckout';
 import { resolveDtrCoreCheckoutSnapshotGate } from './dtrCheckoutRepurchaseLane';
 import type { DtrReportSnapshotRow } from './dtrDraftDb';
+import type { SavedReportSnapshotCommerceState } from './dtrSavedReportOwnership';
 
 const CHECKOUT_ROUTE = join(process.cwd(), 'app/api/purchase/checkout/route.ts');
 
@@ -26,53 +27,59 @@ function mockRow(id: string, productId: string): DtrReportSnapshotRow {
   };
 }
 
+function gateReaders(state: SavedReportSnapshotCommerceState) {
+  return {
+    resolveCommerceState: async () => state,
+  };
+}
+
 describe('resolveDtrCoreCheckoutSnapshotGate', () => {
   it('visible legacy STATIC snapshot → block_already_purchased', async () => {
-    const result = await resolveDtrCoreCheckoutSnapshotGate('user-1', {
-      getVisibleSavedReport: async () => mockRow('vis-1', DTR_CORE_STATIC_V1),
-      hasHiddenOnlySavedReport: async () => false,
-    });
+    const result = await resolveDtrCoreCheckoutSnapshotGate(
+      'user-1',
+      gateReaders({ kind: 'visible', row: mockRow('vis-1', DTR_CORE_STATIC_V1) }),
+    );
     assert.deepEqual(result, { action: 'block_already_purchased' });
   });
 
   it('visible FULL snapshot → block_already_purchased', async () => {
-    const result = await resolveDtrCoreCheckoutSnapshotGate('user-1', {
-      getVisibleSavedReport: async () => mockRow('full-1', DTR_CORE_FULL_V1),
-      hasHiddenOnlySavedReport: async () => false,
-    });
+    const result = await resolveDtrCoreCheckoutSnapshotGate(
+      'user-1',
+      gateReaders({ kind: 'visible', row: mockRow('full-1', DTR_CORE_FULL_V1) }),
+    );
     assert.deepEqual(result, { action: 'block_already_purchased' });
   });
 
   it('visible LIGHT snapshot → block_already_purchased', async () => {
-    const result = await resolveDtrCoreCheckoutSnapshotGate('user-1', {
-      getVisibleSavedReport: async () => mockRow('light-1', DTR_CORE_LIGHT_V1),
-      hasHiddenOnlySavedReport: async () => false,
-    });
+    const result = await resolveDtrCoreCheckoutSnapshotGate(
+      'user-1',
+      gateReaders({ kind: 'visible', row: mockRow('light-1', DTR_CORE_LIGHT_V1) }),
+    );
     assert.deepEqual(result, { action: 'block_already_purchased' });
   });
 
-  it('hidden-only saved-report family → allow with repurchaseLane true', async () => {
-    const result = await resolveDtrCoreCheckoutSnapshotGate('user-1', {
-      getVisibleSavedReport: async () => null,
-      hasHiddenOnlySavedReport: async () => true,
-    });
+  it('confirmed hidden-only → allow with repurchaseLane true', async () => {
+    const result = await resolveDtrCoreCheckoutSnapshotGate(
+      'user-1',
+      gateReaders({ kind: 'hidden_only' }),
+    );
     assert.deepEqual(result, { action: 'allow', repurchaseLane: true });
   });
 
-  it('no snapshot rows → allow with repurchaseLane false', async () => {
-    const result = await resolveDtrCoreCheckoutSnapshotGate('user-1', {
-      getVisibleSavedReport: async () => null,
-      hasHiddenOnlySavedReport: async () => false,
-    });
+  it('read_error → allow with repurchaseLane false (fail-closed)', async () => {
+    const result = await resolveDtrCoreCheckoutSnapshotGate(
+      'user-1',
+      gateReaders({ kind: 'read_error' }),
+    );
     assert.deepEqual(result, { action: 'allow', repurchaseLane: false });
   });
 
-  it('visible snapshot blocks even when hidden-only helper would be true', async () => {
-    const result = await resolveDtrCoreCheckoutSnapshotGate('user-1', {
-      getVisibleSavedReport: async () => mockRow('vis-2', DTR_CORE_FULL_V1),
-      hasHiddenOnlySavedReport: async () => true,
-    });
-    assert.deepEqual(result, { action: 'block_already_purchased' });
+  it('no snapshot rows → allow with repurchaseLane false', async () => {
+    const result = await resolveDtrCoreCheckoutSnapshotGate(
+      'user-1',
+      gateReaders({ kind: 'absent' }),
+    );
+    assert.deepEqual(result, { action: 'allow', repurchaseLane: false });
   });
 });
 
@@ -94,11 +101,10 @@ describe('checkout route repurchase wiring', () => {
   });
 });
 
-describe('dtrCheckoutRepurchaseLane saved-report family wiring', () => {
-  it('delegates to shared saved-report ownership helpers', () => {
+describe('dtrCheckoutRepurchaseLane strict commerce wiring', () => {
+  it('delegates to strict saved-report commerce state resolver', () => {
     const src = readFileSync(join(process.cwd(), 'lib/m55/dtrCheckoutRepurchaseLane.ts'), 'utf8');
-    assert.ok(src.includes('getVisibleSavedReportSnapshot'));
-    assert.ok(src.includes('hasHiddenOnlySavedReportSnapshot'));
-    assert.equal(src.includes('DTR_CORE_STATIC_V1'), false);
+    assert.ok(src.includes('resolveSavedReportSnapshotCommerceStateV1'));
+    assert.equal(src.includes('hasHiddenOnlySavedReportSnapshot'), false);
   });
 });

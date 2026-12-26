@@ -55,8 +55,7 @@ describe('hideDtrReportSnapshot lib guards', () => {
   it('UPDATE targets visible row with user_hidden_at IS NULL guard', () => {
     const src = readFileSync(HIDE_LIB, 'utf8');
     assert.ok(src.includes(".is('user_hidden_at', null)"));
-    assert.ok(src.includes('getVisibleSavedReportSnapshot'));
-    assert.ok(src.includes('hasHiddenOnlySavedReportSnapshot'));
+    assert.ok(src.includes('resolveSavedReportSnapshotCommerceStateV1'));
   });
 
   it('uses saved-report family resolution (not legacy STATIC default only)', () => {
