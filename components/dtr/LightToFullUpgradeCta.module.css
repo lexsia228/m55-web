@@ -2,14 +2,14 @@
   margin-top: 12px;
   padding: 14px;
   border-radius: 14px;
-  border: 1px solid rgba(107, 95, 168, 0.14);
+  border: 1px solid rgba(90, 72, 40, 0.22);
   background: rgba(255, 255, 255, 0.62);
 }
 
 .subtle {
   margin-top: 20px;
   padding: 14px 0 0;
-  border-top: 1px solid rgba(107, 95, 168, 0.1);
+  border-top: 1px solid rgba(90, 72, 40, 0.22);
 }
 
 .btn {
@@ -19,9 +19,9 @@
   width: 100%;
   padding: 12px 16px;
   border-radius: 12px;
-  border: 1px solid rgba(107, 95, 168, 0.22);
-  background: rgba(124, 111, 214, 0.1);
-  color: #4a3f72;
+  border: 1px solid #0f3448;
+  background: #0f3448;
+  color: #f2eadc;
   font-size: 14px;
   font-weight: 700;
   cursor: pointer;
@@ -33,9 +33,9 @@
   justify-content: center;
   padding: 10px 14px;
   border-radius: 10px;
-  border: 1px solid rgba(107, 95, 168, 0.18);
+  border: 1px solid rgba(90, 72, 40, 0.22);
   background: rgba(255, 255, 255, 0.72);
-  color: #5a4ea0;
+  color: #6f521f;
   font-size: 13px;
   font-weight: 700;
   cursor: pointer;
@@ -51,5 +51,5 @@
   margin: 8px 0 0;
   font-size: 12.5px;
   line-height: 1.65;
-  color: rgba(60, 50, 86, 0.72);
+  color: #17252f;
 }

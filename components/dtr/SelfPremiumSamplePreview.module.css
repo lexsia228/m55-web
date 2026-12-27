@@ -4,9 +4,9 @@
   --sample-ivory-muted: rgba(241, 232, 214, 0.88);
   --sample-sheet: rgba(13, 11, 21, 0.72);
   --sample-sheet-border: rgba(241, 232, 214, 0.16);
-  --sample-copper: #c46e5a;
-  --sample-copper-rule: rgba(196, 110, 90, 0.72);
-  --sample-copper-soft: rgba(196, 110, 90, 0.14);
+  --sample-copper: #4b3a16;
+  --sample-copper-rule: rgba(111, 82, 31, 0.72);
+  --sample-copper-soft: rgba(111, 82, 31, 0.14);
   --sample-serif: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif;
   --sample-sans: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
   margin: 0.35rem 0 0.15rem;
@@ -27,7 +27,7 @@
   font-size: 0.72rem;
   font-weight: 600;
   letter-spacing: 0.14em;
-  color: var(--sample-copper);
+  color: #f2eadc;
 }
 
 .disclaimer {

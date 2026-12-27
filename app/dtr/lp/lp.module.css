@@ -37,9 +37,9 @@
 .lpSection {
   margin-top: 18px;
   border-radius: 16px;
-  border: 1px solid var(--m55-subsystem-accent-soft, rgba(107, 95, 168, 0.13));
+  border: 1px solid var(--m55-subsystem-accent-soft, rgba(90, 72, 40, 0.22));
   background: rgba(255, 255, 255, 0.78);
-  box-shadow: 0 10px 32px rgba(29, 24, 61, 0.045);
+  box-shadow: 0 10px 32px rgba(4, 18, 33, 0.045);
   padding: 18px 16px;
 }
 
@@ -57,13 +57,13 @@
   font-size: 14px;
   font-weight: 900;
   letter-spacing: 0.02em;
-  color: rgba(60, 50, 86, 0.9);
+  color: #17252f;
 }
 
 .lpBody {
   margin: 12px 0 0;
   font-size: 13px;
-  color: rgba(60, 50, 86, 0.78);
+  color: #17252f;
   line-height: 1.75;
   white-space: pre-line;
 }
@@ -89,7 +89,7 @@
 }
 
 .lpHeroDark {
-  background: linear-gradient(160deg, #161022 0%, #24183a 58%, #1a1430 100%);
+  background: linear-gradient(160deg, #1f5361 0%, #1f5361 58%, #1f5361 100%);
   padding: clamp(24px, 4.5vw, 36px) clamp(20px, 4vw, 32px) clamp(22px, 4vw, 30px);
 }
 
@@ -150,22 +150,22 @@
   gap: 4px;
   padding: 12px 14px;
   border-radius: 14px;
-  border: 1px solid rgba(107, 95, 168, 0.14);
+  border: 1px solid rgba(90, 72, 40, 0.22);
   background: #fff;
-  box-shadow: 0 6px 18px rgba(29, 24, 61, 0.04);
+  box-shadow: 0 6px 18px rgba(4, 18, 33, 0.04);
   min-width: 0;
 }
 
 .lpPriceChipFull {
   composes: lpPriceChip;
-  border-color: rgba(107, 95, 168, 0.3);
-  background: linear-gradient(180deg, #ffffff 0%, #f6f2ff 100%);
+  border-color: rgba(90, 72, 40, 0.3);
+  background: linear-gradient(180deg, #ffffff 0%, #fbf5e9 100%);
 }
 
 .lpPriceChipLabel {
   font-size: 12px;
   font-weight: 600;
-  color: rgba(55, 48, 82, 0.7);
+  color: #17252f;
   line-height: 1.4;
   /* Product name must wrap at the spaces, never inside 「プレミアムレポート」. */
   word-break: keep-all;
@@ -184,7 +184,7 @@
 
 .lpPriceChipMeta {
   font-size: 12px;
-  color: rgba(60, 50, 86, 0.7);
+  color: #17252f;
   line-height: 1.45;
 }
 
@@ -193,7 +193,7 @@
   font-size: 12.5px;
   font-weight: 600;
   letter-spacing: 0.02em;
-  color: rgba(55, 48, 82, 0.72);
+  color: #17252f;
   line-height: 1.5;
 }
 
@@ -206,9 +206,18 @@
 
 .lpChapterItem {
   border-radius: 14px;
-  border: 1px solid rgba(107, 95, 168, 0.12);
+  border: 1px solid rgba(90, 72, 40, 0.22);
   background: rgba(255, 255, 255, 0.62);
   padding: 12px 14px;
+}
+
+.lpChapterArt {
+  display: block;
+  width: 100%;
+  aspect-ratio: 2 / 1;
+  margin-bottom: 14px;
+  object-fit: cover;
+  border-radius: 4px;
 }
 
 .lpChapterTitle {
@@ -220,7 +229,7 @@
 .lpChapterIntro {
   margin: 6px 0 0;
   font-size: 12.9px;
-  color: rgba(60, 50, 86, 0.75);
+  color: #17252f;
   line-height: 1.65;
 }
 
@@ -233,7 +242,7 @@
 
 .lpTierCard {
   border-radius: 16px;
-  border: 1px solid rgba(107, 95, 168, 0.16);
+  border: 1px solid rgba(90, 72, 40, 0.22);
   background: rgba(255, 255, 255, 0.72);
   padding: 16px 14px;
   display: flex;
@@ -243,9 +252,9 @@
 
 .lpTierCardFull {
   composes: lpTierCard;
-  border-color: rgba(107, 95, 168, 0.3);
-  background: linear-gradient(165deg, rgba(255, 255, 255, 0.92) 0%, rgba(247, 243, 255, 0.88) 100%);
-  box-shadow: 0 10px 32px rgba(61, 50, 98, 0.08), 0 0 0 1px rgba(124, 111, 214, 0.12);
+  border-color: rgba(90, 72, 40, 0.3);
+  background: linear-gradient(165deg, rgba(255, 255, 255, 0.92) 0%, rgba(251, 245, 233, 0.88) 100%);
+  box-shadow: 0 10px 32px rgba(4, 18, 33, 0.08), 0 0 0 1px rgba(4, 18, 33, 0.12);
 }
 
 .lpTierRecommendBadge {
@@ -255,8 +264,8 @@
   border-radius: 999px;
   font-size: 0.72rem;
   letter-spacing: 0.04em;
-  background: rgba(52, 44, 78, 0.1);
-  color: rgba(52, 44, 78, 0.88);
+  background: rgba(45, 109, 121, 0.1);
+  color: #17252f;
 }
 
 .lpTierCardLight {
@@ -279,14 +288,14 @@
 
 .lpTierMeta {
   font-size: 12.8px;
-  color: rgba(60, 50, 86, 0.82);
+  color: #17252f;
   line-height: 1.65;
 }
 
 .lpTierBody {
   margin: 0;
   font-size: 12.9px;
-  color: rgba(60, 50, 86, 0.75);
+  color: #17252f;
   line-height: 1.7;
   white-space: pre-line;
 }
@@ -306,7 +315,7 @@
 
 .lpFaqItem {
   border-radius: 14px;
-  border: 1px solid rgba(107, 95, 168, 0.12);
+  border: 1px solid rgba(90, 72, 40, 0.22);
   background: rgba(255, 255, 255, 0.62);
   padding: 12px 14px;
 }
@@ -320,7 +329,7 @@
 .lpFaqAnswer {
   margin: 8px 0 0;
   font-size: 12.9px;
-  color: rgba(60, 50, 86, 0.75);
+  color: #17252f;
   line-height: 1.7;
   white-space: pre-line;
 }
@@ -333,11 +342,11 @@
   margin-top: 14px;
   padding: 12px 14px;
   border-radius: 14px;
-  border: 1px solid rgba(80, 65, 120, 0.16);
+  border: 1px solid rgba(90, 72, 40, 0.22);
   background: rgba(255, 255, 255, 0.62);
   font-size: 12.7px;
   line-height: 1.75;
-  color: rgba(60, 50, 86, 0.78);
+  color: #17252f;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -355,7 +364,7 @@
 
 .lpOwnedLead {
   font-size: 13px;
-  color: rgba(107, 95, 168, 0.85);
+  color: #6f521f;
   margin: 0;
   line-height: 1.55;
 }
@@ -363,9 +372,9 @@
 .lpExpiredNotice {
   margin: 0 0 20px;
   font-size: 13px;
-  color: #5a4ea0;
+  color: #6f521f;
   padding: 10px 14px;
-  background: rgba(124, 111, 214, 0.06);
+  background: rgba(45, 109, 121, 0.051);
   border-radius: 8px;
   line-height: 1.65;
 }
@@ -391,15 +400,15 @@
   min-width: 0;
   padding: 16px 14px;
   border-radius: 16px;
-  border: 1px solid rgba(107, 95, 168, 0.2);
+  border: 1px solid rgba(90, 72, 40, 0.22);
   background: #fff;
-  box-shadow: 0 8px 24px rgba(29, 24, 61, 0.045);
+  box-shadow: 0 8px 24px rgba(4, 18, 33, 0.045);
 }
 
 .lpProductFamilyMeta {
   margin: 0;
   font-size: 13px;
-  color: rgba(60, 50, 86, 0.78);
+  color: #17252f;
   line-height: 1.65;
 }
 
@@ -424,7 +433,7 @@
 .lpProductValueSentence {
   margin: 0;
   font-size: 13px;
-  color: rgba(60, 50, 86, 0.78);
+  color: #17252f;
   line-height: 1.65;
 }
 
@@ -432,8 +441,8 @@
   margin: 4px 0 2px;
   padding: 12px;
   border-radius: 12px;
-  border: 1px solid rgba(107, 95, 168, 0.16);
-  background: rgba(248, 244, 255, 0.72);
+  border: 1px solid rgba(90, 72, 40, 0.22);
+  background: rgba(251, 245, 233, 0.72);
 }
 
 .lpProductDepthHeading {
@@ -441,7 +450,7 @@
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.08em;
-  color: rgba(78, 68, 128, 0.88);
+  color: #1f5361;
 }
 
 .lpProductDepthList {
@@ -462,7 +471,7 @@
   padding: 8px 10px;
   border-radius: 10px;
   background: rgba(255, 255, 255, 0.82);
-  border: 1px solid rgba(107, 95, 168, 0.12);
+  border: 1px solid rgba(90, 72, 40, 0.22);
 }
 
 .lpProductDepthArt {
@@ -476,7 +485,7 @@
   font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.06em;
-  color: rgba(107, 95, 168, 0.78);
+  color: #6f521f;
 }
 
 .lpProductDepthCopy {
@@ -494,7 +503,7 @@
 .lpProductDepthCopy small {
   font-size: 11px;
   line-height: 1.4;
-  color: rgba(60, 50, 86, 0.68);
+  color: #17252f;
 }
 
 @media (max-width: 420px) {
@@ -506,7 +515,7 @@
 .lpProductPurchaseNote {
   margin: 0;
   font-size: 11.5px;
-  color: rgba(60, 50, 86, 0.68);
+  color: #17252f;
   line-height: 1.55;
 }
 
@@ -519,17 +528,17 @@
   min-height: 48px !important;
   gap: 12px !important;
   border-radius: 14px !important;
-  background-color: #2f2750 !important;
+  background-color: #071d2f !important;
   background-image: none !important;
   padding: 14px 20px !important;
-  color: #fffaf1 !important;
+  color: #f2eadc !important;
   font-weight: 700 !important;
   font-size: clamp(14.5px, 2.8vw, 16px) !important;
   letter-spacing: 0.02em !important;
   text-decoration: none !important;
   box-sizing: border-box !important;
-  box-shadow: 0 8px 22px rgba(47, 39, 80, 0.22) !important;
-  border: 1px solid rgba(47, 39, 80, 0.88) !important;
+  box-shadow: 0 8px 22px rgba(4, 18, 33, 0.14) !important;
+  border: 1px solid #1f5361 !important;
   cursor: pointer !important;
   transition: opacity 0.15s ease, box-shadow 0.15s ease !important;
   font-family: inherit !important;
@@ -538,15 +547,15 @@
 
 .lpRoot :global(.m55-lp-cta-btn--secondary) {
   background: rgba(255, 255, 255, 0.92) !important;
-  color: #534a72 !important;
+  color: #4b5557 !important;
   box-shadow: none !important;
-  border: 1.5px solid rgba(107, 95, 168, 0.28) !important;
+  border: 1.5px solid rgba(90, 72, 40, 0.28) !important;
   font-weight: 600 !important;
 }
 
 .lpRoot :global(.m55-lp-cta-btn--muted-primary) {
-  background: linear-gradient(135deg, #4a4068 0%, #5f567e 100%) !important;
-  box-shadow: 0 5px 18px rgba(61, 50, 98, 0.22) !important;
+  background: linear-gradient(135deg, #1f5361 0%, #1f5361 100%) !important;
+  box-shadow: 0 5px 18px rgba(4, 18, 33, 0.14) !important;
 }
 
 .lpRoot :global(.m55-lp-cta-btn:hover:not(:disabled)) {
@@ -555,7 +564,7 @@
 
 .lpRoot :global(.m55-lp-cta-btn:focus),
 .lpRoot :global(.m55-lp-cta-btn:focus-visible) {
-  outline: 2px solid rgba(104, 84, 182, 0.9) !important;
+  outline: 2px solid #6f521f !important;
   outline-offset: 2px !important;
 }
 
@@ -871,7 +880,7 @@
   gap: 28px clamp(36px, 6vw, 88px);
   align-items: center;
   background:
-    radial-gradient(46% 74% at 24% 44%, #2a6b79 0, #124052 34%, #082438 66%, #041221 100%);
+    radial-gradient(46% 74% at 24% 44%, #0f3448 0, #071d2f 34%, #071d2f 66%, #071d2f 100%);
   color: #f2eadc;
   border-radius: 0;
   padding: clamp(48px, 8vw, 96px) clamp(20px, 6vw, 72px) clamp(40px, 7vw, 80px);
@@ -982,7 +991,7 @@
   background-color: #f1e9db !important;
   color: #17252f !important;
   border-color: rgba(205, 176, 126, 0.55) !important;
-  box-shadow: 0 10px 24px rgba(4, 18, 33, 0.28) !important;
+  box-shadow: 0 10px 24px rgba(4, 18, 33, 0.14) !important;
   border-radius: 4px !important;
 }
 
@@ -1010,7 +1019,7 @@
   font-weight: 500;
   line-height: 1.28;
   letter-spacing: 0.04em;
-  text-shadow: 0 1px 18px rgba(4, 18, 33, 0.72);
+  text-shadow: 0 1px 18px rgba(4, 18, 33, 0.14);
   transform: rotateY(-19deg) rotateX(3deg);
   transform-origin: left center;
   pointer-events: none;
@@ -1076,15 +1085,34 @@
   .lpHeroDark {
     border-radius: 0;
     margin-top: 0;
-    padding-left: 0;
-    padding-right: 0;
   }
 
   .lpHeroSection {
     padding: 0;
   }
 
+  .lpHeroDark {
+    padding: 26px 20px 28px;
+  }
+
   .lpHeroDark .lpPriceChips {
     grid-template-columns: 1fr 1fr;
+  }
+}
+
+/* Alternating band feel: drop boxed white cards on editorial sections. */
+.lpSectionPreTier,
+.lpSection:not(:has([data-m55-paid-phase])) {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+  padding-left: clamp(16px, 4vw, 28px);
+  padding-right: clamp(16px, 4vw, 28px);
+}
+
+@media (max-width: 639px) {
+  .lpSection:has([data-m55-paid-phase='need-free']) {
+    padding: 16px clamp(16px, 4vw, 24px);
   }
 }

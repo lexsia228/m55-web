@@ -1,17 +1,17 @@
 .signature {
   margin: 22px 0 4px;
   padding: clamp(18px, 3.6vw, 28px);
-  border: 1px solid rgba(75, 59, 96, 0.18);
+  border: 1px solid rgba(90, 72, 40, 0.22);
   border-radius: 20px;
   background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.92), rgba(248, 244, 250, 0.88));
+    linear-gradient(180deg, rgba(255, 255, 255, 0.92), rgba(251, 245, 233, 0.88));
   box-sizing: border-box;
   overflow-x: clip;
 }
 
 .eyebrow {
   margin: 0 0 8px;
-  color: #786a83;
+  color: #4b5557;
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.14em;
@@ -24,7 +24,7 @@
   font-size: clamp(18px, 3.2vw, 24px);
   font-weight: 500;
   line-height: 1.45;
-  color: #292535;
+  color: #17252f;
 }
 
 .field {
@@ -46,7 +46,7 @@
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.08em;
-  color: #453f4d;
+  color: #17252f;
 }
 
 .originYou {
@@ -61,7 +61,7 @@
   width: 10px;
   height: 10px;
   border-radius: 999px;
-  border: 1.5px solid rgba(75, 59, 96, 0.55);
+  border: 1.5px solid rgba(90, 72, 40, 0.4);
   background: rgba(255, 255, 255, 0.9);
 }
 
@@ -80,17 +80,17 @@
 }
 
 .railYou {
-  stroke: rgba(75, 59, 96, 0.55);
+  stroke: rgba(31, 83, 97, 0.55);
 }
 
 .railPartner {
-  stroke: rgba(75, 59, 96, 0.38);
+  stroke: rgba(31, 83, 97, 0.55);
   stroke-dasharray: 4 5;
 }
 
 .sharedNode {
-  fill: #f7f3f8;
-  stroke: rgba(75, 59, 96, 0.7);
+  fill: #6f521f;
+  stroke: rgba(31, 83, 97, 0.7);
   stroke-width: 1.6;
 }
 
@@ -101,7 +101,7 @@
   font-size: 13px;
   font-weight: 700;
   letter-spacing: 0.16em;
-  color: #4b3b60;
+  color: #17252f;
 }
 
 .chips {
@@ -115,7 +115,7 @@
 .chips li {
   min-width: 0;
   padding: 12px 14px;
-  border: 1px solid rgba(75, 59, 96, 0.12);
+  border: 1px solid rgba(90, 72, 40, 0.22);
   border-radius: 14px;
   background: rgba(255, 255, 255, 0.72);
 }
@@ -133,7 +133,7 @@
   margin: 0;
   font-size: 14px;
   line-height: 1.65;
-  color: #292535;
+  color: #17252f;
 }
 
 @media (min-width: 720px) {
@@ -166,42 +166,42 @@
 
 .signatureNight {
   background:
-    radial-gradient(ellipse 88% 68% at 8% -6%, rgba(155, 135, 225, 0.14), transparent 56%),
-    linear-gradient(168deg, rgba(34, 28, 52, 0.96), rgba(24, 20, 38, 0.92));
-  border: 1px solid rgba(185, 165, 238, 0.28);
-  color: rgba(255, 255, 255, 0.91);
+    radial-gradient(ellipse 88% 68% at 8% -6%, rgba(163, 203, 197, 0.14), transparent 56%),
+    linear-gradient(168deg, rgba(7, 29, 47, 0.96), rgba(7, 29, 47, 0.94));
+  border: 1px solid rgba(90, 72, 40, 0.28);
+  color: #f2eadc;
 }
 
 .signatureNight .eyebrow,
 .signatureNight .chips span {
-  color: rgba(185, 165, 230, 0.78);
+  color: #cdb07e;
 }
 
 .signatureNight .title,
 .signatureNight .chips p,
 .signatureNight .origin,
 .signatureNight .between {
-  color: rgba(255, 255, 255, 0.92);
+  color: #f2eadc;
 }
 
 .signatureNight .chips li {
   background: rgba(255, 255, 255, 0.04);
-  border-color: rgba(185, 165, 238, 0.18);
+  border-color: rgba(163, 203, 197, 0.28);
 }
 
 .signatureNight .originMark,
 .signatureNight .sharedNode {
-  background: #1a1628;
-  border-color: rgba(210, 192, 252, 0.7);
-  fill: #1a1628;
-  stroke: rgba(210, 192, 252, 0.7);
+  background: #a3cbc5;
+  border-color: #cdb07e;
+  fill: #cdb07e;
+  stroke: #a3cbc5;
 }
 
 .signatureNight .railYou {
-  stroke: rgba(210, 192, 252, 0.7);
+  stroke: #a3cbc5;
 }
 
 .signatureNight .railPartner {
-  stroke: rgba(185, 165, 230, 0.45);
+  stroke: #cdb07e;
 }
 

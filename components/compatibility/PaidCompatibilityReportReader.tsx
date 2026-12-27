@@ -204,14 +204,17 @@ export default function PaidCompatibilityReportReader({
   return (
     <article className={styles.reader} aria-labelledby="paid-report-title" data-m55-pair-premium-tone="night" data-m55-visual-subsystem="pair">
       <div className={styles.pairCover}>
-        <img src="/m55-art/pair-cover.webp" alt="" />
+        <picture>
+          <source media="(max-width: 820px)" srcSet="/m55-art/pair-cover-m.webp" />
+          <img src="/m55-art/pair-cover.webp" alt="" />
+        </picture>
         <p className={styles.pairCoverName} data-side="you">
           {displayIdentity.selfLabel}
         </p>
         <p className={styles.pairCoverName} data-side="partner">
           {displayIdentity.partnerLabel}
         </p>
-        <div className={styles.pairCoverCopy}>
+        <div className={styles.pairCoverCopy} aria-hidden="true">
           <p className={styles.pairCoverKicker}>二人の関係を読み解く</p>
           <p className={styles.pairCoverTitle}>{displaySnapshot.reportTitle}</p>
           <p className={styles.pairCoverIdentity}>
@@ -253,14 +256,11 @@ export default function PaidCompatibilityReportReader({
         </div>
       </div>
       <header className={styles.reportHeader}>
-        <p className={styles.eyebrow}>二人の関係を読み解く</p>
-        {owned ? (
-          <p className={styles.ownedChip}>保存済みの二人の相性レポート</p>
-        ) : (
-          <p className={styles.ownedChip}>読み返せる二人の相性レポート</p>
-        )}
-        <h1 id="paid-report-title">{displaySnapshot.reportTitle}</h1>
-        <p className={styles.pairIdentity}>
+        <p className={styles.ownedChip}>{owned ? '保存済みの二人の相性レポート' : '読み返せる二人の相性レポート'}</p>
+        <h1 id="paid-report-title" className={styles.coverRepeated}>
+          {displaySnapshot.reportTitle}
+        </h1>
+        <p className={`${styles.pairIdentity} ${styles.coverRepeated}`}>
           {displayIdentity.selfLabel} × {displayIdentity.partnerLabel}
           <span>{displayIdentity.relationLabel}</span>
         </p>
@@ -385,6 +385,13 @@ export default function PaidCompatibilityReportReader({
                   type="button"
                   onClick={() => openChapter(chapter, { moveFocusToChapter: true })}
                 >
+                  <img
+                    className={styles.highlightedArt}
+                    src={`/m55-art/pair-ch${chapter.number}.webp`}
+                    alt=""
+                    loading="lazy"
+                    decoding="async"
+                  />
                   <span>第{chapter.number}章</span>
                   <strong>{chapter.title}</strong>
                   {preview ? (
@@ -417,6 +424,13 @@ export default function PaidCompatibilityReportReader({
                 type="button"
                 onClick={() => openChapter(chapter, { moveFocusToChapter: true })}
               >
+                <img
+                  className={styles.chapterIndexArt}
+                  src={`/m55-art/pair-ch${chapter.number}.webp`}
+                  alt=""
+                  loading="lazy"
+                  decoding="async"
+                />
                 <span className={styles.chapterNumber}>
                   {String(chapter.number).padStart(2, '0')}
                 </span>
@@ -449,6 +463,13 @@ export default function PaidCompatibilityReportReader({
                 aria-controls={`${chapterAnchor(chapter)}-body`}
                 onClick={() => toggleChapter(chapter)}
               >
+                <img
+                  className={styles.chapterPlateArt}
+                  src={`/m55-art/pair-ch${chapter.number}.webp`}
+                  alt=""
+                  loading="lazy"
+                  decoding="async"
+                />
                 <span>第{chapter.number}章</span>
                 <strong id={`${chapterAnchor(chapter)}-title`}>{chapter.title}</strong>
                 <small>{isOpen ? '章を閉じる' : '章を開く'}</small>

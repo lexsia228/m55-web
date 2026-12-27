@@ -726,6 +726,12 @@ function ReportPartBand({ partId }: { partId: PaidDtrReportPartId }) {
       className={bandClass}
       aria-label={a11yLabel}
     >
+      <img
+        className={styles.reportPartBandArt}
+        src={`/m55-art/self-${partId}.webp`}
+        alt=""
+        decoding="async"
+      />
       <div className={styles.reportPartBandHeader}>
         <ReportPartMotif partId={partId} />
         <div className={styles.reportPartBandMeta}>
@@ -816,6 +822,13 @@ function PersonalReadingDepthMap({
                 aria-expanded={isActive}
                 aria-controls={`drawer-hub-body-${panel}`}
               >
+                <img
+                  className={styles.personalReadingDepthArt}
+                  src={`/m55-art/self-${partId}.webp`}
+                  alt=""
+                  loading="lazy"
+                  decoding="async"
+                />
                 <span className={styles.personalReadingDepthRoman} aria-hidden>
                   {roman[partId]}
                 </span>
@@ -1477,9 +1490,9 @@ function strPentPoint(i: number, radius: number): [number, number] {
 
 // Colour for each readability accent level (used as inline style to avoid dynamic CSS module keys)
 const STR_MAP_READ_COLORS = {
-  front:  'rgba(155,135,225,0.95)',
-  bridge: '#c6b8ea',
-  quiet:  '#bcb0d7',
+  front:  '#1f5361',
+  bridge: '#6f521f',
+  quiet:  '#4b5557',
 } as const;
 
 // Display names for radar axis labels — plain language, used in buttons and tips
@@ -1565,7 +1578,7 @@ function StructureInteractionMapFigures({ stemIdx }: { stemIdx: number }) {
                 key={idx}
                 points={pts}
                 fill="none"
-                stroke="rgba(140,120,220,0.18)"
+                stroke="rgba(90,72,40,0.22)"
                 strokeWidth={idx === 0 ? 0.5 : 0.7}
               />
             ))}
@@ -1573,8 +1586,8 @@ function StructureInteractionMapFigures({ stemIdx }: { stemIdx: number }) {
             {/* Data polygon */}
             <polygon
               points={dataPoly}
-              fill="rgba(115,100,195,0.22)"
-              stroke="rgba(155,135,225,0.80)"
+              fill="rgba(45,109,121,0.2)"
+              stroke="#2d6d79"
               strokeWidth={1.5}
               strokeLinejoin="round"
               className={styles.strMapDataReveal}
@@ -2251,7 +2264,7 @@ function FiveAxisModule({ stemIdx }: { stemIdx: number }) {
       <div className={styles.axisVizList}>
         {AXIS_LABELS.map((label, i) => {
           const level = data.balance[i] ?? 0;
-          const color = AXIS_COLORS[i] ?? '#9E92BE';
+          const color = AXIS_COLORS[i] ?? '#6f521f';
           const desc = AXIS_DESCS[i] ?? '';
           const role = axisRoleFromLevel(level);
 
@@ -2832,9 +2845,9 @@ const WORK_CARD_META: {
   color: string;
 }[] = [
   { key: '力が出る条件',      icon: '⚡', color: 'var(--dtr-accent)' },
-  { key: '詰まりやすい条件',  icon: '⚠', color: 'rgba(218,165,64,0.88)' },
-  { key: '環境のヒント',      icon: '◎', color: 'rgba(88,190,148,0.88)' },
-  { key: '生活のヒント',      icon: '●', color: 'rgba(140,170,220,0.88)' },
+  { key: '詰まりやすい条件',  icon: '⚠', color: '#6f521f' },
+  { key: '環境のヒント',      icon: '◎', color: '#1f5361' },
+  { key: '生活のヒント',      icon: '●', color: '#0f3448' },
 ];
 
 /** Ⅳ章 ch4-work-guide — カード見出し（engine キーはそのまま） */
@@ -2986,10 +2999,10 @@ function groundingDisplayReportTitle(engineTitle: string): string {
 function GroundingDocIcon() {
   return (
     <svg className={styles.groundingDocIcon} viewBox="0 0 32 32" fill="none" aria-hidden>
-      <rect x="6" y="4" width="20" height="24" rx="2" fill="#E8E4F0" stroke="#9B8AB8" strokeWidth="1.5" />
-      <line x1="10" y1="10" x2="22" y2="10" stroke="#9B8AB8" strokeWidth="1.5" strokeLinecap="round" />
-      <line x1="10" y1="14" x2="18" y2="14" stroke="#C4B8D6" strokeWidth="1.5" strokeLinecap="round" />
-      <line x1="10" y1="18" x2="20" y2="18" stroke="#C4B8D6" strokeWidth="1.5" strokeLinecap="round" />
+      <rect x="6" y="4" width="20" height="24" rx="2" fill="#fbf5e9" stroke="#6f521f" strokeWidth="1.5" />
+      <line x1="10" y1="10" x2="22" y2="10" stroke="#6f521f" strokeWidth="1.5" strokeLinecap="round" />
+      <line x1="10" y1="14" x2="18" y2="14" stroke="#b79a63" strokeWidth="1.5" strokeLinecap="round" />
+      <line x1="10" y1="18" x2="20" y2="18" stroke="#b79a63" strokeWidth="1.5" strokeLinecap="round" />
     </svg>
   );
 }

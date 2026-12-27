@@ -9,16 +9,16 @@
 
 .card {
   padding: clamp(22px, 4vw, 40px);
-  border: 1px solid var(--m55-subsystem-accent-soft, rgba(93, 75, 112, 0.14));
+  border: 1px solid var(--m55-subsystem-accent-soft, rgba(90, 72, 40, 0.22));
   border-radius: 22px;
   background: rgba(255, 255, 255, 0.78);
-  box-shadow: 0 24px 70px rgba(45, 32, 63, 0.08);
-  border-top: 3px solid var(--m55-subsystem-accent, rgba(92, 61, 110, 0.55));
+  box-shadow: 0 24px 70px rgba(4, 18, 33, 0.08);
+  border-top: 3px solid var(--m55-subsystem-accent, rgba(90, 72, 40, 0.4));
 }
 
 .eyebrow {
   margin: 0 0 8px;
-  color: #7a668a;
+  color: #4b5557;
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.12em;
@@ -34,7 +34,7 @@
 
 .lead {
   margin: 14px 0 0;
-  color: #62586b;
+  color: #4b5557;
   font-size: 15px;
   line-height: 1.8;
 }
@@ -44,7 +44,7 @@
   gap: 0;
   margin: 26px 0 0;
   overflow: hidden;
-  border: 1px solid rgba(93, 75, 112, 0.13);
+  border: 1px solid rgba(90, 72, 40, 0.22);
   border-radius: 16px;
 }
 
@@ -53,7 +53,7 @@
   grid-template-columns: minmax(86px, 0.34fr) minmax(0, 1fr);
   gap: 14px;
   padding: 13px 15px;
-  border-bottom: 1px solid rgba(93, 75, 112, 0.1);
+  border-bottom: 1px solid rgba(90, 72, 40, 0.22);
 }
 
 .details div:last-child {
@@ -72,7 +72,7 @@
 }
 
 .details dd {
-  color: #352c3f;
+  color: #17252f;
   font-weight: 600;
 }
 
@@ -83,7 +83,7 @@
 .note,
 .privacy {
   margin: 16px 0 0;
-  color: #696071;
+  color: #4b5557;
   font-size: 13px;
   line-height: 1.75;
 }
@@ -91,7 +91,7 @@
 .privacy {
   padding: 13px 14px;
   border-radius: 12px;
-  background: rgba(111, 91, 132, 0.055);
+  background: rgba(45, 109, 121, 0.055);
 }
 
 .actionArea,
@@ -105,31 +105,31 @@
   display: grid;
   gap: 5px;
   padding: 15px 16px;
-  border: 1px solid rgba(93, 75, 112, 0.14);
+  border: 1px solid rgba(90, 72, 40, 0.22);
   border-radius: 14px;
-  background: rgba(111, 91, 132, 0.055);
+  background: rgba(45, 109, 121, 0.055);
 }
 
 .personalization strong {
-  color: #352c3f;
+  color: #17252f;
   font-size: 15px;
 }
 
 .personalization span {
-  color: #554560;
+  color: #4b5557;
   font-size: 13px;
   font-weight: 700;
 }
 
 .personalization small {
-  color: #696071;
+  color: #4b5557;
   font-size: 12px;
   line-height: 1.65;
 }
 
 .authBoundary {
   padding: 18px;
-  border: 1px solid rgba(93, 75, 112, 0.13);
+  border: 1px solid rgba(90, 72, 40, 0.22);
   border-radius: 14px;
 }
 
@@ -150,7 +150,7 @@
 
 .authBoundary p,
 .inputReady {
-  color: #696071;
+  color: #4b5557;
 }
 
 .inputMissing,
@@ -176,8 +176,8 @@
   padding: 12px 22px;
   border: 0;
   border-radius: 999px;
-  background: #665184;
-  color: #fff;
+  background: #0f3448;
+  color: #f2eadc;
   font: inherit;
   font-size: 15px;
   font-weight: 700;
@@ -201,7 +201,7 @@
 .secondaryActions a,
 .legal a,
 .quietLink {
-  color: #665184;
+  color: #4b5557;
   text-underline-offset: 3px;
 }
 
@@ -218,7 +218,7 @@
   gap: 8px 16px;
   margin-top: 24px;
   padding-top: 18px;
-  border-top: 1px solid rgba(93, 75, 112, 0.11);
+  border-top: 1px solid rgba(90, 72, 40, 0.22);
 }
 
 .legal a {
@@ -264,13 +264,13 @@
   display: grid;
   gap: 12px;
   padding: 20px;
-  border: 1px solid rgb(109 85 146 / 22%);
+  border: 1px solid rgba(90, 72, 40, 0.22);
   border-radius: 16px;
   background: rgb(255 255 255 / 82%);
 }
 
 .identityCompletion h2,
 .identityCompletion p { margin: 0; }
-.identityCompletion p { color: #655d70; line-height: 1.7; }
+.identityCompletion p { color: #4b5557; line-height: 1.7; }
 .identityCompletion label { font-weight: 700; }
-.identityCompletion input { min-height: 46px; padding: 10px 12px; border: 1px solid rgb(109 85 146 / 32%); border-radius: 10px; font: inherit; }
+.identityCompletion input { min-height: 46px; padding: 10px 12px; border: 1px solid rgba(90, 72, 40, 0.32); border-radius: 10px; font: inherit; }

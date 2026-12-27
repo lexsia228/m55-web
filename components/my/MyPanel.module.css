@@ -75,7 +75,7 @@
   overflow: hidden;
   border-radius: 0;
   background:
-    radial-gradient(60% 90% at 24% 30%, #2a6b79 0, #0f3d50 40%, #071d2f 100%);
+    radial-gradient(60% 90% at 24% 30%, #0f3448 0, #071d2f 40%, #071d2f 100%);
   border: 0;
   color: #f2eadc;
 }
@@ -98,6 +98,46 @@
 
 .card:has(.ownedShelf) .sectionHead {
   padding-top: 20px;
+}
+
+.card:has(.ownedShelf) .consultContext,
+.card:has(.ownedShelf) .muted {
+  color: #c3cbc6;
+}
+
+.card:has(.ownedShelf) .reportItem .deleteReportBtn {
+  color: #4b5557;
+}
+
+.card:has(.ownedShelf) .ownedCoverKicker {
+  color: #f2eadc;
+  text-shadow: 0 1px 2px rgba(4, 18, 33, 0.85);
+}
+
+.card:has(.ownedShelf) .statusBadge {
+  background: rgba(163, 203, 197, 0.16);
+  border: 1px solid rgba(163, 203, 197, 0.34);
+  color: #f2eadc;
+}
+
+.card:has(.ownedShelf) .usageSummary {
+  margin-inline: clamp(16px, 4vw, 32px);
+  padding: 14px 16px;
+  border-color: rgba(163, 203, 197, 0.28);
+  background: rgba(163, 203, 197, 0.1);
+}
+
+.card:has(.ownedShelf) .usageLabel {
+  color: #cdb07e;
+}
+
+.card:has(.ownedShelf) .usageCount {
+  color: #f2eadc;
+}
+
+.card:has(.ownedShelf) .usageUsed,
+.card:has(.ownedShelf) .usageUnavailable {
+  color: #c3cbc6;
 }
 
 .h1 {
@@ -129,20 +169,20 @@
   font-size: 14px;
   font-weight: 700;
   margin: 0;
-  color: #2c233a;
+  color: #17252f;
 }
 
 .sectionIntro {
   font-size: 14px;
   line-height: 1.7;
-  color: #6b667a;
+  color: #4b5557;
   margin: 0 0 12px;
 }
 
 .body {
   font-size: 14px;
   line-height: 1.7;
-  color: #3a3448;
+  color: #17252f;
   margin: 0 0 12px;
 }
 
@@ -160,7 +200,7 @@
   border-radius: 14px;
   border: 0;
   background:
-    radial-gradient(60% 90% at 24% 30%, #2a6b79 0, #0f3d50 40%, #071d2f 100%);
+    radial-gradient(60% 90% at 24% 30%, #0f3448 0, #071d2f 40%, #071d2f 100%);
   box-shadow: none;
   color: #f2eadc;
 }
@@ -175,7 +215,7 @@
   transform-origin: left center;
   filter: drop-shadow(0 26px 26px rgba(0, 0, 0, 0.42));
   box-shadow:
-    inset 10px 0 0 rgba(4, 18, 33, 0.28),
+    inset 10px 0 0 rgba(4, 18, 33, 0.14),
     14px 0 0 #efe5d2,
     16px 0 0 #cbbb9d;
 }
@@ -398,14 +438,14 @@
   margin: 4px 0 0;
   font-size: 13px;
   line-height: 1.6;
-  color: #6b667a;
+  color: #4b5557;
 }
 
 .consultContext {
   margin: 0 0 12px;
   font-size: 14px;
   line-height: 1.7;
-  color: #3a3448;
+  color: #17252f;
 }
 
 .actionStack {
@@ -417,8 +457,8 @@
 /* Owned Premium revisit CTAs only — do not restyle bare .ctaPrimary elsewhere in My */
 .actionStack .ctaPrimary {
   border-radius: 3px;
-  background: #0b1a2b;
-  color: #f1e8d6;
+  background: #071d2f;
+  color: #f2eadc;
   border: 1px solid #0b1a2b;
 }
 
@@ -451,8 +491,8 @@
   min-height: 44px;
   padding: 10px 16px;
   border-radius: 999px;
-  border: 1px solid rgba(107, 95, 168, 0.25);
-  color: #5a4d9e;
+  border: 1px solid rgba(90, 72, 40, 0.25);
+  color: #6f521f;
   background: rgba(255, 255, 255, 0.45);
   font-size: 14px;
   font-weight: 600;
@@ -484,7 +524,7 @@
     rgba(255, 252, 247, 0.92);
   border: 1px solid rgba(155, 175, 164, 0.4);
   border-left: 3px solid rgba(40, 95, 97, 0.55);
-  box-shadow: 0 12px 32px rgba(11, 26, 43, 0.05);
+  box-shadow: 0 12px 32px rgba(4, 18, 33, 0.05);
 }
 
 .reportItemTop {
@@ -512,8 +552,8 @@
 }
 
 .statusPurchased {
-  background: rgba(124, 111, 214, 0.14);
-  color: #5a4d9e;
+  background: rgba(45, 109, 121, 0.119);
+  color: #6f521f;
 }
 
 .statusPending {
@@ -522,8 +562,8 @@
 }
 
 .statusNotPurchased {
-  background: rgba(107, 102, 122, 0.12);
-  color: #5c5668;
+  background: rgba(45, 109, 121, 0.12);
+  color: #4b5557;
 }
 
 .ctaPrimary {
@@ -546,12 +586,12 @@
 }
 
 .ctaPrimary:focus-visible {
-  outline: 2px solid rgba(104, 84, 182, 0.9);
+  outline: 2px solid #6f521f;
   outline-offset: 2px;
 }
 
 .ctaSecondary:focus-visible {
-  outline: 2px solid rgba(104, 84, 182, 0.9);
+  outline: 2px solid #6f521f;
   outline-offset: 2px;
 }
 
@@ -576,7 +616,7 @@
 }
 
 .hubLinks a:focus-visible {
-  outline: 2px solid rgba(104, 84, 182, 0.9);
+  outline: 2px solid #6f521f;
   outline-offset: 2px;
   border-radius: 4px;
 }
@@ -584,20 +624,20 @@
 .helpSubsection {
   margin-top: 16px;
   padding-top: 16px;
-  border-top: 1px solid rgba(107, 95, 168, 0.13);
+  border-top: 1px solid rgba(90, 72, 40, 0.22);
 }
 
 .helpSubTitle {
   font-size: 14px;
   font-weight: 700;
   margin: 0 0 8px;
-  color: #2c233a;
+  color: #17252f;
 }
 
 .muted {
   font-size: 14px;
   line-height: 1.7;
-  color: #6b667a;
+  color: #4b5557;
   margin: 0 0 8px;
 }
 
@@ -613,7 +653,7 @@
 .cancelBtn:focus-visible,
 .editBtn:focus-visible,
 .deleteReportBtn:focus-visible {
-  outline: 2px solid rgba(104, 84, 182, 0.9);
+  outline: 2px solid #6f521f;
   outline-offset: 2px;
 }
 
@@ -632,17 +672,17 @@
 .inputLabel {
   font-size: 11px;
   letter-spacing: 0.04em;
-  color: #8a8499;
+  color: #4b5557;
 }
 
 .inputField {
   width: 100%;
   padding: 8px 10px;
   border-radius: 8px;
-  border: 1px solid rgba(107, 95, 168, 0.25);
+  border: 1px solid rgba(90, 72, 40, 0.25);
   background: rgba(255, 255, 255, 0.9);
   font-size: 14px;
-  color: #2c233a;
+  color: #17252f;
   outline: none;
   box-sizing: border-box;
 }
@@ -686,9 +726,9 @@
   padding: 10px 16px;
   border-radius: 999px;
   background: transparent;
-  color: #6b667a;
+  color: #4b5557;
   font-size: 14px;
-  border: 1px solid rgba(107, 95, 168, 0.25);
+  border: 1px solid rgba(90, 72, 40, 0.25);
   cursor: pointer;
 }
 
@@ -729,20 +769,20 @@
   margin-top: 10px;
   padding: 10px 12px;
   border-radius: 10px;
-  background: rgba(124, 111, 214, 0.1);
-  border: 1px solid rgba(124, 111, 214, 0.22);
+  background: rgba(45, 109, 121, 0.085);
+  border: 1px solid rgba(90, 72, 40, 0.22);
 }
 
 .deleteToastPrimary {
   font-size: 13px;
   font-weight: 600;
-  color: #2c233a;
+  color: #17252f;
   margin: 0 0 4px;
 }
 
 .deleteToastSecondary {
   font-size: 12px;
-  color: #6b667a;
+  color: #4b5557;
   line-height: 1.5;
   margin: 0;
 }

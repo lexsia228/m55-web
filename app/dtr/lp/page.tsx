@@ -148,7 +148,7 @@ function ExpiredNotice() {
     <p className={styles.lpExpiredNotice}>
       {OWNED.expiredNoticeLeadJa}
       {OWNED.expiredNoticeSupportPrefixJa}
-      <Link href="/support" style={{ color: "#7c6fd6" }}>
+      <Link href="/support" style={{ color: "#6f521f" }}>
         {OWNED.expiredNoticeSupportLinkJa}
       </Link>
       {OWNED.expiredNoticeSupportSuffixJa}
@@ -246,8 +246,14 @@ export default async function DtrLpPage({
             {PAID_DTR_LP.chapters.sectionTitleJa}
           </h2>
           <div className={styles.lpChapterList}>
-            {PAID_DTR_LP.chapters.items.map((ch) => (
+            {PAID_DTR_LP.chapters.items.map((ch, i) => (
               <div key={ch.titleJa} className={styles.lpChapterItem}>
+                <img
+                  className={styles.lpChapterArt}
+                  src={`/m55-art/self-${i + 1}.webp`}
+                  alt=""
+                  loading="lazy"
+                />
                 <div className={styles.lpChapterTitle}>
                   {ch.roman} {ch.titleJa}
                 </div>
@@ -345,7 +351,7 @@ export default async function DtrLpPage({
                     {item.links.map((link, index) => (
                       <span key={link.href}>
                         {index > 0 ? " · " : null}
-                        <Link href={link.href} style={{ color: "#6b5fa8", textDecoration: "none" }}>
+                        <Link href={link.href} style={{ color: "#6f521f", textDecoration: "underline", textUnderlineOffset: 3 }}>
                           {link.labelJa}
                         </Link>
                       </span>
