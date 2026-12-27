@@ -138,11 +138,33 @@ type FetchDtrReportSnapshotOptions = {
   visibleOnly: boolean;
 };
 
-async function fetchDtrReportSnapshotRow(
+/** Distinguishes successful empty reads from database/transport failures (commerce fail-closed). */
+export type DtrReportSnapshotReadOutcome =
+  | { ok: true; row: DtrReportSnapshotRow | null }
+  | { ok: false };
+
+export type DtrReportSnapshotRowWithHideState = DtrReportSnapshotRow & {
+  user_hidden_at: string | null;
+};
+
+const DTR_REPORT_SNAPSHOT_SELECT_WITH_HIDE = `${DTR_REPORT_SNAPSHOT_SELECT},user_hidden_at`;
+
+function mapDtrReportSnapshotRowWithHideState(
+  data: Record<string, unknown>,
+): DtrReportSnapshotRowWithHideState | null {
+  const base = mapDtrReportSnapshotRow(data);
+  if (!base) return null;
+  const hiddenRaw = data.user_hidden_at;
+  const user_hidden_at =
+    hiddenRaw == null ? null : typeof hiddenRaw === 'string' ? hiddenRaw : String(hiddenRaw);
+  return { ...base, user_hidden_at };
+}
+
+async function fetchDtrReportSnapshotRowStrict(
   userId: string,
   productId: string,
   options: FetchDtrReportSnapshotOptions,
-): Promise<DtrReportSnapshotRow | null> {
+): Promise<DtrReportSnapshotReadOutcome> {
   try {
     const db = getSupabaseAdmin() as any;
     let query = db
@@ -157,11 +179,59 @@ async function fetchDtrReportSnapshotRow(
       .order('created_at', { ascending: false })
       .limit(1)
       .maybeSingle();
-    if (error || !data) return null;
-    return mapDtrReportSnapshotRow(data as Record<string, unknown>);
+    if (error) return { ok: false };
+    if (!data) return { ok: true, row: null };
+    const row = mapDtrReportSnapshotRow(data as Record<string, unknown>);
+    if (!row) return { ok: false };
+    return { ok: true, row };
   } catch {
-    return null;
+    return { ok: false };
   }
+}
+
+export async function readVisibleDtrReportSnapshotStrictV1(
+  userId: string,
+  productId: string,
+): Promise<DtrReportSnapshotReadOutcome> {
+  return fetchDtrReportSnapshotRowStrict(userId, productId, { visibleOnly: true });
+}
+
+export type DtrReportSnapshotLatestReadOutcome =
+  | { ok: true; row: DtrReportSnapshotRowWithHideState | null }
+  | { ok: false };
+
+export async function readLatestDtrReportSnapshotStrictV1(
+  userId: string,
+  productId: string,
+): Promise<DtrReportSnapshotLatestReadOutcome> {
+  try {
+    const db = getSupabaseAdmin() as any;
+    const { data, error } = await db
+      .from('dtr_report_snapshots')
+      .select(DTR_REPORT_SNAPSHOT_SELECT_WITH_HIDE)
+      .eq('user_id', userId)
+      .eq('product_id', productId)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (error) return { ok: false };
+    if (!data) return { ok: true, row: null };
+    const row = mapDtrReportSnapshotRowWithHideState(data as Record<string, unknown>);
+    if (!row) return { ok: false };
+    return { ok: true, row };
+  } catch {
+    return { ok: false };
+  }
+}
+
+async function fetchDtrReportSnapshotRow(
+  userId: string,
+  productId: string,
+  options: FetchDtrReportSnapshotOptions,
+): Promise<DtrReportSnapshotRow | null> {
+  const outcome = await fetchDtrReportSnapshotRowStrict(userId, productId, options);
+  if (!outcome.ok) return null;
+  return outcome.row;
 }
 
 /**
