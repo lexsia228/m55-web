@@ -2,9 +2,9 @@
   width: min(calc(100% - 32px), 760px);
   margin: 0 auto;
   padding: clamp(24px, 5vw, 56px) 0 64px;
-  color: var(--m55-subsystem-ink, #2f2738);
+  color: #17252f;
   background:
-    radial-gradient(70% 45% at 10% 0%, var(--m55-subsystem-accent-soft, rgba(92, 61, 110, 0.1)), transparent 58%);
+    radial-gradient(70% 45% at 10% 0%, rgba(45, 109, 121, 0.16), transparent 58%);
 }
 
 .card {

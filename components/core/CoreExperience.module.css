@@ -5353,3 +5353,190 @@
     transition: none !important;
   }
 }
+
+/* Brand layer for /core free journey. Poster hero and intake-shared classes stay unchanged. */
+.freeRevealTransition,
+.freeResultHero {
+  background-color: #f1e9db;
+  background-image: url("/m55-art/grain.webp");
+  background-blend-mode: soft-light;
+  border-radius: 14px;
+}
+
+.freeResultHeroTitle,
+.freeRevealTransitionLead {
+  font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif;
+  letter-spacing: 0.03em;
+}
+
+.freePaperStack {
+  position: relative;
+  isolation: isolate;
+  min-width: 0;
+}
+
+.freePaperSheet {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 14px;
+  opacity: 0;
+  pointer-events: none;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 10px 26px -10px rgba(4, 18, 33, 0.5);
+}
+
+.freePaperStack[data-sheets='1'] .freePaperSheet:nth-of-type(1),
+.freePaperStack[data-sheets='2'] .freePaperSheet:nth-of-type(-n + 2),
+.freePaperStack[data-sheets='3'] .freePaperSheet,
+.freePaperStack[data-sheets='4'] .freePaperSheet,
+.freePaperStack[data-sheets='5'] .freePaperSheet,
+.freePaperStack[data-sheets='6'] .freePaperSheet {
+  opacity: 1;
+  transform: translate(calc(var(--k) * -8px), calc(var(--k) * 8px));
+}
+
+.freePaperSheet:nth-of-type(odd) {
+  background: linear-gradient(120deg, #e6d8bd, #cfbf9f);
+}
+
+.freePaperSheet:nth-of-type(even) {
+  background: linear-gradient(120deg, #3c7f89, #1f5868);
+}
+
+.freeGuidedFormCol {
+  background-color: #fbf5e9;
+  background-image: url("/m55-art/grain.webp");
+  background-blend-mode: soft-light;
+  color: #17252f;
+  border-radius: 14px;
+  box-shadow: 0 18px 40px -18px rgba(4, 18, 33, 0.45), inset 0 1px 0 #fff;
+  padding: clamp(20px, 4vw, 36px);
+}
+
+.freeQuestionnaireChoice {
+  background: linear-gradient(180deg, rgba(255, 252, 244, 0.74), rgba(246, 238, 223, 0.62));
+  box-shadow: inset 0 0 0 1px rgba(90, 72, 40, 0.24), inset 0 1px 0 #fff;
+}
+
+.freeQuestionnaireChoiceSelected {
+  background: #fffcf3;
+  box-shadow: inset 0 0 0 2px #a9803f, 0 8px 20px -10px rgba(4, 18, 33, 0.4);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .freePaperSheet {
+    transition: none;
+  }
+}
+
+/* /core free journey — night field + paper stack. Shared DOB classes stay unchanged. */
+.page:has(.freeProfileIntakeShell),
+.page:has([data-testid='m55-free-questionnaire']) {
+  max-width: none;
+  background:
+    radial-gradient(56% 70% at 74% 40%, #1c5566 0, #0b2d42 50%, #041221 100%);
+  color: #f2eadc;
+  padding-inline: clamp(16px, 5vw, 48px);
+}
+
+.page:has(.freeProfileIntakeShell) .freeProfileIntakeShell,
+.page:has([data-testid='m55-free-questionnaire']) .freeGuidedShell {
+  max-width: 72rem;
+  margin-inline: auto;
+  min-height: min(72vh, 42rem);
+  align-items: center;
+}
+
+.page:has(.freeProfileIntakeShell) .freeGuidedSupportLabel,
+.page:has(.freeProfileIntakeShell) .freeContinuousQuestionTitle,
+.page:has(.freeProfileIntakeShell) .sectionLead,
+.page:has([data-testid='m55-free-questionnaire']) .freeGuidedSupportLabel,
+.page:has([data-testid='m55-free-questionnaire']) .freeContinuousQuestionTitle,
+.page:has([data-testid='m55-free-questionnaire']) .sectionLead {
+  color: #f2eadc;
+}
+
+.page:has(.freeProfileIntakeShell) .freeGuidedFormCol .freeGuidedSupportLabel,
+.page:has(.freeProfileIntakeShell) .freeGuidedFormCol .freeContinuousQuestionTitle,
+.page:has(.freeProfileIntakeShell) .freeGuidedFormCol .sectionLead,
+.page:has(.freeProfileIntakeShell) .freeProfileNickLabel,
+.page:has(.freeProfileIntakeShell) .freeProfileDobLabel,
+.page:has(.freeProfileIntakeShell) .freeGuidedTrustRow,
+.page:has(.freeProfileIntakeShell) .freeGuidedPrivacy,
+.page:has([data-testid='m55-free-questionnaire']) .freeGuidedFormCol .freeGuidedSupportLabel,
+.page:has([data-testid='m55-free-questionnaire']) .freeGuidedFormCol .freeContinuousQuestionTitle,
+.page:has([data-testid='m55-free-questionnaire']) .freeGuidedFormCol .sectionLead {
+  color: #17252f;
+}
+
+.page:has(.freeProfileIntakeShell) .freeContinuousProgressStage,
+.page:has(.freeProfileIntakeShell) .freeContinuousProgressCount,
+.page:has(.freeProfileIntakeShell) .freeContinuousProgressRemaining,
+.page:has([data-testid='m55-free-questionnaire']) .freeContinuousProgressStage,
+.page:has([data-testid='m55-free-questionnaire']) .freeContinuousProgressCount,
+.page:has([data-testid='m55-free-questionnaire']) .freeContinuousProgressRemaining {
+  color: #c3cbc6;
+}
+
+.page:has(.freeProfileIntakeShell) .freeIntroPrimaryBtn,
+.page:has([data-testid='m55-free-questionnaire']) .freeIntroPrimaryBtn {
+  width: 100%;
+  border-radius: 4px;
+  background: #071d2f;
+  color: #f2eadc;
+  font-family: "Hiragino Mincho ProN", "Yu Mincho", serif;
+  letter-spacing: 0.08em;
+}
+
+.page:has(.freeProfileIntakeShell) .freeProfileNickInput {
+  max-width: none;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 1px solid #17252f;
+  background: transparent;
+  color: #17252f;
+}
+
+.page:has(.freeProfileIntakeShell),
+.page:has([data-testid='m55-free-questionnaire']) {
+  min-height: calc(100dvh - 56px);
+  padding-block: clamp(28px, 6vw, 72px) clamp(48px, 8vw, 88px);
+}
+
+.page:has(.freeProfileIntakeShell) .freeGuidedVisualCol .freeContinuousQuestionTitle {
+  font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif;
+  font-size: clamp(28px, 3.5vw, 50px);
+  line-height: 1.35;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: #f2eadc;
+}
+
+.page:has(.freeProfileIntakeShell) .freeGuidedVisualCol .sectionLead,
+.page:has(.freeProfileIntakeShell) .freeGuidedVisualCol .freeGuidedSupportLabel {
+  color: #c3cbc6;
+}
+
+.page:has(.freeProfileIntakeShell) .coreSectionSurface,
+.page:has([data-testid='m55-free-questionnaire']) .coreSectionSurface {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+  border-radius: 0;
+}
+
+@media (min-width: 900px) {
+  .page:has(.freeProfileIntakeShell) .freeGuidedShell,
+  .page:has([data-testid='m55-free-questionnaire']) .freeGuidedShell {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+    gap: 44px clamp(44px, 7vw, 110px);
+    max-width: 72rem;
+    align-items: center;
+  }
+
+  .page:has(.freeProfileIntakeShell) .freeGuidedFormCol,
+  .page:has([data-testid='m55-free-questionnaire']) .freeGuidedFormCol {
+    max-width: none;
+  }
+}

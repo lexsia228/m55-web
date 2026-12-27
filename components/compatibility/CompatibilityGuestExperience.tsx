@@ -1,5 +1,6 @@
 'use client';
 
+import WaitScene from '../experience/WaitScene';
 import { useAuth } from '@clerk/nextjs';
 import { FormEvent, useEffect, useMemo, useState, useTransition } from 'react';
 import { buildGuestCompatibilityResult } from '../../app/synastry/actions';
@@ -629,6 +630,9 @@ export default function CompatibilityGuestExperience({
             })}
           </div>
           {error ? <p className={styles.error} role="alert">{error}</p> : null}
+          {isPending ? (
+            <WaitScene kind="pair-free" finished={false} label="読み解きを組み立てています" />
+          ) : null}
           <div className={styles.questionActions}>
             <button type="button" className={styles.backButton} onClick={goBack}>
               戻る

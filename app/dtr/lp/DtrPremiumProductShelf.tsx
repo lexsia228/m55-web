@@ -66,6 +66,11 @@ export default function DtrPremiumProductShelf() {
             <ol className={styles.lpProductDepthList}>
               {PAIR_DEPTH_CHAPTERS.map((chapter) => (
                 <li key={chapter.no} className={styles.lpProductDepthItem}>
+                  <img
+                    src={`/m55-art/pair-ch${Number(chapter.no)}.webp`}
+                    alt=""
+                    className={styles.lpProductDepthArt}
+                  />
                   <span className={styles.lpProductDepthNo} aria-hidden>
                     {chapter.no}
                   </span>

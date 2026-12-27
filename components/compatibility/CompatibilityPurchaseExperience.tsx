@@ -1,5 +1,6 @@
 'use client';
 
+import WaitScene from '../experience/WaitScene';
 import { SignedIn, SignedOut, SignInButton, useUser } from '@clerk/nextjs';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
@@ -765,6 +766,7 @@ export function CompatibilityPurchaseSuccess() {
     <main className={styles.page} data-testid="compatibility-purchase-processing">
       <article className={styles.card}>
         <p className={styles.eyebrow}>支払い確認中</p>
+        <WaitScene kind="pair-premium" finished={false} pay label="支払い確認中" />
         <h1>レポートをマイページへ準備しています</h1>
         <p className={styles.lead}>
           決済サービスからの確認が届き次第、6章レポートをマイページに表示します。この画面を閉じても確認処理は続きます。

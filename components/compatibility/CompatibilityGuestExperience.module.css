@@ -1,5 +1,5 @@
 .page {
-  --ink: var(--m55-subsystem-ink, #292535);
+  --ink: #17252f;
   --muted: #6d6876;
   --line: var(--m55-subsystem-accent-soft, rgba(55, 45, 70, 0.14));
   --plum: var(--m55-subsystem-accent, #4b3b60);

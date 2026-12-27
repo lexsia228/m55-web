@@ -80,15 +80,15 @@ function HeroPriceChips() {
     <div className={styles.lpPriceBlock}>
       <div className={styles.lpPriceChips} aria-label="プレミアムレポートプランの価格">
         <div className={styles.lpPriceChip}>
-          <span className={styles.lpPriceChipValue}>{PLAN.light.priceLabelJa}</span>
           <span className={styles.lpPriceChipLabel}>{PLAN.light.publicName}</span>
+          <span className={styles.lpPriceChipValue}>{PLAN.light.priceLabelJa}</span>
           <span className={styles.lpPriceChipMeta}>
             {PLAN.consultReplyLabelJa} {PLAN.light.includedItemsJa[1]?.replace('追加読み解き ', '')}
           </span>
         </div>
         <div className={styles.lpPriceChipFull}>
-          <span className={styles.lpPriceChipValue}>{PLAN.full.priceLabelJa}</span>
           <span className={styles.lpPriceChipLabel}>{PLAN.full.publicName}</span>
+          <span className={styles.lpPriceChipValue}>{PLAN.full.priceLabelJa}</span>
           <span className={styles.lpPriceChipMeta}>
             {PLAN.consultReplyLabelJa} {PLAN.full.includedItemsJa[1]?.replace('追加読み解き ', '')}
           </span>
@@ -185,40 +185,49 @@ export default async function DtrLpPage({
     <PublicShell>
       <DtrPremiumLpViewAnalytics />
       <div className={styles.lpRoot}>
-        <p className={styles.lpBreadcrumb}>
-          <Link href="/home" style={{ color: "#6b5fa8", textDecoration: "none" }}>
-            M55
-          </Link>
-          <span style={{ margin: "0 6px", opacity: 0.35 }}>›</span>
-          <Link href="/dtr" style={{ color: "#6b5fa8", textDecoration: "none" }}>
-            レポート
-          </Link>
-          <span style={{ margin: "0 6px", opacity: 0.35 }}>›</span>
-          <span style={{ color: "rgba(60, 60, 60, 0.55)" }}>商品ページ</span>
-        </p>
-
         {showExpiredBanner && <ExpiredNotice />}
 
         {/* 1. Hero */}
         <section aria-labelledby="dtr-lp-hero" className={styles.lpHeroSection}>
           <div className={styles.lpHeroDark}>
-            <p className={styles.lpHeroSubhead}>{PAID_DTR_LP.hero.subheadlineJa}</p>
-            <h1 id="dtr-lp-hero" className={styles.lpHeroTitle}>
-              {PAID_DTR_LP.hero.headlineJa}
-            </h1>
-            <p className={styles.lpHeroBody}>{PAID_DTR_LP.hero.bodyJa}</p>
-          </div>
-          <div className={styles.lpHeroFooter}>
-            {!hidePriceAndTrust ? (
-              <>
-                <HeroPriceChips />
-                <PlanAnchorLink label={PAID_DTR_LP.hero.ctaLabelJa} />
-              </>
-            ) : (
-              <FinalCtaBlock lpCtaMode={lpCtaMode} />
-            )}
+            <div className="m55-brand-book" aria-hidden="true">
+              <img src="/m55-art/book.webp" alt="" />
+              <span className={styles.lpBookType}>
+                <small>M55 / PREMIUM</small>
+                M55
+                <br />
+                プレミアム
+                <br />
+                レポート
+              </span>
+            </div>
+            <div className={styles.lpHeroCopy}>
+              <p className={styles.lpBreadcrumb}>
+                <Link href="/home">M55</Link>
+                <span aria-hidden="true"> › </span>
+                <Link href="/dtr">レポート</Link>
+                <span aria-hidden="true"> › </span>
+                <span>商品ページ</span>
+              </p>
+              <h1 id="dtr-lp-hero" className={styles.lpHeroTitle}>
+                {PAID_DTR_LP.hero.headlineJa.replace(/^M55 /, 'M55\n')}
+              </h1>
+              <p className={styles.lpHeroBody}>{PAID_DTR_LP.hero.bodyJa}</p>
+              <div className={styles.lpHeroFooter}>
+                {!hidePriceAndTrust ? (
+                  <>
+                    <HeroPriceChips />
+                    <PlanAnchorLink label={PAID_DTR_LP.hero.ctaLabelJa} />
+                  </>
+                ) : (
+                  <FinalCtaBlock lpCtaMode={lpCtaMode} />
+                )}
+              </div>
+              <p className={styles.lpHeroSubhead}>{PAID_DTR_LP.hero.subheadlineJa}</p>
+            </div>
           </div>
         </section>
+        <div className={`m55-brand-tear ${styles.lpHeroTear}`} aria-hidden="true" />
 
         <DtrPremiumProductShelf />
 

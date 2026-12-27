@@ -116,9 +116,6 @@ export default function CoreFreeProfileIntakeSection({
       data-m55-profile-save-operation={profileSaveOperation && JSON.stringify(profileSaveOperation)}
     >
       <div className={styles.freeGuidedVisualCol}>
-        <CoreFreeContinuousFlowProgress stepNumber={1} completedCount={0} />
-      </div>
-      <div className={styles.freeGuidedFormCol} data-testid="m55-core-locked">
         <p className={styles.freeGuidedSupportLabel}>{C.lockedOverlineJa}</p>
         <h1
           id={titleId}
@@ -129,7 +126,12 @@ export default function CoreFreeProfileIntakeSection({
         </h1>
         <p className={styles.sectionLead}>{leadJa}</p>
         <p className={styles.sectionLead}>{C.lockedSupport1Ja}</p>
-
+        <CoreFreeContinuousFlowProgress stepNumber={1} completedCount={0} />
+      </div>
+      <div className={styles.freePaperStack} data-sheets="1">
+        <i className={styles.freePaperSheet} style={{ ['--k' as string]: 2 }} aria-hidden />
+        <i className={styles.freePaperSheet} style={{ ['--k' as string]: 1 }} aria-hidden />
+      <div className={styles.freeGuidedFormCol} data-testid="m55-core-locked">
         {/*
           Same nickname + DOB geometry for loading and locked.
           Pre-hydration is inert: no focusable writes, no profile I/O, no submit side effects.
@@ -182,6 +184,7 @@ export default function CoreFreeProfileIntakeSection({
         </p>
         <p className={styles.freeGuidedPrivacy}>{GUEST_PROFILE_INTAKE_COPY_V1.loginHintJa}</p>
         <CorePublicRelatedNav />
+      </div>
       </div>
     </section>
   );

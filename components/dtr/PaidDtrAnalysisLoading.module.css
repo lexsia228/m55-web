@@ -1,4 +1,4 @@
-/* Paid DTR — Premium Tech Analysis (REV5: soft finish) */
+/* Paid DTR wait — real processing only. Overlay is opaque and leaves when the route does. */
 
 .root {
   --navy-deep: rgba(4, 14, 22, 0.98);
@@ -22,7 +22,8 @@
   padding: clamp(16px, 4vw, 24px);
   pointer-events: auto;
   opacity: 1;
-  transition: opacity 0.5s var(--soft-ease);
+  background: #071d2f;
+  color: #f2eadc;
 }
 
 .rootFading {
