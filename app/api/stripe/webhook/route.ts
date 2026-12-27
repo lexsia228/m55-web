@@ -21,6 +21,10 @@ import {
   recordFullRefundChargeObservationV1,
 } from '../../../../lib/m55/dtrFullRefundAccessRevocation';
 import {
+  parseCheckoutSessionUserRefHashV1,
+  resolveRefundEvidenceOwnerUserIdV1,
+} from '../../../../lib/m55/dtrRefundEvidenceOwnerV1';
+import {
   consumePendingReplyTicketDiagnosticSummary,
   handleReplyTicketCheckoutCompleted,
 } from '../../../../lib/m55/reply/replyTicketWebhookLane';
@@ -795,6 +799,19 @@ async function handleChargeRefunded(stripe: Stripe, event: Stripe.Event, db: any
 
   try {
     if (!checkoutSessionId) throw new Error('refund_session_missing');
+    let userRefHash: string | null = null;
+    try {
+      const session = await stripe.checkout.sessions.retrieve(checkoutSessionId);
+      userRefHash = parseCheckoutSessionUserRefHashV1(
+        (session.metadata ?? {}) as Record<string, string>,
+      );
+    } catch {
+      return NextResponse.json({ error: 'Processing failed' }, { status: 500 });
+    }
+    userId = await resolveRefundEvidenceOwnerUserIdV1(db, {
+      candidateUserId: userId,
+      userRefHash,
+    });
     const observation = await recordFullRefundChargeObservationV1({
       db,
       paymentIntentId,

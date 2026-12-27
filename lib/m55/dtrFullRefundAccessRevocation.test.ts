@@ -209,6 +209,7 @@ describe('refund ordering in the webhook', () => {
   it('lookup errors are retryable and evidence precedes the owner requirement', () => {
     assert.match(body, /if \(fulfillmentLookupError\)[\s\S]*?status: 500/);
     assert.match(body, /pending === 'lookup_failed'\) \{\s*return NextResponse\.json\(\{ error: 'Processing failed' \}, \{ status: 500 \}/);
+    assert.ok(body.indexOf('resolveRefundEvidenceOwnerUserIdV1') < body.indexOf('recordFullRefundChargeObservationV1'));
     assert.ok(body.indexOf('recordFullRefundChargeObservationV1') < body.indexOf("'refund_owner_unproven'"));
   });
 

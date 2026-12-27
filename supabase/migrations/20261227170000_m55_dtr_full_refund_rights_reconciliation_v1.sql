@@ -284,6 +284,31 @@ AS $$
   SELECT COALESCE(p_product_id IN ('dtr_core_full_v1', 'dtr_core_light_v1', 'DTR_CORE_STATIC_V1'), false);
 $$;
 
+
+-- Latest authority per provider_refund_id (same ordering as R6 commission ledger).
+CREATE OR REPLACE FUNCTION public.m55_dtr_r6_effective_refund_total_jpy_v1(p_payment_intent_id text)
+RETURNS bigint
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+  WITH latest_refunds AS (
+    SELECT DISTINCT ON (r.provider_refund_id)
+      r.provider_refund_id,
+      r.refund_status,
+      r.amount_jpy
+    FROM public.m55_r6_refund_economic_evidence r
+    WHERE r.payment_intent_id = p_payment_intent_id
+    ORDER BY
+      r.provider_refund_id,
+      r.stripe_event_created_at_ms DESC,
+      r.stripe_event_id DESC
+  )
+  SELECT COALESCE(sum(amount_jpy) FILTER (WHERE refund_status = 'succeeded'), 0)::bigint
+  FROM latest_refunds;
+$$;
+
 CREATE OR REPLACE FUNCTION public.m55_dtr_r6_full_refund_evidence_v1(p_payment_intent_id text)
 RETURNS boolean
 LANGUAGE plpgsql
@@ -295,16 +320,15 @@ DECLARE
   v_paid bigint;
   v_refunded bigint;
 BEGIN
-  SELECT max(pme.gross_customer_paid_jpy), sum(ree.amount_jpy)
-  INTO v_paid, v_refunded
-  FROM public.m55_r6_refund_economic_evidence ree
-  JOIN public.m55_r6_purchase_money_evidence pme
-    ON pme.purchase_money_evidence_id = ree.purchase_money_evidence_id
-  WHERE ree.payment_intent_id = p_payment_intent_id
-    AND ree.refund_status = 'succeeded';
+  SELECT max(pme.gross_customer_paid_jpy) INTO v_paid
+  FROM public.m55_r6_purchase_money_evidence pme
+  JOIN public.m55_r6_refund_economic_evidence ree
+    ON ree.purchase_money_evidence_id = pme.purchase_money_evidence_id
+  WHERE ree.payment_intent_id = p_payment_intent_id;
+  v_refunded := public.m55_dtr_r6_effective_refund_total_jpy_v1(p_payment_intent_id);
   RETURN COALESCE(v_paid > 0 AND v_refunded >= v_paid, false);
 EXCEPTION
-  WHEN undefined_table THEN
+  WHEN undefined_table OR undefined_function THEN
     RETURN false;
 END;
 $$;
@@ -432,8 +456,17 @@ AS $$
   SELECT a.id, a.event_type, a.product_key, a.session_id, a.pi, a.created_at, a.net_qty, a.remaining,
     CASE
       WHEN a.session_id IS NOT NULL OR a.pi IS NOT NULL THEN
-        CASE WHEN public.m55_dtr_purchase_fulfillment_blocked_by_refund_v1(a.session_id, a.pi)
-          THEN 'refunded' ELSE 'valid' END
+        CASE
+          WHEN public.m55_dtr_purchase_fulfillment_blocked_by_refund_v1(a.session_id, a.pi) THEN 'refunded'
+          WHEN a.session_id IS NOT NULL AND EXISTS (
+            SELECT 1 FROM public.entitlements e
+            WHERE e.user_id = (SELECT user_id FROM w LIMIT 1)
+              AND e.stripe_session_id = a.session_id
+              AND e.status = 'revoked'
+              AND public.m55_dtr_is_saved_report_product_v1(e.product_id)
+          ) THEN 'refunded'
+          ELSE 'valid'
+        END
       WHEN COALESCE(c.refunded, 0) = 0 THEN 'valid'
       WHEN c.refunded = c.total THEN 'refunded'
       ELSE 'ambiguous'
@@ -607,6 +640,43 @@ AS $$
   WHERE g.state <> 'refunded';
 $$;
 
+-- Active LIGHT/FULL saved-report entitlements determine the shared family cap.
+CREATE OR REPLACE FUNCTION public.m55_dtr_family_benefit_cap_v1(p_user_id text)
+RETURNS integer
+LANGUAGE sql
+STABLE
+SET search_path = public, pg_temp
+AS $$
+  SELECT CASE
+    WHEN EXISTS (
+      SELECT 1 FROM public.entitlements e
+      WHERE e.user_id = p_user_id AND e.status = 'active' AND e.product_id = 'dtr_core_full_v1'
+        AND NOT public.m55_dtr_purchase_fulfillment_blocked_by_refund_v1(e.stripe_session_id, NULL::text)
+    ) THEN 5
+    WHEN EXISTS (
+      SELECT 1 FROM public.entitlements e
+      WHERE e.user_id = p_user_id AND e.status = 'active'
+        AND e.product_id IN ('dtr_core_light_v1', 'DTR_CORE_STATIC_V1')
+        AND NOT public.m55_dtr_purchase_fulfillment_blocked_by_refund_v1(e.stripe_session_id, NULL::text)
+    ) THEN 1
+    ELSE 0
+  END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.m55_dtr_family_total_live_units_v1(p_user_id text)
+RETURNS integer
+LANGUAGE sql
+STABLE
+SET search_path = public, pg_temp
+AS $$
+  SELECT COALESCE(sum(
+    COALESCE((public.m55_dtr_wallet_live_counts_v1(w.id) ->> 'included')::integer, 0)
+    + COALESCE((public.m55_dtr_wallet_live_counts_v1(w.id) ->> 'purchased')::integer, 0)
+  ), 0)::integer
+  FROM public.reply_ticket_wallets w
+  WHERE w.user_id = p_user_id;
+$$;
+
 -- Gives wallet units that lack a ledger grant a row to attribute to. Records no purchase and
 -- changes no balance.
 CREATE OR REPLACE FUNCTION public.m55_dtr_materialize_unledgered_grants_v1(p_wallet_id uuid)
@@ -683,13 +753,28 @@ BEGIN
     RETURNING * INTO v_wallet;
   END IF;
 
-  SELECT COALESCE(sum((public.m55_dtr_wallet_live_counts_v1(w.id)
-    ->> CASE WHEN p_grant_kind = 'included' THEN 'included' ELSE 'purchased' END)::integer), 0)
-  INTO v_live
-  FROM public.reply_ticket_wallets w
-  WHERE w.user_id = p_user_id;
+  IF p_grant_kind = 'included' AND EXISTS (
+    SELECT 1
+    FROM public.reply_wallet_ledgers l
+    JOIN public.m55_dtr_wallet_grants_v1(l.wallet_id) g ON g.grant_id = l.id
+    JOIN public.entitlements e
+      ON e.user_id = p_user_id
+      AND e.status = 'active'
+      AND e.stripe_session_id = l.stripe_checkout_session_id
+      AND public.m55_dtr_is_saved_report_product_v1(e.product_id)
+    WHERE l.user_id = p_user_id
+      AND l.event_type = 'included_grant'
+      AND g.state = 'valid'
+      AND l.stripe_checkout_session_id IS DISTINCT FROM p_checkout_session_id
+  ) THEN
+    RETURN jsonb_build_object(
+      'ok', true, 'applied', false, 'wallet_id', v_wallet.id, 'reason', 'family_included_already_satisfied'
+    );
+  END IF;
 
-  v_delta := GREATEST(0, CASE WHEN p_grant_kind = 'included' THEN 1 ELSE 4 END - v_live);
+  SELECT public.m55_dtr_family_benefit_cap_v1(p_user_id) - public.m55_dtr_family_total_live_units_v1(p_user_id)
+  INTO v_delta;
+  v_delta := GREATEST(0, LEAST(v_delta, CASE WHEN p_grant_kind = 'included' THEN 1 ELSE 4 END));
   IF v_delta = 0 THEN
     RETURN jsonb_build_object(
       'ok', true, 'applied', false, 'wallet_id', v_wallet.id,
@@ -1060,6 +1145,7 @@ DECLARE
   v_total integer;
   v_included integer;
   v_purchase record;
+  v_survivor_has_grants boolean;
 BEGIN
   SELECT * INTO v_existing
   FROM public.m55_dtr_full_refund_rights_reconciliations_v1
@@ -1255,16 +1341,35 @@ BEGIN
 
   -- A surviving purchase that shared units with this one now receives its own contracted units.
   FOR v_purchase IN
-    SELECT f.*
+    SELECT f.*, w.id AS wallet_id, w.consumed_count
     FROM public.entitlements e
     JOIN public.one_time_fulfillments f
       ON f.checkout_session_id = e.stripe_session_id AND f.user_id = e.user_id AND f.product_id = e.product_id
+    JOIN public.reply_ticket_wallets w ON w.user_id = e.user_id
     WHERE e.user_id = p_user_id
       AND e.status = 'active'
       AND public.m55_dtr_is_saved_report_product_v1(e.product_id)
       AND NOT public.m55_dtr_purchase_fulfillment_blocked_by_refund_v1(f.checkout_session_id, f.payment_intent_id)
     ORDER BY f.fulfilled_at, f.checkout_session_id
+    LIMIT 1
   LOOP
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.reply_wallet_ledgers l
+    JOIN public.m55_dtr_wallet_grants_v1(l.wallet_id) g ON g.grant_id = l.id
+    WHERE l.user_id = p_user_id
+      AND l.stripe_checkout_session_id = v_purchase.checkout_session_id
+      AND g.state = 'valid'
+      AND g.net_qty > 0
+  ) INTO v_survivor_has_grants;
+  IF v_survivor_has_grants
+     AND public.m55_dtr_wallet_spendable_count_v1(v_purchase.wallet_id)
+         >= GREATEST(
+           0,
+           public.m55_dtr_family_benefit_cap_v1(p_user_id) - COALESCE(v_purchase.consumed_count, 0)
+         ) THEN
+    CONTINUE;
+  END IF;
     PERFORM public.m55_dtr_issue_contracted_grant_v1(
       p_user_id, v_purchase.product_id, v_purchase.checkout_session_id, v_purchase.payment_intent_id, 'included');
     IF v_purchase.product_id = 'dtr_core_full_v1' THEN

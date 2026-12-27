@@ -85,6 +85,20 @@
 | **Unused included** | Manual wallet review only under ops GO |
 | **Future** | DTR refund RPC may bundle **wallet close** + **snapshot soft-hide** — post-release |
 
+### F.1 LIGHT / FULL shared included benefit（Human product authority · 2026-12-28）
+
+| Rule | Contract |
+|------|----------|
+| **LIGHT included** | **1** consultation unit per valid LIGHT purchase |
+| **FULL included** | **5** consultation units per valid FULL purchase (**1 included + 4 purchased grant**) |
+| **Concurrent valid LIGHT + FULL** | **Shared family cap 5** — benefits do **not** stack beyond five spendable shared units |
+| **Upgrade** | Carries forward **historical consumption**; upgrade is **not** a reset of consumed shared units |
+| **Refund of one family product** | Must **not** replenish units already consumed from the shared pool |
+| **Repurchase after full refund** | Receives the **contracted** benefit of the **new** purchase (LIGHT → 1, FULL → 5) |
+| **Independent tickets / purchases** | Valid independently purchased consultation units remain **protected** from unrelated refund reconciliation |
+
+**Appendix only — does not reopen launch policy-only stance in sections C–E.** Runtime enforcement lives in purchase-bound grant + reconciliation authority (`PR #298` wave).
+
 ---
 
 ## G. User-facing minimum copy（DRAFT）

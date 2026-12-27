@@ -496,6 +496,25 @@ describe('dtr full refund rights on disposable postgres', { skip: ENABLED ? fals
       }));
   }
 
+  it('four shared consumes then LIGHT refund leaves 1 spendable unit (no replenishment)', () =>
+    withDb('after', async (db) => {
+      await fulfill(db, 'u', LIGHT, 'l');
+      await fulfill(db, 'u', FULL, 'f');
+      await consumeN(db, 'u', 4);
+      assert.equal(await spendable(db, 'u'), 1);
+      assert.equal((await refund(db, 'u', LIGHT, 'l')).outcome, 'succeeded');
+      assert.equal(await spendable(db, 'u'), 1);
+      assert.equal((await entitlement(db, 'u', FULL)).status, 'active');
+    }));
+
+  it('legacy entitlement revoke without refund evidence blocks spendable rights (old runtime on new schema)', () =>
+    withDb('after', async (db) => {
+      await fulfill(db, 'u', FULL, 's1');
+      assert.equal(await spendable(db, 'u'), 5);
+      await db.query(`UPDATE entitlements SET status='revoked' WHERE user_id='u' AND product_id=$1`, [FULL]);
+      assert.equal(await spendable(db, 'u'), 0);
+    }));
+
   it('LIGHT refund never leaves a unit that originates from the refunded session spendable', () =>
     withDb('after', async (db) => {
       await fulfill(db, 'u', LIGHT, 'l');
@@ -861,14 +880,51 @@ describe('dtr full refund rights on disposable postgres', { skip: ENABLED ? fals
            (SELECT COALESCE((SELECT (regexp_match(pg_get_constraintdef(oid), '''([^'']+)'''))[1] FROM pg_constraint
              WHERE conrelid='m55_r6_refund_economic_evidence'::regclass AND pg_get_constraintdef(oid) LIKE '%source_capture_version%' LIMIT 1),'v1')))`,
         [`evt_${id}`, `re_${id}`, amount]);
-      await add('1', 740);
+      const dupRefundId = 're_dup_same';
+      await db.query(
+        `INSERT INTO m55_r6_refund_economic_evidence (purchase_money_evidence_id, stripe_event_id, stripe_event_type,
+           stripe_event_created_at_ms, provider_refund_id, provider_refund_created_at_ms, payment_intent_id, amount_jpy, currency,
+           refund_status, source_capture_version)
+         VALUES ('00000000-0000-4000-8000-0000000000aa', 'evt_created', 'refund.created', 1, $1, 1, 'pi_s1', 740, 'jpy', 'succeeded',
+           (SELECT COALESCE((SELECT (regexp_match(pg_get_constraintdef(oid), '''([^'']+)'''))[1] FROM pg_constraint
+             WHERE conrelid='m55_r6_refund_economic_evidence'::regclass AND pg_get_constraintdef(oid) LIKE '%source_capture_version%' LIMIT 1),'v1')))`,
+        [dupRefundId],
+      );
+      await db.query(
+        `INSERT INTO m55_r6_refund_economic_evidence (purchase_money_evidence_id, stripe_event_id, stripe_event_type,
+           stripe_event_created_at_ms, provider_refund_id, provider_refund_created_at_ms, payment_intent_id, amount_jpy, currency,
+           refund_status, source_capture_version)
+         VALUES ('00000000-0000-4000-8000-0000000000aa', 'evt_updated', 'refund.updated', 2, $1, 2, 'pi_s1', 740, 'jpy', 'succeeded',
+           (SELECT COALESCE((SELECT (regexp_match(pg_get_constraintdef(oid), '''([^'']+)'''))[1] FROM pg_constraint
+             WHERE conrelid='m55_r6_refund_economic_evidence'::regclass AND pg_get_constraintdef(oid) LIKE '%source_capture_version%' LIMIT 1),'v1')))`,
+        [dupRefundId],
+      );
       await assert.rejects(reconcile(db, 'u', FULL, 's1'), /EVIDENCE_MISSING/);
-      assert.equal(await spendable(db, 'u'), 5, 'partial refund keeps rights');
-      await add('2', 740);
+      assert.equal(await spendable(db, 'u'), 5, 'partial refund keeps rights (latest-per-refund-id, not summed events)');
+      const failedAfter = async () => db.query(
+        `INSERT INTO m55_r6_refund_economic_evidence (purchase_money_evidence_id, stripe_event_id, stripe_event_type,
+           stripe_event_created_at_ms, provider_refund_id, provider_refund_created_at_ms, payment_intent_id, amount_jpy, currency,
+           refund_status, source_capture_version)
+         VALUES ('00000000-0000-4000-8000-0000000000aa', 'evt_failed', 'refund.updated', 3, $1, 3, 'pi_s1', 740, 'jpy', 'failed',
+           (SELECT COALESCE((SELECT (regexp_match(pg_get_constraintdef(oid), '''([^'']+)'''))[1] FROM pg_constraint
+             WHERE conrelid='m55_r6_refund_economic_evidence'::regclass AND pg_get_constraintdef(oid) LIKE '%source_capture_version%' LIMIT 1),'v1')))`,
+        [dupRefundId],
+      );
+      await failedAfter();
+      assert.equal(
+        (await db.query(`SELECT public.m55_dtr_r6_full_refund_evidence_v1('pi_s1') v`)).rows[0].v,
+        false,
+        'failed canonical status supersedes earlier succeeded row',
+      );
+      await add('a', 740);
+      await add('b', 740);
       await db.query(`SET session_replication_role = DEFAULT`);
       assert.equal((await reconcile(db, 'u', FULL, 's1')).outcome, 'succeeded');
       assert.equal(await spendable(db, 'u'), 0);
-      assert.equal((await db.query(`SELECT count(*)::int n, sum(amount_jpy)::int s FROM m55_r6_refund_economic_evidence`)).rows[0].s, 1480);
+      assert.equal(
+        Number((await db.query(`SELECT public.m55_dtr_r6_effective_refund_total_jpy_v1('pi_s1') s`)).rows[0].s),
+        1480,
+      );
     }));
 
   // ── Application helpers on the real schema ──
