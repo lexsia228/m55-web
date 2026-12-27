@@ -1,15 +1,45 @@
 .wrap {
   width: 100%;
-  max-width: min(760px, calc(100vw - 24px));
+  max-width: none;
   margin: 0 auto;
-  padding: clamp(16px, 4vw, 32px) clamp(16px, 4vw, 32px) 24px;
+  padding: 0 0 24px;
   box-sizing: border-box;
-  color: var(--m55-subsystem-ink, #2c233a);
+  color: #17252f;
   display: flex;
   flex-direction: column;
   gap: 18px;
   background:
-    linear-gradient(180deg, var(--m55-subsystem-surface, #faf8f6) 0%, transparent 28%);
+    url("/m55-art/grain.webp"),
+    #f1e9db;
+  background-blend-mode: soft-light;
+}
+
+.wrap > :not(.hero) {
+  width: min(960px, calc(100vw - 24px));
+  margin-inline: auto;
+  padding-inline: clamp(16px, 4vw, 32px);
+  box-sizing: border-box;
+}
+
+.wrap > :has(.ownedShelf),
+.wrap > .signedInStack:has(.ownedShelf) {
+  width: 100%;
+  max-width: none;
+  margin-inline: 0;
+  padding-inline: 0;
+}
+
+.hero {
+  margin: 0;
+  padding: clamp(36px, 6vw, 64px) clamp(16px, 6vw, 72px) 28px;
+  background: #071d2f;
+  color: #f2eadc;
+}
+
+.h1 {
+  font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif;
+  font-weight: 600;
+  letter-spacing: 0.03em;
 }
 
 @media (max-width: 639px) {
@@ -17,10 +47,6 @@
     padding: 16px 16px 24px;
     gap: 16px;
   }
-}
-
-.hero {
-  margin: 0;
 }
 
 .signedInStack {
@@ -36,16 +62,46 @@
 }
 
 .card {
-  border-radius: 16px;
+  border-radius: 14px;
   padding: 16px;
-  background: rgba(255, 255, 255, 0.72);
-  border: 1px solid var(--m55-subsystem-accent-soft, rgba(107, 95, 168, 0.13));
-  box-shadow: 0 18px 60px rgba(29, 24, 61, 0.045);
-  border-left: 3px solid var(--m55-subsystem-accent, rgba(107, 95, 168, 0.45));
+  background: rgba(255, 252, 244, 0.82);
+  border: 1px solid rgba(90, 72, 40, 0.24);
+  box-shadow: none;
+  border-left: 1px solid rgba(90, 72, 40, 0.24);
+}
+
+.card:has(.ownedShelf) {
+  padding: 0 0 28px;
+  overflow: hidden;
+  border-radius: 0;
+  background:
+    radial-gradient(60% 90% at 24% 30%, #2a6b79 0, #0f3d50 40%, #071d2f 100%);
+  border: 0;
+  color: #f2eadc;
+}
+
+.card:has(.ownedShelf) .sectionTitle,
+.card:has(.ownedShelf) .sectionIntro,
+.card:has(.ownedShelf) .body,
+.card:has(.ownedShelf) .ownedValueTitle,
+.card:has(.ownedShelf) .ownedValueBody {
+  color: #f2eadc;
+}
+
+.card:has(.ownedShelf) .sectionHead,
+.card:has(.ownedShelf) .sectionIntro,
+.card:has(.ownedShelf) .ownedShelf,
+.card:has(.ownedShelf) .usageSummary,
+.card:has(.ownedShelf) .links {
+  padding-inline: clamp(16px, 4vw, 32px);
+}
+
+.card:has(.ownedShelf) .sectionHead {
+  padding-top: 20px;
 }
 
 .h1 {
-  font-size: 20px;
+  font-size: clamp(28px, 4vw, 40px);
   font-weight: 600;
   margin: 0 0 8px;
 }
@@ -53,8 +109,12 @@
 .lead {
   font-size: 14px;
   line-height: 1.7;
-  color: #6b667a;
+  color: #c3cbc6;
   margin: 0;
+  word-break: keep-all;
+  overflow-wrap: normal;
+  line-break: strict;
+  max-width: 36em;
 }
 
 .sectionHead {
@@ -92,47 +152,134 @@
 
 .ownedShelf {
   display: grid;
-  grid-template-columns: minmax(0, 190px) minmax(0, 1fr);
-  gap: 22px 28px;
-  align-items: start;
+  grid-template-columns: minmax(0, 240px) minmax(0, 1fr);
+  gap: 28px 40px;
+  align-items: center;
   margin: 4px 0 16px;
-  padding: 20px 18px 18px;
-  border-radius: 7px;
-  border: 1px solid #bfcac4;
-  border-top: 3px solid #285f61;
-  background: #fffdf8;
-  box-shadow: 0 16px 45px -28px #314b53;
+  padding: clamp(24px, 4vw, 40px);
+  border-radius: 14px;
+  border: 0;
+  background:
+    radial-gradient(60% 90% at 24% 30%, #2a6b79 0, #0f3d50 40%, #071d2f 100%);
+  box-shadow: none;
+  color: #f2eadc;
+}
+
+.ownedCoverArt {
+  display: block;
+  width: min(240px, 100%);
+  height: auto;
+  margin: 0 auto;
+  border-radius: 1px 3px 3px 1px;
+  transform: rotateY(-11deg) rotateX(2deg);
+  transform-origin: left center;
+  filter: drop-shadow(0 26px 26px rgba(0, 0, 0, 0.42));
+  box-shadow:
+    inset 10px 0 0 rgba(4, 18, 33, 0.28),
+    14px 0 0 #efe5d2,
+    16px 0 0 #cbbb9d;
+}
+
+.ownedValueTitle,
+.ownedValueBody {
+  color: #f2eadc;
 }
 
 .ownedDigitalCover {
+  position: relative;
   margin: 0;
-  padding: 18px 16px 16px;
-  border-radius: 8px;
-  border: 1px solid rgba(82, 113, 116, 0.95);
-  background:
-    radial-gradient(ellipse at 70% 0%, #284c59 0%, #132c40 42%, #0d1e30 82%);
-  box-shadow:
-    0 12px 28px -20px #001522,
-    0 0 0 4px #e5e7e0;
+  padding: 8px 12px 18px 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
   color: #f1e8d6;
+  perspective: 1600px;
+}
+
+.ownedCoverKicker,
+.ownedCoverTitle,
+.ownedCoverMeta {
+  position: absolute;
+  left: 11%;
+  right: 22%;
+  z-index: 2;
+  width: auto;
+  height: auto;
+  overflow: visible;
+  clip: auto;
+  color: #f2eadc;
+  pointer-events: none;
+  transform: rotateY(-11deg) rotateX(2deg);
+  transform-origin: left center;
+  word-break: keep-all;
+  overflow-wrap: normal;
+  line-break: strict;
+}
+
+.ownedCoverKicker {
+  top: 14%;
+}
+
+.ownedCoverTitle {
+  top: 28%;
+}
+
+.ownedCoverMeta {
+  bottom: 12%;
+}
+
+.ownedCoverIndex {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
 }
 
 .ownedDigitalCoverCompact {
-  max-width: 190px;
+  max-width: 240px;
   width: 100%;
+}
+
+.ownedDigitalCoverCompact .ownedCoverArt,
+.ownedDigitalCoverCompact .ownedCoverKicker,
+.ownedDigitalCoverCompact .ownedCoverTitle,
+.ownedDigitalCoverCompact .ownedCoverMeta {
+  transform: none;
+}
+
+.ownedDigitalCoverCompact .ownedCoverKicker,
+.ownedDigitalCoverCompact .ownedCoverTitle,
+.ownedDigitalCoverCompact .ownedCoverMeta {
+  left: 8%;
+  right: auto;
+  width: 40%;
+}
+
+.ownedDigitalCoverCompact .ownedCoverTitle {
+  display: none;
+}
+
+.ownedDigitalCoverCompact .ownedCoverKicker {
+  font-size: 9px;
+  letter-spacing: 0.06em;
+}
+
+.ownedDigitalCoverCompact .ownedCoverMeta {
+  font-size: 7px;
 }
 
 .ownedCoverKicker {
   margin: 0;
-  font-size: 8px;
+  font-size: 11px;
   letter-spacing: 0.1em;
-  color: #9cc9bf;
+  color: #cdb07e;
 }
 
 .ownedCoverTitle {
   margin: 14px 0 12px;
   font-family: "Hiragino Mincho ProN", "Noto Serif JP", serif;
-  font-size: 1.05rem;
+  font-size: 0.95rem;
   font-weight: 500;
   line-height: 1.5;
   letter-spacing: 0.04em;
@@ -141,6 +288,7 @@
 
 .ownedCoverTitle span {
   display: block;
+  white-space: nowrap;
 }
 
 .ownedCoverIndex {
@@ -194,14 +342,14 @@
   font-size: 20px;
   font-weight: 600;
   line-height: 1.45;
-  color: #0b1a2b;
+  color: #f2eadc;
 }
 
 .ownedValueBody {
   margin: 0;
   font-size: 14px;
   line-height: 1.7;
-  color: rgba(11, 26, 43, 0.72);
+  color: #c3cbc6;
 }
 
 @media (max-width: 639px) {
@@ -212,7 +360,7 @@
   }
 
   .ownedDigitalCoverCompact {
-    max-width: 190px;
+    max-width: 220px;
     margin-inline: auto;
   }
 
@@ -384,11 +532,11 @@
   justify-content: center;
   min-height: 44px;
   padding: 10px 16px;
-  border-radius: 999px;
+  border-radius: 4px;
   font-size: 14px;
   font-weight: 600;
-  background: #7c6fd6;
-  color: #fff;
+  background: #071d2f;
+  color: #f2eadc;
   text-decoration: none;
   box-sizing: border-box;
 }
@@ -416,7 +564,7 @@
 }
 
 .hubLinks a {
-  color: #7c6fd6;
+  color: #1f5361;
   text-decoration: none;
   min-height: 44px;
   display: inline-flex;
@@ -500,11 +648,11 @@
 }
 
 .inputField:focus {
-  border-color: #7c6fd6;
+  border-color: #1f5361;
 }
 
 .inputField:focus-visible {
-  outline: 2px solid rgba(104, 84, 182, 0.9);
+  outline: 2px solid #cdb07e;
   outline-offset: 2px;
 }
 
@@ -519,9 +667,9 @@
 .saveBtn {
   min-height: 44px;
   padding: 10px 16px;
-  border-radius: 999px;
-  background: #7c6fd6;
-  color: #fff;
+  border-radius: 4px;
+  background: #071d2f;
+  color: #f2eadc;
   font-size: 14px;
   font-weight: 600;
   border: none;
@@ -547,7 +695,7 @@
 .editBtn {
   font-size: 13px;
   font-weight: 500;
-  color: #7c6fd6;
+  color: #1f5361;
   background: none;
   border: none;
   cursor: pointer;
@@ -603,6 +751,27 @@
   font-size: 12px;
   color: #8b4d5c;
   margin: 6px 0 0;
+}
+
+.hero h1 {
+  font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif;
+  letter-spacing: 0.03em;
+  color: #f2eadc;
+}
+
+.ownedShelf {
+  width: 100%;
+  max-width: none;
+  border-radius: 0;
+  margin-inline: 0;
+  background: transparent;
+  padding-inline: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ownedCoverArt {
+    transform: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -16,9 +16,10 @@
 
 .card h2 {
   margin: 0;
-  color: #2c233a;
+  color: #17252f;
+  font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif;
   font-size: 17px;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .body,
@@ -55,6 +56,25 @@
 .item div {
   display: grid;
   gap: 4px;
+}
+
+.itemMain {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: 14px;
+  align-items: center;
+}
+
+.itemArt {
+  width: 72px;
+  height: auto;
+  aspect-ratio: 300 / 424;
+  object-fit: cover;
+  border-radius: 2px;
+}
+
+.item strong {
+  overflow-wrap: anywhere;
 }
 
 .item strong {

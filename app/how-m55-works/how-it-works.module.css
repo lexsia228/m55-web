@@ -1191,3 +1191,10 @@
   outline: 2px solid rgba(107, 95, 168, 0.4);
   outline-offset: 3px;
 }
+
+.heroTitle,
+.page h1,
+.page h2 {
+  font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif;
+  color: #17252f;
+}

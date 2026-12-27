@@ -70,7 +70,9 @@ export function CompatibilitySavedReportsSection({
             const identity = report.displayIdentity ?? legacyPairDisplayIdentity();
             return (
             <li key={report.id} className={styles.item}>
-              <div>
+              <div className={styles.itemMain}>
+                <img className={styles.itemArt} src="/m55-art/pair-cover.webp" alt="" />
+                <div>
                 <strong>{identity.selfLabel} × {identity.partnerLabel}</strong>
                 <span>{identity.relationLabel} · 二人の相性レポート</span>
                 <span>
@@ -81,6 +83,7 @@ export function CompatibilitySavedReportsSection({
                   }).format(new Date(report.createdAt))}
                 </span>
                 <span>{report.chapterCount}章</span>
+                </div>
               </div>
               <Link
                 className={styles.primary}

@@ -10,8 +10,8 @@
    ══════════════════════════════════════════════════════════════════════ */
 
 .page {
-  color: #3d3d3d;
-  font-family: "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
+  color: #17252f;
+  font-family: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
   line-height: 1.8;
   padding: 0 0 56px;
 }
@@ -141,9 +141,11 @@
 }
 
 .viewCard {
-  background-color: #ffffff;
-  border: 1px solid rgba(0, 0, 0, 0.06);
-  border-radius: 12px;
+  background-color: #f1e9db;
+  background-image: url("/m55-art/grain.webp");
+  background-blend-mode: soft-light;
+  border: 1px solid rgba(90, 72, 40, 0.18);
+  border-radius: 14px;
   padding: 0;
   text-align: center;
   transition: box-shadow 0.2s ease;
@@ -464,5 +466,11 @@
     overflow-wrap: break-word;
     word-break: normal;
   }
+}
+
+.page h1,
+.page h2,
+.viewCard {
+  font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif;
 }
 

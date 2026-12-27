@@ -28,11 +28,11 @@ export const metadata = {
 
 export default function SupportPage() {
   return (
-    <main style={{ maxWidth: "min(1320px, calc(100vw - 48px))", margin: "0 auto", padding: "8px clamp(20px, 3vw, 32px) clamp(48px, 7vw, 72px)", lineHeight: 1.7 }}>
-      <h1 style={{ fontSize: 22, fontWeight: 600, margin: "0 0 12px" }}>サポート</h1>
+    <main data-m55-legal-support="" style={{ maxWidth: "46rem", margin: "0 auto", padding: "36px clamp(20px, 3vw, 32px) clamp(48px, 7vw, 72px)", lineHeight: 1.9, color: "#17252f" }}>
+      <h1 style={{ fontFamily: '"Hiragino Mincho ProN", "Yu Mincho", serif', fontSize: "clamp(28px, 4vw, 40px)", fontWeight: 600, margin: "0 0 24px", letterSpacing: "0.03em" }}>サポート</h1>
 
-      <section style={{ margin: "0 0 18px" }}>
-        <h2 style={{ fontSize: 14, fontWeight: 700, margin: "0 0 6px" }}>お問い合わせについて</h2>
+      <section style={{ margin: "0 0 28px", padding: "28px 26px", borderRadius: 14, background: "rgba(255,252,244,0.78)", boxShadow: "0 18px 40px -24px rgba(4,18,33,0.28)" }}>
+        <h2 style={{ fontFamily: '"Hiragino Mincho ProN", "Yu Mincho", serif', fontSize: 22, fontWeight: 600, margin: "0 0 10px" }}>お問い合わせについて</h2>
         <p style={{ margin: "0 0 6px", opacity: 0.9 }}>
           このページでは、よくある質問と、
           ご連絡前に確認していただきたい内容をまとめています。

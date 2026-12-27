@@ -539,6 +539,7 @@ function SavedReportSection({
               data-testid="m55-my-owned-premium-digital-cover"
               aria-label="M55 プレミアムレポートのデジタル表紙"
             >
+              <img className={styles.ownedCoverArt} src="/m55-art/book.webp" alt="" />
               <p className={styles.ownedCoverKicker}>M55 / PREMIUM</p>
               <p className={styles.ownedCoverTitle}>
                 <span>M55</span>
