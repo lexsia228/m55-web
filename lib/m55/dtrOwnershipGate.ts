@@ -42,6 +42,10 @@ export async function resolveEntryReportOwnership(userId: string): Promise<DtrOw
 
     const snapRow = await getVisibleSavedReportSnapshot(userId);
     if (snapRow) {
+      const paidAccess = await hasSavedReportPaymentBacking(db, userId);
+      if (!paidAccess) {
+        return { unlockState: 'locked' };
+      }
       console.info(
         '[dtrOwnershipGate]',
         JSON.stringify({

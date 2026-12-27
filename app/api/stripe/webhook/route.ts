@@ -6,7 +6,6 @@ import { getStripe } from '../../../../lib/stripe';
 import { getSupabaseAdmin } from '../../../../lib/supabaseAdmin';
 import {
   fulfillDtrCoreFromCheckoutSessionId,
-  DTR_CORE_RIGHT_KEY,
 } from '../../../../lib/m55/dtrCoreCheckoutFulfillment';
 import {
   ADDITIONAL_REPLY_TICKET_PRODUCT_KEY,
@@ -16,6 +15,7 @@ import {
   REPLY_TICKET_CHECKOUT_METADATA_KEYS,
 } from '../../../../lib/m55/reply/replyTicketCheckoutConstants';
 import { ALLOWED_ONE_TIME_PRODUCTS } from '../../../../lib/oneTimeCheckout';
+import { applyFullRefundSavedReportAccessRevocationV1 } from '../../../../lib/m55/dtrFullRefundAccessRevocation';
 import {
   consumePendingReplyTicketDiagnosticSummary,
   handleReplyTicketCheckoutCompleted,
@@ -698,13 +698,14 @@ async function handleChargeRefunded(stripe: Stripe, event: Stripe.Event, db: any
   if (!userId || !productId) return NextResponse.json({ received: true }, { status: 200 });
 
   try {
-    const { error: revokeEntErr } = await db.from('entitlements').update({ status: 'revoked' }).eq('user_id', userId).eq('product_id', productId);
-    if (revokeEntErr) throw revokeEntErr;
-
-    if (productId === PRODUCT_ID_FROM_META) {
-      const { error: delErr } = await db.from('entitlement_rights').delete().eq('user_id', userId).eq('right_key', DTR_CORE_RIGHT_KEY);
-      if (delErr) throw delErr;
-    }
+    const revoke = await applyFullRefundSavedReportAccessRevocationV1({
+      db,
+      userId,
+      productId,
+      checkoutSessionId: checkoutSessionId ?? null,
+      paymentIntentId,
+    });
+    if (!revoke.ok) throw new Error(revoke.reason);
 
     console.info(
       '[webhook] lane=one_time',

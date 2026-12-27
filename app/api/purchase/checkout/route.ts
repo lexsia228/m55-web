@@ -14,6 +14,7 @@ import {
   upsertGuestDraftPurchaseContext,
 } from '../../../../lib/m55/dtrDraftDb';
 import { resolveDtrCoreCheckoutSnapshotGate } from '../../../../lib/m55/dtrCheckoutRepurchaseLane';
+import { resolveSavedReportCurrentPaidAccessV1 } from '../../../../lib/m55/dtrCurrentPaidAccess';
 import { DTR_CORE_RIGHT_KEY } from '../../../../lib/m55/dtrCoreCheckoutFulfillment';
 import { verifyStripeCheckoutSessionForDtrUser } from '../../../../lib/m55/verifyStripeCheckoutSessionForDtr';
 import {
@@ -353,17 +354,29 @@ export async function POST(req: NextRequest) {
   if (isDtrCoreSavedReportOneTimeProduct(productId)) {
     const snapGate = await resolveDtrCoreCheckoutSnapshotGate(userId);
     if (snapGate.action === 'block_already_purchased') {
-      console.info(
-        '[checkout]',
-        JSON.stringify({
-          event: 'dtr_purchase_path',
-          path: 'purchased_resume_already_purchased_visible_snapshot',
-          user_id_present: true,
-          note: 'SSOT: visible dtr_report_snapshots row → 409 already_purchased',
-        })
+      const paidAccess = await resolveSavedReportCurrentPaidAccessV1(
+        getSupabaseAdmin(),
+        userId,
       );
-      await logCheckout409(userId, 'already_purchased', true, null);
-      return NextResponse.json({ code: 'already_purchased' as const }, { status: 409 });
+      if (paidAccess.kind === 'read_error') {
+        return publicCheckoutError(503);
+      }
+      if (paidAccess.kind === 'paid') {
+        console.info(
+          '[checkout]',
+          JSON.stringify({
+            event: 'dtr_purchase_path',
+            path: 'purchased_resume_already_purchased_visible_snapshot',
+            user_id_present: true,
+            note: 'SSOT: visible dtr_report_snapshots row + current paid access → 409 already_purchased',
+          })
+        );
+        await logCheckout409(userId, 'already_purchased', true, null);
+        return NextResponse.json({ code: 'already_purchased' as const }, { status: 409 });
+      }
+      dtrRepurchaseLane = true;
+    } else if (snapGate.action === 'allow') {
+      dtrRepurchaseLane = snapGate.repurchaseLane;
     }
 
     if (snapGate.action === 'block_snapshot_read_error') {
@@ -378,8 +391,6 @@ export async function POST(req: NextRequest) {
       );
       return publicCheckoutError(503);
     }
-
-    dtrRepurchaseLane = snapGate.action === 'allow' && snapGate.repurchaseLane;
 
     const ownership = await resolveEntryReportOwnership(userId);
     if (ownership.unlockState === 'owned' && !dtrRepurchaseLane) {

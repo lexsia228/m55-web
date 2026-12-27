@@ -125,6 +125,18 @@ describe('checkout route repurchase wiring', () => {
     assert.equal(src.includes('.delete('), false);
     assert.equal(src.includes('envelope_json'), false);
   });
+
+  it('visible snapshot blocks only while current paid access remains', () => {
+    const src = readFileSync(CHECKOUT_ROUTE, 'utf8');
+    const visible = src.indexOf("snapGate.action === 'block_already_purchased'");
+    const block = src.slice(visible, visible + 900);
+    assert.ok(visible > 0);
+    assert.ok(block.includes('resolveSavedReportCurrentPaidAccessV1'));
+    assert.ok(block.includes("code: 'already_purchased'"));
+    assert.ok(block.indexOf('resolveSavedReportCurrentPaidAccessV1') < block.indexOf("code: 'already_purchased'"));
+    assert.ok(src.includes("paidAccess.kind === 'read_error'"));
+    assert.ok(src.includes('dtrRepurchaseLane = true'));
+  });
 });
 
 describe('dtrCheckoutRepurchaseLane strict commerce wiring', () => {

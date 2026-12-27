@@ -11,6 +11,7 @@ import {
 import { getSupabaseAdmin } from '../supabaseAdmin';
 import { getVisibleDtrReportSnapshot } from './dtrDraftDb';
 import { hasSavedReportPaymentBacking } from './dtrSavedReportOwnership';
+import { resolveSavedReportProductPaidStateV1 } from './dtrCurrentPaidAccess';
 import { isFullEquivalentReplyWallet } from './reply/replyTicketCheckoutConstants';
 
 export type SavedReportTierSummary = {
@@ -57,24 +58,8 @@ async function hasActiveProductBacking(
   userId: string,
   productId: string,
 ): Promise<boolean> {
-  const { data: entRow, error: entErr } = await db
-    .from('entitlements')
-    .select('id')
-    .eq('user_id', userId)
-    .eq('product_id', productId)
-    .eq('status', 'active')
-    .maybeSingle();
-  if (!entErr && entRow) return true;
-
-  const { data: otfRow, error: otfErr } = await db
-    .from('one_time_fulfillments')
-    .select('checkout_session_id')
-    .eq('user_id', userId)
-    .eq('product_id', productId)
-    .order('fulfilled_at', { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  return !otfErr && !!otfRow;
+  const state = await resolveSavedReportProductPaidStateV1(db, userId, productId);
+  return state.kind === 'paid';
 }
 
 async function readWalletFullEquivalentForReport(

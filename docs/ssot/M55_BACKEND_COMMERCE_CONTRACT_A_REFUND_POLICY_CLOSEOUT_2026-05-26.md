@@ -203,7 +203,35 @@
 
 ---
 
-## M. No-mutation confirmation
+## M. Human-approved full-refund access contract（2026-12-27 supersession）
+
+The 2026-05-26 launch stance remains historical evidence for that closeout. It is **not** the current access-control contract for exceptional refunds that actually occur.
+
+Current Human-approved Product Decision:
+
+| Event | Access contract |
+|-------|-----------------|
+| **Partial refund** | Preserve paid report access, associated usage rights, snapshots, purchase history, wallet and consumption history, and the canonical economic adjustment contract. |
+| **Full refund** | Revoke paid report access and usage rights derived exclusively from the fully refunded purchase. Preserve snapshot rows and envelopes, payment/fulfillment/refund/Ledger history, consumption history, independently valid purchase rights, and separately purchased consultation tickets. Permit legitimate repurchase through the existing supported purchase flow. |
+
+Invariants:
+
+- Snapshot existence is not sufficient proof of current paid access.
+- Historical fulfillment existence is not sufficient proof of current paid access.
+- A refunded purchase must not invalidate another independently valid purchase.
+- Shared product-family membership is not shared purchase provenance.
+- Shared entitlement rights are deleted only when no remaining valid source supports them.
+- Wallets are not closed or suspended as a whole.
+- Historical evidence is not deleted to enforce access revocation.
+- Public refund policy copy is unchanged. This decision governs refunds that actually occur; it does not introduce a new customer-facing refund policy.
+
+This appendix does not rewrite the 2026-05-26 findings above.
+
+---
+
+## N. No-mutation confirmation
+
+This table records the original 2026-05-26 closeout gate only. The 2026-12-27 appendix above is the current access-control contract.
 
 | Prohibition | Status |
 |-------------|--------|

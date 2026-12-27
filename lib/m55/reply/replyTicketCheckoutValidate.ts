@@ -4,6 +4,7 @@
  */
 
 import { getSupabaseAdmin } from '../../supabaseAdmin';
+import { resolveSavedReportCurrentPaidAccessV1 } from '../dtrCurrentPaidAccess';
 import type { ReplyTicketCheckoutErrorCode } from './replyTicketCheckoutConstants';
 import {
   isAllowedReplyTicketCheckoutProductKey,
@@ -40,7 +41,8 @@ export async function verifyUserOwnsReportInstance(
     .is('user_hidden_at', null)
     .maybeSingle();
   if (error || !data) return false;
-  return true;
+  const paid = await resolveSavedReportCurrentPaidAccessV1(db, userId);
+  return paid.kind === 'paid';
 }
 
 function rowFromWallet(data: Record<string, unknown>): ReplyTicketWalletGateRow | null {

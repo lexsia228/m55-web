@@ -74,8 +74,11 @@ describe('dtrSavedReportOwnership — ownership behavior (structural)', () => {
   it('payment backing loops saved-report SKUs', () => {
     const src = read('lib/m55/dtrSavedReportOwnership.ts');
     assert.ok(src.includes('DTR_SAVED_REPORT_OWNERSHIP_PRODUCT_IDS'));
-    assert.ok(src.includes("from('entitlements')"));
-    assert.ok(src.includes("from('one_time_fulfillments')"));
+    assert.ok(src.includes('resolveSavedReportCurrentPaidAccessV1'));
+    const paidSrc = read('lib/m55/dtrCurrentPaidAccess.ts');
+    assert.ok(paidSrc.includes("from('entitlements')"));
+    assert.ok(paidSrc.includes("from('one_time_fulfillments')"));
+    assert.ok(paidSrc.includes("status === 'revoked'"));
   });
 
   it('ownership gate keeps orphan-right fail-closed', () => {
