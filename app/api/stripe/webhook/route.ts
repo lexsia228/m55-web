@@ -17,6 +17,7 @@ import {
 import { ALLOWED_ONE_TIME_PRODUCTS } from '../../../../lib/oneTimeCheckout';
 import {
   applyFullRefundSavedReportAccessRevocationV1,
+  isSavedReportRefundProductId,
   recordFullRefundChargeObservationV1,
 } from '../../../../lib/m55/dtrFullRefundAccessRevocation';
 import {
@@ -31,7 +32,10 @@ import {
 import { hashUserIdForLedgerLog } from '../../../../lib/m55/reply/readReplyWalletProbe';
 import { fulfillCompatibilityCheckoutSession } from '../../../../lib/m55/compatibility/compatibilityCheckoutFulfillment';
 import { COMPATIBILITY_REPORT_FULL_PRODUCT_KEY } from '../../../../lib/m55/compatibility/compatibilityCommerceAuthority';
-import { resolveCheckoutOwnerUserId } from '../../../../lib/m55/paidResult/resolveCheckoutOwnerUserId';
+import {
+  resolveCheckoutOwnerUserId,
+  resolveCheckoutPurchaseContextOwner,
+} from '../../../../lib/m55/paidResult/resolveCheckoutOwnerUserId';
 import { verifyPaymentIntentCheckoutSessionProofV1 } from '../../../../lib/m55/attribution/r5VerifyPaymentIntentCheckoutSessionProof';
 import { callRecordCanonicalPaymentRpcV1 } from '../../../../lib/m55/attribution/r5RecordCanonicalPaymentRpc';
 import { callRecordCanonicalPaymentHoldRpcV1 } from '../../../../lib/m55/attribution/r5RecordCanonicalPaymentHoldRpc';
@@ -570,6 +574,8 @@ async function handleCheckoutCompletedOneTime(
   }
 
   if (
+    result.reason === 'purchase_refunded' ||
+    result.reason === 'purchase_revoked' ||
     result.reason === 'session_incomplete' ||
     result.reason === 'purchase_context_invalid' ||
     result.reason === 'purchase_validation_failed' ||
@@ -679,6 +685,45 @@ async function handleR6EconomicEvidenceEventV1(
   return NextResponse.json({ received: true }, { status: 200 });
 }
 
+type UnfulfilledRefundPurchase = {
+  userId: string | null;
+  productId: string | null;
+  checkoutSessionId: string;
+};
+
+/** Identifies a fully refunded purchase that has no fulfillment record yet. */
+async function resolveUnfulfilledRefundPurchase(
+  stripe: Stripe,
+  paymentIntentId: string,
+): Promise<UnfulfilledRefundPurchase | 'not_applicable' | 'lookup_failed'> {
+  try {
+    const listed = await stripe.checkout.sessions.list({ payment_intent: paymentIntentId, limit: 1 });
+    const session = listed.data[0];
+    if (!session?.id) return 'not_applicable';
+    const md = session.metadata ?? {};
+    const ticketKey = md[REPLY_TICKET_CHECKOUT_METADATA_KEYS.productKey] ?? md.product_key;
+    if (typeof ticketKey === 'string' && isReplyTicketFulfillmentProductKey(ticketKey)) {
+      return {
+        userId: session.client_reference_id?.trim() || null,
+        productId: ticketKey.trim(),
+        checkoutSessionId: session.id,
+      };
+    }
+    const owner = await resolveCheckoutPurchaseContextOwner(session);
+    if (owner.ok) {
+      return isSavedReportRefundProductId(owner.canonicalProductId)
+        ? { userId: owner.ownerUserId, productId: owner.canonicalProductId, checkoutSessionId: session.id }
+        : 'not_applicable';
+    }
+    const claimed = typeof md.productId === 'string' ? md.productId : '';
+    return isSavedReportRefundProductId(claimed)
+      ? { userId: null, productId: null, checkoutSessionId: session.id }
+      : 'not_applicable';
+  } catch {
+    return 'lookup_failed';
+  }
+}
+
 async function handleChargeRefunded(stripe: Stripe, event: Stripe.Event, db: any): Promise<NextResponse> {
   const charge = event.data.object as Stripe.Charge;
   const amount = charge.amount ?? 0;
@@ -692,13 +737,61 @@ async function handleChargeRefunded(stripe: Stripe, event: Stripe.Event, db: any
   const paymentIntentId = typeof charge.payment_intent === 'string' ? charge.payment_intent : (charge.payment_intent as Stripe.PaymentIntent)?.id ?? null;
   if (!paymentIntentId) return NextResponse.json({ received: true }, { status: 200 });
 
-  const { data: fulfillment } = await db.from('one_time_fulfillments').select('user_id, product_id, checkout_session_id').eq('payment_intent_id', paymentIntentId).maybeSingle();
-  if (!fulfillment) return NextResponse.json({ received: true }, { status: 200 });
+  const {
+    data: fulfillment,
+    error: fulfillmentLookupError,
+  } = await db
+    .from('one_time_fulfillments')
+    .select('user_id, product_id, checkout_session_id')
+    .eq('payment_intent_id', paymentIntentId)
+    .maybeSingle();
 
-  const userId = (fulfillment as { user_id?: string }).user_id;
-  const productId = (fulfillment as { product_id?: string }).product_id;
-  const checkoutSessionId = (fulfillment as { checkout_session_id?: string }).checkout_session_id;
-  if (!userId || !productId) return NextResponse.json({ received: true }, { status: 200 });
+  if (fulfillmentLookupError) {
+    console.error(
+      '[webhook] lane=one_time',
+      JSON.stringify({
+        event_type: 'charge.refunded',
+        status: 'failed',
+        failure_reason: 'fulfillment_lookup_failed',
+        payment_intent_id_present: true,
+        event_id_present: true,
+      }),
+    );
+    return NextResponse.json({ error: 'Processing failed' }, { status: 500 });
+  }
+
+  let userId = (fulfillment as { user_id?: string } | null)?.user_id ?? null;
+  let productId = (fulfillment as { product_id?: string } | null)?.product_id ?? null;
+  let checkoutSessionId =
+    (fulfillment as { checkout_session_id?: string } | null)?.checkout_session_id ?? null;
+
+  if (!fulfillment) {
+    // Upgrade and ticket purchases are recorded only as ledger grants.
+    const { data: grant, error: grantLookupError } = await db
+      .from('reply_wallet_ledgers')
+      .select('user_id, product_key, stripe_checkout_session_id')
+      .eq('stripe_payment_intent_id', paymentIntentId)
+      .eq('event_type', 'purchase_grant')
+      .limit(1)
+      .maybeSingle();
+    if (grantLookupError) {
+      return NextResponse.json({ error: 'Processing failed' }, { status: 500 });
+    }
+    if (grant?.user_id && grant.product_key && grant.stripe_checkout_session_id) {
+      userId = grant.user_id;
+      productId = grant.product_key;
+      checkoutSessionId = grant.stripe_checkout_session_id;
+    } else {
+      const pending = await resolveUnfulfilledRefundPurchase(stripe, paymentIntentId);
+      if (pending === 'lookup_failed') {
+        return NextResponse.json({ error: 'Processing failed' }, { status: 500 });
+      }
+      if (pending === 'not_applicable') {
+        return NextResponse.json({ received: true }, { status: 200 });
+      }
+      ({ userId, productId, checkoutSessionId } = pending);
+    }
+  }
 
   try {
     if (!checkoutSessionId) throw new Error('refund_session_missing');
@@ -713,6 +806,8 @@ async function handleChargeRefunded(stripe: Stripe, event: Stripe.Event, db: any
       stripeEventId: event.id,
     });
     if (!observation.ok) throw new Error(observation.reason);
+    // The recorded evidence already blocks fulfillment; retry until the owner is provable.
+    if (!userId || !productId) throw new Error('refund_owner_unproven');
 
     const revoke = await applyFullRefundSavedReportAccessRevocationV1({
       db,
@@ -721,7 +816,9 @@ async function handleChargeRefunded(stripe: Stripe, event: Stripe.Event, db: any
       checkoutSessionId: checkoutSessionId ?? null,
       paymentIntentId,
     });
-    if (!revoke.ok) throw new Error(revoke.reason);
+    if (!revoke.ok) {
+      throw new Error(revoke.outcome === 'durable_unresolved' ? 'refund_rights_unresolved' : revoke.reason);
+    }
 
     console.info(
       '[webhook] lane=one_time',
@@ -735,7 +832,8 @@ async function handleChargeRefunded(stripe: Stripe, event: Stripe.Event, db: any
       }),
     );
   } catch (e) {
-    if (checkoutSessionId) {
+    const rightsUnresolved = e instanceof Error && e.message === 'refund_rights_unresolved';
+    if (checkoutSessionId && userId && !rightsUnresolved) {
       await insertFailedFulfillment(
         db,
         event.id,
@@ -744,13 +842,22 @@ async function handleChargeRefunded(stripe: Stripe, event: Stripe.Event, db: any
         null,
         hashUserIdForLedgerLog(userId)
       );
+    } else if (checkoutSessionId) {
+      await insertFailedFulfillment(
+        db,
+        event.id,
+        checkoutSessionId,
+        userId ? 'refund_rights_unresolved' : 'refund_owner_unproven',
+        null,
+        userId ? hashUserIdForLedgerLog(userId) : null
+      );
     }
     console.error(
       '[webhook] lane=one_time',
       JSON.stringify({
         event_type: 'charge.refunded',
         status: 'failed',
-        failure_reason: 'revoke_failed',
+        failure_reason: rightsUnresolved ? 'refund_rights_unresolved' : 'revoke_failed',
         payment_intent_id_present: true,
         event_id_present: true,
       }),

@@ -6,6 +6,7 @@
  * purchase has a durable full-refund reconciliation.
  */
 import { DTR_SAVED_REPORT_OWNERSHIP_PRODUCT_IDS } from '../oneTimeCheckout';
+import { isRightsContractAbsentError } from './dtrPurchaseFulfillmentGate';
 
 export type SavedReportProductPaidState =
   | { kind: 'paid'; source: 'active_entitlement' | 'legacy_fulfillment' }
@@ -32,7 +33,8 @@ async function sessionHasFullRefundDispositionV1(
     .select('status')
     .eq('checkout_session_id', sessionId)
     .maybeSingle();
-  if (error) return 'read_error';
+  // Before the rights migration no reconciliation can exist; owners keep access.
+  if (error) return isRightsContractAbsentError(error) ? 'none' : 'read_error';
   const status = typeof data?.status === 'string' ? data.status : null;
   if (status === 'succeeded') return 'reconciled';
   if (status === 'unresolved') return 'unresolved';

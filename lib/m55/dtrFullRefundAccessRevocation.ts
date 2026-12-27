@@ -19,8 +19,9 @@ export async function recordFullRefundChargeObservationV1(params: {
   db: any;
   paymentIntentId: string;
   checkoutSessionId: string;
-  userId: string;
-  productId: string;
+  /** Null when the refund arrives before a provable owner exists. */
+  userId: string | null;
+  productId: string | null;
   amountJpy: number;
   amountRefundedJpy: number;
   stripeEventId: string;

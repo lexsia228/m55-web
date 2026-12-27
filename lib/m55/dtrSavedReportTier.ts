@@ -13,6 +13,7 @@ import { getVisibleDtrReportSnapshot } from './dtrDraftDb';
 import { hasSavedReportPaymentBacking } from './dtrSavedReportOwnership';
 import { resolveSavedReportProductPaidStateV1 } from './dtrCurrentPaidAccess';
 import { isFullEquivalentReplyWallet } from './reply/replyTicketCheckoutConstants';
+import { readWalletLiveCountsV1 } from './reply/replyWalletSpendable';
 
 export type SavedReportTierSummary = {
   hasLight: boolean;
@@ -70,15 +71,14 @@ async function readWalletFullEquivalentForReport(
   if (!reportInstanceId?.trim()) return false;
   const { data, error } = await db
     .from('reply_ticket_wallets')
-    .select('initial_included_count, purchased_count, status')
+    .select('id, status')
     .eq('user_id', userId)
     .eq('report_instance_id', reportInstanceId.trim())
     .maybeSingle();
   if (error || !data || data.status !== 'active') return false;
-  const initial = Number(data.initial_included_count);
-  const purchased = Number(data.purchased_count);
-  if (!Number.isFinite(initial) || !Number.isFinite(purchased)) return false;
-  return isFullEquivalentReplyWallet(initial, purchased);
+  // Lifetime counters keep refunded history; only purchases that are still valid decide the tier.
+  const live = await readWalletLiveCountsV1(db, String(data.id));
+  return live !== null && isFullEquivalentReplyWallet(live.included, live.purchased);
 }
 
 export async function resolveSavedReportTierSummary(

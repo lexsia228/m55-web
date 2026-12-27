@@ -1,5 +1,3 @@
-import { computePurchasedTopUpToFullEquivalent } from './replyWalletFulfillmentMath';
-
 type IncludedGrantResult =
   | { applied: true; walletId: string; availableAfter: number }
   | { applied: false; reason: 'already_granted' | 'wallet_conflict' };
@@ -48,14 +46,18 @@ async function callSavedReportGrantRpc(
   }
   const row = (data ?? {}) as Record<string, unknown>;
   if (row.ok !== true) {
-    throw new Error(typeof row.reason === 'string' ? row.reason : 'saved_report_grant_failed');
+    const reason = typeof row.reason === 'string' ? row.reason : 'saved_report_grant_failed';
+    if (reason === 'purchase_refunded') {
+      throw new Error('purchase_refunded');
+    }
+    throw new Error(reason);
   }
   return row;
 }
 
 /**
  * 初回同梱返書を1件だけ付与する。
- * 正本判定は reply_ticket_wallets.initial_included_count を利用し、>0 の場合は再付与しない。
+ * 正本判定は DB 契約（返金されていない購入の有効枠）。同一購入への再付与はしない。
  */
 export async function grantInitialIncludedReplyIfNeeded(
   db: any,
@@ -85,17 +87,9 @@ export async function grantPurchasedReplyTickets(
   throw new Error('grantPurchasedReplyTickets_retired_unscoped_writer');
 }
 
-type WalletRowForTopUp = {
-  id: string;
-  initial_included_count: number;
-  purchased_count: number;
-  consumed_count: number;
-  available_count: number;
-};
-
 /**
- * FULL初回 (1+4) or reserved for app-layer upgrade before RPC apply.
- * Sets purchased_count toward 4 and available_count per DB invariant (cap 5).
+ * FULL purchased units (1+4). The database decides the delta from purchases that are still valid;
+ * lifetime counters keep refunded history and cannot decide it.
  */
 export async function grantPurchasedTopUpToFullEquivalentIfNeeded(
   db: any,
@@ -103,43 +97,13 @@ export async function grantPurchasedTopUpToFullEquivalentIfNeeded(
   identity?: SavedReportGrantIdentity,
 ): Promise<PurchasedTopUpGrantResult> {
   const grantIdentity = requireGrantIdentity(identity);
-  const walletRes = await db
-    .from('reply_ticket_wallets')
-    .select('id, initial_included_count, purchased_count, consumed_count, available_count')
-    .eq('user_id', userId)
-    .limit(1)
-    .maybeSingle();
-
-  if (walletRes.error) {
-    throw walletRes.error;
-  }
-
-  const wallet = walletRes.data as WalletRowForTopUp | null;
-  if (!wallet) {
-    return { applied: false, reason: 'wallet_not_found' };
-  }
-
-  const plan = computePurchasedTopUpToFullEquivalent({
-    initialIncludedCount: wallet.initial_included_count,
-    purchasedCount: wallet.purchased_count,
-    consumedCount: wallet.consumed_count,
-    availableCount: wallet.available_count,
-  });
-
-  if (plan.skipped) {
-    return { applied: false, reason: 'already_full_equivalent' };
-  }
-  if (plan.purchasedDelta <= 0) {
-    return { applied: false, reason: 'no_delta' };
-  }
-
   const row = await callSavedReportGrantRpc(db, userId, grantIdentity, 'full_topup');
   if (row.applied === true) {
     return {
       applied: true,
       walletId: String(row.wallet_id),
       availableAfter: Number(row.available_after),
-      purchasedDelta: Number(row.purchased_delta ?? plan.purchasedDelta),
+      purchasedDelta: Number(row.purchased_delta),
     };
   }
   if (row.reason === 'already_full_equivalent') {

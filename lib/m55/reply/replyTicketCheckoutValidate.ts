@@ -5,6 +5,7 @@
 
 import { getSupabaseAdmin } from '../../supabaseAdmin';
 import { resolveSavedReportProductPaidStateV1 } from '../dtrCurrentPaidAccess';
+import { readWalletLiveCountsV1 } from './replyWalletSpendable';
 import type { ReplyTicketCheckoutErrorCode } from './replyTicketCheckoutConstants';
 import {
   isAllowedReplyTicketCheckoutProductKey,
@@ -45,23 +46,6 @@ export async function verifyUserOwnsReportInstance(
   if (!productId) return false;
   const paid = await resolveSavedReportProductPaidStateV1(db, userId, productId);
   if (paid.kind !== 'paid') return false;
-  const snapshotSession =
-    typeof data.checkout_session_id === 'string' ? data.checkout_session_id : null;
-  if (paid.source === 'active_entitlement' && snapshotSession) {
-    const { data: entRow, error: entErr } = await db
-      .from('entitlements')
-      .select('stripe_session_id, status')
-      .eq('user_id', userId)
-      .eq('product_id', productId)
-      .maybeSingle();
-    if (entErr || !entRow || entRow.status !== 'active') return false;
-    if (
-      typeof entRow.stripe_session_id === 'string' &&
-      entRow.stripe_session_id !== snapshotSession
-    ) {
-      return false;
-    }
-  }
   return true;
 }
 
@@ -122,6 +106,14 @@ export async function validateReplyTicketCheckoutGate(params: {
   if (wallet.status !== 'active') {
     return { ok: false, code: 'wallet_not_active' };
   }
+
+  // Refunded units stay in the lifetime counters and must not block a new upgrade.
+  const live = await readWalletLiveCountsV1(db, wallet.id);
+  if (!live) {
+    return { ok: false, code: 'stripe_error' };
+  }
+  wallet.initial_included_count = live.included;
+  wallet.purchased_count = live.purchased;
 
   const capCode = evaluateReplyTicketCheckoutWalletCap(
     wallet,

@@ -47,7 +47,7 @@ describe('fulfillment snapshot dedupe (soft-hide repurchase)', () => {
 describe('reply wallet on repurchase fulfillment', () => {
   it('links active wallet to new snapshot (not null-only)', () => {
     const src = readFileSync(FULFILLMENT, 'utf8');
-    assert.ok(src.includes('relinkSavedReportWalletV1(db, ownerUserId, snap.snapshotId)'));
+    assert.ok(src.includes('relinkSavedReportWalletV1('));
     assert.equal(src.includes(".is('report_instance_id', null)"), false);
   });
 

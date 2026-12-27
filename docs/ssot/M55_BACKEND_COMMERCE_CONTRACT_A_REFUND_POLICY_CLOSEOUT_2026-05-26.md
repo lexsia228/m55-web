@@ -253,6 +253,16 @@ When historical consumption cannot be attributed to a grant:
 
 This appendix does not rewrite the 2026-05-26 findings above.
 
+### Technical invariant — spendable reads and release coupling（2026-12-27 remediation）
+
+- **Spendable balance:** send / generate prechecks, room state and consult wallet display all read `m55_dtr_wallet_spendable_count_v1`, the same rule the consume allocator uses. A read failure is an error, never a balance. Aggregate `available_count` is used only while the rights migration is not applied.
+- **Grant validity:** a grant with recorded provenance follows its purchase. A grant without provenance is judged only against the purchases that could have produced it: none refunded → usable; all refunded → not usable; mixed → only that remainder is restricted and the refund stays `unresolved`.
+- **Atomic fulfillment:** `m55_dtr_saved_report_fulfill_v1` records purchase, entitlement, right and contracted grants in one transaction, and refuses a purchase that has full-refund evidence. Evidence may be recorded before fulfillment.
+- **Shared benefit:** saved-report purchases that are valid at the same time share one 1+4 allowance. When one is fully refunded, the remaining purchase holds its own contracted units, independent of refund / repurchase order.
+- **Write fence:** OFF after the migration. `m55_dtr_activate_wallet_write_fence_v1` (`service_role`, operator action after deploy) waits for in-flight writers and refuses while legacy-shaped writes are recent. `m55_dtr_deactivate_wallet_write_fence_v1` is the rollback. An entitlement guard prevents any runtime from reactivating a refunded purchase, with the fence ON or OFF.
+- **Release order:** migration → application → drain → fence. The new application on the old schema keeps existing owners working; new saved-report fulfillment fails before any write and completes on retry after the migration.
+- **Account deletion:** retained refund evidence uses the canonical deletion subject. Consult-linked ledger rows are removed before `consult_send_commits`, because the previous order violated `reply_wallet_ledgers_reply_consume_ref_check` and deletion failed.
+
 ---
 
 ## N. No-mutation confirmation

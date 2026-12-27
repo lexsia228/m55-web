@@ -48,7 +48,7 @@ const CONTRACT_SOURCE = readFileSync(
   'utf8',
 );
 const FROZEN_HANDLE_CHARGE_REFUNDED_BODY_SHA =
-  '1c6880ec473bf051caaff2faebd8cb52356413f400004bf87bc02c9f9cc9405e';
+  '345a972b1747e061e83d20de4e114b50b08740145b2a0d635fdc2ca48cad4e4d';
 
 function extractRpcBody(sql: string, fnName: string): string {
   const start = sql.search(new RegExp(`create function public\\.${fnName}`, 'i'));

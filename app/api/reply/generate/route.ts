@@ -12,6 +12,7 @@ import {
   LANE_B_DISABLED_ERROR_CODE,
   LANE_B_DISABLED_USER_MESSAGE_JA,
 } from '../../../../lib/m55/reply/laneBProductionFailClosed';
+import { readWalletSpendableCountV1 } from '../../../../lib/m55/reply/replyWalletSpendable';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -107,7 +108,7 @@ function parseRpcResult(raw: unknown): RpcCommitResult | null {
 async function getReplyWalletState(db: any, userId: string) {
   const walletRes = await db
     .from('reply_ticket_wallets')
-    .select('available_count,status')
+    .select('id, status')
     .eq('user_id', userId)
     .maybeSingle();
 
@@ -115,10 +116,11 @@ async function getReplyWalletState(db: any, userId: string) {
     throw walletRes.error;
   }
 
-  const available =
-    typeof walletRes.data?.available_count === 'number'
-      ? walletRes.data.available_count
-      : 0;
+  const walletId = typeof walletRes.data?.id === 'string' ? walletRes.data.id : null;
+  const available = walletId != null ? await readWalletSpendableCountV1(db, walletId) : 0;
+  if (available === null) {
+    throw new Error('wallet_spendable_read_failed');
+  }
   const isActive = walletRes.data?.status === 'active';
   return {
     available,
