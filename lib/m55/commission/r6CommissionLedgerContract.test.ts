@@ -79,7 +79,7 @@ const R5_COMPLIANCE_SQL = readFileSync(
 );
 const WEBHOOK = readFileSync(join(process.cwd(), 'app/api/stripe/webhook/route.ts'), 'utf8');
 const FROZEN_HANDLE_CHARGE_REFUNDED_BODY_SHA256 =
-  'b8923cc236fd82c72d8b11dce646530e5584e6a2316d76536f56d19e68433838';
+  '1c6880ec473bf051caaff2faebd8cb52356413f400004bf87bc02c9f9cc9405e';
 
 function extractRpcBody(sql: string, fnName: string): string {
   const start = sql.search(new RegExp(`create function public\\.${fnName}`, 'i'));

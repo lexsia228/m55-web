@@ -2,7 +2,8 @@
  * Current saved-report paid-access authority.
  * Snapshot rows and historical fulfillment are not sufficient proof of current paid access.
  * Revoked entitlement is authoritative over leftover fulfillment for that product.
- * Missing entitlement + historical fulfillment remains legacy compatibility.
+ * Missing entitlement + historical fulfillment remains legacy compatibility unless that
+ * purchase has a durable full-refund reconciliation.
  */
 import { DTR_SAVED_REPORT_OWNERSHIP_PRODUCT_IDS } from '../oneTimeCheckout';
 
@@ -20,6 +21,24 @@ export type SavedReportCurrentPaidAccess =
   | { kind: 'unpaid' }
   | { kind: 'read_error' };
 
+async function sessionHasFullRefundDispositionV1(
+  db: any,
+  checkoutSessionId: string | null | undefined,
+): Promise<'none' | 'reconciled' | 'unresolved' | 'read_error'> {
+  const sessionId = typeof checkoutSessionId === 'string' ? checkoutSessionId.trim() : '';
+  if (!sessionId) return 'none';
+  const { data, error } = await db
+    .from('m55_dtr_full_refund_rights_reconciliations_v1')
+    .select('status')
+    .eq('checkout_session_id', sessionId)
+    .maybeSingle();
+  if (error) return 'read_error';
+  const status = typeof data?.status === 'string' ? data.status : null;
+  if (status === 'succeeded') return 'reconciled';
+  if (status === 'unresolved') return 'unresolved';
+  return 'none';
+}
+
 export async function resolveSavedReportProductPaidStateV1(
   db: any,
   userId: string,
@@ -27,14 +46,22 @@ export async function resolveSavedReportProductPaidStateV1(
 ): Promise<SavedReportProductPaidState> {
   const { data: entRow, error: entErr } = await db
     .from('entitlements')
-    .select('id, status')
+    .select('id, status, stripe_session_id')
     .eq('user_id', userId)
     .eq('product_id', productId)
     .maybeSingle();
   if (entErr) return { kind: 'read_error' };
 
   const status = typeof entRow?.status === 'string' ? entRow.status : null;
+  const sessionId =
+    typeof entRow?.stripe_session_id === 'string' ? entRow.stripe_session_id : null;
+
   if (status === 'active') {
+    const refundState = await sessionHasFullRefundDispositionV1(db, sessionId);
+    if (refundState === 'read_error') return { kind: 'read_error' };
+    if (refundState === 'reconciled' || refundState === 'unresolved') {
+      return { kind: 'unpaid' };
+    }
     return { kind: 'paid', source: 'active_entitlement' };
   }
   if (status === 'revoked') {
@@ -54,6 +81,13 @@ export async function resolveSavedReportProductPaidStateV1(
     .maybeSingle();
   if (otfErr) return { kind: 'read_error' };
   if (otfRow) {
+    const fulfillmentSession =
+      typeof otfRow.checkout_session_id === 'string' ? otfRow.checkout_session_id : null;
+    const refundState = await sessionHasFullRefundDispositionV1(db, fulfillmentSession);
+    if (refundState === 'read_error') return { kind: 'read_error' };
+    if (refundState === 'reconciled' || refundState === 'unresolved') {
+      return { kind: 'unpaid' };
+    }
     return { kind: 'paid', source: 'legacy_fulfillment' };
   }
   return { kind: 'unpaid' };

@@ -4,7 +4,7 @@
  */
 
 import { getSupabaseAdmin } from '../../supabaseAdmin';
-import { resolveSavedReportCurrentPaidAccessV1 } from '../dtrCurrentPaidAccess';
+import { resolveSavedReportProductPaidStateV1 } from '../dtrCurrentPaidAccess';
 import type { ReplyTicketCheckoutErrorCode } from './replyTicketCheckoutConstants';
 import {
   isAllowedReplyTicketCheckoutProductKey,
@@ -35,14 +35,34 @@ export async function verifyUserOwnsReportInstance(
   const db = getSupabaseAdmin() as any;
   const { data, error } = await db
     .from('dtr_report_snapshots')
-    .select('id')
+    .select('id, product_id, checkout_session_id')
     .eq('id', reportInstanceId)
     .eq('user_id', userId)
     .is('user_hidden_at', null)
     .maybeSingle();
   if (error || !data) return false;
-  const paid = await resolveSavedReportCurrentPaidAccessV1(db, userId);
-  return paid.kind === 'paid';
+  const productId = typeof data.product_id === 'string' ? data.product_id : '';
+  if (!productId) return false;
+  const paid = await resolveSavedReportProductPaidStateV1(db, userId, productId);
+  if (paid.kind !== 'paid') return false;
+  const snapshotSession =
+    typeof data.checkout_session_id === 'string' ? data.checkout_session_id : null;
+  if (paid.source === 'active_entitlement' && snapshotSession) {
+    const { data: entRow, error: entErr } = await db
+      .from('entitlements')
+      .select('stripe_session_id, status')
+      .eq('user_id', userId)
+      .eq('product_id', productId)
+      .maybeSingle();
+    if (entErr || !entRow || entRow.status !== 'active') return false;
+    if (
+      typeof entRow.stripe_session_id === 'string' &&
+      entRow.stripe_session_id !== snapshotSession
+    ) {
+      return false;
+    }
+  }
+  return true;
 }
 
 function rowFromWallet(data: Record<string, unknown>): ReplyTicketWalletGateRow | null {

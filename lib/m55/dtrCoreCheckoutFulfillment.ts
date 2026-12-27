@@ -15,6 +15,7 @@ import {
 import {
   grantInitialIncludedReplyIfNeeded,
   grantPurchasedTopUpToFullEquivalentIfNeeded,
+  relinkSavedReportWalletV1,
 } from './reply/walletGrants';
 import { upsertDtrReportSnapshotAtFulfillment } from './dtrDraftDb';
 import { resolveCheckoutPurchaseContextOwner } from './paidResult/resolveCheckoutOwnerUserId';
@@ -207,12 +208,18 @@ export async function fulfillDtrCoreFromCheckoutSessionId(params: {
         }
       }
 
-      await grantInitialIncludedReplyIfNeeded(db, ownerUserId);
+      const grantIdentity = {
+        productId,
+        checkoutSessionId,
+        paymentIntentId,
+      };
+      await grantInitialIncludedReplyIfNeeded(db, ownerUserId, grantIdentity);
 
       if (productId === DTR_CORE_FULL_V1) {
         const fullTopUp = await grantPurchasedTopUpToFullEquivalentIfNeeded(
           db,
-          ownerUserId
+          ownerUserId,
+          grantIdentity,
         );
         if (process.env.NODE_ENV !== 'production') {
           console.info(
@@ -262,29 +269,22 @@ export async function fulfillDtrCoreFromCheckoutSessionId(params: {
         }
         // SSOT G4: link active wallet to new visible snapshot (first purchase or repurchase after hide).
         // Repurchase: wallet may still reference hidden report_instance_id — relink without second included grant.
-        const { data: linkRows, error: linkErr } = await db
-          .from('reply_ticket_wallets')
-          .update({
-            report_instance_id: snap.snapshotId,
-            updated_at: new Date().toISOString(),
-          })
-          .eq('user_id', ownerUserId)
-          .eq('status', 'active')
-          .select('id');
-
-        if (linkErr) {
+        const linkResult = await relinkSavedReportWalletV1(db, ownerUserId, snap.snapshotId);
+        if (!linkResult.ok) {
           console.error(
             '[dtrWalletReportInstanceLink]',
             JSON.stringify({
               outcome: 'error',
-              code: (linkErr as { code?: string }).code,
+              reason: linkResult.reason,
             }),
           );
         } else if (process.env.NODE_ENV !== 'production') {
-          const n = Array.isArray(linkRows) ? linkRows.length : 0;
           console.info(
             '[dtrWalletReportInstanceLink]',
-            JSON.stringify({ outcome: n > 0 ? 'linked' : 'skipped', rowsUpdated: n }),
+            JSON.stringify({
+              outcome: linkResult.rowsUpdated > 0 ? 'linked' : 'skipped',
+              rowsUpdated: linkResult.rowsUpdated,
+            }),
           );
         }
       }

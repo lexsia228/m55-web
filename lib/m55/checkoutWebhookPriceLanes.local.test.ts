@@ -52,7 +52,7 @@ describe('checkoutWebhookPriceLanes — legacy subscription runtime removal', ()
       join(process.cwd(), 'lib/m55/dtrFullRefundAccessRevocation.ts'),
       'utf8',
     );
-    assert.ok(refundHelper.includes("from('entitlement_rights')"));
+    assert.ok(refundHelper.includes('m55_dtr_full_refund_rights_reconcile_v1'));
     assert.ok(src.includes("from('one_time_fulfillments')"));
     assert.ok(src.includes("event.type === 'payment_intent.succeeded'"));
   });

@@ -11,33 +11,46 @@ export type PurchasedTopUpGrantResult =
       reason: 'already_full_equivalent' | 'wallet_not_found' | 'no_delta' | 'wallet_conflict';
     };
 
-type GrantSource = 'INCLUDED' | 'PURCHASE';
+export type SavedReportGrantIdentity = {
+  productId: string;
+  checkoutSessionId: string;
+  paymentIntentId: string | null;
+};
 
-function eventTypeForSource(source: GrantSource) {
-  return source === 'PURCHASE' ? 'purchase_grant' : 'included_grant';
+function requireGrantIdentity(identity: SavedReportGrantIdentity | undefined): SavedReportGrantIdentity {
+  const productId = identity?.productId?.trim() ?? '';
+  const checkoutSessionId = identity?.checkoutSessionId?.trim() ?? '';
+  if (!productId || !checkoutSessionId) {
+    throw new Error('saved_report_grant_identity_required');
+  }
+  return {
+    productId,
+    checkoutSessionId,
+    paymentIntentId: identity?.paymentIntentId?.trim() || null,
+  };
 }
 
-async function appendGrantLedger(
+async function callSavedReportGrantRpc(
   db: any,
-  params: {
-    userId: string;
-    walletId: string;
-    availableAfter: number;
-    source: GrantSource;
-    delta: number;
-  },
-) {
-  const ledgerRes = await db.from('reply_wallet_ledgers').insert({
-    user_id: params.userId,
-    wallet_id: params.walletId,
-    delta: params.delta,
-    balance_after: params.availableAfter,
-    event_type: eventTypeForSource(params.source),
-    source_of_grant: params.source,
+  userId: string,
+  identity: SavedReportGrantIdentity,
+  grantKind: 'included' | 'full_topup',
+): Promise<Record<string, unknown>> {
+  const { data, error } = await db.rpc('m55_dtr_saved_report_wallet_grant_v1', {
+    p_user_id: userId,
+    p_product_id: identity.productId,
+    p_checkout_session_id: identity.checkoutSessionId,
+    p_payment_intent_id: identity.paymentIntentId,
+    p_grant_kind: grantKind,
   });
-  if (ledgerRes.error) {
-    throw ledgerRes.error;
+  if (error) {
+    throw error;
   }
+  const row = (data ?? {}) as Record<string, unknown>;
+  if (row.ok !== true) {
+    throw new Error(typeof row.reason === 'string' ? row.reason : 'saved_report_grant_failed');
+  }
+  return row;
 }
 
 /**
@@ -47,164 +60,29 @@ async function appendGrantLedger(
 export async function grantInitialIncludedReplyIfNeeded(
   db: any,
   userId: string,
+  identity?: SavedReportGrantIdentity,
 ): Promise<IncludedGrantResult> {
-  const walletRes = await db
-    .from('reply_ticket_wallets')
-    .select('id, initial_included_count, available_count')
-    .eq('user_id', userId)
-    .maybeSingle();
-
-  if (walletRes.error) {
-    throw walletRes.error;
+  const grantIdentity = requireGrantIdentity(identity);
+  const row = await callSavedReportGrantRpc(db, userId, grantIdentity, 'included');
+  if (row.applied === true) {
+    return {
+      applied: true,
+      walletId: String(row.wallet_id),
+      availableAfter: Number(row.available_after),
+    };
   }
-
-  const wallet = walletRes.data as
-    | { id: string; initial_included_count: number; available_count: number }
-    | null;
-
-  if (!wallet) {
-    const insertWalletRes = await db
-      .from('reply_ticket_wallets')
-      .insert({
-        user_id: userId,
-        initial_included_count: 1,
-        purchased_count: 0,
-        consumed_count: 0,
-        available_count: 1,
-        status: 'active',
-      })
-      .select('id, available_count')
-      .single();
-
-    if (insertWalletRes.error) {
-      throw insertWalletRes.error;
-    }
-
-    const inserted = insertWalletRes.data as { id: string; available_count: number };
-
-    await appendGrantLedger(db, {
-      userId,
-      walletId: inserted.id,
-      availableAfter: inserted.available_count,
-      source: 'INCLUDED',
-      delta: 1,
-    });
-
-    return { applied: true, walletId: inserted.id, availableAfter: inserted.available_count };
-  }
-
-  if (wallet.initial_included_count > 0) {
-    return { applied: false, reason: 'already_granted' };
-  }
-
-  const updateWalletRes = await db
-    .from('reply_ticket_wallets')
-    .update({
-      initial_included_count: wallet.initial_included_count + 1,
-      available_count: wallet.available_count + 1,
-      updated_at: new Date().toISOString(),
-    })
-    .eq('id', wallet.id)
-    .eq('initial_included_count', 0)
-    .select('id, available_count')
-    .maybeSingle();
-
-  if (updateWalletRes.error) {
-    throw updateWalletRes.error;
-  }
-
-  const updated = updateWalletRes.data as { id: string; available_count: number } | null;
-  if (!updated) {
+  if (row.reason === 'wallet_conflict') {
     return { applied: false, reason: 'wallet_conflict' };
   }
-
-  await appendGrantLedger(db, {
-    userId,
-    walletId: updated.id,
-    availableAfter: updated.available_count,
-    source: 'INCLUDED',
-    delta: 1,
-  });
-
-  return { applied: true, walletId: updated.id, availableAfter: updated.available_count };
+  return { applied: false, reason: 'already_granted' };
 }
 
 export async function grantPurchasedReplyTickets(
-  db: any,
-  userId: string,
-  ticketCount: number,
+  _db: any,
+  _userId: string,
+  _ticketCount: number,
 ): Promise<{ walletId: string; availableAfter: number }> {
-  const normalizedCount = Number.isFinite(ticketCount)
-    ? Math.trunc(ticketCount)
-    : 0;
-  if (normalizedCount <= 0) {
-    throw new Error('ticketCount must be a positive integer');
-  }
-
-  const walletRes = await db
-    .from('reply_ticket_wallets')
-    .select('id, purchased_count, available_count')
-    .eq('user_id', userId)
-    .maybeSingle();
-  if (walletRes.error) {
-    throw walletRes.error;
-  }
-
-  const wallet = walletRes.data as
-    | { id: string; purchased_count: number; available_count: number }
-    | null;
-
-  if (!wallet) {
-    const insertWalletRes = await db
-      .from('reply_ticket_wallets')
-      .insert({
-        user_id: userId,
-        initial_included_count: 0,
-        purchased_count: normalizedCount,
-        consumed_count: 0,
-        available_count: normalizedCount,
-        status: 'active',
-      })
-      .select('id, available_count')
-      .single();
-    if (insertWalletRes.error) {
-      throw insertWalletRes.error;
-    }
-
-    const inserted = insertWalletRes.data as { id: string; available_count: number };
-    await appendGrantLedger(db, {
-      userId,
-      walletId: inserted.id,
-      availableAfter: inserted.available_count,
-      source: 'PURCHASE',
-      delta: normalizedCount,
-    });
-    return { walletId: inserted.id, availableAfter: inserted.available_count };
-  }
-
-  const updateWalletRes = await db
-    .from('reply_ticket_wallets')
-    .update({
-      purchased_count: wallet.purchased_count + normalizedCount,
-      available_count: wallet.available_count + normalizedCount,
-      updated_at: new Date().toISOString(),
-    })
-    .eq('id', wallet.id)
-    .select('id, available_count')
-    .single();
-  if (updateWalletRes.error) {
-    throw updateWalletRes.error;
-  }
-
-  const updated = updateWalletRes.data as { id: string; available_count: number };
-  await appendGrantLedger(db, {
-    userId,
-    walletId: updated.id,
-    availableAfter: updated.available_count,
-    source: 'PURCHASE',
-    delta: normalizedCount,
-  });
-  return { walletId: updated.id, availableAfter: updated.available_count };
+  throw new Error('grantPurchasedReplyTickets_retired_unscoped_writer');
 }
 
 type WalletRowForTopUp = {
@@ -222,11 +100,14 @@ type WalletRowForTopUp = {
 export async function grantPurchasedTopUpToFullEquivalentIfNeeded(
   db: any,
   userId: string,
+  identity?: SavedReportGrantIdentity,
 ): Promise<PurchasedTopUpGrantResult> {
+  const grantIdentity = requireGrantIdentity(identity);
   const walletRes = await db
     .from('reply_ticket_wallets')
     .select('id, initial_included_count, purchased_count, consumed_count, available_count')
     .eq('user_id', userId)
+    .limit(1)
     .maybeSingle();
 
   if (walletRes.error) {
@@ -252,45 +133,42 @@ export async function grantPurchasedTopUpToFullEquivalentIfNeeded(
     return { applied: false, reason: 'no_delta' };
   }
 
-  const updateWalletRes = await db
-    .from('reply_ticket_wallets')
-    .update({
-      purchased_count: plan.nextPurchasedCount,
-      available_count: plan.nextAvailableCount,
-      updated_at: new Date().toISOString(),
-    })
-    .eq('id', wallet.id)
-    .eq('purchased_count', wallet.purchased_count)
-    .eq('consumed_count', wallet.consumed_count)
-    .eq('available_count', wallet.available_count)
-    .select('id, available_count, purchased_count')
-    .maybeSingle();
-
-  if (updateWalletRes.error) {
-    throw updateWalletRes.error;
+  const row = await callSavedReportGrantRpc(db, userId, grantIdentity, 'full_topup');
+  if (row.applied === true) {
+    return {
+      applied: true,
+      walletId: String(row.wallet_id),
+      availableAfter: Number(row.available_after),
+      purchasedDelta: Number(row.purchased_delta ?? plan.purchasedDelta),
+    };
   }
-
-  const updated = updateWalletRes.data as
-    | { id: string; available_count: number; purchased_count: number }
-    | null;
-  if (!updated) {
-    return { applied: false, reason: 'wallet_conflict' };
+  if (row.reason === 'already_full_equivalent') {
+    return { applied: false, reason: 'already_full_equivalent' };
   }
-
-  if (plan.availableGrantDelta > 0) {
-    await appendGrantLedger(db, {
-      userId,
-      walletId: updated.id,
-      availableAfter: updated.available_count,
-      source: 'PURCHASE',
-      delta: plan.availableGrantDelta,
-    });
+  if (row.reason === 'no_delta') {
+    return { applied: false, reason: 'no_delta' };
   }
+  if (row.reason === 'wallet_not_found') {
+    return { applied: false, reason: 'wallet_not_found' };
+  }
+  return { applied: false, reason: 'wallet_conflict' };
+}
 
-  return {
-    applied: true,
-    walletId: updated.id,
-    availableAfter: updated.available_count,
-    purchasedDelta: plan.purchasedDelta,
-  };
+export async function relinkSavedReportWalletV1(
+  db: any,
+  userId: string,
+  reportInstanceId: string,
+): Promise<{ ok: true; rowsUpdated: number } | { ok: false; reason: string }> {
+  const { data, error } = await db.rpc('m55_dtr_relink_wallet_report_v1', {
+    p_user_id: userId,
+    p_report_instance_id: reportInstanceId,
+  });
+  if (error) {
+    return { ok: false, reason: 'relink_rpc_failed' };
+  }
+  const row = (data ?? {}) as Record<string, unknown>;
+  if (row.ok !== true) {
+    return { ok: false, reason: typeof row.reason === 'string' ? row.reason : 'relink_failed' };
+  }
+  return { ok: true, rowsUpdated: Number(row.rows_updated ?? 0) };
 }

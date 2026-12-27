@@ -3,10 +3,6 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  countIndependentPurchasedUnitsV1,
-  planFullRefundWalletAdjustmentV1,
-} from './dtrFullRefundAccessRevocation';
-import {
   resolveSavedReportCurrentPaidAccessV1,
   resolveSavedReportProductPaidStateV1,
 } from './dtrCurrentPaidAccess';
@@ -45,6 +41,7 @@ describe('current paid access authority', () => {
     const db = mockDb({
       entitlements: [{ user_id: 'u1', product_id: 'dtr_core_full_v1', status: 'active' }],
       one_time_fulfillments: [],
+      m55_dtr_full_refund_rights_reconciliations_v1: [],
     });
     const state = await resolveSavedReportProductPaidStateV1(db, 'u1', 'dtr_core_full_v1');
     assert.deepEqual(state, { kind: 'paid', source: 'active_entitlement' });
@@ -56,6 +53,7 @@ describe('current paid access authority', () => {
       one_time_fulfillments: [
         { user_id: 'u1', product_id: 'dtr_core_full_v1', checkout_session_id: 'cs_old' },
       ],
+      m55_dtr_full_refund_rights_reconciliations_v1: [],
     });
     const state = await resolveSavedReportProductPaidStateV1(db, 'u1', 'dtr_core_full_v1');
     assert.deepEqual(state, { kind: 'unpaid' });
@@ -69,6 +67,7 @@ describe('current paid access authority', () => {
       one_time_fulfillments: [
         { user_id: 'u1', product_id: 'DTR_CORE_STATIC_V1', checkout_session_id: 'cs_legacy' },
       ],
+      m55_dtr_full_refund_rights_reconciliations_v1: [],
     });
     const access = await resolveSavedReportCurrentPaidAccessV1(db, 'u1');
     assert.equal(access.kind, 'paid');
@@ -85,87 +84,25 @@ describe('current paid access authority', () => {
         { user_id: 'u1', product_id: 'dtr_core_light_v1', status: 'active' },
       ],
       one_time_fulfillments: [],
+      m55_dtr_full_refund_rights_reconciliations_v1: [],
     });
     const access = await resolveSavedReportCurrentPaidAccessV1(db, 'u1');
     assert.equal(access.kind, 'paid');
     if (access.kind === 'paid') assert.equal(access.productId, 'dtr_core_light_v1');
   });
-});
 
-describe('full refund wallet grant provenance', () => {
-  it('counts independent ticket grants and ignores refunded DTR top-up grants', () => {
-    const independent = countIndependentPurchasedUnitsV1(
-      [
-        { event_type: 'included_grant', delta: 1 },
-        { event_type: 'purchase_grant', delta: 4 },
-        {
-          event_type: 'purchase_grant',
-          delta: 1,
-          product_key: 'additional_reply_ticket',
-          stripe_payment_intent_id: 'pi_ticket',
-        },
+  it('legacy fulfillment is unpaid after durable full-refund reconciliation', async () => {
+    const db = mockDb({
+      entitlements: [],
+      one_time_fulfillments: [
+        { user_id: 'u1', product_id: 'DTR_CORE_STATIC_V1', checkout_session_id: 'cs_legacy' },
       ],
-      'pi_dtr',
-    );
-    assert.equal(independent, 1);
-  });
-
-  it('revokes unused purchase-derived units and keeps independent tickets', () => {
-    const plan = planFullRefundWalletAdjustmentV1({
-      initialIncludedCount: 1,
-      purchasedCount: 5,
-      consumedCount: 0,
-      availableCount: 6,
-      independentPurchasedGranted: 1,
-      otherActiveSavedReportPurchaseRemains: false,
+      m55_dtr_full_refund_rights_reconciliations_v1: [
+        { checkout_session_id: 'cs_legacy', status: 'succeeded' },
+      ],
     });
-    assert.equal(plan.action, 'adjust');
-    if (plan.action === 'adjust') {
-      assert.equal(plan.nextInitialIncludedCount, 0);
-      assert.equal(plan.nextPurchasedCount, 1);
-      assert.equal(plan.nextAvailableCount, 1);
-      assert.ok(plan.nextAvailableCount >= 0);
-    }
-  });
-
-  it('does not mutate wallet when another paid saved-report purchase remains', () => {
-    const plan = planFullRefundWalletAdjustmentV1({
-      initialIncludedCount: 1,
-      purchasedCount: 4,
-      consumedCount: 0,
-      availableCount: 5,
-      independentPurchasedGranted: 0,
-      otherActiveSavedReportPurchaseRemains: true,
-    });
-    assert.deepEqual(plan, { action: 'noop', reason: 'other_paid_purchase_remains' });
-  });
-
-  it('zeros unused spendable units after consumption when no independent tickets remain', () => {
-    const plan = planFullRefundWalletAdjustmentV1({
-      initialIncludedCount: 1,
-      purchasedCount: 4,
-      consumedCount: 2,
-      availableCount: 3,
-      independentPurchasedGranted: 0,
-      otherActiveSavedReportPurchaseRemains: false,
-    });
-    assert.equal(plan.action, 'adjust');
-    if (plan.action === 'adjust') {
-      assert.equal(plan.nextAvailableCount, 0);
-      assert.equal(plan.nextInitialIncludedCount + plan.nextPurchasedCount, 2);
-    }
-  });
-
-  it('refuses mixed independent consumption instead of guessing', () => {
-    const plan = planFullRefundWalletAdjustmentV1({
-      initialIncludedCount: 1,
-      purchasedCount: 2,
-      consumedCount: 1,
-      availableCount: 2,
-      independentPurchasedGranted: 1,
-      otherActiveSavedReportPurchaseRemains: false,
-    });
-    assert.deepEqual(plan, { action: 'unsafe_mixed_consumption' });
+    const access = await resolveSavedReportCurrentPaidAccessV1(db, 'u1');
+    assert.deepEqual(access, { kind: 'unpaid' });
   });
 });
 
@@ -178,15 +115,17 @@ describe('full refund access wiring', () => {
     assert.ok(partial > 0 && revoke > partial);
   });
 
-  it('does not delete shared rights solely by legacy STATIC product id', () => {
+  it('records authenticated charge observation before reconcile RPC', () => {
     const src = readFileSync(join(process.cwd(), 'app/api/stripe/webhook/route.ts'), 'utf8');
     const helper = readFileSync(
       join(process.cwd(), 'lib/m55/dtrFullRefundAccessRevocation.ts'),
       'utf8',
     );
-    assert.equal(src.includes('productId === PRODUCT_ID_FROM_META'), false);
-    assert.ok(helper.includes('remainingPaid.kind !== \'paid\''));
-    assert.ok(helper.includes('currentSessionId !== checkoutSessionId'));
+    const body = src.slice(src.indexOf('async function handleChargeRefunded'));
+    assert.ok(body.indexOf('recordFullRefundChargeObservationV1') < body.indexOf('applyFullRefundSavedReportAccessRevocationV1'));
+    assert.ok(helper.includes('m55_dtr_full_refund_rights_reconcile_v1'));
+    assert.equal(helper.includes('unsafe_mixed_consumption'), false);
+    assert.equal(helper.includes('other_paid_purchase_remains'), false);
   });
 
   it('reader, ready, shelf and reply ownership share current paid-access authority', () => {
@@ -199,7 +138,7 @@ describe('full refund access wiring', () => {
     const checkout = readFileSync(join(process.cwd(), 'app/api/purchase/checkout/route.ts'), 'utf8');
     assert.ok(ownership.includes('hasSavedReportPaymentBacking'));
     assert.ok(snapshot.includes('resolveSavedReportProductPaidStateV1'));
-    assert.ok(reply.includes('resolveSavedReportCurrentPaidAccessV1'));
+    assert.ok(reply.includes('resolveSavedReportProductPaidStateV1'));
     assert.ok(checkout.includes('resolveSavedReportCurrentPaidAccessV1'));
     assert.ok(checkout.includes('block_snapshot_read_error'));
   });
@@ -209,9 +148,18 @@ describe('full refund access wiring', () => {
       join(process.cwd(), 'lib/m55/dtrFullRefundAccessRevocation.ts'),
       'utf8',
     );
+    const sql = readFileSync(
+      join(
+        process.cwd(),
+        'supabase/migrations/20261227170000_m55_dtr_full_refund_rights_reconciliation_v1.sql',
+      ),
+      'utf8',
+    );
     assert.equal(helper.includes('dtr_report_snapshots'), false);
-    assert.equal(helper.includes('consumed_count:'), false);
-    assert.equal(helper.includes("status: 'closed'"), false);
-    assert.equal(helper.includes("status: 'suspended'"), false);
+    assert.equal(sql.includes('DELETE FROM public.dtr_report_snapshots'), false);
+    assert.equal(sql.includes("status = 'closed'"), false);
+    assert.equal(sql.includes("status = 'suspended'"), false);
+    assert.ok(sql.includes('m55_dtr_full_refund_rights_reconcile_v1'));
+    assert.ok(sql.includes('grant_ledger_id'));
   });
 });

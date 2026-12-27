@@ -15,7 +15,10 @@ import {
   REPLY_TICKET_CHECKOUT_METADATA_KEYS,
 } from '../../../../lib/m55/reply/replyTicketCheckoutConstants';
 import { ALLOWED_ONE_TIME_PRODUCTS } from '../../../../lib/oneTimeCheckout';
-import { applyFullRefundSavedReportAccessRevocationV1 } from '../../../../lib/m55/dtrFullRefundAccessRevocation';
+import {
+  applyFullRefundSavedReportAccessRevocationV1,
+  recordFullRefundChargeObservationV1,
+} from '../../../../lib/m55/dtrFullRefundAccessRevocation';
 import {
   consumePendingReplyTicketDiagnosticSummary,
   handleReplyTicketCheckoutCompleted,
@@ -698,6 +701,19 @@ async function handleChargeRefunded(stripe: Stripe, event: Stripe.Event, db: any
   if (!userId || !productId) return NextResponse.json({ received: true }, { status: 200 });
 
   try {
+    if (!checkoutSessionId) throw new Error('refund_session_missing');
+    const observation = await recordFullRefundChargeObservationV1({
+      db,
+      paymentIntentId,
+      checkoutSessionId,
+      userId,
+      productId,
+      amountJpy: amount,
+      amountRefundedJpy: amountRefunded,
+      stripeEventId: event.id,
+    });
+    if (!observation.ok) throw new Error(observation.reason);
+
     const revoke = await applyFullRefundSavedReportAccessRevocationV1({
       db,
       userId,

@@ -225,6 +225,32 @@ Invariants:
 - Historical evidence is not deleted to enforce access revocation.
 - Public refund policy copy is unchanged. This decision governs refunds that actually occur; it does not introduce a new customer-facing refund policy.
 
+### Human Decision 1 — future consumption allocation（2026-12-27）
+
+Approved future allocation, applied only to consumption after this contract:
+
+1. Consume eligible, valid included grants first.
+2. Then consume eligible, valid separately purchased grants in chronological order.
+3. Use a stable deterministic tie-breaker (`created_at`, then ledger `id`) for equal timestamps.
+4. Preserve any applicable higher-authority expiration, eligibility, or report-scope contract.
+
+Allocation is durably recorded against the actual consumed grant. Refunded, invalid, exhausted, or unresolved grants are not allocated. Historical consumption is not retroactively attributed. FULL top-up and LIGHT-to-FULL upgrade grants remain purchased grants under the existing 1+4 product contract.
+
+### Human Decision 2 — ambiguous historical remainder（2026-12-27）
+
+When historical consumption cannot be attributed to a grant:
+
+- Preserve historical records and quantities.
+- Restrict only the irreducibly ambiguous remainder.
+- Persist a durable unresolved disposition.
+- Preserve independently valid and provably spendable units.
+- Reconcile remaining historical ambiguity only through a separately authorized gate.
+- Never guess historical consumption allocation.
+- Never permanently confiscate independently purchased rights.
+- Never unconditionally suspend or close an entire wallet.
+
+`available_count` is not treated as spendable balance while unresolved quantities remain. Successful rights reconciliation is not acknowledged while mandatory older-purchase work remains unresolved. A later valid repurchase is preserved and does not by itself complete reconciliation of the older refunded purchase.
+
 This appendix does not rewrite the 2026-05-26 findings above.
 
 ---
