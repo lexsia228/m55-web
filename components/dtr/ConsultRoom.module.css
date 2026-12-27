@@ -9,7 +9,7 @@
 .roomHeaderBar {
   padding-bottom: 14px;
   margin-bottom: 12px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  border-bottom: 1px solid rgba(90, 72, 40, 0.2);
 }
 
 .roomTitle {
@@ -17,14 +17,14 @@
   font-size: clamp(1rem, 2.8vw, 1.15rem);
   font-weight: 500;
   letter-spacing: 0.02em;
-  color: rgba(255, 255, 255, 0.78);
+  color: #17252f;
   margin: 0;
   line-height: 1.35;
 }
 
 .roomLead {
   font-size: 0.82rem;
-  color: rgba(255, 255, 255, 0.58);
+  color: #17252f;
   margin: 6px 0 0;
   line-height: 1.55;
   max-width: 36rem;
@@ -34,15 +34,15 @@
   margin: 8px 0 0;
   font-size: 0.72rem;
   line-height: 1.45;
-  color: rgba(188, 175, 220, 0.65);
+  color: #4b5557;
 }
 
 .entryEssentialNotes {
   margin: 0 0 12px;
   padding: 8px 12px 8px 1.05rem;
   border-radius: 8px;
-  border: 1px solid rgba(160, 140, 220, 0.1);
-  background: rgba(255, 255, 255, 0.018);
+  border: 1px solid rgba(90, 72, 40, 0.22);
+  background: rgba(255, 252, 244, 0.09);
   list-style: disc;
   display: flex;
   flex-direction: column;
@@ -52,26 +52,26 @@
 .entryEssentialNotes li {
   font-size: 0.72rem;
   line-height: 1.5;
-  color: rgba(188, 175, 220, 0.62);
+  color: #4b5557;
 }
 
 .entryEssentialNotesMuted {
   margin-bottom: 10px;
   padding: 7px 12px 7px 1.05rem;
-  background: rgba(255, 255, 255, 0.012);
-  border-color: rgba(160, 140, 220, 0.08);
+  background: rgba(255, 252, 244, 0.06);
+  border-color: rgba(90, 72, 40, 0.22);
 }
 
 .entryEssentialNotesMuted li {
   font-size: 0.7rem;
-  color: rgba(188, 175, 220, 0.52);
+  color: #4b5557;
 }
 
 .entryDetails {
   margin-top: 14px;
   border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid rgba(90, 72, 40, 0.2);
+  background: rgba(255, 252, 244, 0.1);
 }
 
 .entryDetailsSummary {
@@ -79,7 +79,7 @@
   padding: 10px 14px;
   font-size: 0.82rem;
   font-weight: 600;
-  color: rgba(210, 198, 240, 0.88);
+  color: #6f521f;
   list-style: none;
 }
 
@@ -88,7 +88,7 @@
 }
 
 .entryDetails[open] .entryDetailsSummary {
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  border-bottom: 1px solid rgba(90, 72, 40, 0.2);
 }
 
 .entryDetails .valueDeliverablesCard {
@@ -110,18 +110,18 @@
   margin-bottom: 10px;
   padding: 8px 12px;
   border-radius: 10px;
-  border: 1px solid rgba(160, 140, 220, 0.12);
-  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(90, 72, 40, 0.22);
+  background: rgba(255, 252, 244, 0.125);
 }
 
 .usageStatusCardPurchase {
-  border-color: rgba(160, 140, 220, 0.16);
-  background: rgba(255, 255, 255, 0.03);
+  border-color: rgba(90, 72, 40, 0.22);
+  background: rgba(255, 252, 244, 0.15);
 }
 
 .usageStatusCardCap {
-  border-color: rgba(255, 255, 255, 0.08);
-  background: rgba(255, 255, 255, 0.022);
+  border-color: rgba(90, 72, 40, 0.2);
+  background: rgba(255, 252, 244, 0.11);
 }
 
 .usagePrimaryLead {
@@ -129,7 +129,7 @@
   font-size: 0.84rem;
   font-weight: 500;
   line-height: 1.5;
-  color: rgba(255, 255, 255, 0.78);
+  color: #17252f;
 }
 
 .usagePrimaryLead:last-of-type {
@@ -140,7 +140,7 @@
   margin: 0 0 8px;
   font-size: 0.78rem;
   line-height: 1.55;
-  color: rgba(188, 175, 220, 0.62);
+  color: #4b5557;
 }
 
 .usageStatAvailable {
@@ -148,7 +148,7 @@
   font-size: 0.82rem;
   font-weight: 500;
   line-height: 1.45;
-  color: rgba(255, 255, 255, 0.78);
+  color: #17252f;
   font-variant-numeric: tabular-nums;
 }
 
@@ -156,7 +156,7 @@
   margin: 0;
   font-size: 0.72rem;
   line-height: 1.45;
-  color: rgba(188, 175, 220, 0.52);
+  color: #4b5557;
   font-variant-numeric: tabular-nums;
 }
 
@@ -164,16 +164,16 @@
   margin: 0 0 12px;
   font-size: 0.74rem;
   line-height: 1.5;
-  color: rgba(188, 175, 220, 0.58);
+  color: #4b5557;
 }
 
 .purchaseCtaPanel {
   margin-bottom: 14px;
   padding: 12px 14px 14px;
   border-radius: 12px;
-  border: 1px solid rgba(180, 155, 235, 0.42);
-  background: rgba(52, 44, 78, 0.72);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.04) inset;
+  border: 1px solid rgba(90, 72, 40, 0.4);
+  background: rgba(7, 29, 47, 0.94);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08) inset;
 }
 
 .purchaseCtaPanel .submitBtnPrimary {
@@ -198,23 +198,23 @@
 
 .entryDetailsLower {
   margin-top: 14px;
-  border-color: rgba(255, 255, 255, 0.04);
+  border-color: rgba(90, 72, 40, 0.2);
   background: transparent;
 }
 
 .entryDetailsLower .entryDetailsSummary {
   padding: 8px 12px;
   font-size: 0.76rem;
-  color: rgba(188, 175, 220, 0.52);
+  color: #4b5557;
   font-weight: 500;
 }
 
 .entryDetailsLower .valueDeliverablesList li {
-  color: rgba(188, 175, 220, 0.68);
+  color: #4b5557;
 }
 
 .entryDetailsLower .valueDeliverablesNote {
-  color: rgba(160, 145, 195, 0.55);
+  color: #4b5557;
 }
 
 .usageStatusLabel {
@@ -223,13 +223,13 @@
   font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: rgba(185, 165, 230, 0.7);
+  color: #6f521f;
 }
 
 .usageLoadingText {
   margin: 0;
   font-size: 0.86rem;
-  color: rgba(255, 255, 255, 0.72);
+  color: #17252f;
   line-height: 1.55;
 }
 
@@ -237,7 +237,7 @@
   margin: 0 0 8px;
   font-size: 1.05rem;
   font-weight: 600;
-  color: rgba(255, 255, 255, 0.94);
+  color: #17252f;
   line-height: 1.35;
   font-variant-numeric: tabular-nums;
 }
@@ -251,7 +251,7 @@
 .usageStat {
   margin: 0 0 4px;
   font-size: 0.82rem;
-  color: rgba(188, 175, 220, 0.78);
+  color: #4b5557;
   line-height: 1.45;
   font-variant-numeric: tabular-nums;
 }
@@ -261,22 +261,22 @@
 }
 
 .usageStatNum {
-  color: rgba(255, 255, 255, 0.88);
+  color: #17252f;
   font-weight: 500;
 }
 
 .valueDeliverablesCard {
   padding: 14px 16px;
   border-radius: 12px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(90, 72, 40, 0.2);
+  background: rgba(255, 252, 244, 0.2);
 }
 
 .valueDeliverablesTitle {
   margin: 0 0 10px;
   font-size: 0.95rem;
   font-weight: 600;
-  color: rgba(255, 255, 255, 0.92);
+  color: #17252f;
 }
 
 .valueDeliverablesList {
@@ -290,28 +290,28 @@
 .valueDeliverablesList li {
   font-size: 0.86rem;
   line-height: 1.5;
-  color: rgba(232, 224, 255, 0.9);
+  color: #17252f;
 }
 
 .valueDeliverablesNote {
   margin: 0;
   font-size: 0.78rem;
   line-height: 1.55;
-  color: rgba(188, 175, 220, 0.72);
+  color: #4b5557;
 }
 
 .roomContextNote {
   margin: 0 0 16px;
   font-size: 0.8rem;
   line-height: 1.55;
-  color: rgba(188, 175, 220, 0.72);
+  color: #4b5557;
 }
 
 .purchaseValueNote {
   margin: 0 0 10px;
   font-size: 0.88rem;
   line-height: 1.6;
-  color: rgba(255, 255, 255, 0.86);
+  color: #17252f;
   font-weight: 500;
 }
 
@@ -319,21 +319,21 @@
 .readOnlyNotice {
   padding: 10px 12px;
   border-radius: 10px;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(160, 140, 220, 0.12);
+  background: rgba(255, 252, 244, 0.15);
+  border: 1px solid rgba(90, 72, 40, 0.22);
   margin-bottom: 14px;
 }
 
 .readOnlyText {
   font-size: 0.8rem;
-  color: rgba(255, 255, 255, 0.62);
+  color: #17252f;
   margin: 0 0 6px;
   line-height: 1.6;
 }
 
 .addOnNote {
   font-size: 0.8rem;
-  color: rgba(255, 255, 255, 0.48);
+  color: #17252f;
   margin: 0;
   line-height: 1.6;
 }
@@ -361,7 +361,7 @@
   margin: 0;
   font-size: 0.9rem;
   font-weight: 500;
-  color: rgba(255, 255, 255, 0.78);
+  color: #17252f;
   letter-spacing: 0.02em;
 }
 
@@ -369,7 +369,7 @@
   margin: 3px 0 0;
   font-size: 0.72rem;
   line-height: 1.45;
-  color: rgba(185, 165, 230, 0.55);
+  color: #6f521f;
 }
 
 .historyHeaderAction {
@@ -380,14 +380,14 @@
   background: transparent;
   font-size: 0.72rem;
   font-weight: 500;
-  color: rgba(196, 178, 245, 0.72);
+  color: #6f521f;
   cursor: pointer;
   text-decoration: underline;
   text-underline-offset: 3px;
 }
 
 .historyHeaderAction:hover {
-  color: rgba(210, 198, 240, 0.88);
+  color: #6f521f;
 }
 
 .historyShowMoreBtn {
@@ -396,17 +396,17 @@
   margin-top: 2px;
   padding: 6px 10px;
   border-radius: 8px;
-  border: 1px dashed rgba(160, 140, 220, 0.2);
+  border: 1px dashed rgba(90, 72, 40, 0.22);
   background: transparent;
   font-size: 0.78rem;
-  color: rgba(188, 175, 220, 0.62);
+  color: #4b5557;
   cursor: pointer;
   line-height: 1.45;
 }
 
 .historyShowMoreBtn:hover {
-  border-color: rgba(160, 140, 220, 0.32);
-  color: rgba(188, 175, 220, 0.78);
+  border-color: rgba(90, 72, 40, 0.32);
+  color: #4b5557;
 }
 
 /* Messages */
@@ -421,7 +421,7 @@
 
 .emptyMsg {
   font-size: 0.875rem;
-  color: rgba(185, 165, 230, 0.55);
+  color: #6f521f;
   padding: 8px 0 4px;
   margin: 0;
   line-height: 1.65;
@@ -432,14 +432,14 @@
   margin-left: auto;
   padding: 12px 14px;
   border-radius: 12px;
-  border: 1px solid rgba(160, 140, 220, 0.24);
-  background: rgba(124, 111, 214, 0.16);
+  border: 1px solid rgba(90, 72, 40, 0.24);
+  background: rgba(45, 109, 121, 0.136);
 }
 
 .msgUserTheme {
   margin: 0 0 4px;
   font-size: 0.74rem;
-  color: rgba(220, 210, 255, 0.86);
+  color: #17252f;
   letter-spacing: 0.02em;
 }
 
@@ -447,27 +447,27 @@
   margin: 0;
   font-size: 0.86rem;
   line-height: 1.65;
-  color: rgba(255, 255, 255, 0.9);
+  color: #17252f;
 }
 
 .msgPending {
   margin: 0;
   font-size: 0.82rem;
-  color: rgba(185, 165, 230, 0.7);
+  color: #6f521f;
 }
 
 .replyCard {
   border-radius: 12px;
-  border: 1px solid rgba(160, 140, 220, 0.14);
-  background: rgba(16, 18, 33, 0.48);
+  border: 1px solid rgba(90, 72, 40, 0.22);
+  background: rgba(255, 252, 244, 0.78);
   padding: 14px;
 }
 
 .replyCardCompact {
   padding: 8px 10px;
   border-radius: 10px;
-  border-color: rgba(160, 140, 220, 0.1);
-  background: rgba(16, 18, 33, 0.38);
+  border-color: rgba(90, 72, 40, 0.22);
+  background: rgba(216, 200, 174, 0.19);
 }
 
 .replyCardHeaderCompact {
@@ -485,8 +485,8 @@
 }
 
 .replyCardLatest {
-  border-color: rgba(160, 140, 220, 0.22);
-  background: rgba(18, 20, 36, 0.58);
+  border-color: rgba(90, 72, 40, 0.22);
+  background: rgba(255, 252, 244, 0.78);
   box-shadow: none;
 }
 
@@ -495,19 +495,19 @@
   font-size: 0.64rem;
   font-weight: 500;
   letter-spacing: 0.03em;
-  color: rgba(188, 175, 220, 0.68);
+  color: #4b5557;
 }
 
 .replyCompactMetaRow {
   margin: 0;
   font-size: 0.74rem;
   line-height: 1.45;
-  color: rgba(188, 175, 220, 0.82);
+  color: #17252f;
 }
 
 .replyCompactMetaSep {
   margin: 0 0.35em;
-  color: rgba(160, 140, 220, 0.45);
+  color: #4b5557;
 }
 
 .replyListTheme {
@@ -515,7 +515,7 @@
   font-size: 0.84rem;
   font-weight: 500;
   line-height: 1.4;
-  color: rgba(220, 212, 245, 0.82);
+  color: #17252f;
   word-break: break-word;
 }
 
@@ -529,7 +529,7 @@
   margin: 0 0 3px;
   font-size: 0.72rem;
   font-weight: 600;
-  color: rgba(188, 175, 220, 0.78);
+  color: #4b5557;
 }
 
 .replyCardCompact .replyQuoteText {
@@ -549,19 +549,19 @@
   min-height: 40px;
   padding: 7px 12px;
   border-radius: 999px;
-  border: 1px solid rgba(160, 140, 220, 0.18);
-  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(90, 72, 40, 0.22);
+  background: rgba(255, 252, 244, 0.15);
   font-size: 0.78rem;
   font-weight: 500;
-  color: rgba(188, 175, 220, 0.82);
+  color: #17252f;
   cursor: pointer;
   line-height: 1.35;
   text-align: center;
 }
 
 .replyExpandBtnCompact:hover {
-  border-color: rgba(160, 140, 220, 0.28);
-  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(90, 72, 40, 0.28);
+  background: rgba(255, 252, 244, 0.25);
 }
 
 .replyQuoteClamp {
@@ -578,25 +578,25 @@
   margin-top: 12px;
   padding: 10px 14px;
   border-radius: 10px;
-  border: 1px solid rgba(160, 140, 220, 0.28);
-  background: rgba(86, 74, 136, 0.22);
+  border: 1px solid rgba(90, 72, 40, 0.28);
+  background: rgba(45, 109, 121, 0.22);
   font-size: 0.9rem;
   font-weight: 600;
-  color: rgba(220, 210, 255, 0.94);
+  color: #17252f;
   cursor: pointer;
   line-height: 1.4;
 }
 
 .replyExpandBtn:hover {
-  border-color: rgba(160, 140, 220, 0.42);
-  background: rgba(86, 74, 136, 0.32);
+  border-color: rgba(90, 72, 40, 0.4);
+  background: rgba(45, 109, 121, 0.32);
 }
 
 .replyExpandBtnSecondary {
   margin-top: 14px;
-  background: rgba(255, 255, 255, 0.04);
+  background: rgba(255, 252, 244, 0.2);
   font-weight: 500;
-  color: rgba(188, 175, 220, 0.9);
+  color: #17252f;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -623,15 +623,15 @@
   padding: 4px 10px;
   border-radius: 999px;
   font-size: 0.72rem;
-  color: rgba(210, 198, 240, 0.9);
-  border: 1px solid rgba(160, 140, 220, 0.26);
-  background: rgba(86, 74, 136, 0.28);
+  color: #6f521f;
+  border: 1px solid rgba(90, 72, 40, 0.26);
+  background: rgba(45, 109, 121, 0.28);
 }
 
 .replyCardLead {
   margin: 2px 0 0;
   font-size: 0.86rem;
-  color: rgba(185, 165, 230, 0.74);
+  color: #6f521f;
 }
 
 .replyCardTitle {
@@ -639,40 +639,40 @@
   font-family: 'Hiragino Mincho ProN', 'Noto Serif JP', serif;
   font-size: clamp(1.55rem, 7vw, 1.95rem);
   line-height: 1.26;
-  color: rgba(255, 255, 255, 0.92);
+  color: #17252f;
   font-weight: 500;
 }
 
 .replyMeta {
   margin: 0;
   font-size: 0.88rem;
-  color: rgba(221, 215, 240, 0.9);
+  color: #17252f;
 }
 
 .replyUsage {
   margin: 2px 0 0;
   font-size: 0.86rem;
-  color: rgba(185, 165, 230, 0.75);
+  color: #6f521f;
 }
 
 .replyUserQuote {
   margin-top: 14px;
   padding: 10px 12px;
   border-radius: 10px;
-  border: 1px solid rgba(160, 140, 220, 0.2);
-  background: rgba(34, 32, 55, 0.55);
+  border: 1px solid rgba(90, 72, 40, 0.22);
+  background: rgba(255, 252, 244, 0.78);
 }
 
 .replyQuoteText {
   margin: 0;
   font-size: 0.86rem;
-  color: rgba(232, 224, 255, 0.9);
+  color: #17252f;
   line-height: 1.65;
 }
 
 .replyLensPanel {
   margin-top: 16px;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  border-top: 1px solid rgba(90, 72, 40, 0.2);
   padding-top: 14px;
 }
 
@@ -680,14 +680,14 @@
   margin: 0 0 6px;
   font-size: 1rem;
   font-weight: 600;
-  color: rgba(241, 236, 252, 0.95);
+  color: #17252f;
 }
 
 .replyLensCaption {
   margin: 0 0 10px;
   font-size: 0.82rem;
   line-height: 1.55;
-  color: rgba(188, 175, 220, 0.82);
+  color: #17252f;
 }
 
 .replyLensList {
@@ -703,42 +703,42 @@
   margin: 0;
   padding: 8px 10px;
   border-radius: 8px;
-  border: 1px solid rgba(160, 140, 220, 0.18);
-  background: rgba(34, 32, 55, 0.45);
+  border: 1px solid rgba(90, 72, 40, 0.22);
+  background: rgba(255, 252, 244, 0.78);
 }
 
 .replyLensRowLabel {
   font-size: 0.9rem;
   line-height: 1.5;
-  color: rgba(228, 220, 250, 0.92);
+  color: #17252f;
 }
 
 .replyLensKindCommunication .replyLensRow {
-  border-left: 2px solid rgba(179, 169, 230, 0.65);
+  border-left: 2px solid rgba(90, 72, 40, 0.4);
 }
 
 .replyLensKindStrain .replyLensRow {
   border-left: 2px solid rgba(200, 150, 170, 0.55);
-  background: rgba(42, 30, 42, 0.42);
+  background: rgba(255, 252, 244, 0.78);
 }
 
 .replyLensKindStability .replyLensRow {
   border-left: 2px solid rgba(150, 190, 175, 0.45);
-  background: rgba(30, 38, 42, 0.4);
+  background: rgba(216, 200, 174, 0.2);
 }
 
 .replyBaseRadarTitle {
   margin: 0 0 4px;
   font-size: 0.95rem;
   font-weight: 600;
-  color: rgba(235, 230, 252, 0.92);
+  color: #17252f;
 }
 
 .replyBaseRadarCaption {
   margin: 0 0 10px;
   font-size: 0.82rem;
   line-height: 1.55;
-  color: rgba(188, 175, 220, 0.8);
+  color: #17252f;
 }
 
 .replyGraphPanelFallback {
@@ -751,7 +751,7 @@
 
 .replyGraphPanel {
   margin-top: 16px;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  border-top: 1px solid rgba(90, 72, 40, 0.2);
   padding-top: 14px;
 }
 
@@ -771,7 +771,7 @@
   position: absolute;
   transform: translate(-50%, -50%);
   font-size: 0.8rem;
-  color: rgba(212, 198, 245, 0.86);
+  color: #17252f;
   pointer-events: none;
 }
 
@@ -780,7 +780,7 @@
   text-align: center;
   font-size: 0.82rem;
   line-height: 1.55;
-  color: rgba(188, 175, 220, 0.8);
+  color: #17252f;
 }
 
 .replyPoints {
@@ -790,7 +790,7 @@
 .replyPointsTitle {
   margin: 0 0 8px;
   font-size: 1rem;
-  color: rgba(235, 230, 252, 0.95);
+  color: #17252f;
   font-weight: 600;
 }
 
@@ -798,7 +798,7 @@
   margin: 0 0 6px;
   font-size: 0.9rem;
   line-height: 1.6;
-  color: rgba(225, 219, 246, 0.93);
+  color: #17252f;
 }
 
 .replyPointsLabel {
@@ -812,7 +812,7 @@
 }
 
 .replyReadingSection {
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  border-top: 1px solid rgba(90, 72, 40, 0.2);
   padding-top: 12px;
   margin-top: 12px;
 }
@@ -820,7 +820,7 @@
 .replySectionTitle {
   margin: 0 0 6px;
   font-size: 1rem;
-  color: rgba(241, 236, 252, 0.95);
+  color: #17252f;
   font-weight: 600;
 }
 
@@ -828,7 +828,7 @@
   margin: 0;
   font-size: 0.94rem;
   line-height: 1.78;
-  color: rgba(236, 230, 248, 0.9);
+  color: #17252f;
   white-space: pre-wrap;
 }
 
@@ -836,8 +836,8 @@
   margin-top: 14px;
   padding: 12px;
   border-radius: 12px;
-  border: 1px solid rgba(160, 140, 220, 0.24);
-  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(90, 72, 40, 0.24);
+  background: rgba(255, 252, 244, 0.2);
 }
 
 .replyTodayHead {
@@ -850,34 +850,34 @@
 .replyTodayTitle {
   margin: 0;
   font-size: 1rem;
-  color: rgba(206, 191, 248, 0.96);
+  color: #17252f;
 }
 
 .replyTodayMeta {
   margin: 0;
   font-size: 0.82rem;
-  color: rgba(184, 170, 217, 0.8);
+  color: #17252f;
 }
 
 .replyTodayText {
   margin: 8px 0 0;
   font-size: 0.96rem;
   line-height: 1.72;
-  color: rgba(247, 243, 255, 0.93);
+  color: #17252f;
 }
 
 .replyNextUse {
   margin-top: 14px;
   padding: 10px 12px;
   border-radius: 10px;
-  border: 1px solid rgba(160, 140, 220, 0.16);
-  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(90, 72, 40, 0.22);
+  background: rgba(255, 252, 244, 0.125);
 }
 
 .replyNextUseTitle {
   margin: 0 0 6px;
   font-size: 0.82rem;
-  color: rgba(184, 170, 217, 0.85);
+  color: #17252f;
   letter-spacing: 0.01em;
 }
 
@@ -885,7 +885,7 @@
   margin: 0 0 8px;
   font-size: 0.84rem;
   line-height: 1.55;
-  color: rgba(200, 188, 230, 0.78);
+  color: #4b5557;
 }
 
 .replyNextUseList {
@@ -900,7 +900,7 @@
 .replyNextUseItem {
   font-size: 0.88rem;
   line-height: 1.55;
-  color: rgba(220, 210, 248, 0.82);
+  color: #17252f;
   padding-left: 0.9em;
   position: relative;
 }
@@ -909,12 +909,12 @@
   content: '·';
   position: absolute;
   left: 0;
-  color: rgba(160, 140, 220, 0.5);
+  color: #4b5557;
 }
 
 .replyFooter {
   margin-top: 16px;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  border-top: 1px solid rgba(90, 72, 40, 0.2);
   padding-top: 14px;
 }
 
@@ -923,21 +923,21 @@
   text-decoration: none;
   text-align: center;
   border-radius: 10px;
-  border: 1px solid rgba(160, 140, 220, 0.22);
+  border: 1px solid rgba(90, 72, 40, 0.22);
   padding: 10px 12px;
-  color: rgba(244, 240, 255, 0.95);
+  color: #17252f;
   margin-bottom: 10px;
 }
 
 .replyPrimaryLink:hover {
-  border-color: rgba(160, 140, 220, 0.4);
+  border-color: rgba(90, 72, 40, 0.4);
 }
 
 .replySecondaryAction {
   margin: 0 0 10px;
   text-align: center;
   font-size: 0.96rem;
-  color: rgba(210, 198, 240, 0.88);
+  color: #6f521f;
 }
 
 .replyFooterMeta {
@@ -945,7 +945,7 @@
   text-align: center;
   font-size: 0.82rem;
   line-height: 1.6;
-  color: rgba(173, 162, 203, 0.8);
+  color: #17252f;
 }
 
 .sendError {
@@ -971,17 +971,17 @@
   margin: 10px 0 0;
   font-size: 0.8125rem;
   line-height: 1.6;
-  color: rgba(185, 165, 230, 0.72);
+  color: #6f521f;
 }
 
 .issueSupportLink {
-  color: rgba(210, 195, 245, 0.95);
+  color: #17252f;
   text-decoration: underline;
   text-underline-offset: 2px;
 }
 
 .issueSupportLink:hover {
-  color: rgba(230, 220, 255, 1);
+  color: #17252f;
 }
 
 /* Composer — step panel */
@@ -998,36 +998,36 @@
   /* Clear reader scroll FAB (40px + bottom inset) on mobile compose */
   padding-bottom: calc(20px + 72px + env(safe-area-inset-bottom, 0px));
   border-radius: 16px;
-  border: 1px solid rgba(140, 120, 210, 0.32);
-  background: radial-gradient(ellipse at 60% 0%, rgba(80, 60, 140, 0.14) 0%, transparent 70%),
-    rgba(20, 18, 40, 0.62);
+  border: 1px solid rgba(90, 72, 40, 0.32);
+  background: radial-gradient(ellipse at 60% 0%, rgba(45, 109, 121, 0.14) 0%, transparent 70%),
+    rgba(255, 252, 244, 0.78);
   box-shadow:
-    0 0 0 1px rgba(160, 140, 220, 0.07) inset,
-    0 4px 24px rgba(80, 60, 160, 0.10);
+    0 0 0 1px rgba(4, 18, 33, 0.07) inset,
+    0 4px 24px rgba(4, 18, 33, 0.1);
 }
 
 .composePanelTitle {
   margin: 0;
   font-size: 1.05rem;
   font-weight: 600;
-  color: rgba(255, 255, 255, 0.94);
+  color: #17252f;
   letter-spacing: 0.02em;
 }
 
 /* ── Reply wizard — progressive disclosure compose ── */
 .replyWizard {
-  --wiz-bg-panel: rgba(36, 32, 58, 0.82);
-  --wiz-bg-card: rgba(48, 42, 78, 0.68);
-  --wiz-bg-elevated: rgba(58, 48, 96, 0.72);
-  --wiz-bg-selected: rgba(78, 62, 132, 0.58);
-  --wiz-accent: rgba(196, 172, 255, 0.94);
-  --wiz-accent-border: rgba(186, 158, 255, 0.72);
-  --wiz-accent-soft: rgba(160, 140, 220, 0.48);
-  --wiz-text-primary: rgba(245, 242, 255, 0.96);
-  --wiz-text-secondary: rgba(220, 212, 238, 0.88);
-  --wiz-text-muted: rgba(198, 186, 222, 0.78);
-  --wiz-text-caption: rgba(178, 168, 210, 0.72);
-  --wiz-text-bright: rgba(242, 236, 255, 0.96);
+  --wiz-bg-panel: rgba(255, 252, 244, 0.82);
+  --wiz-bg-card: rgba(255, 253, 246, 0.9);
+  --wiz-bg-elevated: #fffdf6;
+  --wiz-bg-selected: #e3e6da;
+  --wiz-accent: #1f5361;
+  --wiz-accent-border: #2d6d79;
+  --wiz-accent-soft: rgba(45, 109, 121, 0.4);
+  --wiz-text-primary: #17252f;
+  --wiz-text-secondary: #17252f;
+  --wiz-text-muted: #4b5557;
+  --wiz-text-caption: #4b5557;
+  --wiz-text-bright: #071d2f;
   --wiz-space-panel-title: 24px;
   --wiz-space-step-indicator: 32px;
   --wiz-space-step-heading: 12px;
@@ -1041,13 +1041,13 @@
 }
 
 .composePanel.replyWizard {
-  border-color: rgba(160, 140, 220, 0.38);
+  border-color: rgba(90, 72, 40, 0.38);
   background:
-    radial-gradient(ellipse at 50% 0%, rgba(96, 72, 168, 0.16) 0%, transparent 62%),
+    radial-gradient(ellipse at 50% 0%, rgba(45, 109, 121, 0.16) 0%, transparent 62%),
     var(--wiz-bg-panel);
   box-shadow:
-    0 0 0 1px rgba(186, 158, 255, 0.1) inset,
-    0 8px 28px rgba(40, 28, 80, 0.22);
+    0 0 0 1px rgba(4, 18, 33, 0.1) inset,
+    0 8px 28px rgba(4, 18, 33, 0.14);
 }
 
 /* Typography hierarchy — scoped to reply wizard only */
@@ -1175,15 +1175,15 @@
   min-width: 8px;
   margin: 0 6px;
   border-radius: 999px;
-  background: rgba(140, 120, 200, 0.16);
+  background: rgba(45, 109, 121, 0.136);
 }
 
 .wizardConnectorActive {
-  background: rgba(160, 140, 220, 0.42);
+  background: rgba(45, 109, 121, 0.357);
 }
 
 .wizardConnectorDone {
-  background: rgba(186, 158, 255, 0.52);
+  background: rgba(45, 109, 121, 0.442);
 }
 
 .wizardStep {
@@ -1192,19 +1192,18 @@
   align-items: center;
   justify-content: center;
   gap: 2px;
-  min-width: 4.5rem;
+  min-width: 0;
   min-height: 44px;
-  padding: 6px 10px;
+  padding: 6px clamp(4px, 2vw, 10px);
   border-radius: 10px;
-  border: 1px solid rgba(140, 120, 200, 0.2);
-  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(90, 72, 40, 0.22);
+  background: rgba(255, 252, 244, 0.15);
   text-align: center;
 }
 
 .wizardStepPending {
-  opacity: 0.48;
-  border-color: rgba(120, 105, 170, 0.14);
-  background: rgba(255, 255, 255, 0.015);
+  border-color: rgba(90, 72, 40, 0.22);
+  background: rgba(255, 252, 244, 0.075);
 }
 
 .wizardStepPending .wizardStepNum,
@@ -1216,13 +1215,13 @@
   border-color: var(--wiz-accent-border);
   background: var(--wiz-bg-selected);
   box-shadow:
-    0 0 0 1px rgba(196, 172, 255, 0.16) inset,
-    0 4px 14px rgba(72, 56, 140, 0.24);
+    0 0 0 1px rgba(4, 18, 33, 0.14) inset,
+    0 4px 14px rgba(4, 18, 33, 0.14);
 }
 
 .wizardStepDone {
-  border-color: rgba(160, 140, 220, 0.38);
-  background: rgba(68, 58, 108, 0.32);
+  border-color: rgba(90, 72, 40, 0.38);
+  background: rgba(216, 200, 174, 0.16);
 }
 
 .wizardStepCheck {
@@ -1236,15 +1235,15 @@
   font-weight: 800;
   line-height: 1;
   color: var(--wiz-accent);
-  background: rgba(196, 172, 255, 0.14);
-  border: 1px solid rgba(186, 158, 255, 0.42);
+  background: rgba(45, 109, 121, 0.119);
+  border: 1px solid rgba(90, 72, 40, 0.4);
 }
 
 .wizardStepNum {
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.06em;
-  color: rgba(188, 175, 220, 0.72);
+  color: #4b5557;
 }
 
 .wizardStepActive .wizardStepNum {
@@ -1252,13 +1251,13 @@
 }
 
 .wizardStepDone .wizardStepLabel {
-  color: rgba(210, 198, 240, 0.82);
+  color: #6f521f;
 }
 
 .wizardStepLabel {
   font-size: 0.72rem;
   font-weight: 600;
-  color: rgba(210, 198, 240, 0.82);
+  color: #6f521f;
 }
 
 .wizardStepActive .wizardStepLabel {
@@ -1268,13 +1267,13 @@
 .wizardStepPanel {
   margin: 0;
   padding-top: 4px;
-  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  border-top: 1px solid rgba(90, 72, 40, 0.2);
 }
 
 .replyWizard .wizardStepPanel + .wizardStepPanel {
   margin-top: var(--wiz-space-steps);
   padding-top: var(--wiz-space-steps);
-  border-top-color: rgba(160, 140, 220, 0.18);
+  border-top-color: rgba(90, 72, 40, 0.22);
 }
 
 .replyWizard .composeStepSubmit {
@@ -1283,7 +1282,7 @@
 }
 
 .wizardStepPanelActive {
-  border-top-color: rgba(160, 140, 220, 0.2);
+  border-top-color: rgba(90, 72, 40, 0.22);
 }
 
 .stepEyebrow {
@@ -1291,7 +1290,7 @@
   font-size: 0.68rem;
   font-weight: 700;
   letter-spacing: 0.08em;
-  color: rgba(196, 172, 255, 0.78);
+  color: #6f521f;
 }
 
 .choiceGrid {
@@ -1314,9 +1313,9 @@
   min-height: 44px;
   padding: 14px 16px 14px 18px;
   border-radius: 12px;
-  border: 1px solid rgba(140, 120, 200, 0.28);
+  border: 1px solid rgba(90, 72, 40, 0.28);
   background: var(--wiz-bg-card);
-  color: rgba(255, 255, 255, 0.82);
+  color: #17252f;
   cursor: pointer;
   font-family: inherit;
   text-align: left;
@@ -1338,24 +1337,24 @@
 }
 
 .choiceCard:hover {
-  border-color: rgba(160, 140, 220, 0.48);
+  border-color: rgba(90, 72, 40, 0.4);
   background: var(--wiz-bg-elevated);
-  color: rgba(255, 255, 255, 0.94);
+  color: #17252f;
   transform: translateY(-2px);
-  box-shadow: 0 8px 20px rgba(8, 6, 20, 0.28);
+  box-shadow: 0 8px 20px rgba(4, 18, 33, 0.14);
 }
 
 .choiceCard:active {
   transform: translateY(0) scale(0.985);
-  box-shadow: 0 2px 8px rgba(8, 6, 20, 0.18);
+  box-shadow: 0 2px 8px rgba(4, 18, 33, 0.14);
 }
 
 .choiceCard:focus-visible {
   outline: none;
   border-color: var(--wiz-accent-border);
   box-shadow:
-    0 0 0 3px rgba(107, 95, 168, 0.38),
-    0 6px 18px rgba(8, 6, 20, 0.2);
+    0 0 0 3px rgba(4, 18, 33, 0.14),
+    0 6px 18px rgba(4, 18, 33, 0.14);
 }
 
 .choiceCardSelected {
@@ -1365,8 +1364,8 @@
   background: var(--wiz-bg-selected);
   color: var(--wiz-text-bright);
   box-shadow:
-    0 0 0 1px rgba(196, 172, 255, 0.18) inset,
-    0 8px 24px rgba(80, 60, 160, 0.26);
+    0 0 0 1px rgba(4, 18, 33, 0.14) inset,
+    0 8px 24px rgba(4, 18, 33, 0.14);
   transform: translateY(-1px);
 }
 
@@ -1379,12 +1378,12 @@
   width: 3px;
   border-radius: 0 3px 3px 0;
   background: var(--wiz-accent);
-  box-shadow: 0 0 10px rgba(196, 172, 255, 0.35);
+  box-shadow: 0 0 10px rgba(4, 18, 33, 0.14);
 }
 
 .choiceCardSelected:hover {
-  border-color: rgba(196, 172, 255, 0.82);
-  background: rgba(86, 68, 148, 0.62);
+  border-color: rgba(90, 72, 40, 0.4);
+  background: rgba(31, 83, 97, 0.62);
 }
 
 .choiceCardCheck {
@@ -1400,8 +1399,8 @@
   font-weight: 800;
   line-height: 1;
   color: var(--wiz-accent);
-  background: rgba(196, 172, 255, 0.16);
-  border: 1px solid rgba(186, 158, 255, 0.48);
+  background: rgba(45, 109, 121, 0.136);
+  border: 1px solid rgba(90, 72, 40, 0.4);
 }
 
 .choiceCardTitle {
@@ -1415,13 +1414,13 @@
   display: block;
   font-size: 0.78rem;
   line-height: 1.5;
-  color: rgba(188, 175, 220, 0.72);
+  color: #4b5557;
 }
 
 .choiceMetaGroup {
   margin-top: 14px;
   padding-top: 12px;
-  border-top: 1px dashed rgba(160, 140, 220, 0.18);
+  border-top: 1px dashed rgba(90, 72, 40, 0.22);
 }
 
 .choiceMetaLabel {
@@ -1429,37 +1428,37 @@
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.1em;
-  color: rgba(188, 175, 220, 0.62);
+  color: #4b5557;
 }
 
 .choiceCardMeta {
   min-height: 44px;
   padding: 11px 14px 11px 16px;
   border-style: dashed;
-  border-color: rgba(140, 120, 200, 0.18);
-  background: rgba(255, 255, 255, 0.015);
+  border-color: rgba(90, 72, 40, 0.22);
+  background: rgba(255, 252, 244, 0.075);
 }
 
 .choiceCardMeta .choiceCardTitle {
   font-size: 0.86rem;
   font-weight: 500;
-  color: rgba(220, 212, 240, 0.78);
+  color: #4b5557;
 }
 
 .choiceCardSelected .choiceCardDescription {
-  color: rgba(220, 210, 255, 0.82);
+  color: #17252f;
 }
 
 .selectionMemory {
   margin: 0 0 14px;
   padding: 14px 16px 14px 18px;
   border-radius: 12px;
-  border: 1px solid rgba(160, 140, 220, 0.32);
+  border: 1px solid rgba(90, 72, 40, 0.32);
   border-left: 3px solid var(--wiz-accent);
   background: var(--wiz-bg-elevated);
   box-shadow:
-    0 0 0 1px rgba(186, 158, 255, 0.08) inset,
-    0 4px 16px rgba(40, 28, 80, 0.18);
+    0 0 0 1px rgba(4, 18, 33, 0.08) inset,
+    0 4px 16px rgba(4, 18, 33, 0.14);
 }
 
 .replyWizard .selectionMemory {
@@ -1473,7 +1472,7 @@
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: none;
-  color: rgba(196, 172, 255, 0.82);
+  color: #6f521f;
 }
 
 .selectionMemoryValue {
@@ -1489,7 +1488,7 @@
   font-size: 0.84rem;
   line-height: 1.55;
   font-weight: 500;
-  color: rgba(210, 198, 240, 0.88);
+  color: #6f521f;
 }
 
 .confirmPanel {
@@ -1499,11 +1498,11 @@
   margin: 0 0 14px;
   padding: 16px 18px;
   border-radius: 14px;
-  border: 1px solid rgba(186, 158, 255, 0.38);
-  background: rgba(52, 44, 88, 0.72);
+  border: 1px solid rgba(90, 72, 40, 0.38);
+  background: rgba(255, 252, 244, 0.78);
   box-shadow:
-    0 0 0 1px rgba(196, 172, 255, 0.12) inset,
-    0 6px 22px rgba(40, 28, 80, 0.24);
+    0 0 0 1px rgba(4, 18, 33, 0.12) inset,
+    0 6px 22px rgba(4, 18, 33, 0.14);
 }
 
 .replyWizard .confirmPanel {
@@ -1525,7 +1524,7 @@
   font-size: 0.72rem;
   font-weight: 700;
   letter-spacing: 0.04em;
-  color: rgba(185, 165, 230, 0.72);
+  color: #6f521f;
 }
 
 .confirmValue {
@@ -1534,7 +1533,7 @@
   font-size: 0.94rem;
   font-weight: 700;
   line-height: 1.45;
-  color: var(--wiz-text-bright, rgba(236, 230, 252, 0.94));
+  color: var(--wiz-text-bright, #17252f);
 }
 
 .consumptionProjection {
@@ -1554,8 +1553,8 @@
   justify-content: center;
   gap: 4px;
   border-radius: 10px;
-  border: 1px solid rgba(160, 140, 220, 0.24);
-  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(90, 72, 40, 0.24);
+  background: rgba(255, 252, 244, 0.175);
   text-align: center;
 }
 
@@ -1585,8 +1584,8 @@
   min-height: 44px;
   padding: 12px 16px;
   border-radius: 10px;
-  border: 1px solid rgba(160, 140, 220, 0.3);
-  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(90, 72, 40, 0.3);
+  background: rgba(255, 252, 244, 0.175);
   color: var(--wiz-text-secondary);
   font: inherit;
   font-size: 0.88rem;
@@ -1595,7 +1594,7 @@
 }
 
 .wizardSecondaryButton:focus-visible {
-  outline: 2px solid rgba(196, 172, 255, 0.72);
+  outline: 2px solid rgba(90, 72, 40, 0.4);
   outline-offset: 2px;
 }
 
@@ -1603,7 +1602,7 @@
   flex-shrink: 0;
   font-size: 0.82rem;
   font-weight: 700;
-  color: rgba(196, 178, 245, 0.92);
+  color: #6f521f;
 }
 
 @media (min-width: 640px) {
@@ -1614,7 +1613,7 @@
 
 .composeGroundingHint {
   font-size: 0.82rem;
-  color: rgba(210, 198, 240, 0.78);
+  color: #6f521f;
   margin: -8px 0 0;
   line-height: 1.6;
   max-width: 40rem;
@@ -1628,7 +1627,7 @@
 .composeStepSubmit {
   margin-top: 4px;
   padding-top: 16px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-top: 1px solid rgba(90, 72, 40, 0.2);
 }
 
 .composeStepSubmit {
@@ -1647,7 +1646,7 @@
   margin: 0;
   font-size: 0.95rem;
   font-weight: 600;
-  color: rgba(255, 255, 255, 0.92);
+  color: #17252f;
   line-height: 1.35;
 }
 
@@ -1661,20 +1660,20 @@
 }
 
 .composeStepBadgeRequired {
-  color: rgba(235, 228, 255, 0.95);
-  border: 1px solid rgba(160, 140, 220, 0.4);
-  background: rgba(86, 74, 136, 0.35);
+  color: #17252f;
+  border: 1px solid rgba(90, 72, 40, 0.4);
+  background: rgba(45, 109, 121, 0.35);
 }
 
 .composeStepBadgeOptional {
-  color: rgba(200, 192, 225, 0.88);
-  border: 1px solid rgba(160, 140, 220, 0.22);
-  background: rgba(255, 255, 255, 0.05);
+  color: #17252f;
+  border: 1px solid rgba(90, 72, 40, 0.22);
+  background: rgba(255, 252, 244, 0.25);
 }
 
 .composeHintMuted {
   font-size: 0.78rem;
-  color: rgba(188, 175, 220, 0.75);
+  color: #4b5557;
   margin: 0 0 12px;
   line-height: 1.55;
 }
@@ -1684,7 +1683,7 @@
   font-size: 0.86rem;
   font-weight: 600;
   line-height: 1.5;
-  color: rgba(210, 198, 240, 0.9);
+  color: #6f521f;
 }
 
 /* Reply wizard primary CTA — distinct from choice cards */
@@ -1692,16 +1691,16 @@
   min-height: 44px;
   padding: 16px 20px;
   border-radius: 10px;
-  border: 1px solid rgba(196, 172, 255, 0.42);
-  background: linear-gradient(180deg, rgba(108, 82, 178, 0.95) 0%, rgba(82, 62, 148, 0.98) 100%);
-  color: rgba(255, 255, 255, 0.98);
+  border: 1px solid rgba(90, 72, 40, 0.4);
+  background: linear-gradient(180deg, rgba(163, 203, 197, 0.95) 0%, rgba(15, 52, 72, 0.98) 100%);
+  color: #f2eadc;
   font-size: 1rem;
   font-weight: 700;
   line-height: 1.3;
   letter-spacing: 0.04em;
   box-shadow:
-    0 0 0 1px rgba(255, 255, 255, 0.06) inset,
-    0 6px 20px rgba(72, 52, 140, 0.32);
+    0 0 0 1px rgba(255, 255, 255, 0.12) inset,
+    0 6px 20px rgba(4, 18, 33, 0.14);
   transition:
     background 0.15s ease,
     border-color 0.15s ease,
@@ -1711,11 +1710,11 @@
 }
 
 .replyWizard .submitBtnPrimary:hover:not(:disabled) {
-  background: linear-gradient(180deg, rgba(122, 94, 196, 0.98) 0%, rgba(92, 72, 162, 1) 100%);
-  border-color: rgba(210, 190, 255, 0.55);
+  background: linear-gradient(180deg, rgba(163, 203, 197, 0.98) 0%, #0f3448 100%);
+  border-color: rgba(90, 72, 40, 0.4);
   box-shadow:
-    0 0 0 1px rgba(255, 255, 255, 0.08) inset,
-    0 8px 24px rgba(80, 58, 160, 0.38);
+    0 0 0 1px rgba(255, 255, 255, 0.16) inset,
+    0 8px 24px rgba(4, 18, 33, 0.14);
 }
 
 .replyWizard .submitBtnPrimary:active:not(:disabled) {
@@ -1725,16 +1724,16 @@
 .replyWizard .submitBtnPrimary:focus-visible {
   outline: none;
   box-shadow:
-    0 0 0 3px rgba(107, 95, 168, 0.42),
-    0 0 0 1px rgba(255, 255, 255, 0.08) inset,
-    0 6px 20px rgba(72, 52, 140, 0.32);
+    0 0 0 3px rgba(4, 18, 33, 0.14),
+    0 0 0 1px rgba(255, 255, 255, 0.16) inset,
+    0 6px 20px rgba(4, 18, 33, 0.14);
 }
 
 .replyWizard .submitBtnPrimary.submitBtnDisabled,
 .replyWizard .submitBtnPrimary:disabled {
-  background: rgba(68, 58, 108, 0.42);
-  border-color: rgba(140, 120, 200, 0.22);
-  color: rgba(255, 255, 255, 0.52);
+  background: rgba(255, 252, 244, 0.78);
+  border-color: rgba(90, 72, 40, 0.22);
+  color: #17252f;
   box-shadow: none;
   cursor: not-allowed;
   opacity: 1;
@@ -1755,9 +1754,9 @@
   font-size: 0.88rem;
   line-height: 1.3;
   border-radius: 8px;
-  border: 1px solid rgba(140, 120, 200, 0.20);
-  background: rgba(255, 255, 255, 0.05);
-  color: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(90, 72, 40, 0.22);
+  background: rgba(255, 252, 244, 0.25);
+  color: #17252f;
   cursor: pointer;
   font-family: inherit;
   text-align: left;
@@ -1776,22 +1775,22 @@
   display: block;
   font-size: 0.78rem;
   line-height: 1.35;
-  color: rgba(255, 255, 255, 0.52);
+  color: #17252f;
 }
 
 .themeChipSelected .themeChipSublabel {
-  color: rgba(220, 210, 255, 0.72);
+  color: #17252f;
 }
 
 .themeChip:hover {
-  border-color: rgba(160, 140, 220, 0.40);
-  color: rgba(255, 255, 255, 0.90);
+  border-color: rgba(90, 72, 40, 0.4);
+  color: #17252f;
 }
 
 .themeChipSelected {
-  border-color: rgba(160, 140, 220, 0.55);
-  background: rgba(107, 95, 168, 0.22);
-  color: rgba(220, 210, 255, 0.95);
+  border-color: rgba(90, 72, 40, 0.4);
+  background: rgba(45, 109, 121, 0.187);
+  color: #17252f;
   font-weight: 600;
 }
 
@@ -1809,9 +1808,9 @@
   font-size: 0.88rem;
   line-height: 1.45;
   border-radius: 6px;
-  border: 1px solid rgba(160, 140, 220, 0.18);
-  background: rgba(255, 255, 255, 0.05);
-  color: rgba(255, 255, 255, 0.65);
+  border: 1px solid rgba(90, 72, 40, 0.22);
+  background: rgba(255, 252, 244, 0.25);
+  color: #17252f;
   cursor: pointer;
   font-family: inherit;
   transition:
@@ -1821,14 +1820,14 @@
 }
 
 .questionToggle:hover {
-  border-color: rgba(160, 140, 220, 0.35);
-  color: rgba(255, 255, 255, 0.88);
+  border-color: rgba(90, 72, 40, 0.35);
+  color: #17252f;
 }
 
 .questionToggleSelected {
-  border-color: rgba(160, 140, 220, 0.50);
-  background: rgba(107, 95, 168, 0.18);
-  color: rgba(220, 210, 255, 0.92);
+  border-color: rgba(90, 72, 40, 0.4);
+  background: rgba(45, 109, 121, 0.153);
+  color: #17252f;
 }
 
 .textarea {
@@ -1837,11 +1836,11 @@
   min-height: 112px;
   padding: 14px 16px;
   border-radius: 8px;
-  border: 1px solid rgba(107, 95, 168, 0.22);
-  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(90, 72, 40, 0.22);
+  background: #fffcf4;
   font-size: 0.9rem;
   line-height: 1.65;
-  color: #2f2640;
+  color: #17252f;
   resize: vertical;
   font-family: inherit;
   transition: border-color 0.15s ease;
@@ -1856,13 +1855,13 @@
 }
 
 .textarea::placeholder {
-  color: rgba(107, 95, 168, 0.38);
+  color: #6f521f;
 }
 
 .textarea:focus {
   outline: none;
-  border-color: rgba(107, 95, 168, 0.45);
-  box-shadow: 0 0 0 3px rgba(107, 95, 168, 0.08);
+  border-color: rgba(90, 72, 40, 0.4);
+  box-shadow: 0 0 0 3px rgba(4, 18, 33, 0.08);
 }
 
 .textarea:disabled {
@@ -1876,18 +1875,18 @@
 
 .counter {
   font-size: 0.78rem;
-  color: rgba(185, 165, 230, 0.55);
+  color: #6f521f;
 }
 
 .counterWarn {
   font-size: 0.78rem;
-  color: #e8a020;
+  color: #6f521f;
   font-weight: 600;
 }
 
 .counterOver {
   font-size: 0.78rem;
-  color: #f04040;
+  color: #6f521f;
   font-weight: 700;
 }
 
@@ -1897,8 +1896,8 @@
   padding: 16px 20px;
   border-radius: 8px;
   border: none;
-  background: #3a3252;
-  color: #fff;
+  background: #071d2f;
+  color: #f2eadc;
   font-size: 0.9rem;
   font-weight: 600;
   letter-spacing: 0.04em;
@@ -1910,20 +1909,20 @@
 }
 
 .submitBtn:hover:not(:disabled) {
-  background: #2d2640;
+  background: #071d2f;
 }
 
 .submitBtnDisabled,
 .submitBtn:disabled {
-  background: rgba(107, 95, 168, 0.22);
-  color: rgba(255, 255, 255, 0.85);
+  background: rgba(45, 109, 121, 0.187);
+  color: #17252f;
   cursor: not-allowed;
   opacity: 0.85;
 }
 
 .inputNote {
   font-size: 0.75rem;
-  color: rgba(185, 165, 230, 0.52);
+  color: #6f521f;
   margin: 0;
   line-height: 1.55;
   text-align: center;
@@ -1937,21 +1936,21 @@
   min-height: 44px;
   padding: 10px 16px;
   border-radius: 999px;
-  border: 1px solid rgba(160, 140, 220, 0.32);
-  color: rgba(236, 230, 252, 0.94);
+  border: 1px solid rgba(90, 72, 40, 0.32);
+  color: #17252f;
   text-decoration: none;
 }
 
 .storedResultDate {
   margin: 0 0 8px;
   font-size: 0.76rem;
-  color: rgba(188, 175, 220, 0.72);
+  color: #4b5557;
 }
 
 .loading,
 .errorMsg {
   font-size: 0.875rem;
-  color: rgba(185, 165, 230, 0.55);
+  color: #6f521f;
   padding: 16px 0;
   margin: 0;
 }
@@ -1999,4 +1998,96 @@
 .roomHeaderBar h2,
 .replyCard h3 {
   font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif;
+}
+
+/* Pending send: a calm status, distinct from the error notice. */
+.pendingNotice {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+  margin: 16px 0;
+  padding: 16px 18px;
+  border: 1px solid rgba(90, 72, 40, 0.28);
+  border-left: 3px solid #2d6d79;
+  border-radius: 4px;
+  background: rgba(255, 252, 244, 0.86);
+  color: #17252f;
+  font-size: 0.875rem;
+  line-height: 1.75;
+}
+
+.pendingNotice p {
+  margin: 0;
+}
+
+.sendingStage {
+  margin: 20px 0 8px;
+}
+
+.choiceCard:disabled {
+  cursor: default;
+  transform: none;
+}
+
+.choiceCard:disabled:not(.choiceCardSelected) {
+  opacity: 0.6;
+}
+
+.wizardProgressItem {
+  justify-content: center;
+}
+
+.wizardStepNum {
+  white-space: nowrap;
+}
+
+@media (max-width: 360px) {
+  .wizardConnector {
+    display: none;
+  }
+
+  .wizardProgress {
+    gap: 6px;
+  }
+
+  .wizardStep {
+    flex: 1;
+    padding-inline: 2px;
+  }
+}
+
+.replyTag {
+  color: #6f521f;
+  background: rgba(205, 176, 126, 0.16);
+  border: 1px solid rgba(111, 82, 31, 0.28);
+}
+
+@media (max-width: 360px) {
+  .room {
+    overflow-x: clip;
+  }
+
+  .wizardStepLabel {
+    font-size: 0.7rem;
+  }
+}
+/* 320 consult overflow guard */
+
+@media (max-width: 360px) {
+  .room,
+  .composePanel,
+  .choiceCard,
+  .confirmPanel,
+  .wizardProgress {
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .choiceCard {
+    padding-inline: 12px;
+  }
+
+  .wizardProgressItem {
+    min-width: 0;
+  }
 }

@@ -83,6 +83,9 @@ function restoreLegacyV2DobOnly(): CompatibilityGuestInput | null {
   }
 }
 
+const BUILD_INTERRUPTED_JA =
+  '接続が途切れたため、読み解きを表示できませんでした。入力と回答は残っています。通信を確認して、もう一度お試しください。';
+
 function restoreSessionJourney(): CompatibilityGuestJourneyV3 | null {
   return readCompatibilityGuestJourneyV3FromSession(
     typeof sessionStorage !== 'undefined' ? sessionStorage : null,
@@ -123,6 +126,9 @@ export default function CompatibilityGuestExperience({
   const [result, setResult] = useState<CompatibilityPublicResult | null>(previewFixture?.result ?? null);
   const [error, setError] = useState('');
   const [isPending, startTransition] = useTransition();
+  /** Connection failure only. Inputs and answers stay in place so the same reading can be retried. */
+  const [buildInterrupted, setBuildInterrupted] = useState(false);
+  const [resultJustCompleted, setResultJustCompleted] = useState(false);
   const complete = isCompleteCompatibilityGuestInput(input, today);
   const questions = useMemo(
     () => (relationStatusId ? questionsForRelationStage(relationStatusId) : []),
@@ -165,10 +171,19 @@ export default function CompatibilityGuestExperience({
           restored.input,
           restored.relationStatusId,
           restored.answers,
-        );
-        if (outcome.ok) {
+        ).catch(() => null);
+        if (outcome?.ok) {
           setResult(outcome.value);
           setPhase('result');
+          return;
+        }
+        if (!outcome) {
+          setQuestionIndex(
+            Math.max(0, questionsForRelationStage(restored.relationStatusId).length - 1),
+          );
+          setPhase('questions');
+          setBuildInterrupted(true);
+          setError(BUILD_INTERRUPTED_JA);
         }
       });
       return;
@@ -254,6 +269,7 @@ export default function CompatibilityGuestExperience({
   }
 
   function goBack() {
+    setBuildInterrupted(false);
     const next = backFromGuestQuestionnaire(inQuestionnaire, questionIndex, answers);
     setInQuestionnaire(next.inQuestionnaire);
     setQuestionIndex(next.questionIndex);
@@ -290,12 +306,19 @@ export default function CompatibilityGuestExperience({
       M55_FUNNEL_EVENTS.compatibilityQuestionnaireComplete,
       'compatibility_guest',
     );
+    setError('');
+    setBuildInterrupted(false);
     startTransition(async () => {
       const outcome = await buildGuestCompatibilityResult(
         input,
         relationStatusId,
         completeAnswers,
-      );
+      ).catch(() => null);
+      if (!outcome) {
+        setBuildInterrupted(true);
+        setError(BUILD_INTERRUPTED_JA);
+        return;
+      }
       if (!outcome.ok) {
         setError(outcome.message);
         return;
@@ -309,6 +332,7 @@ export default function CompatibilityGuestExperience({
       };
       persistCompletedPairJourney(sessionStorage, userId, journey);
       setAnswers(completeAnswers);
+      setResultJustCompleted(true);
       setResult(outcome.value);
       setPhase('result');
     });
@@ -549,7 +573,7 @@ export default function CompatibilityGuestExperience({
           </div>
           {error ? <p className={styles.error} role="alert">{error}</p> : null}
           <div className={styles.questionActions}>
-            <button type="button" className={styles.backButton} onClick={goBack}>
+            <button type="button" className={styles.backButton} onClick={goBack} disabled={isPending}>
               戻る
             </button>
             <button
@@ -607,10 +631,21 @@ export default function CompatibilityGuestExperience({
           <h1 id="compatibility-question-title" className={styles.questionTitle}>
             {currentQuestion.question}
           </h1>
+          {isPending || buildInterrupted ? (
+            <div className={styles.buildStage} data-testid="m55-pair-free-wait">
+              <WaitScene
+                kind="pair-free"
+                finished={false}
+                paused={buildInterrupted && !isPending}
+                label={isPending ? '読み解きを組み立てています' : '接続が途切れました'}
+              />
+            </div>
+          ) : null}
           <div
             className={styles.choiceList}
             role="radiogroup"
             aria-label={currentQuestion.question}
+            hidden={isPending}
           >
             {currentQuestion.choices.map((choice) => {
               const selected = selectedAnswer === choice.answerId;
@@ -630,11 +665,8 @@ export default function CompatibilityGuestExperience({
             })}
           </div>
           {error ? <p className={styles.error} role="alert">{error}</p> : null}
-          {isPending ? (
-            <WaitScene kind="pair-free" finished={false} label="読み解きを組み立てています" />
-          ) : null}
           <div className={styles.questionActions}>
-            <button type="button" className={styles.backButton} onClick={goBack}>
+            <button type="button" className={styles.backButton} onClick={goBack} disabled={isPending}>
               戻る
             </button>
             <button
@@ -646,7 +678,9 @@ export default function CompatibilityGuestExperience({
               {questionIndex === questionTotal - 1
                 ? isPending
                   ? '読み解きを組み立てています'
-                  : '今の二人の読み解きを見る'
+                  : buildInterrupted
+                    ? 'もう一度読み解く'
+                    : '今の二人の読み解きを見る'
                 : '次へ'}
             </button>
           </div>
@@ -662,6 +696,17 @@ export default function CompatibilityGuestExperience({
             aria-labelledby="pair-result-thesis"
             id="pair-free-lead"
           >
+            <div className={styles.pairResultCover} aria-hidden>
+              <picture>
+                <source media="(max-width: 699px)" srcSet="/m55-art/pair-cover-m.webp" />
+                <img src="/m55-art/pair-cover.webp" alt="" decoding="async" />
+              </picture>
+              {resultJustCompleted ? (
+                <div className={styles.pairResultFinish}>
+                  <WaitScene kind="pair-free" finished label="二人の読み解きができました" />
+                </div>
+              ) : null}
+            </div>
             <p className={styles.eyebrow}>二人の無料読み解き</p>
             {displayIdentity ? (
               <p className={styles.pairIdentityStrip} data-testid="m55-pair-identity-strip">

@@ -48,3 +48,76 @@ export function mapConsultRoomLoadErrorToUserMessage(
 
   return PAID_DTR_CONSULT_ROOM_UI.loadErrorJa;
 }
+
+export type ConsultSendMarker = {
+  idempotencyKey: string;
+  reportInstanceId: string | null;
+  sentAt: number;
+  assistantCount: number;
+  consumedCount: number;
+};
+
+export type ConsultSendResponseClass = 'accepted' | 'rejected' | 'unresolved';
+
+/** Rejections the server returns before it can save or use a reading. */
+const PRE_COMMIT_CONFLICTS = new Set([
+  'Report context missing. Reload and try again.',
+  'Reply wallet not found. Reload and try again.',
+]);
+
+export function classifyConsultSendResponse(
+  status: number | null,
+  apiError: string | null,
+): ConsultSendResponseClass {
+  if (status === null) return 'unresolved';
+  if (status >= 200 && status < 300) return 'accepted';
+  if (status === 409) {
+    return apiError && PRE_COMMIT_CONFLICTS.has(apiError) ? 'rejected' : 'unresolved';
+  }
+  if (status >= 400 && status < 500) return 'rejected';
+  return 'unresolved';
+}
+
+function countAssistantReplies(messages: ReadonlyArray<{ role: string }>): number {
+  return messages.filter((message) => message.role === 'assistant').length;
+}
+
+export function isConsultSendCommitted(
+  marker: Pick<ConsultSendMarker, 'assistantCount' | 'consumedCount'>,
+  room: {
+    messages: ReadonlyArray<{ role: string }>;
+    wallet?: { consumed_count?: number } | null;
+  },
+): boolean {
+  return (
+    countAssistantReplies(room.messages) > marker.assistantCount ||
+    (room.wallet?.consumed_count ?? 0) > marker.consumedCount
+  );
+}
+
+/** Parses the tab-local marker. It never contains the consultation or the reply. */
+export function parseConsultSendMarker(raw: string | null): ConsultSendMarker | null {
+  if (!raw) return null;
+  try {
+    const value = JSON.parse(raw) as Partial<ConsultSendMarker> | null;
+    if (
+      !value ||
+      typeof value.idempotencyKey !== 'string' ||
+      value.idempotencyKey.length < 8 ||
+      typeof value.sentAt !== 'number' ||
+      typeof value.assistantCount !== 'number' ||
+      typeof value.consumedCount !== 'number'
+    ) {
+      return null;
+    }
+    return {
+      idempotencyKey: value.idempotencyKey,
+      reportInstanceId: typeof value.reportInstanceId === 'string' ? value.reportInstanceId : null,
+      sentAt: value.sentAt,
+      assistantCount: value.assistantCount,
+      consumedCount: value.consumedCount,
+    };
+  } catch {
+    return null;
+  }
+}
