@@ -5433,7 +5433,8 @@
 .page:has(.freeProfileIntakeShell),
 .page:has([data-testid='m55-free-questionnaire']) {
   max-width: none;
-  background:
+  background-color: #041221;
+  background-image:
     radial-gradient(56% 70% at 74% 40%, #1c5566 0, #0b2d42 50%, #041221 100%);
   color: #f2eadc;
   padding-inline: clamp(16px, 5vw, 48px);

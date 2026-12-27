@@ -17,6 +17,11 @@
   margin-right: auto;
 }
 
+.lpRoot > .lpSection:has([data-m55-paid-phase]) {
+  max-width: none;
+  width: 100%;
+}
+
 .lpBreadcrumb {
   margin: 0 0 16px;
   font-size: 12.5px;

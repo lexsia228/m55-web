@@ -5895,10 +5895,21 @@
   --dtr-shadow: rgba(4, 18, 33, 0.12);
   --page-pad-x: 0px;
   padding: 0 0 80px;
+  position: relative;
+  isolation: isolate;
   background-color: #f1e9db;
-  background-image: url("/m55-art/grain.webp");
-  background-blend-mode: soft-light;
+  background-image: none;
   color: #17252f;
+}
+
+.reportRoot::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: url("/m55-art/grain.webp");
+  mix-blend-mode: soft-light;
+  pointer-events: none;
+  z-index: -1;
 }
 
 .reportMain {

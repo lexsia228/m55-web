@@ -1,10 +1,20 @@
 .page {
   min-height: calc(100vh - 48px);
+  position: relative;
+  isolation: isolate;
   background-color: #f1e9db;
-  background-image: url("/m55-art/grain.webp");
-  background-blend-mode: soft-light;
-  background-attachment: local;
+  background-image: none;
   color: #17252f;
+}
+
+.page::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: url("/m55-art/grain.webp");
+  mix-blend-mode: soft-light;
+  pointer-events: none;
+  z-index: -1;
 }
 
 .upgradeAssist {

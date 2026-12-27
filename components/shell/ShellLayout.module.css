@@ -635,7 +635,8 @@
 }
 
 :global([data-m55-public-shell][data-m55-pathname='/core']) .main {
-  background:
+  background-color: #041221;
+  background-image:
     radial-gradient(56% 70% at 74% 40%, #1c5566 0, #0b2d42 50%, #041221 100%);
 }
 
