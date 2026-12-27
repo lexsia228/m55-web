@@ -2325,3 +2325,11 @@
     transition: none;
   }
 }
+
+.chooser {
+  color: #17252f;
+}
+
+.card[data-share-aspect='4:5'] {
+  aspect-ratio: 4 / 5;
+}

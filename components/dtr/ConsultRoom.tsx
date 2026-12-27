@@ -57,6 +57,7 @@ import {
   trackFunnelImpressionOnce,
 } from '../../lib/m55/privacySafeFunnelAnalytics';
 import ConsultReplyCard from './ConsultReplyCard';
+import WaitScene from '../experience/WaitScene';
 import styles from './ConsultRoom.module.css';
 
 const DISPLAY_CAP_PER_REPORT = PAID_DTR_CONSULT_REPLY.totalCapPerReport;
@@ -356,6 +357,8 @@ export default function ConsultRoom({
   const shouldScrollToLatestReplyRef = useRef(false);
   const activeIdempotencyKeyRef = useRef<string | null>(null);
   const activeSnapshotHashRef = useRef<string | null>(null);
+  const unresolvedSendRef = useRef(false);
+  const [unresolvedSend, setUnresolvedSend] = useState(false);
 
   const historyMessages = roomData?.messages ?? [];
   const assistantReplies = useMemo(
@@ -452,6 +455,7 @@ export default function ConsultRoom({
   }, [roomData?.messages, replyCount, expandLatestReply]);
 
   const selectTheme = (themeId: ReplyThemeId) => {
+    if (unresolvedSendRef.current || sendLock.current) return;
     setSelectedThemeId(themeId);
     trackFunnelAction(
       M55_FUNNEL_EVENTS.additionalReadingThemeSelected,
@@ -507,7 +511,11 @@ export default function ConsultRoom({
     };
 
     const snapshotHash = buildSnapshotHash(selectedThemeId, optionalContext);
-    if (activeSnapshotHashRef.current !== snapshotHash) {
+    // Keep the same key while a previous send is unresolved, even if the text changed.
+    if (!activeIdempotencyKeyRef.current) {
+      activeIdempotencyKeyRef.current = crypto.randomUUID();
+      activeSnapshotHashRef.current = snapshotHash;
+    } else if (activeSnapshotHashRef.current !== snapshotHash && !unresolvedSendRef.current) {
       activeIdempotencyKeyRef.current = crypto.randomUUID();
       activeSnapshotHashRef.current = snapshotHash;
     }
@@ -551,6 +559,8 @@ export default function ConsultRoom({
 
       if (!res.ok) {
         shouldScrollToLatestReplyRef.current = false;
+        unresolvedSendRef.current = true;
+        setUnresolvedSend(true);
         setRoomData((prev) => (prev ? { ...prev, messages: prev.messages.slice(0, -1) } : prev));
         setSendError(
           mapConsultRoomSendErrorToUserMessage(
@@ -564,7 +574,13 @@ export default function ConsultRoom({
         return;
       }
 
-      const { reply, thread } = data as { reply: Message; thread: ThreadState };
+      const { reply, thread, consumption_applied: consumptionApplied } = data as {
+        reply: Message;
+        thread: ThreadState;
+        consumption_applied?: boolean;
+      };
+      unresolvedSendRef.current = false;
+      setUnresolvedSend(false);
       activeIdempotencyKeyRef.current = null;
       activeSnapshotHashRef.current = null;
       setSelectedThemeId(null);
@@ -572,11 +588,14 @@ export default function ConsultRoom({
       setWizardActiveStep(1);
       // Optimistically decrement wallet so all counters agree immediately.
       const prevWallet = roomData?.wallet ?? null;
+      const consumed = consumptionApplied !== false;
       const updatedWallet = prevWallet
         ? {
             ...prevWallet,
-            consumed_count: prevWallet.consumed_count + 1,
-            available_count: Math.max(0, prevWallet.available_count - 1),
+            consumed_count: consumed ? prevWallet.consumed_count + 1 : prevWallet.consumed_count,
+            available_count: consumed
+              ? Math.max(0, prevWallet.available_count - 1)
+              : prevWallet.available_count,
           }
         : null;
       setRoomData((prev) =>
@@ -592,6 +611,8 @@ export default function ConsultRoom({
       shouldScrollToLatestReplyRef.current = false;
       setRoomData((prev) => (prev ? { ...prev, messages: prev.messages.slice(0, -1) } : prev));
       setSendError('送信に失敗しました。ネットワークを確認して再度お試しください。');
+      unresolvedSendRef.current = true;
+      setUnresolvedSend(true);
       setSelectedThemeId(snapshot.themeId);
       setOptionalContext(snapshot.optionalContext);
       setWizardActiveStep(snapshot.wizardActiveStep);
@@ -646,6 +667,7 @@ export default function ConsultRoom({
   const usedCount = wallet?.consumed_count ?? 0;
 
   const actionLocked = sending || walletLoading;
+  const selectionLocked = actionLocked || unresolvedSend;
   const submitDisabled =
     actionLocked ||
     sending ||
@@ -1004,9 +1026,12 @@ export default function ConsultRoom({
           </button>
         ) : null}
         {sending && (
-          <p className={styles.msgPending} aria-live="polite">
-            {PAID_DTR_CONSULT_ROOM_UI.generatingReplyJa}
-          </p>
+          <>
+            <WaitScene kind="additional-reading" finished={false} label={PAID_DTR_CONSULT_ROOM_UI.generatingReplyJa} />
+            <p className={styles.msgPending} aria-live="polite">
+              {PAID_DTR_CONSULT_ROOM_UI.generatingReplyJa}
+            </p>
+          </>
         )}
       </div>
     </div>

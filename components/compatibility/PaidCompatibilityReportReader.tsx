@@ -203,6 +203,24 @@ export default function PaidCompatibilityReportReader({
 
   return (
     <article className={styles.reader} aria-labelledby="paid-report-title" data-m55-pair-premium-tone="night" data-m55-visual-subsystem="pair">
+      <div className={styles.pairCover}>
+        <img src="/m55-art/pair-cover.webp" alt="" />
+        <p className={styles.pairCoverName} data-side="you">
+          {displayIdentity.selfLabel}
+        </p>
+        <p className={styles.pairCoverName} data-side="partner">
+          {displayIdentity.partnerLabel}
+        </p>
+        <div className={styles.pairCoverCopy}>
+          <p className={styles.pairCoverKicker}>二人の関係を読み解く</p>
+          <p className={styles.pairCoverTitle}>{displaySnapshot.reportTitle}</p>
+          <p className={styles.pairCoverIdentity}>
+            {displayIdentity.selfLabel} × {displayIdentity.partnerLabel}
+            <span>{displayIdentity.relationLabel}</span>
+          </p>
+        </div>
+      </div>
+      <div className={styles.pairCoverTear} aria-hidden="true" />
       <div
         className={styles.relationalGrammar}
         aria-label="二人の関係"

@@ -28,7 +28,7 @@
   --dtr-lh-prose: 1.82;
 
   /* ?? Dark theme tokens (paid /dtr/core only) ?? */
-  --dtr-canvas:      #0d0b15;
+  --dtr-canvas:      #071d2f;
   --dtr-surface:     #19161f;
   --dtr-surface-up:  #201c2c;
   --dtr-border:      rgba(255, 255, 255, 0.07);
@@ -3886,6 +3886,7 @@
   letter-spacing: 0.04em;
   line-height: 1.32;
   text-wrap: balance;
+  overflow-wrap: anywhere;
   margin: 0;
   padding: 0;
 }
@@ -5769,4 +5770,211 @@
   .drawerSummaryPanel > :global([aria-label='プレミアムレポートの情報']) {
     padding-inline-end: 72px;
   }
+}
+
+.reportRoot {
+  --dtr-canvas: #071d2f;
+}
+
+.premiumHero {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(220px, 40%) minmax(0, 60%);
+  min-height: min(78vh, 720px);
+  background: #f1e9db;
+}
+
+.heroFace {
+  position: relative;
+  min-height: min(78vh, 720px);
+  overflow: hidden;
+  background: #041221;
+}
+
+.heroFace img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 30% 20%;
+}
+
+.premiumHero .heroPoster {
+  min-height: min(78vh, 720px);
+  margin: 0;
+  border-radius: 0;
+  background:
+    url("/m55-art/grain.webp"),
+    #f1e9db;
+  background-blend-mode: soft-light;
+}
+
+.premiumHero .heroPosterOverlay {
+  background: none;
+  justify-content: flex-end;
+  padding: clamp(36px, 6vw, 88px) clamp(24px, 5vw, 72px);
+}
+
+.premiumHero .heroPosterTypeImg {
+  opacity: 0;
+}
+
+.premiumHero .heroPosterMain {
+  max-width: none;
+}
+
+.premiumHero .heroPosterBrandWord,
+.premiumHero .heroPosterTypeMono,
+.premiumHero .heroPosterBrandSep,
+.premiumHero .heroBlueprintPrefix,
+.premiumHero .heroTypeCardLabel,
+.premiumHero .heroFirstRecordLabel {
+  color: #5a5c55;
+}
+
+.premiumHero .heroBlueprintTitle,
+.premiumHero .heroBlueprintName,
+.premiumHero .heroTypeCardType,
+.premiumHero .heroTypeCardEssence,
+.premiumHero .heroFirstRecordDate {
+  color: #17252f;
+}
+
+.premiumHero .heroBlueprintName {
+  font-size: clamp(2.4rem, 6vw, 4.6rem);
+  line-height: 1.2;
+  letter-spacing: 0.02em;
+}
+
+.premiumHero .heroTypeCard {
+  background: transparent;
+  border: 0;
+  padding: 0;
+}
+
+.premiumHero .heroBadgeChipSaved,
+.premiumHero .heroBadgeChipPremium {
+  color: #17252f;
+  border-color: rgba(90, 72, 40, 0.28);
+  background: rgba(255, 252, 244, 0.72);
+}
+
+@media (max-width: 799px) {
+  .premiumHero {
+    grid-template-columns: 1fr;
+    min-height: 0;
+  }
+
+  .heroFace,
+  .premiumHero .heroPoster {
+    min-height: 280px;
+  }
+
+  .heroFace {
+    height: 46svh;
+    min-height: 300px;
+  }
+}
+
+.roleThesis,
+.rolePrimaryRecognition,
+.savedWideArticle {
+  font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif;
+}
+
+.reportRoot {
+  --dtr-canvas: #f1e9db;
+  --dtr-surface: #fbf5e9;
+  --dtr-surface-up: #fffdf6;
+  --dtr-border: rgba(90, 72, 40, 0.24);
+  --dtr-border-up: rgba(90, 72, 40, 0.32);
+  --dtr-text: #17252f;
+  --dtr-body: #17252f;
+  --dtr-body-muted: #4b5557;
+  --dtr-accent: #6f521f;
+  --dtr-shadow: rgba(4, 18, 33, 0.12);
+  --page-pad-x: 0px;
+  padding: 0 0 80px;
+  background-color: #f1e9db;
+  background-image: url("/m55-art/grain.webp");
+  background-blend-mode: soft-light;
+  color: #17252f;
+}
+
+.reportMain {
+  max-width: none;
+}
+
+.reportMain > :not(.premiumHero) {
+  width: min(896px, calc(100vw - 32px));
+  margin-inline: auto;
+}
+
+.reportRoot h2,
+.reportRoot h3,
+.reportRoot h4,
+.reportRoot p,
+.reportRoot li,
+.reportRoot dt,
+.reportRoot dd,
+.reportRoot label,
+.reportRoot summary {
+  color: #17252f;
+}
+
+.premiumHero h1,
+.premiumHero p,
+.premiumHero span {
+  color: inherit;
+}
+
+.premiumHero .heroBlueprintName,
+.premiumHero .heroBlueprintTitle,
+.premiumHero .heroTypeCardType,
+.premiumHero .heroTypeCardEssence,
+.premiumHero .heroFirstRecordDate {
+  color: #17252f;
+}
+
+.reportRoot .prModuleShell,
+.reportRoot .modulePaid,
+.reportRoot .drawerSummaryPanel,
+.reportRoot .chapterTakeawayBlock,
+.reportRoot .savedWideArticle {
+  background: rgba(255, 252, 244, 0.78);
+  border-color: rgba(90, 72, 40, 0.24);
+  color: #17252f;
+  box-shadow: none;
+}
+
+.premiumHero > :not(.heroFace):not(.heroPoster) {
+  grid-column: 1 / -1;
+}
+
+.premiumIntroValueBand,
+.questionFirstGuide,
+.personalReadingDepthMap {
+  background: rgba(255, 252, 244, 0.82);
+  border: 1px solid rgba(90, 72, 40, 0.24);
+  box-shadow: none;
+  color: #17252f;
+}
+
+.questionFirstTitle,
+.questionFirstLead,
+.questionFirstReveal,
+.questionFirstTopic,
+.questionFirstSublabel,
+.questionFirstFocusLine,
+.premiumIntroLead,
+.premiumIntroBody,
+.premiumIntroSectionLabel {
+  color: #17252f;
+}
+
+.questionFirstOverline,
+.premiumIntroOverline,
+.premiumIntroPanelStep {
+  color: #6f521f;
+  opacity: 1;
 }

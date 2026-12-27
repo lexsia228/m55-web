@@ -9,7 +9,7 @@
   align-content: start;
   background:
     radial-gradient(120% 80% at 20% 0%, rgba(107, 95, 168, 0.16), transparent 55%),
-    linear-gradient(180deg, #f7f4ef 0%, #efe8df 100%);
+    linear-gradient(180deg, var(--m55-brand-paper, var(--m55-ivory)) 0%, var(--m55-brand-paper-2, var(--m55-ivory)) 100%);
   color: rgba(28, 24, 48, 0.94);
 }
 

@@ -1995,3 +1995,8 @@
     flex-direction: column-reverse;
   }
 }
+
+.roomHeaderBar h2,
+.replyCard h3 {
+  font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif;
+}

@@ -932,6 +932,9 @@ function PremiumHero({
 
   return (
     <header className={styles.premiumHero} aria-label="保存済みレポート">
+      <div className={styles.heroFace} aria-hidden="true">
+        <img src="/m55-art/self-face.webp" alt="" />
+      </div>
       <div className={styles.heroPoster}>
         <img
           className={styles.heroPosterTypeImg}
@@ -1829,9 +1832,8 @@ function commFlowShortLabel(header: string): string {
   return header.slice(0, 3);
 }
 
-function clampDisplayNick(raw: string, max: number): string {
-  const s = raw.trim();
-  return s.length <= max ? s : s.slice(0, max - 1) + '…';
+function clampDisplayNick(raw: string, _max: number): string {
+  return raw.trim();
 }
 
 /** 自分の出やすい面 — 出やすさの鍵 + 合流線（本文は親でそのまま表示） */

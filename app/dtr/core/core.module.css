@@ -1,7 +1,10 @@
 .page {
   min-height: calc(100vh - 48px);
-  background: #0d0b15;
+  background-color: #f1e9db;
+  background-image: url("/m55-art/grain.webp");
+  background-blend-mode: soft-light;
   background-attachment: local;
+  color: #17252f;
 }
 
 .upgradeAssist {
