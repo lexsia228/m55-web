@@ -19,7 +19,7 @@
   font-weight: 600;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: #7c6fd6;
+  color: #6f521f;
 }
 
 .title {
@@ -32,7 +32,7 @@
 /* Support references and URLs are unbroken ASCII: without this they widen the page at 390px. */
 .desc {
   font-size: 0.875rem;
-  color: #6b5b8a;
+  color: #4b5557;
   line-height: 1.65;
   overflow-wrap: anywhere;
 }
@@ -59,7 +59,7 @@
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: #7c6fd6;
+  background: rgba(216, 200, 174, 0.85);
   opacity: 0.35;
   animation: dtrPulse 1.1s ease-in-out infinite;
 }
@@ -85,22 +85,22 @@
 }
 
 .supportLink {
-  color: #5a4a7a;
+  color: #4b5557;
   text-decoration: underline;
 }
 
 .secondaryRow {
   margin-top: 22px;
   font-size: 0.8125rem;
-  color: #6b5b8a;
+  color: #4b5557;
 }
 
 .secondaryLink {
-  color: #5a4a7a;
+  color: #4b5557;
   text-decoration: underline;
   text-underline-offset: 2px;
 }
 
 .linkSep {
-  opacity: 0.55;
+  color: #4b5557;
 }

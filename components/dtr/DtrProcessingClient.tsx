@@ -17,12 +17,12 @@ import {
   type ReportSnapshotReadyPayload,
 } from '../../lib/m55/privacySafeFunnelAnalytics';
 import styles from '../../app/dtr/processing/processing.module.css';
+import WaitScene from '../experience/WaitScene';
 import PaidDtrAnalysisLoading from './PaidDtrAnalysisLoading';
 
 const POLL_MS = 2500;
 export const DTR_PROCESSING_MAX_POLLS = 120;
 const MAX_POLLS = DTR_PROCESSING_MAX_POLLS;
-const EARLY_REVEAL_MS = 8000;
 
 export const DTR_PROCESSING_CORE_READY = '/dtr/core?post_purchase=1';
 const CORE_READY = DTR_PROCESSING_CORE_READY;
@@ -47,7 +47,6 @@ export function DtrProcessingClient({
   const { userId, isLoaded } = useAuth();
   const router = useRouter();
   const [stuck, setStuck] = useState(false);
-  const [showAnimation, setShowAnimation] = useState(true);
   const [processingComplete, setProcessingComplete] = useState(false);
   const [pendingNav, setPendingNav] = useState<string | null>(null);
   const terminalOutcomeEmittedRef = useRef<'ready' | 'stuck' | null>(null);
@@ -114,7 +113,6 @@ export function DtrProcessingClient({
           trackFunnelAction,
           emitted: terminalOutcomeEmittedRef,
         });
-        setShowAnimation(false);
         setStuck(true);
         return;
       }
@@ -132,39 +130,30 @@ export function DtrProcessingClient({
   }, [isLoaded, userId, isOwnedRecovery, hiddenOnlyRepurchase]);
 
   useEffect(() => {
-    if (!showAnimation || processingComplete) return;
-    const timer = window.setTimeout(() => {
-      setShowAnimation(false);
-    }, EARLY_REVEAL_MS);
-    return () => window.clearTimeout(timer);
-  }, [showAnimation, processingComplete]);
-
-  useEffect(() => {
     if (!processingComplete || !pendingNav) return;
     router.replace(pendingNav);
   }, [processingComplete, pendingNav, router]);
 
-  const handleAnimationComplete = () => {
-    setShowAnimation(false);
-  };
-
   return (
     <>
       <PaidDtrAnalysisLoading
-        open={showAnimation}
+        open={!stuck}
         nickname={nickname}
         birthDate={birthDate}
         processingComplete={processingComplete}
         supportUrl={supportUrl}
         recoveryRef={recoveryRef}
-        onComplete={handleAnimationComplete}
+        awaitingPayment={!paymentConfirmed && !isOwnedRecovery && !hiddenOnlyRepurchase}
       />
 
       {/*
         The page already states which state the buyer is in. This line only adds what the page
         cannot: that waiting is safe. Restating the status here printed the same sentence twice.
       */}
-      {!showAnimation && (
+      {stuck && (
+        <WaitScene kind="self-premium" finished={false} paused label="準備の確認が続いています" />
+      )}
+      {stuck && (
         <p className={styles.desc} data-testid="m55-dtr-processing-headline" style={{ margin: 0 }}>
           {isOwnedRecovery
             ? hiddenOnlyRepurchase
@@ -175,7 +164,7 @@ export function DtrProcessingClient({
       )}
 
       {stuck && (
-        <p role="alert" className={styles.desc} style={{ marginTop: 16, color: '#5a4ea0' }}>
+        <p role="alert" className={styles.desc} style={{ marginTop: 16, color: '#17252f' }}>
           {paymentConfirmed
             ? 'お支払いは確認済みです。準備に時間がかかっています。再購入する前に、このページを再読み込みしてください。'
             : '準備に時間がかかっています。再購入する前に、このページを再読み込みしてください。'}
@@ -184,7 +173,7 @@ export function DtrProcessingClient({
             onClick={() => window.location.reload()}
             style={{
               marginLeft: 8,
-              color: '#6b5fa8',
+              color: '#1f5361',
               fontWeight: 600,
               textDecoration: 'underline',
               background: 'none',
@@ -199,10 +188,10 @@ export function DtrProcessingClient({
           するか、サポートへお問い合わせください。
         </p>
       )}
-      {recoveryRef && !showAnimation && (
+      {recoveryRef && stuck && (
         <p className={`${styles.desc} ${styles.recoveryRef}`}>お問い合わせ時のお控え: {recoveryRef}</p>
       )}
-      {!showAnimation && (
+      {stuck && (
         <p className={styles.secondaryRow}>
           <a href="/my" className={styles.secondaryLink}>
             マイページ

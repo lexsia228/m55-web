@@ -1,5 +1,6 @@
 'use client';
 
+import WaitScene from '../experience/WaitScene';
 import styles from './CoreExperience.module.css';
 
 const PRIVACY_SAFE_FOUNDATION_JA =
@@ -10,6 +11,8 @@ type Props = {
   typeLabelJa: string;
   supportingTraitJa: string;
   imagePath: string;
+  /** True only right after the answers were completed on this page. */
+  justCompleted?: boolean;
 };
 
 /**
@@ -20,6 +23,7 @@ export default function CoreFreeResultLeadSection({
   typeLabelJa,
   supportingTraitJa,
   imagePath,
+  justCompleted = false,
 }: Props) {
   const outcome = outcomeJa.trim() || 'いまの自分に表れやすい輪郭が見えました。';
   const typeLabel = typeLabelJa.trim();
@@ -41,6 +45,11 @@ export default function CoreFreeResultLeadSection({
           data-testid="m55-free-result-trait-image"
         />
         <div className={styles.freeResultHeroArtVeil} />
+        {justCompleted ? (
+          <div className={styles.freeResultFinish} data-m55-brand="overlap">
+            <WaitScene kind="self-free" finished label="無料結果ができました" />
+          </div>
+        ) : null}
       </div>
       <div className={styles.freeResultHeroLockup}>
         <span className={styles.tierAOverline}>個人無料読み解き</span>

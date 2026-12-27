@@ -723,6 +723,7 @@ export function CompatibilityPurchaseSuccess() {
       <main className={styles.page} data-testid="compatibility-purchase-ready">
         <article className={styles.card}>
           <p className={styles.eyebrow}>支払い確認済み</p>
+          <WaitScene kind="pair-premium" finished label="レポートの準備ができました" />
           <h1>レポートの準備ができました</h1>
           <p className={styles.lead}>
             購入した6章レポートを開けます。マイページからもいつでも読み返せます。
@@ -745,6 +746,7 @@ export function CompatibilityPurchaseSuccess() {
       <main className={styles.page} data-testid="compatibility-purchase-manual">
         <article className={styles.card}>
           <p className={styles.eyebrow}>支払い確認中</p>
+          <WaitScene kind="pair-premium" finished={false} paused label="確認が続いています" />
           <h1>レポートをマイページで確認してください</h1>
           <p className={styles.lead}>
             支払いの確認とレポートの準備は続いている場合があります。マイページがいちばん確実な確認場所です。

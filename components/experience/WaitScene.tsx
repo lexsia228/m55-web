@@ -33,6 +33,53 @@ function rnd(i: number): number {
   return x - Math.floor(x);
 }
 
+function shot(root: HTMLElement, selector: string, frames: Keyframe[], duration: number, delay = 0) {
+  if (stillMotion()) return;
+  root.querySelectorAll<HTMLElement>(selector).forEach((node, i) => {
+    node.animate(frames, { duration, delay: delay + i * 110, easing: 'ease-in-out' });
+  });
+}
+
+function playPass(root: HTMLElement, ms: number, opacity: number, delay = 0) {
+  shot(
+    root,
+    `.${styles.ray}`,
+    [
+      { transform: 'translateX(-45%)', opacity: 0 },
+      { opacity, offset: 0.3 },
+      { opacity, offset: 0.65 },
+      { transform: 'translateX(45%)', opacity: 0 },
+    ],
+    ms,
+    delay,
+  );
+}
+
+function playGlow(root: HTMLElement, peak: number, ms: number, from: number, to: number, delay = 0) {
+  shot(
+    root,
+    `.${styles.meet}`,
+    [
+      { opacity: 0, transform: `scale(${from})` },
+      { opacity: peak, offset: 0.45 },
+      { opacity: 0, transform: `scale(${to})` },
+    ],
+    ms,
+    delay,
+  );
+}
+
+/** One closing light when the real result is ready. */
+function playFinish(root: HTMLElement, kindIndex: number) {
+  if (kindIndex === 0) playPass(root, 1300, 1, 430);
+  if (kindIndex === 1) playGlow(root, 0.5, 1000, 0.9, 1.5, 380);
+  if (kindIndex === 2) playGlow(root, 1, 1500, 0.35, 1.5, 330);
+  if (kindIndex === 3) playGlow(root, 0.6, 1200, 0.8, 1.7, 420);
+  if (kindIndex === 4) {
+    shot(root, `.${styles.gut}`, [{ opacity: 0 }, { opacity: 0.95, offset: 0.35 }, { opacity: 0 }], 1200, 620);
+  }
+}
+
 /**
  * Material waiting scene. It follows real unfinished/finished state.
  * Completion is never delayed for the motion.
@@ -40,7 +87,12 @@ function rnd(i: number): number {
 export default function WaitScene({ kind, finished, paused = false, pay = false, slow = false, label }: Props) {
   const rootRef = useRef<HTMLDivElement>(null);
   const beatsRef = useRef(0);
+  const slowRef = useRef(slow);
   const kindIndex = waitSceneKindIndex(kind);
+
+  useEffect(() => {
+    slowRef.current = slow;
+  }, [slow]);
 
   useEffect(() => {
     const root = rootRef.current;
@@ -49,62 +101,51 @@ export default function WaitScene({ kind, finished, paused = false, pay = false,
     const later = (fn: () => void, ms: number) => {
       timers.push(window.setTimeout(fn, ms));
     };
-
-    const phase = finished ? 'done' : pay ? 'pay' : paused ? 'paused' : 'gather';
-    root.dataset.s = 'before';
-    root.dataset.b = '0';
-    root.offsetWidth;
-
-    if (finished) {
-      root.dataset.s = 'done';
-      return () => undefined;
-    }
-    if (pay) {
-      root.dataset.s = 'pay';
-      return () => undefined;
-    }
-    if (paused) {
-      root.dataset.s = 'paused';
-      return () => undefined;
-    }
-
-    root.dataset.s = phase;
-    if (!stillMotion()) {
-      later(() => {
-        if (root.dataset.s === 'done') return;
-        root.dataset.s = 'hold';
-        const beat = () => {
-          if (root.dataset.s !== 'hold' || stillMotion()) return;
-          if (!document.hidden) {
-            beatsRef.current += 1;
-            root.dataset.b = String(beatsRef.current % 2);
-            const rays = root.querySelectorAll<HTMLElement>(`.${styles.ray}`);
-            rays.forEach((node, i) => {
-              node.animate(
-                [
-                  { transform: 'translateX(-45%)', opacity: 0 },
-                  { opacity: kindIndex === 0 ? 0.55 : 0.5, offset: 0.3 },
-                  { opacity: kindIndex === 0 ? 0.55 : 0.5, offset: 0.65 },
-                  { transform: 'translateX(45%)', opacity: 0 },
-                ],
-                { duration: kindIndex === 0 ? 2300 : 1900, delay: i * 110, easing: 'ease-in-out' },
-              );
-            });
-          }
-          if (beatsRef.current < WAIT_SCENE_LIGHT_PASS_CAP) {
-            later(beat, slow ? WAIT_SCENE_SLOW_BEAT_MS : WAIT_SCENE_BEAT_MS);
-          }
-        };
-        beat();
-      }, kindIndex === 4 ? 3500 : 2700);
-    } else {
-      root.dataset.s = 'hold';
-    }
-
-    return () => {
+    const stop = () => {
       timers.forEach((id) => window.clearTimeout(id));
     };
-  }, [finished, paused, pay, slow, kindIndex]);
+
+    // Every change starts from the current pose. The opening pose is used once, on first mount.
+    const from = root.dataset.s ?? 'before';
+    if (from === 'before') void root.offsetWidth;
+
+    if (finished) {
+      if (from !== 'done') {
+        root.dataset.s = 'done';
+        playFinish(root, kindIndex);
+      }
+      return stop;
+    }
+    if (pay || paused) {
+      root.dataset.s = pay ? 'pay' : 'paused';
+      return stop;
+    }
+
+    const beat = () => {
+      if (root.dataset.s !== 'hold' || stillMotion()) return;
+      if (!document.hidden) {
+        beatsRef.current += 1;
+        root.dataset.b = String(beatsRef.current % 2);
+        playPass(root, kindIndex === 0 ? 2300 : 1900, kindIndex === 0 ? 0.55 : 0.5);
+        if (kindIndex === 2) playGlow(root, 0.5, 2300, 0.5, 0.95);
+      }
+      if (beatsRef.current < WAIT_SCENE_LIGHT_PASS_CAP) {
+        later(beat, slowRef.current ? WAIT_SCENE_SLOW_BEAT_MS : WAIT_SCENE_BEAT_MS);
+      }
+    };
+    const hold = () => {
+      root.dataset.s = 'hold';
+      beat();
+    };
+
+    if (stillMotion() || from === 'paused' || from === 'hold') {
+      hold();
+    } else {
+      root.dataset.s = 'gather';
+      later(hold, kindIndex === 4 ? 3500 : 2700);
+    }
+    return stop;
+  }, [finished, paused, pay, kindIndex]);
 
   return (
     <div

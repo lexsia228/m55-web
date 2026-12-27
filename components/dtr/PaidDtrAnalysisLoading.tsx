@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { createPortal } from 'react-dom';
 import WaitScene from '../experience/WaitScene';
 import styles from './PaidDtrAnalysisLoading.module.css';
@@ -44,7 +44,10 @@ type Props = {
   supportUrl?: string;
   /** Masked support reference only — never a raw Checkout Session id. */
   recoveryRef?: string | null;
-  onComplete: () => void;
+  /** True only while the payment itself is not confirmed yet. */
+  awaitingPayment?: boolean;
+  /** Optional. Kept for preview callers; completion is driven by processingComplete. */
+  onComplete?: () => void;
 };
 
 export default function PaidDtrAnalysisLoading({
@@ -54,38 +57,31 @@ export default function PaidDtrAnalysisLoading({
   processingComplete,
   supportUrl,
   recoveryRef,
+  awaitingPayment = false,
   onComplete,
 }: Props) {
   const id = useId();
   const labelId = `${id}-label`;
   const [portalReady, setPortalReady] = useState(false);
   const [showSlowMsg, setShowSlowMsg] = useState(false);
-  const onCompleteRef = useRef(onComplete);
-  const finishedRef = useRef(false);
-
-  useEffect(() => {
-    onCompleteRef.current = onComplete;
-  }, [onComplete]);
 
   useEffect(() => {
     setPortalReady(true);
   }, []);
 
   useEffect(() => {
+    if (!open || !processingComplete) return;
+    onComplete?.();
+  }, [open, processingComplete, onComplete]);
+
+  useEffect(() => {
     if (!open) {
       setShowSlowMsg(false);
-      finishedRef.current = false;
       return;
     }
     const timer = window.setTimeout(() => setShowSlowMsg(true), SLOW_MSG_MS);
     return () => window.clearTimeout(timer);
   }, [open]);
-
-  useEffect(() => {
-    if (!open || !processingComplete || finishedRef.current) return;
-    finishedRef.current = true;
-    onCompleteRef.current();
-  }, [open, processingComplete]);
 
   if (!portalReady || !open) return null;
 
@@ -106,6 +102,7 @@ export default function PaidDtrAnalysisLoading({
         <WaitScene
           kind="self-premium"
           finished={processingComplete}
+          pay={awaitingPayment}
           slow={showSlowMsg}
           label={statusLabel}
         />
@@ -121,17 +118,22 @@ export default function PaidDtrAnalysisLoading({
         {showSlowMsg && !processingComplete ? (
           <p className={styles.slowMsg} aria-live="polite">
             {SLOW_WAIT_COPY}
+            <span style={{ display: 'block' }}>反映に時間がかかっても、再購入は不要です。</span>
+            <a href="/my" style={{ color: '#e2c48e', textDecoration: 'underline' }}>
+              マイページ
+            </a>
+            でも確認できます。
             {supportUrl ? (
               <>
                 {' '}
-                <a href={supportUrl} style={{ color: '#6b5fa8', textDecoration: 'underline' }}>
+                <a href={supportUrl} style={{ color: '#e2c48e', textDecoration: 'underline' }}>
                   サポート
                 </a>
                 からお問い合わせください。
               </>
             ) : null}
             {recoveryRef ? (
-              <span style={{ display: 'block', marginTop: 4, fontSize: 11, overflowWrap: 'anywhere' }}>
+              <span style={{ display: 'block', marginTop: 4, fontSize: 12, overflowWrap: 'anywhere' }}>
                 お控え: {recoveryRef}
               </span>
             ) : null}
