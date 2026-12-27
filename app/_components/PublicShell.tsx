@@ -13,11 +13,13 @@ import {
   experienceArchetypeContract,
   resolveExperienceArchetype,
 } from '../../lib/m55/commercialUx/experience';
+import { resolveBrandExperienceScope } from '../../lib/m55/commercialUx/experience/experienceTokens';
 
 export function PublicShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname() ?? '/';
   const archetype = resolveExperienceArchetype({ pathname });
   const contract = experienceArchetypeContract(archetype);
+  const brand = resolveBrandExperienceScope(pathname);
 
   return (
     <div
@@ -27,6 +29,7 @@ export function PublicShell({ children }: { children: React.ReactNode }) {
       data-m55-archetype={archetype}
       data-m55-print-mode={contract.printMode}
       data-m55-ecp="v2"
+      {...(brand ? { 'data-m55-brand': brand } : {})}
     >
       <PublicHeaderContainer />
       <main className={styles.main}>

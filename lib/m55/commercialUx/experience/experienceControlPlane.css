@@ -282,3 +282,189 @@
     radial-gradient(90% 60% at 12% 0%, var(--m55-subsystem-accent-soft), transparent 58%),
     linear-gradient(180deg, var(--m55-subsystem-surface) 0%, #ebe4da 100%);
 }
+
+/* ── Brand layer 「重ねて、透かす。」 — opt-in only. HOME and `/` stay unscoped. ── */
+
+:is([data-m55-brand='overlap'], [data-m55-public-shell]:not([data-m55-pathname='/']):not([data-m55-pathname='/home'])) {
+  --m55-brand-abyss: #041221;
+  --m55-brand-navy: #071d2f;
+  --m55-brand-navy-2: #0c2a3e;
+  --m55-brand-teal: #1f5361;
+  --m55-brand-teal-2: #2d6d79;
+  --m55-brand-glow: #a3cbc5;
+  --m55-brand-paper: #f1e9db;
+  --m55-brand-paper-2: #e7dbc7;
+  --m55-brand-paper-3: #d8c8ae;
+  --m55-brand-ink: #17252f;
+  --m55-brand-ink-2: #4b5557;
+  --m55-brand-ink-3: #5a5c55;
+  --m55-brand-on-dark: #f2eadc;
+  --m55-brand-on-dark-2: #c3cbc6;
+  --m55-brand-on-dark-3: #94a6a7;
+  --m55-brand-thread: #cdb07e;
+  --m55-brand-thread-ink: #6f521f;
+  --m55-brand-ember: #96452f;
+  --m55-brand-clear-night: linear-gradient(180deg, rgba(13, 48, 64, 0.9), rgba(7, 29, 47, 0.94));
+  --m55-brand-clear-paper: linear-gradient(180deg, rgba(255, 252, 244, 0.74), rgba(246, 238, 223, 0.62));
+  --m55-brand-edge-l: rgba(222, 241, 233, 0.22);
+  --m55-brand-edge-t: rgba(255, 255, 255, 0.26);
+  --m55-brand-blur: blur(22px) saturate(1.35);
+  --m55-brand-radius: 4px;
+  --m55-brand-radius-lg: 14px;
+  --m55-brand-ease: cubic-bezier(0.22, 0.7, 0.2, 1);
+  --m55-navy: var(--m55-brand-navy);
+  --m55-ivory: var(--m55-brand-paper);
+  --m55-text: var(--m55-brand-ink-2);
+  --m55-text-strong: var(--m55-brand-ink);
+  --m55-font-serif: "Hiragino Mincho ProN", "Hiragino Mincho Pro", "Yu Mincho", "Noto Serif JP", serif;
+  --m55-font-sans: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP", sans-serif;
+  --m55-radius-card: var(--m55-brand-radius-lg);
+  --m55-radius-control: var(--m55-brand-radius);
+  background-color: var(--m55-brand-paper);
+  background-image: url("/m55-art/grain.webp");
+  background-blend-mode: soft-light;
+  color: var(--m55-brand-ink);
+  font-family: var(--m55-font-sans);
+  letter-spacing: 0.015em;
+}
+
+:is([data-m55-brand='overlap'], [data-m55-public-shell]:not([data-m55-pathname='/']):not([data-m55-pathname='/home'])) h1,
+:is([data-m55-brand='overlap'], [data-m55-public-shell]:not([data-m55-pathname='/']):not([data-m55-pathname='/home'])) h2,
+:is([data-m55-brand='overlap'], [data-m55-public-shell]:not([data-m55-pathname='/']):not([data-m55-pathname='/home'])) h3 {
+  font-family: var(--m55-font-serif);
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  line-break: strict;
+  text-wrap: balance;
+}
+
+:is([data-m55-brand='overlap'], [data-m55-public-shell]:not([data-m55-pathname='/']):not([data-m55-pathname='/home'])) p,
+:is([data-m55-brand='overlap'], [data-m55-public-shell]:not([data-m55-pathname='/']):not([data-m55-pathname='/home'])) li {
+  line-break: strict;
+  overflow-wrap: break-word;
+}
+
+:is([data-m55-brand='overlap'], [data-m55-public-shell]:not([data-m55-pathname='/']):not([data-m55-pathname='/home'])) :focus-visible {
+  outline: 2px solid var(--m55-brand-thread);
+  outline-offset: 4px;
+}
+
+:is([data-m55-brand='overlap'], [data-m55-public-shell]:not([data-m55-pathname='/']):not([data-m55-pathname='/home'])) .m55-exp-display,
+:is([data-m55-brand='overlap'], [data-m55-public-shell]:not([data-m55-pathname='/']):not([data-m55-pathname='/home'])) .m55-exp-title {
+  font-family: var(--m55-font-serif);
+  color: var(--m55-brand-ink);
+}
+
+:is([data-m55-brand='overlap'], [data-m55-public-shell]:not([data-m55-pathname='/']):not([data-m55-pathname='/home'])) .m55-exp-btn-commercial {
+  border-radius: var(--m55-brand-radius);
+  background: linear-gradient(180deg, #0f3448, var(--m55-brand-navy));
+  color: var(--m55-brand-on-dark);
+  font-family: var(--m55-font-serif);
+  letter-spacing: 0.08em;
+  min-height: 3.25rem;
+  box-shadow: inset 0 1px 0 rgba(163, 203, 197, 0.42), 0 16px 32px -14px rgba(7, 29, 47, 0.6);
+}
+
+:is([data-m55-brand='overlap'], [data-m55-public-shell]:not([data-m55-pathname='/']):not([data-m55-pathname='/home'])) .m55-brand-paper {
+  color: var(--m55-brand-ink);
+  background-color: var(--m55-brand-paper);
+  background-image: url("/m55-art/grain.webp");
+  background-blend-mode: soft-light;
+}
+
+:is([data-m55-brand='overlap'], [data-m55-public-shell]:not([data-m55-pathname='/']):not([data-m55-pathname='/home'])) .m55-brand-night {
+  color: var(--m55-brand-on-dark);
+  background:
+    radial-gradient(70% 90% at 78% 110%, #17495a 0, #082236 48%, var(--m55-brand-abyss) 100%);
+}
+
+:is([data-m55-brand='overlap'], [data-m55-public-shell]:not([data-m55-pathname='/']):not([data-m55-pathname='/home'])) .m55-brand-book {
+  --book-w: min(300px, 72vw);
+  width: var(--book-w);
+  aspect-ratio: 300 / 424;
+  position: relative;
+  margin: 0 auto;
+  perspective: 1600px;
+  filter: drop-shadow(0 34px 34px rgba(0, 0, 0, 0.42));
+}
+
+:is([data-m55-brand='overlap'], [data-m55-public-shell]:not([data-m55-pathname='/']):not([data-m55-pathname='/home'])) .m55-brand-book img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 1px 3px 3px 1px;
+  transform: rotateY(-19deg) rotateX(3deg);
+  transform-origin: left center;
+  box-shadow:
+    inset 10px 0 0 rgba(4, 18, 33, 0.28),
+    14px 0 0 #efe5d2,
+    16px 0 0 #cbbb9d;
+}
+
+:is([data-m55-brand='overlap'], [data-m55-public-shell]:not([data-m55-pathname='/']):not([data-m55-pathname='/home'])) .m55-brand-tear {
+  display: block;
+  width: 100%;
+  height: 46px;
+  background: url("/m55-art/torn-paper.webp") center / cover no-repeat;
+  pointer-events: none;
+}
+
+:is([data-m55-brand='overlap'], [data-m55-public-shell]:not([data-m55-pathname='/']):not([data-m55-pathname='/home'])) .m55-brand-thread {
+  height: 1px;
+  border: 0;
+  background: linear-gradient(90deg, transparent, var(--m55-brand-thread), transparent);
+}
+
+:is([data-m55-brand='overlap'], [data-m55-public-shell]:not([data-m55-pathname='/']):not([data-m55-pathname='/home'])) .m55-brand-seam {
+  height: 1px;
+  margin: 0;
+  border: 0;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.25), #fffdf6 38%, rgba(255, 255, 255, 0.35));
+}
+
+[data-m55-public-shell][data-m55-pathname='/core'] .m55-exp-result-identity,
+[data-m55-public-shell][data-m55-pathname='/core'] [data-testid='m55-free-result-lead'] {
+  border-left-color: var(--m55-brand-thread);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is([data-m55-brand='overlap'], [data-m55-public-shell]:not([data-m55-pathname='/']):not([data-m55-pathname='/home'])) *,
+  :is([data-m55-brand='overlap'], [data-m55-public-shell]:not([data-m55-pathname='/']):not([data-m55-pathname='/home'])) *::before,
+  :is([data-m55-brand='overlap'], [data-m55-public-shell]:not([data-m55-pathname='/']):not([data-m55-pathname='/home'])) *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :is([data-m55-brand='overlap'], [data-m55-public-shell]:not([data-m55-pathname='/']):not([data-m55-pathname='/home'])) {
+    --m55-brand-clear-night: #0c2c3f;
+  }
+}
+
+/* Wait-scene pigments. The motion stylesheet references these variables only. */
+[data-m55-wait-scene] {
+  --ws-glow: radial-gradient(closest-side, #fff3d4 0, #ffdf9f8c 13%, #f2cf8a2e 42%, transparent);
+  --ws-air: radial-gradient(closest-side, #3f96a052, #2a7a8820 55%, transparent);
+  --ws-ray: linear-gradient(105deg, transparent 40%, #fff2cf6b 49%, #fff9e8a6 51%, transparent 60%);
+  --ws-floor: radial-gradient(closest-side, #010a13d9, transparent);
+  --ws-dot: radial-gradient(closest-side, #fffaf0 0 26%, #ffe0a3a6 38%, #ffd48a1f 70%, transparent);
+  --ws-sheet-shadow: 0 0 0 0.6px #f4e2ba73, 0 3cqh 6cqh #00070f59;
+  --ws-paper: linear-gradient(100deg, #d8c7a6, #f1e6d0 22%, #e8dbc1);
+  --ws-teal: linear-gradient(100deg, #123f4c, #3d8088 45%, #2a6570);
+  --ws-cover-shadow: inset 2cqh 0 2cqh #02101c73, 0.5cqh 0.2cqh #e9dcc2, 0.9cqh 0.4cqh #bba784, 1.3cqh 0.6cqh #efe3ca, 1.7cqh 0.8cqh #a8946f, 2.1cqh 1cqh #0a2938, 4cqh 5cqh 7cqh #000a1499;
+  --ws-cover-ink: #fff0d8;
+  --ws-cover-fade: linear-gradient(0deg, #021322b8, transparent);
+  --ws-stitch: linear-gradient(90deg, #fbe3ab, #c9974a);
+  --ws-thread: #f0cd88;
+  --ws-hole: #e8c27c;
+  --ws-page: linear-gradient(90deg, #a89470 0, #dccdb0 7%, #f2e8d4 30%, #eadfc8);
+  --ws-under: 0.4cqh 0.5cqh #cbb893, 0.8cqh 1cqh #f0e5cf, 1.2cqh 1.5cqh #a18d69, 1.7cqh 2cqh #0b3040, 2cqh 6cqh 8cqh #00081199;
+  --ws-turn: linear-gradient(270deg, #0b1a2499, transparent 16%);
+  --ws-line: #7a6a4d;
+  --ws-new: linear-gradient(112deg, #ffeec95c, #ffe7b522 45%, #fff3d64d);
+  --ws-new-shadow: inset 0 0 0 0.8px #ffe9b8b3, inset 0 0 5cqh #ffedc838, 0 0 5cqh #ffe1a238;
+  --ws-new-body: linear-gradient(90deg, #d9c59a, #fbf4e6 20%, #f3e9d5);
+  --ws-gut: linear-gradient(90deg, transparent, #ffe5ad, transparent);
+}

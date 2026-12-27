@@ -133,6 +133,24 @@ export const EXPERIENCE_CSS_VAR_ALLOWLIST = [
   '--m55-subsystem-accent-soft',
   '--m55-subsystem-ink',
   '--m55-subsystem-surface',
+  '--m55-brand-abyss',
+  '--m55-brand-navy',
+  '--m55-brand-navy-2',
+  '--m55-brand-teal',
+  '--m55-brand-teal-2',
+  '--m55-brand-glow',
+  '--m55-brand-paper',
+  '--m55-brand-paper-2',
+  '--m55-brand-paper-3',
+  '--m55-brand-ink',
+  '--m55-brand-ink-2',
+  '--m55-brand-ink-3',
+  '--m55-brand-on-dark',
+  '--m55-brand-on-dark-2',
+  '--m55-brand-on-dark-3',
+  '--m55-brand-thread',
+  '--m55-brand-thread-ink',
+  '--m55-brand-ember',
 ] as const;
 
 /** Wave 2 visual subsystems — distinct grammar, shared M55 DNA. */
@@ -174,6 +192,44 @@ export const M55_SUBSYSTEM_TOKENS: Record<
     surface: '#f0ebe3',
   },
 };
+
+/**
+ * Approved brand layer 「重ねて、透かす。」.
+ * Applied when a shell sets data-m55-brand, or when a public shell pathname is neither HOME nor `/`.
+ */
+export const BRAND_EXPERIENCE_COLOR = {
+  abyss: '#041221',
+  navy: '#071d2f',
+  navy2: '#0c2a3e',
+  teal: '#1f5361',
+  teal2: '#2d6d79',
+  glow: '#a3cbc5',
+  paper: '#f1e9db',
+  paper2: '#e7dbc7',
+  paper3: '#d8c8ae',
+  ink: '#17252f',
+  ink2: '#4b5557',
+  ink3: '#5a5c55',
+  onDark: '#f2eadc',
+  onDark2: '#c3cbc6',
+  onDark3: '#94a6a7',
+  thread: '#cdb07e',
+  threadInk: '#6f521f',
+  ember: '#96452f',
+} as const;
+
+export const BRAND_EXPERIENCE_TYPE = {
+  fontSerif:
+    '"Hiragino Mincho ProN", "Hiragino Mincho Pro", "Yu Mincho", "Noto Serif JP", serif',
+  fontSans: '"Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP", sans-serif',
+} as const;
+
+/** Opt-in scope. Never set on HOME or the root poster. */
+export function resolveBrandExperienceScope(pathname: string): 'overlap' | undefined {
+  const path = (pathname.split('?')[0] ?? '/').replace(/\/$/, '') || '/';
+  if (path === '/' || path === '/home') return undefined;
+  return 'overlap';
+}
 
 /** Resolve visual subsystem from pathname (derived, not authority). */
 export function resolveVisualSubsystem(pathname: string): M55VisualSubsystem {

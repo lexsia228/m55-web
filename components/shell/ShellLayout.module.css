@@ -608,3 +608,45 @@
     transition: none !important;
   }
 }
+
+/* Brand header — same height, padding and alignment. Active line stays on nav labels only. */
+:global(:is([data-m55-brand='overlap'], [data-m55-public-shell]:not([data-m55-pathname='/']):not([data-m55-pathname='/home']))) .header {
+  background: var(--m55-brand-clear-night);
+  border-bottom-color: var(--m55-brand-edge-l);
+  color: var(--m55-brand-on-dark);
+}
+
+:global(:is([data-m55-brand='overlap'], [data-m55-public-shell]:not([data-m55-pathname='/']):not([data-m55-pathname='/home']))) .brandWordmark {
+  font-family: "Hiragino Mincho ProN", "Yu Mincho", serif;
+  letter-spacing: 0.06em;
+  color: var(--m55-brand-on-dark);
+}
+
+:global(:is([data-m55-brand='overlap'], [data-m55-public-shell]:not([data-m55-pathname='/']):not([data-m55-pathname='/home']))) .topNavItem {
+  color: var(--m55-brand-on-dark-2);
+}
+
+:global(:is([data-m55-brand='overlap'], [data-m55-public-shell]:not([data-m55-pathname='/']):not([data-m55-pathname='/home']))) .wrapper {
+  background: var(--m55-brand-paper);
+}
+
+:global(:is([data-m55-brand='overlap'], [data-m55-public-shell]:not([data-m55-pathname='/']):not([data-m55-pathname='/home']))) .main {
+  background: transparent;
+}
+
+:global([data-m55-public-shell][data-m55-pathname='/core']) .main {
+  background:
+    radial-gradient(56% 70% at 74% 40%, #1c5566 0, #0b2d42 50%, #041221 100%);
+}
+
+:global([data-m55-public-shell][data-m55-pathname='/my']) .main {
+  background: #071d2f;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :global(:is([data-m55-brand='overlap'], [data-m55-public-shell]:not([data-m55-pathname='/']):not([data-m55-pathname='/home']))) .header {
+    background: var(--m55-brand-navy-2);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}

@@ -86,3 +86,47 @@
     gap: 2px 8px;
   }
 }
+
+:global(:is([data-m55-brand='overlap'], [data-m55-public-shell]:not([data-m55-pathname='/']):not([data-m55-pathname='/home']))) .footer {
+  position: relative;
+  overflow: hidden;
+  margin-top: 0;
+  padding: 64px 0 0;
+  background: radial-gradient(70% 90% at 78% 110%, #17495a 0, #082236 48%, #041221 100%);
+  color: #c3cbc6;
+  border-top: 0;
+  text-align: left;
+}
+
+:global(:is([data-m55-brand='overlap'], [data-m55-public-shell]:not([data-m55-pathname='/']):not([data-m55-pathname='/home']))) .link {
+  color: #c3cbc6;
+  font-size: 13px;
+  min-height: 44px;
+}
+
+:global(:is([data-m55-brand='overlap'], [data-m55-public-shell]:not([data-m55-pathname='/']):not([data-m55-pathname='/home']))) .link:hover {
+  color: #f2eadc;
+}
+
+:global(:is([data-m55-brand='overlap'], [data-m55-public-shell]:not([data-m55-pathname='/']):not([data-m55-pathname='/home']))) .copy {
+  color: #94a6a7;
+  font-size: 12px;
+}
+
+:global(:is([data-m55-brand='overlap'], [data-m55-public-shell]:not([data-m55-pathname='/']):not([data-m55-pathname='/home']))) .footer::after {
+  content: "M55";
+  display: block;
+  height: 0.6em;
+  margin-top: 28px;
+  font-family: "Hiragino Mincho ProN", "Yu Mincho", serif;
+  font-weight: 500;
+  font-size: clamp(120px, 28vw, 420px);
+  line-height: 0.86;
+  letter-spacing: -0.01em;
+  text-align: center;
+  color: transparent;
+  background: linear-gradient(180deg, rgba(214, 232, 224, 0.34), rgba(214, 232, 224, 0.02) 66%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  pointer-events: none;
+}

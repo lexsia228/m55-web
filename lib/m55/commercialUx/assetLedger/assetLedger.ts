@@ -415,6 +415,22 @@ export const M55_ASSET_LEDGER: readonly AssetLedgerEntry[] = [
     'Background social publication without user action',
     'share.card',
   ),
+  canonical(
+    'brand.overlap.art',
+    'og',
+    'public/m55-art/grain.webp',
+    'm55-art',
+    'Approved washi, torn edge, book and chapter plates for the overlap brand layer',
+    ['core', 'synastry', 'dtr/lp', 'dtr/core', 'my', 'support', 'legal'],
+  ),
+  canonical(
+    'brand.overlap.motion',
+    'og',
+    'public/m55-art/motion/cover-s.webp',
+    'm55-art-motion',
+    'Approved v3 waiting-scene plates. Motion follows real unfinished or finished state only',
+    ['core', 'synastry', 'dtr/processing', 'dtr/core'],
+  ),
 ] as const;
 
 export { M55_ASSET_LEDGER_VERSION };

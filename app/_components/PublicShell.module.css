@@ -63,3 +63,12 @@
   flex: 1 0 auto;
 }
 
+.page[data-m55-brand='overlap'],
+.page:not([data-m55-pathname='/']):not([data-m55-pathname='/home']) {
+  background-color: #f1e9db;
+  background-image: url("/m55-art/grain.webp");
+  background-blend-mode: soft-light;
+  color: #17252f;
+  font-family: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP", sans-serif;
+}
+
