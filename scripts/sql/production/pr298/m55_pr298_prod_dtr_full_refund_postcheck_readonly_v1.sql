@@ -63,7 +63,7 @@ BEGIN
   IF to_regprocedure('public.m55_dtr_saved_report_fulfill_v1(text,text,text,text,text)') IS NULL THEN RAISE EXCEPTION 'HOLD_DTR_RPC_MISSING: public.m55_dtr_saved_report_fulfill_v1(text,text,text,text,text)'; END IF;
   IF to_regprocedure('public.m55_dtr_wallet_spendable_count_v1(uuid)') IS NULL THEN RAISE EXCEPTION 'HOLD_DTR_RPC_MISSING: public.m55_dtr_wallet_spendable_count_v1(uuid)'; END IF;
   IF to_regprocedure('public.m55_dtr_full_refund_rights_reconcile_v1(text,text,text,text)') IS NULL THEN RAISE EXCEPTION 'HOLD_DTR_RPC_MISSING: public.m55_dtr_full_refund_rights_reconcile_v1(text,text,text,text)'; END IF;
-  IF to_regprocedure('public.m55_dtr_saved_report_wallet_grant_v1(uuid,text,text,text,text,text)') IS NULL THEN RAISE EXCEPTION 'HOLD_DTR_RPC_MISSING: public.m55_dtr_saved_report_wallet_grant_v1(uuid,text,text,text,text,text)'; END IF;
+  IF to_regprocedure('public.m55_dtr_saved_report_wallet_grant_v1(text,text,text,text,text)') IS NULL THEN RAISE EXCEPTION 'HOLD_DTR_RPC_MISSING: public.m55_dtr_saved_report_wallet_grant_v1(text,text,text,text,text)'; END IF;
   IF to_regprocedure('public.m55_dtr_purchase_fulfillment_blocked_by_refund_v1(text,text)') IS NULL THEN RAISE EXCEPTION 'HOLD_DTR_RPC_MISSING: public.m55_dtr_purchase_fulfillment_blocked_by_refund_v1(text,text)'; END IF;
   IF to_regprocedure('public.m55_dtr_activate_wallet_write_fence_v1(interval)') IS NULL THEN RAISE EXCEPTION 'HOLD_DTR_RPC_MISSING: public.m55_dtr_activate_wallet_write_fence_v1(interval)'; END IF;
   IF to_regprocedure('public.m55_dtr_deactivate_wallet_write_fence_v1()') IS NULL THEN RAISE EXCEPTION 'HOLD_DTR_RPC_MISSING: public.m55_dtr_deactivate_wallet_write_fence_v1()'; END IF;
@@ -87,7 +87,8 @@ END $$;
 DO $$
 BEGIN
   IF has_table_privilege('service_role', 'public.m55_dtr_full_refund_charge_observations_v1', 'SELECT') IS NOT TRUE
-     OR has_table_privilege('service_role', 'public.m55_dtr_wallet_runtime_v1', 'SELECT') IS NOT TRUE THEN
+     OR has_table_privilege('service_role', 'public.m55_dtr_full_refund_rights_reconciliations_v1', 'SELECT') IS NOT TRUE
+     OR has_table_privilege('service_role', 'public.m55_dtr_full_refund_grant_revocations_v1', 'SELECT') IS NOT TRUE THEN
     RAISE EXCEPTION 'HOLD_DTR_SERVICE_ROLE_GRANTS';
   END IF;
 END $$;
