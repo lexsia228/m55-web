@@ -1,5 +1,7 @@
 -- M55 DTR full-refund rights reconciliation v1
--- Local migration only. Do not apply to Production, Preview, or existing isolated databases.
+-- Production apply: Human-operated packet m55.pr298.dtr.packet.v1 only (scripts/sql/production/pr298/).
+-- Requires: binding_gate=RESOLVED, target_ref=hsdxixvoijuujhpyxgdo, apply_go=DTR_FULL_REFUND_RIGHTS_V1, SHA-256 pin in apply SQL.
+-- Preview/disposable/CLI bypass without matching gates is forbidden.
 -- Decisions 1 and 2 (2026-12-27): included-first future allocation; durable unresolved remainder.
 
 -- ── Schema: attribution, observations, reconciliation ─────────────────────────
