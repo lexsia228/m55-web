@@ -111,6 +111,7 @@ export type AnswerDerivedMeaningJaV1 = {
   workJa: string;
   relationJa: string;
   handlingJa: string;
+  chapterInsightsJa?: { work: string; relation: string; handling: string };
 };
 
 function paidAnswer(draft: IndividualizationDraft, questionId: string): string | null {
@@ -188,14 +189,14 @@ function workMeaningJa(draft: IndividualizationDraft): string {
   const work = WORK_FOCUS_JA[paidAnswer(draft, 'paid.work_focus') ?? ''] ?? '仕事の進め方を具体的に切る';
   const friction =
     DECISION_FRICTION_JA[paidAnswer(draft, 'paid.decision_friction') ?? ''] ?? '判断が止まりやすい条件';
-  return `仕事の入口では「${START_JA[axes.start]}」流れと「${DECISION_JA[axes.decision]}」流れが同じ順番で出ます。迷いやすいのは${friction}で、扱いやすい入口は${work}ことです。`;
+  return `仕事の入口では「${START_JA[axes.start]}」流れと「${DECISION_JA[axes.decision]}」流れが同じ順番で出ます。迷いやすいのは${friction}です。取り組み方の提案は「${work}」です。`;
 }
 
 function relationMeaningJa(draft: IndividualizationDraft): string {
   const axes = draft.fingerprint.freeExpression.axes;
   const relation =
     RELATION_FOCUS_JA[paidAnswer(draft, 'paid.relation_focus') ?? ''] ?? '自分が使える言葉と返す順番';
-  return `人との関わりでは「${DISTANCE_JA[axes.distance]}」ことが先に出ます。相手の内心は決めつけず、いま使えるのは${relation}です。`;
+  return `人との関わりでは「${DISTANCE_JA[axes.distance]}」ことが先に出ます。いま使えるのは${relation}です。`;
 }
 
 function handlingMeaningJa(draft: IndividualizationDraft): string {
@@ -208,7 +209,7 @@ function handlingMeaningJa(draft: IndividualizationDraft): string {
   const restart =
     RESTART_CONDITION_JA[paidAnswer(draft, 'paid.restart_condition') ?? ''] ??
     '今日戻れる範囲を小さく置く';
-  return `負荷は${signal}に先に出やすいです。休み方は${rest}こと、戻る条件は${restart}ことです。いまの回復の仕方は、${RECOVERY_JA[axes.recovery]}ことです。`;
+  return `負荷が表に出る時点は「${signal}」です。休み方は${rest}こと、戻る条件は${restart}ことです。いまの回復の仕方は、${RECOVERY_JA[axes.recovery]}ことです。`;
 }
 
 function portraitMeaningJa(draft: IndividualizationDraft): string {
@@ -227,11 +228,25 @@ function portraitMeaningJa(draft: IndividualizationDraft): string {
 export function buildAnswerDerivedMeaningJaV1(
   draft: IndividualizationDraft,
 ): AnswerDerivedMeaningJaV1 {
+  const emphasis = draft.fingerprint.selectors?.paidChapterEmphasisIds;
+  const selectInsight = (ids: readonly PaidChapterEmphasisIdV1[], prefix: string): string => {
+    const selected = ids.find(id => id.startsWith(prefix));
+    if (!selected) return '';
+    const paragraph = (selectorBoundSubstance([selected], draft) || consequenceTail([selected])).trim();
+    const firstSentence = paragraph.indexOf('。');
+    return firstSentence < 0 ? paragraph : paragraph.slice(0, firstSentence + 1);
+  };
+  const chapterInsightsJa = emphasis && {
+    work: selectInsight(emphasis.chapter2, 'paid_ch2__decision_friction_'),
+    relation: selectInsight(emphasis.chapter3, 'paid_ch3__relation_focus_'),
+    handling: selectInsight(emphasis.chapter4, 'paid_ch4__recovery_sequence_'),
+  };
   return {
     portraitJa: portraitMeaningJa(draft),
     workJa: workMeaningJa(draft),
     relationJa: relationMeaningJa(draft),
     handlingJa: handlingMeaningJa(draft),
+    chapterInsightsJa,
   };
 }
 

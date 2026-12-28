@@ -214,7 +214,7 @@ export function buildHybridAiPromptPayload(
  * Distinct from HYBRID_AI_PROMPT_VERSION so live snapshots keep the current contract.
  */
 export const HYBRID_AI_ANSWER_MEANING_CANDIDATE_VERSION =
-  'hybrid-prompt-answer-meaning-candidate-v2' as const;
+  'hybrid-prompt-answer-meaning-candidate-v3' as const;
 
 /**
  * Minimum life-language pack derived from current answers.
@@ -225,6 +225,7 @@ export type HybridAiAnswerMeaningJaV1 = {
   workJa: string;
   relationJa: string;
   handlingJa: string;
+  chapterInsightsJa?: { work: string; relation: string; handling: string };
 };
 
 export type HybridAiAnswerMeaningCandidatePayloadV1 = HybridAiPromptPayload & {
@@ -242,6 +243,9 @@ function assertCandidateMeaningSafe(answerMeaning: HybridAiAnswerMeaningJaV1): v
     'relationJa',
     'handlingJa',
   ];
+  for (const insight of Object.values(answerMeaning.chapterInsightsJa ?? {})) {
+    if (CANDIDATE_UNSAFE_MEANING.test(insight)) throw new Error('hybrid_candidate_unsafe_insight');
+  }
   for (const field of fields) {
     const value = answerMeaning[field]?.trim() ?? '';
     if (!value) {
@@ -271,6 +275,7 @@ export function buildHybridAiAnswerMeaningCandidatePayloadV1(
       workJa: answerMeaning.workJa.trim(),
       relationJa: answerMeaning.relationJa.trim(),
       handlingJa: answerMeaning.handlingJa.trim(),
+      chapterInsightsJa: answerMeaning.chapterInsightsJa,
     },
   };
 }
@@ -297,7 +302,9 @@ export function serializeHybridAnswerMeaningCandidateToMessagesV1(
     '',
     '【回答材料の統合 — 候補経路のみ】',
     '出生由来の基調と、いまの回答から置く材料を分けて読むこと。',
-    '一致と相違を一人の人物像として結ぶこと。',
+    '統合の読みでは、基調と回答が重なる場面と切り替わる場面を具体的に示す。使える強みが負担になる条件と、判断・回復・再開の一手を、対応する材料から説明すること。',
+    '定型版由来の洞察は、章ごとの条件付き解釈・提案であり、本人の回答や実際に起きた出来事ではない。本人の回答と区別し、相手の内心を推測しない規則は人物像に転用しないこと。',
+    '後回しにする作業を決めることを、着手しやすい作業を選ぶことに変えない。「ようです」「でしょう」「かもしれません」の一律反復は避け、仮説の確かさは条件で示すこと。',
     '本人の回答を出生由来の仮説で上書きしないこと。',
     '回答材料の行動・対象・順序・タイミングは言い換えても意味を変えない。負荷が出る時点を原因に置き換えない。書かれていない価値観や動機を補わない。',
     '回答材料を列挙するだけで終わらず、行動が変わる条件を書くこと。',
@@ -318,12 +325,22 @@ export function serializeHybridAnswerMeaningCandidateToMessagesV1(
     candidate.traitContext.blueprintDescription,
     '',
     '【いまの回答から置く材料（生活語。出生由来の基調とは分けて読む）】',
-    `人物像: ${answerMeaning.portraitJa}`,
+
     `仕事と判断: ${answerMeaning.workJa}`,
     `関わりと言葉: ${answerMeaning.relationJa}`,
     `負荷と戻り方: ${answerMeaning.handlingJa}`,
     '',
-    '上記の回答材料は本人の現在の出方です。出生由来の基調で上書きしないこと。',
+    '【回答と出生仮説を照合した読み（Ⅰ）】',
+    answerMeaning.portraitJa,
+    ...([
+      ['Ⅱ', answerMeaning.chapterInsightsJa?.work],
+      ['Ⅲ', answerMeaning.chapterInsightsJa?.relation],
+      ['Ⅳ', answerMeaning.chapterInsightsJa?.handling],
+    ] as const).flatMap(([chapter, insight]) => insight?.trim()
+      ? [`【定型版由来の条件付き洞察・提案（${chapter}）】`, insight.trim()]
+      : []),
+    '',
+    '回答材料は本人の現在の出方です。出生由来の基調で上書きしないこと。',
     '出生由来の基調と回答材料を一つの人物像として結び、4章構成のプレミアムレポート本文をJSON形式で生成すること。',
   ].join('\n');
 

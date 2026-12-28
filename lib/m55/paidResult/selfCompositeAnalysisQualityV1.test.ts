@@ -378,7 +378,12 @@ describe('Wave 2 Hybrid prompt contract', () => {
     assert.equal(a.messages.userMessage, b.messages.userMessage);
     assert.notEqual(a.candidateMessages.userMessage, b.candidateMessages.userMessage);
     for (const { candidateMessages, meaning } of [a, b, c]) {
-      for (const fact of Object.values(meaning)) assert.ok(candidateMessages.userMessage.includes(fact));
+      for (const fact of [meaning.portraitJa, meaning.workJa, meaning.relationJa, meaning.handlingJa]) {
+        assert.ok(candidateMessages.userMessage.includes(fact));
+      }
+      assert.doesNotMatch(candidateMessages.userMessage, /相手の内心は決めつけず/);
+      assert.equal(candidateMessages.userMessage.split('比較そのものが仕事になります').length, 2);
+      assert.match(candidateMessages.userMessage, /定型版由来の条件付き洞察・提案（Ⅲ）/);
       assert.doesNotMatch(candidateMessages.userMessage, /折り返し|月相のリズム|スタイル参考素材/);
       assert.doesNotMatch(candidateMessages.systemMessage, /の形を基本にすること|miさん/);
       assert.match(candidateMessages.systemMessage, /Ⅲは300〜500字/);
