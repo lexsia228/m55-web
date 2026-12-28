@@ -214,7 +214,7 @@ export function buildHybridAiPromptPayload(
  * Distinct from HYBRID_AI_PROMPT_VERSION so live snapshots keep the current contract.
  */
 export const HYBRID_AI_ANSWER_MEANING_CANDIDATE_VERSION =
-  'hybrid-prompt-answer-meaning-candidate-v1' as const;
+  'hybrid-prompt-answer-meaning-candidate-v2' as const;
 
 /**
  * Minimum life-language pack derived from current answers.
@@ -277,8 +277,8 @@ export function buildHybridAiAnswerMeaningCandidatePayloadV1(
 
 /**
  * Serialize the offline candidate into system/user messages.
- * Reuses already-serialized live messages so current send fields stay unchanged,
- * then appends answer-meaning integration instructions for mock evaluation only.
+ * Reuses the live system contract and selects only useful candidate material.
+ * The live serializer and its outbound payload remain separate.
  */
 export function serializeHybridAnswerMeaningCandidateToMessagesV1(
   liveMessages: { systemMessage: string; userMessage: string },
@@ -288,13 +288,22 @@ export function serializeHybridAnswerMeaningCandidateToMessagesV1(
   const { answerMeaning } = candidate;
 
   const systemMessage = [
-    liveMessages.systemMessage,
+    liveMessages.systemMessage
+      .replace(
+        'ユーザーを決めつけず、「〜しやすくなります」「〜が合いやすくなります」の形を基本にすること。',
+        '本人に向けて自然な日本語で書く。断定を避けるために同じ語尾を繰り返さず、観察・条件・提案を書き分けること。',
+      )
+      .replace(' / miさん', ''),
     '',
     '【回答材料の統合 — 候補経路のみ】',
     '出生由来の基調と、いまの回答から置く材料を分けて読むこと。',
     '一致と相違を一人の人物像として結ぶこと。',
     '本人の回答を出生由来の仮説で上書きしないこと。',
+    '回答材料の行動・対象・順序・タイミングは言い換えても意味を変えない。負荷が出る時点を原因に置き換えない。書かれていない価値観や動機を補わない。',
     '回答材料を列挙するだけで終わらず、行動が変わる条件を書くこと。',
+    'Ⅰは二面が切り替わる場面、Ⅱは仕事で何を基準に決めるか、Ⅲは近い人とのやり取りで何をいつ伝えるか、Ⅳは何を減らしてどう再開するかで結ぶ。',
+    '例えば同じ依頼でも、優先順位に迷うときの一手と、引き受ける範囲に迷うときの一手は分ける。実際に起きた出来事のようには書かない。',
+    '各章は具体的な場面から書き、同じ例や結論を章間で使い回さない。特にⅢは300〜500字の範囲で、場面・伝える内容とタイミング・結論まで書く。',
     '仕事、判断、人間関係、負荷、回復を具体的な日常場面で書くこと。',
     '強みと負担が同じ傾向から生じる場合は、その関係を説明すること。',
     '根拠のない性格、過去、能力、相手の内心は書かないこと。',
@@ -304,7 +313,9 @@ export function serializeHybridAnswerMeaningCandidateToMessagesV1(
   ].join('\n');
 
   const userMessage = [
-    liveMessages.userMessage,
+    '【出生由来の仮説（回答の意味を変更する根拠にしない）】',
+    candidate.traitContext.interactionNote,
+    candidate.traitContext.blueprintDescription,
     '',
     '【いまの回答から置く材料（生活語。出生由来の基調とは分けて読む）】',
     `人物像: ${answerMeaning.portraitJa}`,

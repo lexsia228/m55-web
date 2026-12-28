@@ -377,6 +377,12 @@ describe('Wave 2 Hybrid prompt contract', () => {
 
     assert.equal(a.messages.userMessage, b.messages.userMessage);
     assert.notEqual(a.candidateMessages.userMessage, b.candidateMessages.userMessage);
+    for (const { candidateMessages, meaning } of [a, b, c]) {
+      for (const fact of Object.values(meaning)) assert.ok(candidateMessages.userMessage.includes(fact));
+      assert.doesNotMatch(candidateMessages.userMessage, /折り返し|月相のリズム|スタイル参考素材/);
+      assert.doesNotMatch(candidateMessages.systemMessage, /の形を基本にすること|miさん/);
+      assert.match(candidateMessages.systemMessage, /Ⅲは300〜500字/);
+    }
     assert.notEqual(a.meaning.portraitJa, b.meaning.portraitJa);
     assert.notEqual(a.meaning.workJa, b.meaning.workJa);
     assert.notEqual(a.meaning.relationJa, b.meaning.relationJa);
