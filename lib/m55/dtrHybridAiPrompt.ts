@@ -237,17 +237,12 @@ const CANDIDATE_UNSAFE_MEANING =
   /\d{4}-\d{2}-\d{2}|(?:paid|free)\.[a-z0-9_.]+|user[_-]?id|nickname|checkout|stripe|raw[_-]?(?:draft|snapshot)/i;
 
 function assertCandidateMeaningSafe(answerMeaning: HybridAiAnswerMeaningJaV1): void {
-  const fields: Array<keyof HybridAiAnswerMeaningJaV1> = [
-    'portraitJa',
-    'workJa',
-    'relationJa',
-    'handlingJa',
-  ];
+  const fields = ['portraitJa', 'workJa', 'relationJa', 'handlingJa'] as const;
   for (const insight of Object.values(answerMeaning.chapterInsightsJa ?? {})) {
     if (CANDIDATE_UNSAFE_MEANING.test(insight)) throw new Error('hybrid_candidate_unsafe_insight');
   }
   for (const field of fields) {
-    const value = answerMeaning[field]?.trim() ?? '';
+    const value = answerMeaning[field].trim();
     if (!value) {
       throw new Error(`hybrid_answer_meaning_candidate_empty:${field}`);
     }
