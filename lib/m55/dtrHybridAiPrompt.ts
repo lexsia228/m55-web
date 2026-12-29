@@ -214,7 +214,7 @@ export function buildHybridAiPromptPayload(
  * Distinct from HYBRID_AI_PROMPT_VERSION so live snapshots keep the current contract.
  */
 export const HYBRID_AI_ANSWER_MEANING_CANDIDATE_VERSION =
-  'hybrid-prompt-answer-meaning-candidate-v5' as const;
+  'hybrid-prompt-answer-meaning-candidate-v6' as const;
 
 /**
  * Minimum life-language pack derived from current answers.
@@ -278,6 +278,65 @@ export function buildHybridAiAnswerMeaningCandidatePayloadV1(
 }
 
 /**
+ * Case-bound fidelity notes for the offline candidate user message only.
+ * Common system instructions must not list other cases' concrete actions.
+ */
+function candidateWorkActionFidelityNote(workActionJa: string): string {
+  if (workActionJa.includes('後回しにする作業を先に決める')) {
+    return 'この一手の意味を保持する。優先順位の一般論や、着手しやすい作業を選ぶ話へ薄めない。後回しにする対象を先に決める順序そのものを残す。';
+  }
+  if (workActionJa.includes('今日はここまで')) {
+    return 'この一手の意味を保持する。範囲を先に置く判断であり、別作業の優先順位付けや後回し行動への置換ではない。他ケースの「後回しを先に決める」行動を混入させない。';
+  }
+  if (workActionJa.includes('進め方の速さ')) {
+    return 'この一手の意味を保持する。生活のリズムに合わせるペース調整であり、休息手順や再開条件へ置換しない。';
+  }
+  return 'この一手の文言の意味を薄めず、別の行動・順序・条件へ置換しない。';
+}
+
+function candidateCaseFidelityNotes(answerMeaning: HybridAiAnswerMeaningJaV1): string[] {
+  const relationInsight = answerMeaning.chapterInsightsJa?.relation ?? '';
+  const handlingInsight = answerMeaning.chapterInsightsJa?.handling ?? '';
+  const bundle = [
+    answerMeaning.workJa,
+    answerMeaning.relationJa,
+    answerMeaning.handlingJa,
+    answerMeaning.workActionJa ?? '',
+    relationInsight,
+    handlingInsight,
+    answerMeaning.chapterInsightsJa?.work ?? '',
+  ].join('\n');
+  const notes: string[] = [];
+
+  if (bundle.includes('感じたことを一つ返す')) {
+    notes.push(
+      '「感じたことを一つ返す」は自分の観察や反応を短く共有すること。相手の感情を受け止めるだけの相づち、受け流し、意図的に軽い返答で流す、へ変えない。',
+    );
+  }
+  if (bundle.includes('結論の前に返す') || bundle.includes('結論の前に一つだけ返す')) {
+    notes.push(
+      '「結論の前に返す」は返答の保留・先送り・話題の回避ではない。結論の前に短い返答を置く順番である。「わかった、後で詳しく話そう」「詳しい結論はこれから考えますね」のような保留例へ変えない。会話例もその意味に合わせる。',
+    );
+  }
+  if (bundle.includes('違和感を小さく外に出す')) {
+    notes.push(
+      '「違和感を小さく外に出す」は小さな違和感を言葉にすること。黙って耐える・話題を変える・結論を先送りする、へ変えない。',
+    );
+  }
+  if (bundle.includes('全体の図を一度見渡して論点を一本化する')) {
+    notes.push(
+      '「全体の図を一度見渡して論点を一本化する」は全体を脇に退けることではない。全体を見渡したうえで論点を一つに絞ることである。',
+    );
+  }
+  if (bundle.includes('不安や恐れと決めつけない')) {
+    notes.push(
+      '着手前の重さを不安や恐れと決めつけない。根拠のない心理・動機・過去を事実として書かない。',
+    );
+  }
+  return notes;
+}
+
+/**
  * Serialize the offline candidate into system/user messages.
  * Reuses the live system contract and selects only useful candidate material.
  * The live serializer and its outbound payload remain separate.
@@ -288,6 +347,7 @@ export function serializeHybridAnswerMeaningCandidateToMessagesV1(
 ): { systemMessage: string; userMessage: string } {
   assertCandidateMeaningSafe(candidate.answerMeaning);
   const { answerMeaning } = candidate;
+  const caseFidelityNotes = candidateCaseFidelityNotes(answerMeaning);
 
   const lengths = ['500〜650字', '600〜800字', '600〜800字', '500〜750字'];
   const chapterSystem = candidate.sections.reduce(
@@ -303,25 +363,26 @@ export function serializeHybridAnswerMeaningCandidateToMessagesV1(
       .replace(' / miさん', ''),
     '',
     '【回答材料の統合 — 候補経路のみ】',
-    '出生由来の基調と、いまの回答から置く材料を分けて読むこと。',
+    '編集原則: 解析は深く、言葉はやさしく。読んだ後に、一つの気づきが残る。',
+    '出生由来の特徴、いまの回答、統合による解釈、仮定の具体例を混同しないこと。',
     '材料に裏付けがあるときだけ、基調・場面差・切り替え条件・現在の回答との一致や違い・強みが負担へ変わる境目・条件付き洞察・実生活での活用を、一人の人物像として結ぶこと。裏付けのない二面性・矛盾・動機を作らない。',
+    '共通指示は文章品質・安全性・意味保持に限定する。回答固有の行動・対象・順序・条件は、このリクエストの材料にだけ従う。他ケースの行動を混入させない。',
     '定型版由来の洞察は、章ごとの条件付き解釈・提案であり、本人の回答や実際に起きた出来事ではない。本人の回答と区別し、相手の内心を推測しない規則は人物像に転用しないこと。',
-    '後回しにする作業を先に決める、という判断の一手を、優先順位の一般論や着手しやすい作業選びへ言い換えない。後回しにする対象を先に決める順序そのものを残す。',
     '「ようです」「でしょう」「かもしれません」「大切になるでしょう」の一律反復や一般論で字数を埋めない。仮説の確かさは条件で示すこと。',
     '本人の回答を出生由来の仮説で上書きしないこと。',
-    '回答材料の行動・対象・順序・タイミングは言い換えても意味を変えない。負荷が出る時点を原因に置き換えない。書かれていない価値観・動機・不安・恐れを補わない。',
-    '「感じたことを一つ返す」は自分の観察や反応を短く共有すること。相手の感情を受け止めるだけの相づち、受け流し、意図的に軽い返答で流す、へ変えない。',
-    '「結論の前に返す」は返答の保留や先送りではない。結論の前に短い返答を置く順番である。会話例もその意味に合わせる。',
-    '「全体の図を一度見渡して論点を一本化する」は全体を脇に退けることではない。全体を見渡したうえで論点を一つに絞ることである。',
-    '回答材料を列挙するだけで終わらず、行動が変わる条件を書くこと。',
+    '回答材料の行動・対象・順序・タイミングは言い換えても意味を変えない。説明文だけでなく具体例の意味も保持する。負荷が出る時点を原因に置き換えない。書かれていない価値観・動機・不安・恐れ・他者の感情を事実として補わない。',
+    '内部の編集指示・禁止例・材料ラベルを読者向け本文に露出させないこと。',
+    '回答材料を列挙するだけで終わらず、行動が変わる条件を書くこと。単なる特徴の列挙、一般論、抽象的な励ましを避ける。',
+    '人物の意外な一面、相反する特徴が共存する理由、特徴が切り替わる条件、得意なことが負担へ変わる場面、本人に合った具体的な行動、読み返したくなる洞察を、生活語で書くこと。',
     '全体2200〜3000字、中心は約2600字。各章は指定字数帯の下限付近まで、具体的な場面と条件で埋める。言い換えや反復で水増ししない。',
-    'Ⅰ 出生仮説と今の回答の重なりか違いのうち、その人を最もよく描く場面から始める。「あなたの中には」など決まった導入句は使わない。何が変わるともう一面が出るか、力が生きる条件と負担になる境目を描く。',
-    'Ⅱ 仕事や日常の依頼を一例に、何を比べるうちに迷いが増えるのか、何を基準に区切ると判断できるのかを示す。提案は本人が既にしている行動と区別し、判断の一手の文言を薄めない。',
-    'Ⅲ 近い人とのやり取りで負担が重なる条件を描き、回答の焦点に沿う短い会話例を「」で必ず示す。応答を受け流しや保留に変えない。「返答を返す」など同語反復を避ける。何をいつ返すか、その順番の意味まで書く。',
+    '読みやすさの目安として、1段落70〜140字、1文35〜55字を意識する。機械的な文字数制限ではなく編集指針として扱う。',
+    'Ⅰ 出生仮説と今の回答の重なりか違いのうち、その人を最もよく描く場面から、ケース固有の書き出しで始める。「あなたの中には」など決まった導入句は使わない。何が変わるともう一面が出るか、力が生きる条件と負担になる境目を描き、その章だけの結びで閉じる。',
+    'Ⅱ 仕事や日常の依頼を一例に、何を比べるうちに迷いが増えるのか、何を基準に区切ると判断できるのかを示す。提案は本人が既にしている行動と区別し、このリクエストの判断の一手の文言を薄めない。',
+    'Ⅲ 近い人とのやり取りで負担が重なる条件を描き、このリクエストの回答焦点に沿う短い会話例を「」で必ず示す。応答の意味を保留・先送り・受け流しへ変えない。「返答を返す」など同語反復を避ける。何をいつ返すか、その順番の意味まで書く。',
     'Ⅳ 負荷が表れる時点、減らす対象、休息の取り方、休んだ後に再開する条件を順に区別する。再開のための作業を休息中に課さない。',
     '例は「たとえば〜なら」と仮定し、本人の実体験として書かない。材料が弱い箇所は条件付きで述べる。',
     '根拠のない性格、過去、能力、相手の内心は書かないこと。',
-    '章の役割を守り、同じ助言を言い換えて繰り返さないこと。',
+    '章の役割を守り、同じ助言を言い換えて繰り返さないこと。章ごとに異なる役割・書き出し・結びを保つこと。',
     '内部の回答ID、CASE名、解析用ラベルは本文に出さないこと。',
     '購入本文だけで読み解きが完結するよう、各章の結論を欠かさないこと。',
   ].join('\n');
@@ -332,7 +393,6 @@ export function serializeHybridAnswerMeaningCandidateToMessagesV1(
     candidate.traitContext.blueprintDescription,
     '',
     '【いまの回答から置く材料（生活語。出生由来の基調とは分けて読む）】',
-
     `仕事と判断: ${answerMeaning.workJa}`,
     `関わりと言葉: ${answerMeaning.relationJa}`,
     `負荷と戻り方: ${answerMeaning.handlingJa}`,
@@ -351,8 +411,11 @@ export function serializeHybridAnswerMeaningCandidateToMessagesV1(
       ? [
           '【判断の一手（Ⅱ・提案）】',
           answerMeaning.workActionJa,
-          '（この文言を優先順位の一般論や着手しやすい作業選びへ薄めない）',
+          `（${candidateWorkActionFidelityNote(answerMeaning.workActionJa)}）`,
         ]
+      : []),
+    ...(caseFidelityNotes.length
+      ? ['', '【この回答だけの意味保持】', ...caseFidelityNotes]
       : []),
   ].join('\n');
 

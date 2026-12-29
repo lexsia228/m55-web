@@ -119,8 +119,8 @@ Before sales acceptance: HOME promised value must match delivered report content
 | Method / birth+answer authority labels | `EXISTING CONTRACT` | `docs/ssot/M55_METHOD_AND_AUTHORITY_SSOT_v1.md` |
 | Composite stem / calendar engine program | `EXISTING CONTRACT` / historical GREEN | `docs/ssot/M55_SYSTEM_SSOT.md` + `docs/ssot/M55_PHASE5_6H_5Z_I_V_ENGINE_*` / `M55_DIVINATION_RESULT_PARITY_P0_CLOSEOUT_2026-05-26.md` |
 | Funnel Self / Pair | `EXISTING CONTRACT` | `docs/ssot/M55_SELF_FUNNEL_CONTRACT.md`, `docs/ssot/M55_PAIR_FUNNEL_CONTRACT.md` |
-| Offline Hybrid candidate (V5) | PR source | `lib/m55/dtrHybridAiPrompt.ts` (`hybrid-prompt-answer-meaning-candidate-v5`), `lib/m55/paidResult/buildPaidSavedReportChapterBodiesV1.ts` |
-| Synthetic eval chronology | this file (sections above) | V1–V5 + Gemini prep |
+| Offline Hybrid candidate (V6) | PR source | `lib/m55/dtrHybridAiPrompt.ts` (`hybrid-prompt-answer-meaning-candidate-v6`), `lib/m55/paidResult/buildPaidSavedReportChapterBodiesV1.ts` |
+| Synthetic eval chronology | this file (sections above) | V1–V5 + Gemini comparison §18 + V6 source §19 |
 
 ### 1. Existing M55 birth / calendar / analysis authority — adoption policy
 
@@ -170,7 +170,7 @@ Recorded above as **Reader-first editorial policy (Human decision)** and compari
 | Surface | Role (planning / contract) | Quality state |
 |---------|----------------------------|---------------|
 | Free personal | Deterministic noticing/discovery; internal ~800–1,200 char editorial target; no added gen-AI on free path | Offline sample ~672 UI chars ≠ runtime guarantee (`EDITORIAL RECOMMENDATION`) |
-| Premium personal | Multi-material integration; internal 2,200–3,000; Hybrid candidate V5 | Synthetic V4/V5 **HOLD** (`OBSERVED EVALUATION`) |
+| Premium personal | Multi-material integration; internal 2,200–3,000; Hybrid candidate V6 | Synthetic V4/V5/Gemini **HOLD**; V6 source not yet re-generated (`OBSERVED EVALUATION`) |
 | Pair | Compatibility chapters; stem/lunar/profile exist; some builders under-consume profile (`OBSERVED` read-only notes above) | Analysis-dependent samples HOLD; reconcile with #255 before Pair edits |
 | Additional reading / consult | Targets 1,200–1,800 generate / 1,000–2,400 store (`consultReplyGenerationContract`) | Full-text quality largely **UNVERIFIED** in reviewed materials |
 
@@ -181,7 +181,7 @@ Internal length bands are **not** public guarantees or SKU changes.
 - **`OBSERVED EVALUATION`:** V1–V5 chronology, SHAs, journals, defects, and HOLD reasons are recorded in the sections above. Do not overwrite V1–V5 artifacts under `/private/tmp/m55-quality-v{1..5}.*` / `m55-quality-eval.*`.
 - **Key learning:** Length shortfall under a 4,500 completion cap was **not** a ceiling problem (V4 max completion ~1,545). **Do not judge quality by body length alone.**
 - **V5 vs V4:** mean chars 1,678 vs ~1,802; subjective editorial 62 vs 66 — subjective only, not user satisfaction.
-- **Candidate label:** `hybrid-prompt-answer-meaning-candidate-v5` at source HEAD `4bd6817d` (later docs commits do not change that source freeze unless a new source commit appears).
+- **Candidate label history:** `hybrid-prompt-answer-meaning-candidate-v5` frozen at source HEAD `4bd6817d` for the OpenAI/Gemini comparison. V6 candidate label is `hybrid-prompt-answer-meaning-candidate-v6` (see §19); V6 synthetic prose remains UNVERIFIED until a separately authorized run.
 
 ### 12. External analysis TXT — insights and evidence limits
 
@@ -219,13 +219,70 @@ Internal length bands are **not** public guarantees or SKU changes.
 
 | Item | Class | Note |
 |------|-------|------|
-| Gemini live synthetic send | `OPEN / BLOCKED` | Need screen confirms + separate Human GO |
-| Blind OpenAI vs Gemini editorial score | `OPEN` | After authorized Gemini generation |
-| V6 prompt/source implementation | `DEFERRED` | Explicitly held |
+| Gemini live synthetic send | `OBSERVED EVALUATION` closed for comparison gate | Authorized Gemini 3/3 completed; see §18 |
+| Blind OpenAI vs Gemini editorial score | `OBSERVED EVALUATION` | GPT editorial scores recorded in §18; not real-user eval |
+| V6 prompt/source implementation | `HUMAN APPROVED` in progress on PR #297 | See §19; offline candidate only |
+| V6 synthetic re-generation | `OPEN` | Requires separate Human GO after V6 source lands; no API send in V6 source gate |
 | Live Hybrid payload expansion | `OPEN / BLOCKED` | Privacy/provider contract |
-| Commercial quality GREEN for Premium prose | `OPEN / BLOCKED` | V5 HOLD; length≠GREEN |
+| Production provider adoption (Gemini) | `DEFERRED / NOT ADOPTED` | First candidate only; not authorized for production |
+| Commercial quality GREEN for Premium prose | `OPEN / BLOCKED` | Both models HOLD; target ≥85 editorial is not sales approval |
 | Public samples / HOME copy lock from analysis | `OPEN / BLOCKED` | After acceptance |
 | Pair / additional-reading prose campaigns | `DEFERRED` | Read-only notes only in this lane |
 | Price / SKU / entitlement changes | `DEFERRED / NOT ADOPTED` | Out of scope |
 
 **API calls for this handover commit: 0.** Preserve Gemini paid prep artifacts. Do not merge #297 from this section alone.
+
+## 18. Accepted OpenAI V5 ↔ Gemini 4 Hydrogen comparison (Human-accepted evidence)
+
+**Classification:** `OBSERVED EVALUATION` + `HUMAN APPROVED` comparative acceptance for planning.  
+**Not:** real-user satisfaction, production provider switch, or commercial sales GREEN.  
+**Same-condition:** identical synthetic materials / answers / four-chapter schema.  
+**Scoring:** GPT editorial evaluation only (rubric in “Comparison evaluation rubric” above). Major meaning drift ⇒ fail regardless of score.
+
+| Metric | OpenAI V5 (`gpt-4.1-mini-2025-04-14`) | Gemini 4 Hydrogen (`gemini-4-hydrogen`) |
+|--------|--------------------------------------|----------------------------------------|
+| Success | 3/3 | 3/3 |
+| CASE body chars | 1223 / 2118 / 1693 | 2035 / 1610 / 2136 |
+| Mean chars | 1678 | 1927 |
+| Mean elapsed | 21.47 s | 12.84 s |
+| Est. cost (3 calls) | $0.009720 | $0.06020 |
+| Editorial score /100 | 49.3 | 71.7 |
+
+**First-candidate decision (`HUMAN APPROVED` planning):** Gemini 4 Hydrogen is the first candidate for subsequent quality work based on editorial score, length nearer the 2200–3000 internal band, and speed. **Production adoption / provider switch remain unapproved (`DEFERRED / NOT ADOPTED`).** Both models remain commercial-quality **HOLD**.
+
+**Remaining semantic defects to fix in source (not by replaying API):** case isolation (common instructions mixing other cases’ concrete actions); meaning drift of「結論の前に返す」into deferral examples such as「わかった、後で詳しく話そう」「詳しい結論はこれから考えますね」;「今日はここまで」rewritten as another case’s deferral/priority action; weak evidence grounding (birth / answer / interpretation / hypothetical example confusion); internal editing instructions leaking into reader prose; insufficient commercial editorial density (unexpected side, coexistence, switch conditions, strength→load, concrete action, re-read insight, life language, distinct chapter openings/closings).
+
+**Free vs Premium differentiation (unchanged contracts):** Free stays deterministic noticing; Premium deepens integration, conditions, and concrete action. No price / SKU / public naming changes.
+
+**HOME / pre-purchase / delivery alignment (coordination only):** Final adopted generation quality must match HOME promise, pre-purchase LP, samples, and delivered Premium bodies. Do not present editorial samples as live generation. Independent UIUX lane under #263 must not be overwritten by this analysis lane.
+
+**Pair / additional reading:** Later expansion only; no source edits in this gate.
+
+**Real-user effect:** unverified.
+
+## 19. V6 offline candidate — semantic integrity + commercial editorial (source gate)
+
+**Classification:** `HUMAN APPROVED` Draft-PR-first delta on branch `cursor/m55-self-composite-analysis-quality-d0f8` / PR #297.  
+**API calls this gate: 0.** No provider config, production model switch, checkout, entitlement, DB, or live Hybrid send changes.
+
+**Candidate label:** `hybrid-prompt-answer-meaning-candidate-v6` in `lib/m55/dtrHybridAiPrompt.ts`.
+
+**Reusable assets:** existing Hybrid candidate serializer, answer-meaning pack (`buildPaidSavedReportChapterBodiesV1.ts`), fixture suite `selfCompositeAnalysisQualityV1.test.ts`, V1–V5 + Gemini comparison evidence above. Live fulfillment serializers remain disconnected.
+
+**P0 — Semantic integrity**
+- Case isolation: common system instructions limited to quality / safety / meaning-preservation principles; concrete answer actions, targets, order, and conditions appear only in that request’s user materials and case-bound fidelity notes.
+- Meaning preservation:「結論の前に返す」kept as reply-before-conclusion order; explicit reject of deferral paraphrases (including the observed bad examples);「今日はここまで」not replaced by another case’s defer-first action.
+- Evidence grounding: separate birth traits, answers, integrated interpretation, and hypothetical examples; ban invented psychology/motives/past/others’ feelings as facts; ban leaking internal editing instructions into reader prose.
+- Validation: affected fixture tests for cross-case contamination, action-order rewrite, example contradiction, and instruction leakage. Ban-word detection alone is not treated as meaning proof. Post-generation editorial scoring remains a separate gate.
+
+**P1 — Commercial editorial quality (prompt guidance only)**
+- Principle: 解析は深く、言葉はやさしく。読んだ後に、一つの気づきが残る。
+- Strengthen unexpected side, coexistence reasons, switch conditions, strength→load scenes, fitting concrete actions, re-readable insight, life language, distinct chapter roles, case-specific openings/closings.
+- Editorial readability guide ~70–140 chars/paragraph, ~35–55 chars/sentence — not a hard mechanical cap.
+- Keep existing four-chapter JSON structure; no Reader / UIUX source edits in this gate.
+
+**Length / product boundaries (internal, non-contract):** chapters 500–650 / 600–800 / 600–800 / 500–750; total ~2200–3000. Free deterministic path unchanged. Commercial editorial target ≥85/100 is an editing goal only — **not** sales approval and **not** a substitute for Human screen acceptance.
+
+**UIUX handoff (evidence only):** record alignment requirements for HOME / pre-purchase / samples / Free→Premium funnel with final adopted generation quality; do not fake samples as live output; do not overwrite independent UIUX lane work.
+
+**Next after this source gate:** separately authorized V6 synthetic generation (same three cases), editorial re-score, then Human commercial-quality review. Do not confuse V6 implementation GREEN with commercial quality GREEN.
