@@ -391,11 +391,26 @@ describe('Wave 2 Hybrid prompt contract', () => {
       assert.deepEqual(candidateMessages.systemMessage.match(/\d+〜\d+字/g),
         ['500〜650字', '600〜800字', '600〜800字', '500〜750字', '2200〜3000字']);
       assert.match(candidateMessages.systemMessage, /会話例/);
-      assert.doesNotMatch(candidateMessages.userMessage, /会話例|字数のため|受け流し/);
+      assert.match(candidateMessages.systemMessage, /あなたの中には/);
+      assert.match(candidateMessages.systemMessage, /優先順位の一般論/);
+      assert.match(candidateMessages.systemMessage, /軽い返答で流す/);
+      assert.match(candidateMessages.systemMessage, /返答の保留や先送りではない/);
+      assert.match(candidateMessages.systemMessage, /不安・恐れ/);
+      assert.doesNotMatch(candidateMessages.userMessage, /会話例|字数のため/);
       assert.match(candidateMessages.userMessage, /休息への手順.*休んだ後の再開条件/);
       assert.match(candidateMessages.userMessage, /比較そのものが仕事になります。.*判断がさらに重く/);
     }
     assert.equal(a.meaning.workActionJa, '後回しにする作業を先に決める');
+    assert.match(a.candidateMessages.userMessage, /後回しにする作業を先に決める/);
+    assert.match(a.candidateMessages.userMessage, /優先順位の一般論や着手しやすい作業選びへ薄めない/);
+    assert.match(a.candidateMessages.userMessage, /自分の観察や反応を短く共有する/);
+    assert.match(a.candidateMessages.userMessage, /受け流しや軽い返答で流すことではない/);
+    assert.match(a.meaning.chapterInsightsJa?.relation ?? '', /軽い返答で流すことへ変えない/);
+    assert.match(b.candidateMessages.userMessage, /返答の保留や先送りではなく/);
+    assert.match(b.meaning.chapterInsightsJa?.relation ?? '', /返答の保留や先送りではありません/);
+    assert.match(b.candidateMessages.userMessage, /この重さを不安や恐れと決めつけない/);
+    assert.match(a.candidateMessages.userMessage, /全体の図を一度見渡して論点を一本化する/);
+    assert.match(a.candidateMessages.userMessage, /全体を脇に退けるのではなく/);
     assert.equal(b.meaning.workActionJa, '今日はここまで、と範囲を先に置く');
     assert.equal(b.meaning.workActionJa, c.meaning.workActionJa);
     assert.deepEqual(b.meaning.chapterInsightsJa, c.meaning.chapterInsightsJa);
@@ -409,6 +424,7 @@ describe('Wave 2 Hybrid prompt contract', () => {
     assert.match(b.candidateMessages.userMessage, /小さく試してから広げる/);
     assert.match(a.candidateMessages.systemMessage, /本人の回答を出生由来の仮説で上書きしない/);
     assert.match(a.candidateMessages.userMessage, /出生由来の基調とは分けて読む/);
+    assert.match(a.candidateMessages.systemMessage, /裏付けのない二面性/);
 
     assert.equal(b.meaning.workJa, c.meaning.workJa);
     assert.equal(b.meaning.relationJa, c.meaning.relationJa);

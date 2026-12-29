@@ -31,3 +31,31 @@ R1/R2/R4/R5 bypass body variation even when current context supplies display hig
 Self room/core/send selects displayed envelope excerpts via consultReportContext and the question catalog. A focused decision with an example can add value beyond the primary and supporting chapters. Pair consult/send selects owned snapshot context by question-specific primary/secondary chapters and relationship or report-use themes. A stage-safe phrase or next action can add value without assuming another person's response. Both paths validate completeness and can repair length before commit. Self reads consult_messages into ConsultReplyCard. Pair loads compatibility_consult_messages through loadCompatibilityConsultRoom for CompatibilityIncludedReplyConsult.
 
 consultReplyGenerationContract targets 1,200–1,800 characters, 4–5 blocks, 1,000 minimum, 2,400 hard cap and 2,400 output tokens. Retain those targets and limits for both products. No comparable generated full-text evidence was identified in the reviewed materials. Actual focus fidelity, generic language and repetition remain unverified. UIUX can proceed independently. Analysis-dependent samples and claims remain on HOLD.
+
+## V4 synthetic run (observed) → V5 candidate
+
+V4 offline preparation and Human-authorized synthetic run used exact requests SHA-256 `1aa8e009778f4d72814b6e81125f8f1cfe230dd189053bb991b95d2c73ade08f` and messages SHA-256 `b60242f0c50c06272954eb48ea9cb7ce8424f939d47ee16953a7abfba38cb8d7` at HEAD `236f5347`. Journal: `/private/tmp/m55-quality-v4.prep20261229/quality-eval-v4-run.jsonl`. Do not overwrite V1–V4 artifacts.
+
+Observed V4 generation: 3/3 success. Body characters CASE1 1,924 / CASE2 1,868 / CASE3 1,613 (mean ~1,802), about 67% above V3 mean 1,077, still below the 2,200–3,000 internal target. Max completion tokens used ~1,545 against a 4,500 cap, so length shortfall was not an output-token ceiling problem. Birth and answer differences appeared in prose. Commercial quality remained HOLD.
+
+V4 semantic defects (matched to exact requests and selectors): CASE1 diluted「後回しにする作業を先に決める」into generic prioritization;「感じたことを一つ返す」drifted toward soft acknowledgment or deflection (including「軽い返答で流す」). CASE2/3 turned「結論の前に返す」into deferral; invented anxiety/fear for before-start load; reinterpreted「全体の図を一度置いて論点を一本化する」as setting material aside. Repeated openings with「あなたの中には」and redundant phrasing remained.
+
+V5 offline candidate (`hybrid-prompt-answer-meaning-candidate-v5`) keeps V4 length bands and useful materials. It clarifies relation/handling meaning notes, hardens anti-dilution and anti-invention constraints, and asks for multi-layer synthesis only when materials support it. Live outbound Hybrid send fields stay unchanged. V5 actual prose quality is UNVERIFIED until a separately authorized synthetic run.
+
+### Free / Premium product planning notes (non-contract)
+
+These are product-planning recommendations recorded for coordination. They are not public length guarantees and do not change SKU, price, or entitlement contracts.
+
+- Free personal: reuse existing deterministic generation; noticing one's own traits; internal editorial target about 800–1,200 characters; no added generative AI API on the free path. One offline sample of primary UI copy measured about 672 characters and is not a full runtime guarantee.
+- Paid personal: integrate multiple analysis materials; conditions where behavior changes; strength–load relation; concrete use in work, relation, and recovery; internal target 2,200–3,000 characters.
+
+### Gemini comparison plan (next evaluation gate only)
+
+After V5 implementation and a Human-authorized OpenAI synthetic run: (1) keep the same three synthetic cases; (2) generate with V5 OpenAI candidate; (3) generate with Gemini under the same analysis materials, meaning constraints, and equivalent output conditions, documenting provider-specific API format differences; (4) blind editorial comparison; (5) compare grounding, portrait, density, concreteness, re-read value, cost, speed, and stability; (6) decide commercial model candidates. Do not introduce Gemini SDK, keys, provider changes, or API sends in the V5 source gate. Avoid open-ended prompt loops after V5.
+
+### UIUX coordination (#259 / #263 / PR #297)
+
+- V4 synthetic 3/3 succeeded; mean body length moved from ~1,077 to ~1,802; birth and answer differences appeared in prose; V4 commercial quality HOLD.
+- V5 focuses on semantic fidelity, portrait integration, and conditional insights. Free noticing vs paid deeper understanding and use.
+- Independent UIUX work may continue on its existing lane. Analysis-dependent public claims, samples, and quality guarantees remain HOLD until final evaluation.
+- No price, product-contract, or public naming changes. No Pair or additional-reading source edits in this gate.
