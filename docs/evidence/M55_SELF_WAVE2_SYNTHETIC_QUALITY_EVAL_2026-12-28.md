@@ -53,9 +53,34 @@ These are product-planning recommendations recorded for coordination. They are n
 
 After V5 implementation and a Human-authorized OpenAI synthetic run: (1) keep the same three synthetic cases; (2) generate with V5 OpenAI candidate; (3) generate with Gemini under the same analysis materials, meaning constraints, and equivalent output conditions, documenting provider-specific API format differences; (4) blind editorial comparison; (5) compare grounding, portrait, density, concreteness, re-read value, cost, speed, and stability; (6) decide commercial model candidates. Do not introduce Gemini SDK, keys, provider changes, or API sends in the V5 source gate. Avoid open-ended prompt loops after V5.
 
+## V5 OpenAI synthetic run (observed) → Gemini comparison preparation
+
+V5 Human-authorized OpenAI synthetic run used model `gpt-4.1-mini-2025-04-14`, messages SHA-256 `33700d6ea4276f119c20d8fc3414dbe38c013e4ac44c7ed7441be3bafd0be4bd`, requests SHA-256 `ce1f0cb7bb1a4d32d083a2968d9ec7955bf8da085601c10c48d9ce6a4d85e443`, journal SHA-256 `079b08584558340fe912f915bd8255071d537f88c8440d6fe279e6a8bf191609` at HEAD `4bd6817d`. Journal: `/private/tmp/m55-quality-v5.prep20261229/quality-eval-v5-run.jsonl`. Do not overwrite V1–V5 artifacts.
+
+Observed V5 generation: 3/3 success; journal retries 0. Body characters CASE1 1,223 / CASE2 2,118 / CASE3 1,693 (mean 1,678), about 6.9% below V4 mean ~1,802, still below the 2,200–3,000 internal target. Estimated USD total $0.009720; mean elapsed ~21.5 s. Subjective editorial scores (not real-user satisfaction): V5 62 / V4 66. V5 commercial quality remains HOLD.
+
+Confirmed V5 prose defects kept for same-condition comparison (do not Gemini-only patch): identical openings across cases; answer vs dialogue meaning mismatch; response meaning drifting into deferral; ungrounded strong psychology; prohibition wording leaking into body; abstract/businesslike Japanese; weak portrait integration; unstable body length. Improved V5 semantic materials remain the shared baseline.
+
+### Reader-first editorial policy (Human decision)
+
+Analysis stays deep; wording stays everyday and gentle. Convert not only specialist jargon but also abstract analysis/business phrasing into language a reader can map to daily experience. Prefer a memorable portrait line, conditions where strength and load switch, an unnoticed side, a tryable daily suggestion, phone-readable paragraphs, words that linger, re-read value, and share-worthy appeal. Ban unfounded certainty, excessive affirmation, and invented psychology. Planning hypothesis only: free personal = noticing and discovery; paid personal = background understanding and use. Do not record assumed readers as real-user facts. Do not turn internal length bands into public guarantees or SKU/contract changes.
+
+### Comparison evaluation rubric (model comparison only)
+
+根拠忠実性 20; 多層統合・深さ 15; 人物像・個別性 15; 日本語・読みやすさ 15; 心に残る言葉・共感 10; 具体性・活用 10; 再読価値 5; 無料との差別化 5; 紹介・共有魅力 5 (total 100). Do not mix with prior V4/V5 editorial point totals. Major meaning drift ⇒ HOLD regardless of score. Blind packs (model names stripped) are part of the prepared comparison layout.
+
+### Gemini preparation (2026-12-29) — API calls = 0
+
+Dedicated temp dir: `/private/tmp/m55-gemini-quality.prep20261229`. Official candidate model ID from Google docs: `gemini-4-hydrogen` (structured outputs Supported; thinking Supported). Provider-format transform only from V5 messages; Gemini exact requests SHA-256 `857453f116ec6715753ee33be1e302835af9d7dca994c31d2c2795aac0579e9c`. `maxOutputTokens` kept at 4500 with `thinkingLevel: LOW`; thinking tokens count toward that cap and the ceiling was not raised. Grounding/search/tools disabled. Runner/launcher/eval-core/mocks reuse V5 safety contracts (max 3, retries 0, wx journal mode 600, attempt-before-send, STOP on unknown ACK / truncation / invalid JSON / secret echo / safety block). Mock validation 12/12 PASS.
+
+**Data disclosure gate:** `BLOCKED_UNPAID_TIER_DATA_DISCLOSURE`. Google unpaid/free Gemini Services use submitted content and responses to improve products; human reviewers may read inputs/outputs; official terms say do not submit confidential information to Unpaid Services. Free-tier pricing table: “Used to improve our products: Yes”. V5 exact payloads include proprietary system instructions and non-public analysis materials; synthetic labeling alone does not authorize send; no anonymization/deletion was applied (would break parity). Human-confirmed Project `M55-Quality-Eval` / Project ID `gen-lang-client-04632664831` / key label `M55-Gemini-Quality-Eval-Local` — secret values were not read or stored. Dedicated Project RPM/TPM/RPD were not independently verified this session; Default Project rates (RPM 5 / TPM 250000 / RPD 20) are not assumed to match. New billing, key issuance, and provider configuration changes remain prohibited. Live Gemini API send remains prohibited until Human paid-tier or explicit disclosure authorization.
+
+Review ZIP (local): `/private/tmp/m55-gemini-quality.prep20261229/M55_GEMINI_QUALITY_EVAL_REVIEW.zip` (SHA-256 recorded in the gate final report after archive build). Repo source changes in this gate are limited to this evidence document. No M55 product source, normative SSOT, price, or SKU changes. No merge / Production.
+
 ### UIUX coordination (#259 / #263 / PR #297)
 
 - V4 synthetic 3/3 succeeded; mean body length moved from ~1,077 to ~1,802; birth and answer differences appeared in prose; V4 commercial quality HOLD.
-- V5 focuses on semantic fidelity, portrait integration, and conditional insights. Free noticing vs paid deeper understanding and use.
-- Independent UIUX work may continue on its existing lane. Analysis-dependent public claims, samples, and quality guarantees remain HOLD until final evaluation.
+- V5 OpenAI synthetic 3/3 succeeded; mean body length ~1,678; subjective editorial 62; commercial quality HOLD with the defects listed above.
+- Reader-first natural Japanese, memorable lines, portrait wording, and future coordination with existing analyst-illustration cards may be explored on the UIUX lane. Independent UIUX work may continue.
+- Analysis-dependent public samples, quality guarantees, and public character-count guarantees remain HOLD. Share-card concepts are future candidates only — not implemented here.
 - No price, product-contract, or public naming changes. No Pair or additional-reading source edits in this gate.
