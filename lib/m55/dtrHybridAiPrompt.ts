@@ -214,7 +214,7 @@ export function buildHybridAiPromptPayload(
  * Distinct from HYBRID_AI_PROMPT_VERSION so live snapshots keep the current contract.
  */
 export const HYBRID_AI_ANSWER_MEANING_CANDIDATE_VERSION =
-  'hybrid-prompt-answer-meaning-candidate-v3' as const;
+  'hybrid-prompt-answer-meaning-candidate-v4' as const;
 
 /**
  * Minimum life-language pack derived from current answers.
@@ -225,6 +225,7 @@ export type HybridAiAnswerMeaningJaV1 = {
   workJa: string;
   relationJa: string;
   handlingJa: string;
+  workActionJa?: string;
   chapterInsightsJa?: { work: string; relation: string; handling: string };
 };
 
@@ -238,7 +239,7 @@ const CANDIDATE_UNSAFE_MEANING =
 
 function assertCandidateMeaningSafe(answerMeaning: HybridAiAnswerMeaningJaV1): void {
   const fields = ['portraitJa', 'workJa', 'relationJa', 'handlingJa'] as const;
-  for (const insight of Object.values(answerMeaning.chapterInsightsJa ?? {})) {
+  for (const insight of [answerMeaning.workActionJa ?? '', ...Object.values(answerMeaning.chapterInsightsJa ?? {})]) {
     if (CANDIDATE_UNSAFE_MEANING.test(insight)) throw new Error('hybrid_candidate_unsafe_insight');
   }
   for (const field of fields) {
@@ -270,6 +271,7 @@ export function buildHybridAiAnswerMeaningCandidatePayloadV1(
       workJa: answerMeaning.workJa.trim(),
       relationJa: answerMeaning.relationJa.trim(),
       handlingJa: answerMeaning.handlingJa.trim(),
+      workActionJa: answerMeaning.workActionJa,
       chapterInsightsJa: answerMeaning.chapterInsightsJa,
     },
   };
@@ -287,8 +289,13 @@ export function serializeHybridAnswerMeaningCandidateToMessagesV1(
   assertCandidateMeaningSafe(candidate.answerMeaning);
   const { answerMeaning } = candidate;
 
+  const lengths = ['500〜650字', '600〜800字', '600〜800字', '500〜750字'];
+  const chapterSystem = candidate.sections.reduce(
+    (text, section, index) => text.replace(section.lengthGuidance, lengths[index]),
+    liveMessages.systemMessage,
+  );
   const systemMessage = [
-    liveMessages.systemMessage
+    chapterSystem
       .replace(
         'ユーザーを決めつけず、「〜しやすくなります」「〜が合いやすくなります」の形を基本にすること。',
         '本人に向けて自然な日本語で書く。断定を避けるために同じ語尾を繰り返さず、観察・条件・提案を書き分けること。',
@@ -303,11 +310,12 @@ export function serializeHybridAnswerMeaningCandidateToMessagesV1(
     '本人の回答を出生由来の仮説で上書きしないこと。',
     '回答材料の行動・対象・順序・タイミングは言い換えても意味を変えない。負荷が出る時点を原因に置き換えない。書かれていない価値観や動機を補わない。',
     '回答材料を列挙するだけで終わらず、行動が変わる条件を書くこと。',
-    'Ⅰは二面が切り替わる場面、Ⅱは仕事で何を基準に決めるか、Ⅲは近い人とのやり取りで何をいつ伝えるか、Ⅳは何を減らしてどう再開するかで結ぶ。',
-    '例えば同じ依頼でも、優先順位に迷うときの一手と、引き受ける範囲に迷うときの一手は分ける。実際に起きた出来事のようには書かない。',
-    '各章は具体的な場面から書き、同じ例や結論を章間で使い回さない。特にⅢは300〜500字の範囲で、場面・伝える内容とタイミング・結論まで書く。',
-    '仕事、判断、人間関係、負荷、回復を具体的な日常場面で書くこと。',
-    '強みと負担が同じ傾向から生じる場合は、その関係を説明すること。',
+    '全体2200〜3000字、中心は約2600字。字数のための言い換えや反復は避け、各章を別の場面と結論で閉じる。',
+    'Ⅰ 出生仮説と今の回答の重なりか違いのうち、その人を最もよく描く場面から始める。決まった導入句は使わない。何が変わるともう一面が出るか、力が生きる条件と負担になる境目を描く。',
+    'Ⅱ 仕事や日常の依頼を一例に、何を比べるうちに迷いが増えるのか、何を基準に区切ると判断できるのかを示す。提案は本人が既にしている行動と区別する。',
+    'Ⅲ 近い人とのやり取りで負担が重なる条件を描き、回答の焦点に沿う短い会話例を「」で必ず示す。応答を受け流しに変えない。何をいつ返すか、その順番の意味まで書く。',
+    'Ⅳ 負荷が表れる時点、減らす対象、休息の取り方、休んだ後に再開する条件を順に区別する。再開のための作業を休息中に課さない。',
+    '例は「たとえば〜なら」と仮定し、本人の実体験として書かない。材料が弱い箇所は条件付きで述べる。',
     '根拠のない性格、過去、能力、相手の内心は書かないこと。',
     '章の役割を守り、同じ助言を言い換えて繰り返さないこと。',
     '内部の回答ID、CASE名、解析用ラベルは本文に出さないこと。',
@@ -335,8 +343,7 @@ export function serializeHybridAnswerMeaningCandidateToMessagesV1(
       ? [`【定型版由来の条件付き洞察・提案（${chapter}）】`, insight.trim()]
       : []),
     '',
-    '回答材料は本人の現在の出方です。出生由来の基調で上書きしないこと。',
-    '出生由来の基調と回答材料を一つの人物像として結び、4章構成のプレミアムレポート本文をJSON形式で生成すること。',
+    ...(answerMeaning.workActionJa ? ['【判断の一手（Ⅱ・提案）】', answerMeaning.workActionJa] : []),
   ].join('\n');
 
   return { systemMessage, userMessage };

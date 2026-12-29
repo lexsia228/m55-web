@@ -65,6 +65,9 @@ function profile(birthDate: string, nickname = 'QA') {
   return {
     nickname,
     birthDate,
+    birthTime: null,
+    birthplace: null,
+    timezone: null,
     birthTimeUnknown: true as const,
     country: 'JP',
   };
@@ -91,7 +94,6 @@ function buildPremium(params: {
     createdAt: '2026-12-26T00:00:00.000Z',
   });
   assert.equal(purchase.ok, true);
-  if (!purchase.ok) throw new Error(purchase.code);
   const report = buildV2FulfillmentSnapshotFromFields(fields, {
     purchaseInput: purchase.value,
   });
@@ -386,8 +388,19 @@ describe('Wave 2 Hybrid prompt contract', () => {
       assert.match(candidateMessages.userMessage, /定型版由来の条件付き洞察・提案（Ⅲ）/);
       assert.doesNotMatch(candidateMessages.userMessage, /折り返し|月相のリズム|スタイル参考素材/);
       assert.doesNotMatch(candidateMessages.systemMessage, /の形を基本にすること|miさん/);
-      assert.match(candidateMessages.systemMessage, /Ⅲは300〜500字/);
+      assert.deepEqual(candidateMessages.systemMessage.match(/\d+〜\d+字/g),
+        ['500〜650字', '600〜800字', '600〜800字', '500〜750字', '2200〜3000字']);
+      assert.match(candidateMessages.systemMessage, /会話例/);
+      assert.doesNotMatch(candidateMessages.userMessage, /会話例|字数のため|受け流し/);
+      assert.match(candidateMessages.userMessage, /休息への手順.*休んだ後の再開条件/);
+      assert.match(candidateMessages.userMessage, /比較そのものが仕事になります。.*判断がさらに重く/);
     }
+    assert.equal(a.meaning.workActionJa, '後回しにする作業を先に決める');
+    assert.equal(b.meaning.workActionJa, '今日はここまで、と範囲を先に置く');
+    assert.equal(b.meaning.workActionJa, c.meaning.workActionJa);
+    assert.deepEqual(b.meaning.chapterInsightsJa, c.meaning.chapterInsightsJa);
+    assert.throws(() => buildHybridAiAnswerMeaningCandidatePayloadV1(a.pack, a.ind,
+      { ...a.meaning, workActionJa: 'free.start_style.try_first' }), /unsafe/);
     assert.notEqual(a.meaning.portraitJa, b.meaning.portraitJa);
     assert.notEqual(a.meaning.workJa, b.meaning.workJa);
     assert.notEqual(a.meaning.relationJa, b.meaning.relationJa);

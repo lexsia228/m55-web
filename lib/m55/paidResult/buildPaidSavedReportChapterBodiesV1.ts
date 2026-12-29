@@ -111,6 +111,7 @@ export type AnswerDerivedMeaningJaV1 = {
   workJa: string;
   relationJa: string;
   handlingJa: string;
+  workActionJa?: string;
   chapterInsightsJa?: { work: string; relation: string; handling: string };
 };
 
@@ -186,17 +187,16 @@ function portraitSwitchSentence(draft: IndividualizationDraft): string {
 
 function workMeaningJa(draft: IndividualizationDraft): string {
   const axes = draft.fingerprint.freeExpression.axes;
-  const work = WORK_FOCUS_JA[paidAnswer(draft, 'paid.work_focus') ?? ''] ?? '仕事の進め方を具体的に切る';
   const friction =
     DECISION_FRICTION_JA[paidAnswer(draft, 'paid.decision_friction') ?? ''] ?? '判断が止まりやすい条件';
-  return `仕事の入口では「${START_JA[axes.start]}」流れと「${DECISION_JA[axes.decision]}」流れが同じ順番で出ます。迷いやすいのは${friction}です。取り組み方の提案は「${work}」です。`;
+  return `着手は「${START_JA[axes.start]}」、判断は「${DECISION_JA[axes.decision]}」。迷いの条件は「${friction}」。`;
 }
 
 function relationMeaningJa(draft: IndividualizationDraft): string {
   const axes = draft.fingerprint.freeExpression.axes;
   const relation =
     RELATION_FOCUS_JA[paidAnswer(draft, 'paid.relation_focus') ?? ''] ?? '自分が使える言葉と返す順番';
-  return `人との関わりでは「${DISTANCE_JA[axes.distance]}」ことが先に出ます。いま使えるのは${relation}です。`;
+  return `人との関わりでは「${DISTANCE_JA[axes.distance]}」。焦点は「${relation}」。`;
 }
 
 function handlingMeaningJa(draft: IndividualizationDraft): string {
@@ -209,7 +209,7 @@ function handlingMeaningJa(draft: IndividualizationDraft): string {
   const restart =
     RESTART_CONDITION_JA[paidAnswer(draft, 'paid.restart_condition') ?? ''] ??
     '今日戻れる範囲を小さく置く';
-  return `負荷が表に出る時点は「${signal}」です。休み方は${rest}こと、戻る条件は${restart}ことです。いまの回復の仕方は、${RECOVERY_JA[axes.recovery]}ことです。`;
+  return `負荷の時点「${signal}」。普段の回復「${RECOVERY_JA[axes.recovery]}」。休息への手順「${rest}」。休んだ後の再開条件「${restart}」。`;
 }
 
 function portraitMeaningJa(draft: IndividualizationDraft): string {
@@ -233,8 +233,15 @@ export function buildAnswerDerivedMeaningJaV1(
     const selected = ids.find(id => id.startsWith(prefix));
     if (!selected) return '';
     const paragraph = (selectorBoundSubstance([selected], draft) || consequenceTail([selected])).trim();
-    const firstSentence = paragraph.indexOf('。');
-    return firstSentence < 0 ? paragraph : paragraph.slice(0, firstSentence + 1);
+    // Keep the selected scene and its consequence, omitting the repeated answer recap.
+    const sentences = paragraph.match(/[^。]+。?/gu) ?? [];
+    if (selected === 'paid_ch2__decision_friction_too_many') {
+      return sentences.slice(0, 2).join('');
+    }
+    if (selected === 'paid_ch4__recovery_sequence_pause_first') {
+      return '休みの前に決めごとを増やすと、休んでいても判断が続く場合があります。';
+    }
+    return sentences.length > 2 ? sentences[0] + sentences[sentences.length - 1] : paragraph;
   };
   const chapterInsightsJa = emphasis && {
     work: selectInsight(emphasis.chapter2, 'paid_ch2__decision_friction_'),
@@ -244,6 +251,7 @@ export function buildAnswerDerivedMeaningJaV1(
   return {
     portraitJa: portraitMeaningJa(draft),
     workJa: workMeaningJa(draft),
+    workActionJa: WORK_FOCUS_JA[paidAnswer(draft, 'paid.work_focus') ?? ''],
     relationJa: relationMeaningJa(draft),
     handlingJa: handlingMeaningJa(draft),
     chapterInsightsJa,
