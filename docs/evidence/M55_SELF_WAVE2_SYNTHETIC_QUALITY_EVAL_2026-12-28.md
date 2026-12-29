@@ -100,3 +100,132 @@ Before sales acceptance: HOME promised value must match delivered report content
 - Reader-first natural Japanese, memorable lines, portrait wording, and future coordination with existing analyst-illustration cards may be explored on the UIUX lane. Independent UIUX work may continue.
 - Analysis-dependent public samples, quality guarantees, and public character-count guarantees remain HOLD. Share-card concepts are future candidates only — not implemented here.
 - No price, product-contract, or public naming changes. No Pair or additional-reading source edits in this gate. No HOME/LP source edits in the Gemini paid prep gate.
+
+## HANDOVER — Analysis / Editorial / Commercial Quality
+
+**Purpose:** Successor AIs inherit Wave 2 quality judgments from Git without re-deriving them from chat memory.  
+**Scope of this section:** synthesis + pointers. Do not treat recommendations as SKU/price/entitlement changes.  
+**Lane anchors:** Issue [#259](https://github.com/lexsia228/m55-web/issues/259) · Issue [#263](https://github.com/lexsia228/m55-web/issues/263) · Draft PR [#297](https://github.com/lexsia228/m55-web/pull/297) · branch `cursor/m55-self-composite-analysis-quality-d0f8` · worktree `/private/tmp/M55_SELF_WAVE2_PR297`.  
+**Classification legend:** `HUMAN APPROVED` · `EXISTING CONTRACT` · `OBSERVED EVALUATION` · `EDITORIAL RECOMMENDATION` · `RESEARCH ONLY` · `DEFERRED / NOT ADOPTED` · `OPEN / BLOCKED`.
+
+### Authority map (do not duplicate contracts here)
+
+| Topic | Classification | Pointer |
+|-------|----------------|---------|
+| Executable gate / NEXT | `EXISTING CONTRACT` | `docs/ssot/M55_EXECUTION_STATE.json` (do not advance via this evidence file) |
+| Commercial quality closure | `EXISTING CONTRACT` | `docs/ssot/M55_COMMERCIAL_QUALITY_CONTRACT.md` |
+| UX / benchmark mapping | `EXISTING CONTRACT` | `docs/ssot/M55_UX_BENCHMARK_STACK.md` |
+| Public copy / prohibited claims | `EXISTING CONTRACT` | `docs/ssot/M55_COPY_AND_CLAIMS.md` |
+| Method / birth+answer authority labels | `EXISTING CONTRACT` | `docs/ssot/M55_METHOD_AND_AUTHORITY_SSOT_v1.md` |
+| Composite stem / calendar engine program | `EXISTING CONTRACT` / historical GREEN | `docs/ssot/M55_SYSTEM_SSOT.md` + `docs/ssot/M55_PHASE5_6H_5Z_I_V_ENGINE_*` / `M55_DIVINATION_RESULT_PARITY_P0_CLOSEOUT_2026-05-26.md` |
+| Funnel Self / Pair | `EXISTING CONTRACT` | `docs/ssot/M55_SELF_FUNNEL_CONTRACT.md`, `docs/ssot/M55_PAIR_FUNNEL_CONTRACT.md` |
+| Offline Hybrid candidate (V5) | PR source | `lib/m55/dtrHybridAiPrompt.ts` (`hybrid-prompt-answer-meaning-candidate-v5`), `lib/m55/paidResult/buildPaidSavedReportChapterBodiesV1.ts` |
+| Synthetic eval chronology | this file (sections above) | V1–V5 + Gemini prep |
+
+### 1. Existing M55 birth / calendar / analysis authority — adoption policy
+
+- **`EXISTING CONTRACT`:** M55 reads a calendar-based durable base together with current answer expression; it does not decide a person from DOB alone or answers alone. Canonical Method sentence and authority table live in `M55_METHOD_AND_AUTHORITY_SSOT_v1.md`.
+- **`EXISTING CONTRACT`:** Composite stem / calendar bundle lineage is `m55-composite-stem-v2` / related ENGINE evidence (golden e.g. 1983-02-28 → 9/癸/アナリスト). Do not invent a second astrology system (`M55_WORKTREE_REGISTRY` historically prohibits concurrent second-system work).
+- **`HUMAN APPROVED` (Wave 2):** No new divination school, generation engine, or management system in this lane. Reuse existing trait hypotheses, answer-meaning packs, and four-chapter Premium structure.
+- **`DEFERRED / NOT ADOPTED` (Hybrid live):** Live outbound Hybrid send fields remain the frozen contract; offline candidate may carry richer meaning materials. Answer reflection on live provider payload stays unconnected until privacy/provider contract explicitly authorizes it (PR #297 unresolved note).
+
+### 2. Other schools considered — non-adoption and reopen conditions
+
+- **`EXISTING CONTRACT`:** Public claims must not present named-school fusion (四柱推命 / 算命学 / 九星 / 紫微 / 宿曜 / Western astrology), 十二支 or 60干支 as *current M55 calculation* (`M55_COPY_AND_CLAIMS.md`, Method SSOT).
+- **`DEFERRED / NOT ADOPTED`:** numerology / master33 and related REVIEW_REQUIRED engine rows require separate ENGINE-SPEC Human GO (`M55_DIVINATION_RESULT_PARITY_P0_CLOSEOUT_2026-05-26.md`).
+- **`HUMAN APPROVED` (Wave 2):** Adding another school to “improve prose” is forbidden; quality work is integration and wording of **existing** M55 materials.
+- **Reopen only if:** Human issues an explicit ENGINE / Method GO naming the school, public-claim impact, and product contract delta. Chat preference is not reopen.
+
+### 3. Multi-layer analysis — birth traits × current answers
+
+- **`HUMAN APPROVED` / lane design:** Integrate birth-derived tendencies with current paid answers into one portrait when materials support it; keep birth hypotheses from silently rewriting answer meanings.
+- **`OBSERVED EVALUATION`:** V3+ separated answer facts, birth hypotheses, portrait synthesis, and chapter-bound conditional insights. V4/V5 deepened anti-dilution of concrete answer meanings (e.g. defer-first work order; short shared reaction vs deflection; reply-before-conclusion vs stall).
+- **`EDITORIAL RECOMMENDATION`:** Same DOB / different answers and same answers / different DOB must remain distinguishable in prose when materials differ.
+
+### 4. Grounding, individuality, portrait, conditional insight
+
+- **`HUMAN APPROVED` quality bar:** Prefer evidence-faithful conditional readings and suggestions over generic typology.
+- **`OBSERVED EVALUATION` failures to avoid replaying:** invented motives/anxiety; prohibition text narrated as personality; identical openings; dialogue that contradicts answer meaning; rest confused with restart; weak birth differentiation (see V3–V5 sections above).
+- **Major meaning drift ⇒ commercial HOLD** regardless of length or subjective score.
+
+### 5. Role of AI
+
+- **`HUMAN APPROVED`:** AI integrates, verbalizes, and deepens **existing** M55 analysis materials. AI is not the lead product claim (`M55-Quality-Eval` policy note at top of this file).
+- **`EXISTING CONTRACT`:** Deterministic Free / Premium builders remain primary for free path and for purchased deterministic bodies; Hybrid candidate is offline/eval-oriented until live contract expands.
+
+### 6–9. Reader-first editorial policy and prohibitions
+
+Recorded above as **Reader-first editorial policy (Human decision)** and comparison rubric — classifications:
+
+| Item | Class |
+|------|-------|
+| Deep analysis + everyday gentle wording; convert jargon **and** abstract/business phrasing | `HUMAN APPROVED` |
+| Memorable portrait line; strength/load switch conditions; unnoticed side; tryable suggestion; phone-readable paragraphs; lingering words | `HUMAN APPROVED` / `EDITORIAL RECOMMENDATION` |
+| Re-read value; share-worthy appeal; repurchase appeal as **sales hypothesis** | `EDITORIAL RECOMMENDATION` — **not** observed real-user metrics |
+| Ban invented psychology/experience; ban rewriting answer meaning; ban excessive certainty / affirmation | `HUMAN APPROVED` |
+| Assumed reader segments as facts | **Forbidden** — keep as planning hypothesis only |
+
+### 10. Free / Premium / Pair / additional reading — roles and open quality gaps
+
+| Surface | Role (planning / contract) | Quality state |
+|---------|----------------------------|---------------|
+| Free personal | Deterministic noticing/discovery; internal ~800–1,200 char editorial target; no added gen-AI on free path | Offline sample ~672 UI chars ≠ runtime guarantee (`EDITORIAL RECOMMENDATION`) |
+| Premium personal | Multi-material integration; internal 2,200–3,000; Hybrid candidate V5 | Synthetic V4/V5 **HOLD** (`OBSERVED EVALUATION`) |
+| Pair | Compatibility chapters; stem/lunar/profile exist; some builders under-consume profile (`OBSERVED` read-only notes above) | Analysis-dependent samples HOLD; reconcile with #255 before Pair edits |
+| Additional reading / consult | Targets 1,200–1,800 generate / 1,000–2,400 store (`consultReplyGenerationContract`) | Full-text quality largely **UNVERIFIED** in reviewed materials |
+
+Internal length bands are **not** public guarantees or SKU changes.
+
+### 11. Deterministic baseline and V1–V5 synthetic learning
+
+- **`OBSERVED EVALUATION`:** V1–V5 chronology, SHAs, journals, defects, and HOLD reasons are recorded in the sections above. Do not overwrite V1–V5 artifacts under `/private/tmp/m55-quality-v{1..5}.*` / `m55-quality-eval.*`.
+- **Key learning:** Length shortfall under a 4,500 completion cap was **not** a ceiling problem (V4 max completion ~1,545). **Do not judge quality by body length alone.**
+- **V5 vs V4:** mean chars 1,678 vs ~1,802; subjective editorial 62 vs 66 — subjective only, not user satisfaction.
+- **Candidate label:** `hybrid-prompt-answer-meaning-candidate-v5` at source HEAD `4bd6817d` (later docs commits do not change that source freeze unless a new source commit appears).
+
+### 12. External analysis TXT — insights and evidence limits
+
+- **`RESEARCH ONLY`:** External analysis TXT materials were used in the wider quality conversation as **editorial contrast** (density, scene concreteness, memorable lines). They are **not** Product Authority, not Method SSOT, and not a substitute for synthetic eval journals.
+- **Limits:** May contain personal or sensitive content — **do not commit, paste, or quote identifying content** into Git. Pattern-level notes only.
+- **`OPEN`:** Exact durable Git path for every TXT consulted in chat is **not** fully indexed in this evidence file; do not invent filenames. Prefer V1–V5 journals + this document as recoverable proof.
+
+### 13. OpenAI ↔ Gemini same-condition comparison
+
+- **`HUMAN APPROVED` purpose:** Improve commercial Japanese readability, portrait, re-read / share appeal via model comparison — not to ship a new engine.
+- **Baseline:** `gpt-4.1-mini-2025-04-14` (V5 observed). **Candidate:** `gemini-4-hydrogen`.
+- **Same-condition:** identical 3 synthetic cases / materials / meaning constraints / 4-chapter schema / editorial bands; provider format transform only; no Gemini-only defect patching.
+- **Rubric (comparison-only, 100):** 根拠忠実性 20 · 多層統合 15 · 人物像 15 · 日本語 15 · 心に残る言葉 10 · 具体性 10 · 再読 5 · 無料差別化 5 · 紹介共有 5. Do not mix with prior V4/V5 point totals.
+- **Cost/effect:** V5 OpenAI ~$0.00972 / 3 calls. Gemini paid worst-case reserve **$0.19125 ≤ $0.20**. Cost/speed/stability enter the decision **after** fidelity HOLD check.
+- **State:** Prep + paid-tier runner delta done; **live Gemini send not authorized** (`PAID_SERVICES_ELIGIBLE_ATTESTATION_REQUIRED`). Artifacts: `/private/tmp/m55-gemini-quality.prep20261229/` (unpaid ZIP preserved; paid ZIP `M55_GEMINI_PAID_QUALITY_EVAL_REVIEW.zip`).
+
+### 14. Length is not quality
+
+- **`HUMAN APPROVED` / `OBSERVED EVALUATION`:** Character bands guide editing; failure modes above can appear at any length. Truncation STOP is a safety rule, not a quality GREEN.
+
+### 15. HOME / pre-purchase / samples / delivery alignment
+
+- **`HUMAN APPROVED` sales acceptance prerequisites** are listed in “Sales / UIUX acceptance prerequisites” above.
+- **`OPEN / BLOCKED` for analysis-dependent public samples** until commercial-quality synthetic (and Human screen) acceptance.
+- Independent UIUX under #263 may continue; this handover does not edit HOME/LP sources.
+
+### 16. Provider data protection and evaluation hygiene
+
+- **Synthetic-only** local eval; no real user payloads in journals intended for this lane.
+- **Unpaid Gemini:** `BLOCKED_UNPAID_TIER_DATA_DISCLOSURE` (retained).
+- **Paid Gemini:** conditionally eligible under Paid Services + DPA + contributor/log donation OFF + Human attestation; Project ID `gen-lang-client-0463264831`; key membership is HUMAN_SCREEN_ONLY.
+- Non-public analysis materials and proprietary system instructions remain confidential assets — do not strip them for “safety” if that breaks same-condition comparison; instead keep send gated.
+
+### 17. Open / blocked roadmap (successor NEXT candidates — not GLOBAL NEXT)
+
+| Item | Class | Note |
+|------|-------|------|
+| Gemini live synthetic send | `OPEN / BLOCKED` | Need screen confirms + separate Human GO |
+| Blind OpenAI vs Gemini editorial score | `OPEN` | After authorized Gemini generation |
+| V6 prompt/source implementation | `DEFERRED` | Explicitly held |
+| Live Hybrid payload expansion | `OPEN / BLOCKED` | Privacy/provider contract |
+| Commercial quality GREEN for Premium prose | `OPEN / BLOCKED` | V5 HOLD; length≠GREEN |
+| Public samples / HOME copy lock from analysis | `OPEN / BLOCKED` | After acceptance |
+| Pair / additional-reading prose campaigns | `DEFERRED` | Read-only notes only in this lane |
+| Price / SKU / entitlement changes | `DEFERRED / NOT ADOPTED` | Out of scope |
+
+**API calls for this handover commit: 0.** Preserve Gemini paid prep artifacts. Do not merge #297 from this section alone.
