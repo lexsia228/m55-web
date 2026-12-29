@@ -1,0 +1,8 @@
+# PR #298 DTR SQL SHA-256 (bind before Production execution) m55.pr298.dtr.packet.v1
+# sha_bind_working_directory: repository_root
+#   shasum -a 256 -c scripts/sql/production/pr298/m55_pr298_dtr_production_sql_sha256_v1.txt
+dcea0e25ca03ee93a12e4e5bb5178e9335f176342dea12be7bb43674dc5424ad  scripts/sql/production/pr298/m55_pr298_prod_dtr_full_refund_preapply_readonly_v1.sql
+3ba48ffcf632982ae0355b813beda3f19e87bc95f2a5a2cb7ba7cc5b33a3fcf5  scripts/sql/production/pr298/m55_pr298_prod_dtr_full_refund_rights_apply_v1.sql
+bb186a81bd8c1ba6e77dd959ba7893645cae3ef33a01cd9e958781ead805fe06  scripts/sql/production/pr298/m55_pr298_prod_dtr_apply_interrupted_state_readonly_v1.sql
+b5c3a25a346c0a05544dc7cfcdd9553ccbe344de2ece49ea1ecf833f96f35512  scripts/sql/production/pr298/m55_pr298_prod_dtr_full_refund_postcheck_readonly_v1.sql
+0f114eaf96e00703d9c7cd9ea737e1469b13b064a3d4ad59361e6176d1759dd0  scripts/sql/production/pr298/m55_pr298_post_deploy_legacy_writer_drain_probe_v1.sql

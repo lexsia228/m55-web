@@ -18,6 +18,7 @@ import { getSupabaseAdmin } from '../../../../lib/supabaseAdmin';
 import { resolveEntryReportOwnership } from '../../../../lib/m55/dtrOwnershipGate';
 import { REPLY_TICKET_TOTAL_CAP_PER_REPORT } from '../../../../lib/m55/reply/replyTicketCheckoutConstants';
 import { hashUserIdForLedgerLog, readReplyWalletProbe } from '../../../../lib/m55/reply/readReplyWalletProbe';
+import { readWalletSpendableCountV1 } from '../../../../lib/m55/reply/replyWalletSpendable';
 
 export const dynamic = 'force-dynamic';
 
@@ -151,7 +152,7 @@ export async function GET() {
     try {
       const { data: walletRow } = await db
         .from('reply_ticket_wallets')
-        .select('initial_included_count, purchased_count, consumed_count, available_count, status')
+        .select('id, initial_included_count, purchased_count, consumed_count, status')
         .eq('user_id', userId)
         .eq('report_instance_id', reportInstanceId)
         .maybeSingle();
@@ -159,13 +160,13 @@ export async function GET() {
         const pic = Number(walletRow.initial_included_count);
         const pc = Number(walletRow.purchased_count);
         const cc = Number(walletRow.consumed_count);
-        const ac = Number(walletRow.available_count);
-        if (Number.isFinite(pic) && Number.isFinite(pc) && Number.isFinite(cc) && Number.isFinite(ac)) {
+        const ac = await readWalletSpendableCountV1(db, String(walletRow.id));
+        if (Number.isFinite(pic) && Number.isFinite(pc) && Number.isFinite(cc) && ac !== null) {
           wallet = {
             initial_included_count: Math.trunc(pic),
             purchased_count: Math.trunc(pc),
             consumed_count: Math.trunc(cc),
-            available_count: Math.trunc(ac),
+            available_count: ac,
             status: walletRow.status,
           };
           hasWalletRow = true;

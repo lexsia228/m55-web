@@ -46,11 +46,9 @@ describe('fulfillment snapshot dedupe (soft-hide repurchase)', () => {
 
 describe('reply wallet on repurchase fulfillment', () => {
   it('links active wallet to new snapshot (not null-only)', () => {
-    const block = readFileSync(FULFILLMENT, 'utf8').slice(
-      readFileSync(FULFILLMENT, 'utf8').indexOf('reply_ticket_wallets'),
-    );
-    assert.ok(block.includes('report_instance_id: snap.snapshotId'));
-    assert.equal(block.includes(".is('report_instance_id', null)"), false);
+    const src = readFileSync(FULFILLMENT, 'utf8');
+    assert.ok(src.includes('relinkSavedReportWalletV1('));
+    assert.equal(src.includes(".is('report_instance_id', null)"), false);
   });
 
   it('included reply grant remains idempotent via grantInitialIncludedReplyIfNeeded', () => {

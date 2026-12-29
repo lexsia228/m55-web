@@ -1,4 +1,5 @@
 import { createHash } from 'crypto';
+import { readWalletSpendableCountV1 } from './replyWalletSpendable';
 
 /** Short stable hash — log correlation only; not reversible to Clerk id. */
 export function hashUserIdForLedgerLog(userId: string): string {
@@ -8,9 +9,6 @@ export function hashUserIdForLedgerLog(userId: string): string {
 /**
  * Read-only probe for reply_ticket_wallets (PR1 ledger observability).
  * Does not mutate wallet or ledger.
- *
- * Until `reply_ticket_wallets.report_instance_id` exists (migration gate), lookups remain
- * **legacy `user_id` single-row** — `reportInstanceId`, when passed, is echoed only for logs / future scoped SELECT.
  */
 export type ReplyWalletProbeResult = {
   availableCount: number | null;
@@ -18,18 +16,61 @@ export type ReplyWalletProbeResult = {
   readError: boolean;
   /** Echo of optional probe context (`dtr_report_snapshots.id` when known). */
   requestedReportInstanceId?: string;
-  /** True once DB supports scoped wallet rows AND query uses scoped SELECT. Until then always false. */
+  /** True when lookup used (user_id, report_instance_id) scoped SELECT. */
   scopedWalletLookupActive: boolean;
 };
 
 export async function readReplyWalletProbe(
   db: any,
   userId: string,
-  reportInstanceId?: string
+  reportInstanceId?: string,
 ): Promise<ReplyWalletProbeResult> {
+  const reportScope = reportInstanceId?.trim();
+
+  if (reportScope) {
+    const { data, error } = await db
+      .from('reply_ticket_wallets')
+      .select('id, status')
+      .eq('user_id', userId)
+      .eq('report_instance_id', reportScope)
+      .maybeSingle();
+
+    if (error) {
+      console.error('[readReplyWalletProbe] scoped select failed', error);
+      return {
+        availableCount: null,
+        status: null,
+        readError: true,
+        requestedReportInstanceId: reportScope,
+        scopedWalletLookupActive: true,
+      };
+    }
+
+    if (!data) {
+      return {
+        availableCount: null,
+        status: null,
+        readError: false,
+        requestedReportInstanceId: reportScope,
+        scopedWalletLookupActive: true,
+      };
+    }
+
+    const st = data.status;
+    const spendable = await readWalletSpendableCountV1(db, String(data.id));
+
+    return {
+      availableCount: spendable,
+      status: typeof st === 'string' ? st : null,
+      readError: spendable === null,
+      requestedReportInstanceId: reportScope,
+      scopedWalletLookupActive: true,
+    };
+  }
+
   const { data, error } = await db
     .from('reply_ticket_wallets')
-    .select('available_count, status')
+    .select('id, status')
     .eq('user_id', userId)
     .maybeSingle();
 
@@ -39,7 +80,6 @@ export async function readReplyWalletProbe(
       availableCount: null,
       status: null,
       readError: true,
-      ...(reportInstanceId !== undefined ? { requestedReportInstanceId: reportInstanceId } : {}),
       scopedWalletLookupActive: false,
     };
   }
@@ -49,18 +89,16 @@ export async function readReplyWalletProbe(
       availableCount: null,
       status: null,
       readError: false,
-      ...(reportInstanceId !== undefined ? { requestedReportInstanceId: reportInstanceId } : {}),
       scopedWalletLookupActive: false,
     };
   }
 
-  const ac = data.available_count;
+  const spendable = await readWalletSpendableCountV1(db, String(data.id));
   const st = data.status;
   return {
-    availableCount: typeof ac === 'number' ? ac : null,
+    availableCount: spendable,
     status: typeof st === 'string' ? st : null,
-    readError: false,
-    ...(reportInstanceId !== undefined ? { requestedReportInstanceId: reportInstanceId } : {}),
+    readError: spendable === null,
     scopedWalletLookupActive: false,
   };
 }

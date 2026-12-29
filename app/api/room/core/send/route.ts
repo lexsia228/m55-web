@@ -25,6 +25,7 @@ import { resolveDisplayedDtrEnvelope } from '../../../../../lib/m55/compositeSte
 import { getVisibleDtrReportSnapshotByInstanceId } from '../../../../../lib/m55/dtrDraftDb';
 import { resolveEntryReportOwnership } from '../../../../../lib/m55/dtrOwnershipGate';
 import { hashUserIdForLedgerLog } from '../../../../../lib/m55/reply/readReplyWalletProbe';
+import { readWalletSpendableCountV1 } from '../../../../../lib/m55/reply/replyWalletSpendable';
 import {
   buildM55AiSafetySystemInstruction,
   classifyM55AiSafetyInput,
@@ -350,7 +351,7 @@ export async function POST(req: NextRequest) {
   // Pre-RPC read-only wallet check (fast 403 before LLM cost — no mutation)
   const { data: walletRaw, error: walletErr } = await db
     .from('reply_ticket_wallets')
-    .select('status, available_count')
+    .select('id, status')
     .eq('user_id', userId)
     .eq('report_instance_id', reportInstanceId)
     .maybeSingle();
@@ -362,8 +363,15 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const wallet = walletRaw as { status: string; available_count: number };
-  if (wallet.status !== 'active' || wallet.available_count <= 0) {
+  const wallet = walletRaw as { id: string; status: string };
+  const spendable = await readWalletSpendableCountV1(db, wallet.id);
+  if (spendable === null) {
+    return NextResponse.json(
+      { error: 'Reply wallet could not be read. Reload and try again.' },
+      { status: 503, headers: NO_STORE }
+    );
+  }
+  if (wallet.status !== 'active' || spendable <= 0) {
     return NextResponse.json(
       { error: '追加読み解きの利用枠が残っていません。' },
       { status: 403, headers: NO_STORE }
@@ -531,7 +539,7 @@ export async function POST(req: NextRequest) {
   const threadCreditsRemaining =
     typeof rpc.thread_credits_remaining === 'number'
       ? rpc.thread_credits_remaining
-      : Math.max(0, (rpc.wallet_after ?? wallet.available_count - 1));
+      : Math.max(0, rpc.wallet_after ?? spendable - 1);
   const threadState =
     rpc.thread_state === 'read_only' || rpc.thread_state === 'writable'
       ? rpc.thread_state

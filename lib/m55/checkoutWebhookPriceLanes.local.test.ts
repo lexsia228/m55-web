@@ -47,7 +47,12 @@ describe('checkoutWebhookPriceLanes — legacy subscription runtime removal', ()
     assert.ok(src.includes('handleChargeRefunded'));
     assert.ok(src.includes('handleReplyTicketCheckoutCompleted'));
     assert.ok(src.includes('ALLOWED_ONE_TIME_PRODUCTS'));
-    assert.ok(src.includes("from('entitlement_rights')"));
+    assert.ok(src.includes('applyFullRefundSavedReportAccessRevocationV1'));
+    const refundHelper = readFileSync(
+      join(process.cwd(), 'lib/m55/dtrFullRefundAccessRevocation.ts'),
+      'utf8',
+    );
+    assert.ok(refundHelper.includes('m55_dtr_full_refund_rights_reconcile_v1'));
     assert.ok(src.includes("from('one_time_fulfillments')"));
     assert.ok(src.includes("event.type === 'payment_intent.succeeded'"));
   });

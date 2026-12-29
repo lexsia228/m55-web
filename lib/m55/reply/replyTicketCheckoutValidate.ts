@@ -4,6 +4,8 @@
  */
 
 import { getSupabaseAdmin } from '../../supabaseAdmin';
+import { resolveSavedReportProductPaidStateV1 } from '../dtrCurrentPaidAccess';
+import { readWalletLiveCountsV1 } from './replyWalletSpendable';
 import type { ReplyTicketCheckoutErrorCode } from './replyTicketCheckoutConstants';
 import {
   isAllowedReplyTicketCheckoutProductKey,
@@ -34,12 +36,16 @@ export async function verifyUserOwnsReportInstance(
   const db = getSupabaseAdmin() as any;
   const { data, error } = await db
     .from('dtr_report_snapshots')
-    .select('id')
+    .select('id, product_id, checkout_session_id')
     .eq('id', reportInstanceId)
     .eq('user_id', userId)
     .is('user_hidden_at', null)
     .maybeSingle();
   if (error || !data) return false;
+  const productId = typeof data.product_id === 'string' ? data.product_id : '';
+  if (!productId) return false;
+  const paid = await resolveSavedReportProductPaidStateV1(db, userId, productId);
+  if (paid.kind !== 'paid') return false;
   return true;
 }
 
@@ -100,6 +106,14 @@ export async function validateReplyTicketCheckoutGate(params: {
   if (wallet.status !== 'active') {
     return { ok: false, code: 'wallet_not_active' };
   }
+
+  // Refunded units stay in the lifetime counters and must not block a new upgrade.
+  const live = await readWalletLiveCountsV1(db, wallet.id);
+  if (!live) {
+    return { ok: false, code: 'stripe_error' };
+  }
+  wallet.initial_included_count = live.included;
+  wallet.purchased_count = live.purchased;
 
   const capCode = evaluateReplyTicketCheckoutWalletCap(
     wallet,

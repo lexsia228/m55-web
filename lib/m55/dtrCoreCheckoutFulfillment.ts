@@ -15,6 +15,7 @@ import {
 import {
   grantInitialIncludedReplyIfNeeded,
   grantPurchasedTopUpToFullEquivalentIfNeeded,
+  relinkSavedReportWalletV1,
 } from './reply/walletGrants';
 import { upsertDtrReportSnapshotAtFulfillment } from './dtrDraftDb';
 import { resolveCheckoutPurchaseContextOwner } from './paidResult/resolveCheckoutOwnerUserId';
@@ -23,6 +24,7 @@ import { notifyM55OpsFireAndForget, m55OpsEventSnapshotSkip } from './ops/m55Ops
 import { planClassFromDtrCoreProductId } from './analytics/planClassFromProductId';
 import { trackServerFunnelAction } from './analytics/trackServerFunnelAction';
 import { M55_FUNNEL_EVENTS } from './privacySafeFunnelAnalytics';
+import { fulfillSavedReportPurchaseV1, readPurchaseRefundGateV1 } from './dtrPurchaseFulfillmentGate';
 
 export const DTR_CORE_RIGHT_KEY = 'm55_p:core_origin';
 
@@ -48,6 +50,8 @@ export type FulfillFromCheckoutSessionResult =
         | 'user_mismatch'
         | 'payment_not_paid'
         | 'product_not_allowed'
+        | 'purchase_refunded'
+        | 'purchase_revoked'
         | 'db_error';
       detail?: string;
     };
@@ -129,59 +133,68 @@ export async function fulfillDtrCoreFromCheckoutSessionId(params: {
   try {
     const db = getSupabaseAdmin() as any;
 
+    const isSavedReport = DTR_CORE_PRODUCTS_WITH_ENTITLEMENT_GRANT.has(productId);
     let fulfillmentNewlyCreated = false;
 
-    const { data: existingFulfillment } = await db
-      .from('one_time_fulfillments')
-      .select('checkout_session_id')
-      .eq('checkout_session_id', checkoutSessionId)
-      .maybeSingle();
-
-    if (!existingFulfillment) {
-      const { error: insertFulfillmentErr } = await db.from('one_time_fulfillments').insert({
-        checkout_session_id: checkoutSessionId,
-        payment_intent_id: paymentIntentId,
-        event_id: params.eventIdForFulfillmentRow,
-        user_id: ownerUserId,
-        product_id: productId,
-        fulfilled_at: new Date().toISOString(),
+    if (isSavedReport) {
+      const fulfilled = await fulfillSavedReportPurchaseV1(db, {
+        userId: ownerUserId,
+        productId,
+        checkoutSessionId,
+        paymentIntentId,
+        eventId: params.eventIdForFulfillmentRow,
       });
-      if (insertFulfillmentErr) {
-        if (insertFulfillmentErr.code === '23505') {
-          // concurrent insert — already fulfilled by another path
-          fulfillmentNewlyCreated = false;
+      if (!fulfilled.ok) return fulfilled;
+      fulfillmentNewlyCreated = fulfilled.fulfillmentNewlyCreated;
+    } else {
+      const gate = await readPurchaseRefundGateV1(db, checkoutSessionId, paymentIntentId);
+      if (gate === 'refunded') return { ok: false, reason: 'purchase_refunded' };
+      if (gate === 'read_error') return { ok: false, reason: 'db_error', detail: 'refund_gate_read_failed' };
+
+      const { data: existingFulfillment } = await db
+        .from('one_time_fulfillments')
+        .select('checkout_session_id')
+        .eq('checkout_session_id', checkoutSessionId)
+        .maybeSingle();
+
+      if (!existingFulfillment) {
+        const { error: insertFulfillmentErr } = await db.from('one_time_fulfillments').insert({
+          checkout_session_id: checkoutSessionId,
+          payment_intent_id: paymentIntentId,
+          event_id: params.eventIdForFulfillmentRow,
+          user_id: ownerUserId,
+          product_id: productId,
+          fulfilled_at: new Date().toISOString(),
+        });
+        if (insertFulfillmentErr) {
+          if (insertFulfillmentErr.code === '23505') {
+            // concurrent insert — already fulfilled by another path
+            fulfillmentNewlyCreated = false;
+          } else {
+            return { ok: false, reason: 'db_error', detail: String(insertFulfillmentErr.message ?? insertFulfillmentErr) };
+          }
         } else {
-          return { ok: false, reason: 'db_error', detail: String(insertFulfillmentErr.message ?? insertFulfillmentErr) };
+          fulfillmentNewlyCreated = true;
         }
-      } else {
-        fulfillmentNewlyCreated = true;
       }
-    }
 
-    const { error: upsertEntErr } = await db.from('entitlements').upsert(
-      {
-        user_id: ownerUserId,
-        product_id: productId,
-        grant_type: 'one_time',
-        source: 'stripe_checkout',
-        status: 'active',
-        stripe_session_id: checkoutSessionId,
-      },
-      { onConflict: 'user_id,product_id' }
-    );
-    if (upsertEntErr) {
-      return { ok: false, reason: 'db_error', detail: String(upsertEntErr.message ?? upsertEntErr) };
-    }
-
-    if (DTR_CORE_PRODUCTS_WITH_ENTITLEMENT_GRANT.has(productId)) {
-      const { error: upsertRightErr } = await db.from('entitlement_rights').upsert(
-        { user_id: ownerUserId, right_key: DTR_CORE_RIGHT_KEY, right_value: '1' },
-        { onConflict: 'user_id,right_key' }
+      const { error: upsertEntErr } = await db.from('entitlements').upsert(
+        {
+          user_id: ownerUserId,
+          product_id: productId,
+          grant_type: 'one_time',
+          source: 'stripe_checkout',
+          status: 'active',
+          stripe_session_id: checkoutSessionId,
+        },
+        { onConflict: 'user_id,product_id' }
       );
-      if (upsertRightErr) {
-        return { ok: false, reason: 'db_error', detail: String(upsertRightErr.message ?? upsertRightErr) };
+      if (upsertEntErr) {
+        return { ok: false, reason: 'db_error', detail: String(upsertEntErr.message ?? upsertEntErr) };
       }
+    }
 
+    if (isSavedReport) {
       console.info(
         '[dtrGrant]',
         JSON.stringify({
@@ -207,12 +220,19 @@ export async function fulfillDtrCoreFromCheckoutSessionId(params: {
         }
       }
 
-      await grantInitialIncludedReplyIfNeeded(db, ownerUserId);
+      const grantIdentity = {
+        productId,
+        checkoutSessionId,
+        paymentIntentId,
+      };
+      // Already committed with the purchase above; these calls are per-purchase idempotent confirmations.
+      await grantInitialIncludedReplyIfNeeded(db, ownerUserId, grantIdentity);
 
       if (productId === DTR_CORE_FULL_V1) {
         const fullTopUp = await grantPurchasedTopUpToFullEquivalentIfNeeded(
           db,
-          ownerUserId
+          ownerUserId,
+          grantIdentity,
         );
         if (process.env.NODE_ENV !== 'production') {
           console.info(
@@ -262,29 +282,26 @@ export async function fulfillDtrCoreFromCheckoutSessionId(params: {
         }
         // SSOT G4: link active wallet to new visible snapshot (first purchase or repurchase after hide).
         // Repurchase: wallet may still reference hidden report_instance_id — relink without second included grant.
-        const { data: linkRows, error: linkErr } = await db
-          .from('reply_ticket_wallets')
-          .update({
-            report_instance_id: snap.snapshotId,
-            updated_at: new Date().toISOString(),
-          })
-          .eq('user_id', ownerUserId)
-          .eq('status', 'active')
-          .select('id');
-
-        if (linkErr) {
+        const linkResult = await relinkSavedReportWalletV1(
+          db,
+          ownerUserId,
+          snap.snapshotId,
+        );
+        if (!linkResult.ok) {
           console.error(
             '[dtrWalletReportInstanceLink]',
             JSON.stringify({
               outcome: 'error',
-              code: (linkErr as { code?: string }).code,
+              reason: linkResult.reason,
             }),
           );
         } else if (process.env.NODE_ENV !== 'production') {
-          const n = Array.isArray(linkRows) ? linkRows.length : 0;
           console.info(
             '[dtrWalletReportInstanceLink]',
-            JSON.stringify({ outcome: n > 0 ? 'linked' : 'skipped', rowsUpdated: n }),
+            JSON.stringify({
+              outcome: linkResult.rowsUpdated > 0 ? 'linked' : 'skipped',
+              rowsUpdated: linkResult.rowsUpdated,
+            }),
           );
         }
       }

@@ -115,6 +115,9 @@ e2e/screenshots/experience-control-plane/**/*.pdf
 # M55 Ops Control Plane — local draft runs only (ops/releases/ remains tracked)
 ops/runs/local/
 
+# PR #298 DTR Production packet launcher + SHA pins (Human execution index)
+!scripts/sql/production/pr298/m55_pr298_dtr_production_sql_sha256_v1.txt
+!scripts/sql/production/pr298/m55_pr298_dtr_production_execution_human_index_v1.txt
 # Allowlist: track Control Plane prompts only (does not un-ignore other *.txt)
 !prompts/ops/*.txt
 
