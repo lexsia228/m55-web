@@ -119,8 +119,8 @@ Before sales acceptance: HOME promised value must match delivered report content
 | Method / birth+answer authority labels | `EXISTING CONTRACT` | `docs/ssot/M55_METHOD_AND_AUTHORITY_SSOT_v1.md` |
 | Composite stem / calendar engine program | `EXISTING CONTRACT` / historical GREEN | `docs/ssot/M55_SYSTEM_SSOT.md` + `docs/ssot/M55_PHASE5_6H_5Z_I_V_ENGINE_*` / `M55_DIVINATION_RESULT_PARITY_P0_CLOSEOUT_2026-05-26.md` |
 | Funnel Self / Pair | `EXISTING CONTRACT` | `docs/ssot/M55_SELF_FUNNEL_CONTRACT.md`, `docs/ssot/M55_PAIR_FUNNEL_CONTRACT.md` |
-| Offline Hybrid candidate (V6) | PR source | `lib/m55/dtrHybridAiPrompt.ts` (`hybrid-prompt-answer-meaning-candidate-v6`), `lib/m55/paidResult/buildPaidSavedReportChapterBodiesV1.ts` |
-| Synthetic eval chronology | this file (sections above) | V1–V5 + Gemini comparison §18 + V6 source §19 |
+| Offline Hybrid candidate (V7) | PR source | `lib/m55/dtrHybridAiPrompt.ts` (`hybrid-prompt-answer-meaning-candidate-v7`), `lib/m55/paidResult/buildPaidSavedReportChapterBodiesV1.ts` |
+| Synthetic eval chronology | this file (sections above) | V1–V5 + Gemini comparison §18 + V6 source §19 + V6 measured §19b + V7 source §20 |
 
 ### 1. Existing M55 birth / calendar / analysis authority — adoption policy
 
@@ -286,3 +286,37 @@ Internal length bands are **not** public guarantees or SKU changes.
 **UIUX handoff (evidence only):** record alignment requirements for HOME / pre-purchase / samples / Free→Premium funnel with final adopted generation quality; do not fake samples as live output; do not overwrite independent UIUX lane work.
 
 **Next after this source gate:** separately authorized V6 synthetic generation (same three cases), editorial re-score, then Human commercial-quality review. Do not confuse V6 implementation GREEN with commercial quality GREEN.
+
+## 19b. V6 Gemini synthetic generation — measured (accepted; NO REPLAY)
+
+**Classification:** Human-authorized V6 live synthetic generation on Project `M55-Quality-Eval` / model `gemini-4-hydrogen`.  
+**Durability:** LOCAL evidence only under `M55_LOCAL_EVIDENCE_ARCHIVE/m55-quality-v6.prep20261230/` (journals + chapter outputs). Not Production adoption.
+
+**Accepted editorial scores (synthetic; not real-user):** OpenAI V5 49.3/100; prior Gemini 71.7/100; Gemini V6 overall 71.7/100; CASE1 74 / CASE2 64 / CASE3 77.  
+**Generation:** 3/3 success; body lengths 1714 / 1729 / 1963 chars; mean latency ~12.40s; commercial quality remains **HOLD**.  
+**Requests SHA-256:** `e424d9db92656004cd3fece51014a45597f5c045cba77515b4bdd3aff2eeb674`.  
+**countTokens journal SHA-256:** `1b1d481fe4fb6739b9ebd50f8824199bb77977401fdd09eee1d225dc411a3168` (counts 2946/2992/3024).  
+**generateContent journal SHA-256:** `ea10576072d33b663e371f5ee910319faa1bb146ae2d52a500bf2f72e8383ab6`; estimated USD ~0.068445 within $0.20 ops budget (thinking billed; not a Provider hard cap).
+
+**Observed residual defects carried into V7 source (no API replay):** reader prose converting editorial prohibitions / wrong examples; insufficient one-person portrait integration beyond answer restatement; II–IV under-using grounded birth materials for individuality of the same answers; density still below internal 2200–3000 band.
+
+## 20. V7 offline candidate — portrait integration + affirmative reader meaning (source gate)
+
+**Classification:** `HUMAN APPROVED` Draft-PR-first delta on branch `cursor/m55-self-composite-analysis-quality-d0f8` / PR #297.  
+**API calls this gate: 0.** No provider send, model comparison replay, production switch, checkout, entitlement, DB, or live Hybrid send changes.
+
+**Candidate label:** `hybrid-prompt-answer-meaning-candidate-v7` in `lib/m55/dtrHybridAiPrompt.ts`.
+
+**Reusable assets:** V6 semantic integrity, answer-meaning pack, fixture suite, V6 LOCAL journals/fixtures (read-only). Live fulfillment serializers remain disconnected.
+
+**Non-regression (V6 protected):** answer meaning / target / order; birth hypothesis vs answer fact separation; reply-before-conclusion not rewritten as deferral; CASE1 defer-first vs CASE2/3 range-first isolation; rest-before / rest / restart sequence; no invented psychology; four-chapter schema / product contracts unchanged.
+
+**V7 TRUE_DELTA**
+- Portrait integration: require grounded relationships among materials into one person (coexistence reasons, switch conditions, strength→load) rather than parallel answer restatement.
+- Birth materials in II–IV: when birth axes diverge from answers, weave start/distance bridges that keep the same answer meaning while adding individuality (no new schools / attributes).
+- Affirmative meaning expression: fidelity notes and deterministic reader bodies drop wrong-example / prohibition-teaching patterns that V6 prose echoed; reader bodies state positive action order only.
+- Japanese / density guidance retained (internal 500–650 / 600–800 / 600–800 / 500–750; total ~2200–3000; maxOutputTokens 4500 unchanged).
+
+**Unresolved without new materials (explicit):** deeper birth individuality in II–IV still limited to existing axis/trait packs; commercial ≥85 and reader satisfaction cannot be proven offline; length/density of live prose remains for a separately authorized V7 synthetic run.
+
+**Next:** V7 synthetic generation readiness (API send requires separate Human GO). Do not confuse V7 source completion with commercial quality GREEN. Production adoption = NOT APPROVED.

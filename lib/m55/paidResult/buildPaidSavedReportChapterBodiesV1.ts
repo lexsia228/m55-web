@@ -198,9 +198,9 @@ function relationMeaningJa(draft: IndividualizationDraft): string {
   const relation = RELATION_FOCUS_JA[focusId ?? ''] ?? '自分が使える言葉と返す順番';
   const focusNote =
     focusId === 'paid.relation_focus.words'
-      ? '（自分の観察や反応を短く共有する。受け流しや軽い返答で流すことではない）'
+      ? '（自分の観察や反応を短く共有する一手）'
       : focusId === 'paid.relation_focus.timing'
-        ? '（返答の保留や先送りではなく、結論の前に短い返答を置く順番）'
+        ? '（結論の前に短い返答を置く順番）'
         : '';
   return `人との関わりでは「${DISTANCE_JA[axes.distance]}」。焦点は「${relation}」${focusNote}。`;
 }
@@ -211,7 +211,7 @@ function handlingMeaningJa(draft: IndividualizationDraft): string {
   const signal = FATIGUE_SIGNAL_JA[signalId ?? ''] ?? '負荷が表に出る時点';
   const signalNote =
     signalId === 'paid.fatigue_signal.before_start'
-      ? '（この重さを不安や恐れと決めつけない）'
+      ? '（始め方のリズムとして条件で見る）'
       : '';
   const rest =
     RECOVERY_SEQUENCE_JA[paidAnswer(draft, 'paid.recovery_sequence') ?? ''] ??
@@ -221,9 +221,16 @@ function handlingMeaningJa(draft: IndividualizationDraft): string {
     RESTART_CONDITION_JA[restartId ?? ''] ?? '今日戻れる範囲を小さく置く';
   const restartNote =
     restartId === 'paid.restart_condition.overview_first'
-      ? '（全体を脇に退けるのではなく、見渡したうえで論点を一つに絞る）'
+      ? '（全体を見渡したうえで論点を一つに絞る）'
       : '';
   return `負荷の時点「${signal}」${signalNote}。普段の回復「${RECOVERY_JA[axes.recovery]}」。休息への手順「${rest}」。休んだ後の再開条件「${restart}」${restartNote}。`;
+}
+
+function portraitStrengthLoadCue(draft: IndividualizationDraft): string {
+  const axes = draft.fingerprint.freeExpression.axes;
+  const signal =
+    FATIGUE_SIGNAL_JA[paidAnswer(draft, 'paid.fatigue_signal') ?? ''] ?? '負荷が表に出る時点';
+  return `「${START_JA[axes.start]}」動きが生きる場面では整えやすさが出やすく、同じ力が「${signal}」の条件では負担側へ傾きやすくなります。`;
 }
 
 function portraitMeaningJa(draft: IndividualizationDraft): string {
@@ -235,7 +242,27 @@ function portraitMeaningJa(draft: IndividualizationDraft): string {
   const cueSentence = cueText
     ? `このレポートで生年月日から置く基調と、今の回答を分けて見ると、${cueText}ことが手がかりになります。`
     : '';
-  return `${cueSentence}${portraitSwitchSentence(draft)}${themeSentence}`;
+  return `${cueSentence}${portraitSwitchSentence(draft)}${portraitStrengthLoadCue(draft)}${themeSentence}`;
+}
+
+/** Birth-start bridge for II work actions — keeps the same answer meaning. */
+function birthStartBridgeJa(draft: IndividualizationDraft, actionCoreJa: string): string {
+  const axes = draft.fingerprint.freeExpression.axes;
+  const dob = draft.fingerprint.dobBase.axes;
+  if (dob.start === axes.start) {
+    return `いまは「${START_JA[axes.start]}」順番が先に立つので、${actionCoreJa}`;
+  }
+  return `生年月日から置く始め方の基調は「${START_JA[dob.start]}」寄りでも、いま先に立つのは「${START_JA[axes.start]}」で、${actionCoreJa}`;
+}
+
+/** Birth-distance bridge for III — same answer focus, individualized posture. */
+function birthDistanceBridgeJa(draft: IndividualizationDraft): string {
+  const axes = draft.fingerprint.freeExpression.axes;
+  const dob = draft.fingerprint.dobBase.axes;
+  if (dob.distance === axes.distance) {
+    return `いまの関わりは「${DISTANCE_JA[axes.distance]}」側に出やすいので、`;
+  }
+  return `生年月日から置く距離の基調は「${DISTANCE_JA[dob.distance]}」寄りでも、いま先に出るのは「${DISTANCE_JA[axes.distance]}」で、`;
 }
 
 /** Local meaning pack for deterministic chapters. Not a Hybrid send payload. */
@@ -253,10 +280,10 @@ export function buildAnswerDerivedMeaningJaV1(
       return sentences.slice(0, 2).join('');
     }
     if (selected === 'paid_ch3__relation_focus_words') {
-      return '感じたことを一つ返すとは、自分の観察や反応を短く共有することです。相手の感情を受け止めるだけの相づちや、意図的に軽い返答で流すことへ変えないこと。正しさを急ぐと返事が遅れ、内側だけが忙しくなることがあります。';
+      return '感じたことを一つ返すとは、自分の観察や反応を短く共有することです。正しさを先に整えようとすると返事が遅れ、内側だけが忙しくなることがあります。';
     }
     if (selected === 'paid_ch3__relation_focus_timing') {
-      return '結論の前に一つだけ返すのは、返答の保留や先送りではありません。結論の前に短い返答を置く順番です。結論だけを先に出すと、途中の温度差が残りやすくなります。';
+      return '結論の前に一つだけ返すのは、結論の前に短い返答を置く順番です。短い反応のあとに具体的な結論を続けると、やりとりの温度が保たれやすくなります。';
     }
     if (selected === 'paid_ch4__recovery_sequence_pause_first') {
       return '休みの前に決めごとを増やすと、休んでいても判断が続く場合があります。';
@@ -363,13 +390,13 @@ function weaveEmphasisParagraph(
     );
   }
   if (id === 'paid_ch2__work_focus_priority') {
-    return `同時に頼まれる場面では、全部を等しく扱うより、先に「今日は後回しにする作業」を決めるほうが入口が整います。いまは「${START_JA[axes.start]}」順番が先に立つので、後回しの線を先に置くと着手前の比較が短くなります。逆に、後回しの線引きが曖昧なまま量だけ増えると、「${DECISION_JA[axes.decision]}」流れが長く残り、着手が遅れます。`;
+    return `同時に頼まれる場面では、全部を等しく扱うより、先に「今日は後回しにする作業」を決めるほうが入口が整います。${birthStartBridgeJa(draft, '後回しの線を先に置くと着手前の比較が短くなります。')}逆に、後回しの線引きが曖昧なまま量だけ増えると、「${DECISION_JA[axes.decision]}」流れが長く残り、着手が遅れます。`;
   }
   if (id === 'paid_ch2__work_focus_pace') {
-    return `進め方のペースは、疲れのたまり方とセットで動きます。いまは「${START_JA[axes.start]}」入り方なので、生活のリズムに合わせて区切ると、同じ仕事量でも余白が戻ります。一方、区切りが薄いまま続くと、ペースを保とうとして内側の検討だけが増えます。`;
+    return `進め方のペースは、疲れのたまり方とセットで動きます。${birthStartBridgeJa(draft, '生活のリズムに合わせて区切ると、同じ仕事量でも余白が戻ります。')}一方、区切りが薄いまま続くと、ペースを保とうとして内側の検討だけが増えます。`;
   }
   if (id === 'paid_ch2__work_focus_boundary') {
-    return `始める前に「今日はここまで」を自分の言葉で置くと、入口の幅が先に決まります。いまは「${START_JA[axes.start]}」順番が先に立つので、範囲を先に置く一手が、頼まれが続く日の負荷を外側で整えます。境界がないまま進むと、終わりの見えない仕事が積み上がります。`;
+    return `始める前に「今日はここまで」を自分の言葉で置くと、入口の幅が先に決まります。${birthStartBridgeJa(draft, '範囲を先に置く一手が、頼まれが続く日の負荷を外側で整えます。')}境界がないまま進むと、終わりの見えない仕事が積み上がります。`;
   }
   if (id === 'paid_ch2__decision_friction_too_many') {
     return `候補が並ぶ場面では、比較そのものが仕事になります。いま止まりやすいのは候補が多いことで、「${DECISION_JA[axes.decision]}」流れが先に出ると、考える量が増えて判断がさらに重くなります。比較を先に終わらせるより、今日決める範囲を狭めるほうが戻りやすい日もあります。`;
@@ -384,10 +411,10 @@ function weaveEmphasisParagraph(
     return `距離の取り方は、関係の負荷を左右する入口です。いまの回答では「${DISTANCE_JA[axes.distance]}」ことが先に出るので、近すぎると調整が増え、遠すぎると材料が足りなくなる、という出方がこの距離で分かれます。相手の内心は決めつけません。`;
   }
   if (id === 'paid_ch3__relation_focus_words') {
-    return `言葉の場面では、正しさを先に整えるより、感じたことを一つ返すほうが関係の流れが軽くなります。いま使えるのは感じたことを一つ返す言葉で、自分の観察や反応を短く共有する一手です。相手の感情を受け止めるだけの相づちや、軽い返答で流すことへ変えません。正しさを急ぐ日は、返事が遅れて内側だけが忙しくなることがあります。`;
+    return `言葉の場面では、正しさを先に整えるより、感じたことを一つ返すほうが関係の流れが軽くなります。${birthDistanceBridgeJa(draft)}いま使えるのは感じたことを一つ返す言葉で、自分の観察や反応を短く共有する一手です。正しさを急ぐ日は、返事が遅れて内側だけが忙しくなることがあります。`;
   }
   if (id === 'paid_ch3__relation_focus_timing') {
-    return `言葉が詰まる場面では、結論の前に一つだけ返す順番が有効です。いま使えるのは結論の前に返すタイミングで、これは返答の保留や先送りではなく、結論の前に短い返答を置く順番です。結論だけを先に出すと、途中の温度差が残りやすくなります。`;
+    return `言葉が詰まる場面では、結論の前に一つだけ返す順番が有効です。${birthDistanceBridgeJa(draft)}いま使えるのは結論の前に返すタイミングで、結論の前に短い返答を置く順番です。短い反応のあとに具体的な結論を続けると、やりとりの温度が保たれやすくなります。`;
   }
   if (id === 'paid_ch3__relation_focus_recovery') {
     return `不快感を内部に溜めると、距離の戻し方が分からなくなります。いま使えるのは違和感を小さく外に出すことで、関係の中で起きた違和感を外に出さない日は、表面上は穏やかでも、次の会話の入口が重くなります。小さな違和感を一つ言葉にしたほうが、戻りの線が見えやすくなります。`;
@@ -402,7 +429,7 @@ function weaveEmphasisParagraph(
     return `無理をして押し切ったあとは、余白が戻るまで動きが重くなります。いま負荷が先に出やすいのは無理をして押し切ったあとなので、押し切る前に一度止まるほうが、同じ仕事量でも翌日の入口が整います。余白が戻る前に次を積むと、疲れが「続けられない日」として表に出ます。`;
   }
   if (id === 'paid_ch4__fatigue_signal_before_start') {
-    return `着手の前に重さが先に立つ日は、始め方のリズムそのものが負荷になっています。いま負荷が先に出やすいのは着手の前に重さが先に立つときで、この重さを不安や恐れと決めつけません。入口を小さくする、比較を後ろに回す、どちらかを先に置くと動きが戻ります。入口を変えずに量だけ増やすと、始める前から一日が埋まります。`;
+    return `着手の前に重さが先に立つ日は、始め方のリズムそのものが負荷になっています。いま負荷が先に出やすいのは着手の前に重さが先に立つときで、この重さは始め方の条件として見ます。入口を小さくする、比較を後ろに回す、どちらかを先に置くと動きが戻ります。入口を変えずに量だけ増やすと、始める前から一日が埋まります。`;
   }
   if (id === 'paid_ch4__fatigue_signal_long_stretch') {
     return `休めない続きや切り替えの多さは、崩れやすい条件として先に置く価値があります。いま負荷が先に出やすいのは休めない続きや切り替えが多いときなので、条件が見えていると、「今日は区切りを増やす」という戻し方を選べます。条件を見ないまま続けると、原因が自分の意志のように感じられます。`;
@@ -417,7 +444,7 @@ function weaveEmphasisParagraph(
     return `迷いが出る場面では、比較と区切りを先に置くと戻りやすくなります。いま戻りやすい休み方は比較と区切りを先に置いて材料を並べ直すことで、並べずに進むと、同じ比較が作業の途中に何度も戻ります。`;
   }
   if (id === 'paid_ch4__restart_condition_overview_first') {
-    return `急かされる場面や見通しの立ちにくさでは、論点を一本化したほうが判断へ戻れます。いまの再開条件は全体の図を一度見渡して論点を一本化することで、全体を脇に退けるのではなく見渡したうえで論点を一つに絞ります。図がないまま細部だけ動くと、進んだのに迷いが残ります。`;
+    return `急かされる場面や見通しの立ちにくさでは、論点を一本化したほうが判断へ戻れます。いまの再開条件は全体の図を一度見渡して論点を一本化することで、全体を見渡したうえで論点を一つに絞ります。図がないまま細部だけ動くと、進んだのに迷いが残ります。`;
   }
   if (id === 'paid_ch4__restart_condition_shrink_scope') {
     return `確かめたい点を一つに絞り、今日決める範囲を小さくすると、判断の入口が戻ります。いまの再開条件は今日決める範囲を小さくすることで、範囲が広いままだと、比較だけが増えて再開が遅れます。`;

@@ -394,7 +394,7 @@ describe('Wave 2 Hybrid prompt contract', () => {
       assert.match(candidateMessages.systemMessage, /あなたの中には/);
       assert.match(candidateMessages.systemMessage, /解析は深く、言葉はやさしく/);
       assert.match(candidateMessages.systemMessage, /他ケースの行動を混入させない/);
-      assert.match(candidateMessages.systemMessage, /内部の編集指示/);
+      assert.match(candidateMessages.systemMessage, /誤答例・他ケースの否定例/);
       assert.doesNotMatch(candidateMessages.systemMessage, /後回しにする作業を先に決める/);
       assert.doesNotMatch(candidateMessages.systemMessage, /今日はここまで/);
       assert.doesNotMatch(candidateMessages.systemMessage, /感じたことを一つ返す/);
@@ -404,25 +404,28 @@ describe('Wave 2 Hybrid prompt contract', () => {
       assert.match(candidateMessages.userMessage, /休息への手順.*休んだ後の再開条件/);
       assert.match(candidateMessages.userMessage, /比較そのものが仕事になります。.*判断がさらに重く/);
     }
-    assert.equal(a.candidate.candidatePromptVersion, 'hybrid-prompt-answer-meaning-candidate-v6');
+    assert.equal(a.candidate.candidatePromptVersion, 'hybrid-prompt-answer-meaning-candidate-v7');
     assert.equal(a.meaning.workActionJa, '後回しにする作業を先に決める');
     assert.match(a.candidateMessages.userMessage, /後回しにする作業を先に決める/);
-    assert.match(a.candidateMessages.userMessage, /優先順位の一般論や、着手しやすい作業を選ぶ話へ薄めない/);
+    assert.match(a.candidateMessages.userMessage, /後回しにする対象を先に一つ決める順序そのものを残す/);
     assert.match(a.candidateMessages.userMessage, /自分の観察や反応を短く共有する/);
-    assert.match(a.candidateMessages.userMessage, /受け流しや軽い返答で流すことではない/);
-    assert.match(a.candidateMessages.userMessage, /この回答だけの意味保持/);
-    assert.match(a.meaning.chapterInsightsJa?.relation ?? '', /軽い返答で流すことへ変えない/);
-    assert.match(b.candidateMessages.userMessage, /返答の保留[・や]先送り/);
-    assert.match(b.candidateMessages.userMessage, /わかった、後で詳しく話そう/);
-    assert.match(b.candidateMessages.userMessage, /詳しい結論はこれから考えますね/);
-    assert.match(b.meaning.chapterInsightsJa?.relation ?? '', /返答の保留や先送りではありません/);
-    assert.match(b.candidateMessages.userMessage, /この重さを不安や恐れと決めつけない/);
+    assert.match(a.candidateMessages.userMessage, /この回答だけの肯定的な意味の芯/);
+    assert.match(a.meaning.chapterInsightsJa?.relation ?? '', /自分の観察や反応を短く共有する/);
+    assert.doesNotMatch(a.meaning.chapterInsightsJa?.relation ?? '', /へ変えない|ではない/);
+    assert.match(b.candidateMessages.userMessage, /結論の前に短い返答を置く順番/);
+    assert.match(b.meaning.chapterInsightsJa?.relation ?? '', /短い反応のあとに具体的な結論/);
+    assert.doesNotMatch(b.candidateMessages.userMessage, /わかった、後で詳しく話そう|詳しい結論はこれから考えますね/);
+    assert.match(b.candidateMessages.userMessage, /始め方のリズムとして条件で描く|始め方のリズムとして条件で見る/);
     assert.match(a.candidateMessages.userMessage, /全体の図を一度見渡して論点を一本化する/);
-    assert.match(a.candidateMessages.userMessage, /全体を脇に退けるのではなく/);
+    assert.match(a.candidateMessages.userMessage, /全体を見渡したうえで論点を一つに絞る/);
+    assert.doesNotMatch(a.candidateMessages.userMessage, /脇に退けるのではなく|わかった、後で詳しく話そう/);
     assert.equal(b.meaning.workActionJa, '今日はここまで、と範囲を先に置く');
-    assert.match(b.candidateMessages.userMessage, /範囲を先に置く判断であり/);
+    assert.match(b.candidateMessages.userMessage, /今日扱う範囲の境界を先に置く判断を残す/);
     assert.doesNotMatch(b.candidateMessages.userMessage, /後回しにする作業を先に決める/);
     assert.doesNotMatch(b.candidateMessages.systemMessage, /後回しにする作業を先に決める|優先順位の一般論/);
+    assert.match(a.candidateMessages.systemMessage, /読者向け本文では、行動の肯定的な意味と順番だけを書く/);
+    assert.match(a.candidateMessages.systemMessage, /出生由来材料に根拠があるときだけ、Ⅱ〜Ⅳでも/);
+    assert.match(a.meaning.portraitJa, /負担側へ傾きやすくなります/);
     assert.equal(b.meaning.workActionJa, c.meaning.workActionJa);
     assert.deepEqual(b.meaning.chapterInsightsJa, c.meaning.chapterInsightsJa);
     assert.throws(() => buildHybridAiAnswerMeaningCandidatePayloadV1(a.pack, a.ind,
@@ -576,7 +579,7 @@ describe('Wave 2 Hybrid prompt contract', () => {
   });
 });
 
-describe('Wave 2 V6 semantic integrity (offline candidate)', () => {
+describe('Wave 2 V7 portrait integration + affirmative meaning (offline candidate)', () => {
   it('keeps case-specific actions out of shared system instructions', () => {
     const priorityWords = buildPremium({
       birthDate: '1990-01-15',
@@ -602,6 +605,7 @@ describe('Wave 2 V6 semantic integrity (offline candidate)', () => {
       assert.doesNotMatch(built.candidateMessages.systemMessage, /わかった、後で詳しく話そう/);
       assert.doesNotMatch(built.candidateMessages.systemMessage, /全体の図を一度見渡して論点を一本化する/);
       assert.match(built.candidateMessages.systemMessage, /他ケースの行動を混入させない/);
+      assert.match(built.candidateMessages.systemMessage, /誤答例・他ケースの否定例/);
     }
 
     assert.match(priorityWords.candidateMessages.userMessage, /後回しにする作業を先に決める/);
@@ -610,28 +614,28 @@ describe('Wave 2 V6 semantic integrity (offline candidate)', () => {
     assert.doesNotMatch(priorityWords.candidateMessages.userMessage, /わかった、後で詳しく話そう/);
 
     assert.match(boundaryTiming.candidateMessages.userMessage, /今日はここまで、と範囲を先に置く/);
-    assert.match(boundaryTiming.candidateMessages.userMessage, /わかった、後で詳しく話そう/);
-    assert.match(boundaryTiming.candidateMessages.userMessage, /詳しい結論はこれから考えますね/);
+    assert.match(boundaryTiming.candidateMessages.userMessage, /結論の前に短い返答を置く順番/);
+    assert.doesNotMatch(boundaryTiming.candidateMessages.userMessage, /わかった、後で詳しく話そう|詳しい結論はこれから考えますね/);
     assert.doesNotMatch(boundaryTiming.candidateMessages.userMessage, /後回しにする作業を先に決める/);
     assert.doesNotMatch(boundaryTiming.candidateMessages.userMessage, /感じたことを一つ返す/);
     assert.doesNotMatch(boundaryTiming.candidateMessages.userMessage, /全体の図を一度見渡して論点を一本化する/);
   });
 
-  it('preserves reply-before-conclusion meaning against deferral paraphrases', () => {
+  it('preserves reply-before-conclusion meaning with affirmative reader prose', () => {
     const built = buildPremium({
       birthDate: '1990-01-15',
       freeAnswerSet: freeCore({ 'free.primary_theme': 'free.primary_theme.relation' }),
       paidAnswerSet: paidCore({ 'paid.relation_focus': 'paid.relation_focus.timing' }),
     });
     assert.match(built.bodies.s3_essence ?? '', /結論の前に返すタイミング/);
-    assert.match(built.bodies.s3_essence ?? '', /返答の保留や先送りではなく/);
-    assert.doesNotMatch(built.bodies.s3_essence ?? '', /わかった、後で詳しく話そう|詳しい結論はこれから考えますね|へ変えません/);
-    assert.doesNotMatch(built.meaning.chapterInsightsJa?.relation ?? '', /わかった、後で詳しく話そう|詳しい結論はこれから考えますね|へ変えないこと/);
-    assert.match(built.meaning.chapterInsightsJa?.relation ?? '', /返答の保留や先送りではありません/);
-    assert.match(built.candidateMessages.userMessage, /この回答だけの意味保持/);
-    assert.match(built.candidateMessages.userMessage, /わかった、後で詳しく話そう/);
-    assert.match(built.candidateMessages.userMessage, /詳しい結論はこれから考えますね/);
-    assert.match(built.candidateMessages.userMessage, /返答の保留・先送り・話題の回避ではない/);
+    assert.match(built.bodies.s3_essence ?? '', /結論の前に短い返答を置く順番/);
+    assert.match(built.bodies.s3_essence ?? '', /短い反応のあとに具体的な結論/);
+    assert.doesNotMatch(built.bodies.s3_essence ?? '', /わかった、後で詳しく話そう|詳しい結論はこれから考えますね|へ変えません|保留や先送りではなく/);
+    assert.doesNotMatch(built.meaning.chapterInsightsJa?.relation ?? '', /わかった、後で詳しく話そう|詳しい結論はこれから考えますね|へ変えないこと|ではありません/);
+    assert.match(built.meaning.chapterInsightsJa?.relation ?? '', /短い反応のあとに具体的な結論/);
+    assert.match(built.candidateMessages.userMessage, /この回答だけの肯定的な意味の芯/);
+    assert.match(built.candidateMessages.userMessage, /短い反応のあとに具体的な結論を続ける形/);
+    assert.doesNotMatch(built.candidateMessages.userMessage, /わかった、後で詳しく話そう|詳しい結論はこれから考えますね/);
     assert.doesNotMatch(built.candidateMessages.systemMessage, /わかった、後で詳しく話そう/);
   });
 
@@ -642,9 +646,8 @@ describe('Wave 2 V6 semantic integrity (offline candidate)', () => {
       paidAnswerSet: paidCore({ 'paid.work_focus': 'paid.work_focus.boundary' }),
     });
     assert.equal(built.meaning.workActionJa, '今日はここまで、と範囲を先に置く');
-    assert.match(built.candidateMessages.userMessage, /範囲を先に置く判断であり/);
-    assert.match(built.candidateMessages.userMessage, /後回し行動への置換ではない/);
-    assert.doesNotMatch(built.candidateMessages.userMessage, /後回しにする作業を先に決める/);
+    assert.match(built.candidateMessages.userMessage, /今日扱う範囲の境界を先に置く判断を残す/);
+    assert.doesNotMatch(built.candidateMessages.userMessage, /後回しにする作業を先に決める|後回し行動への置換ではない/);
     assert.doesNotMatch(built.candidateMessages.systemMessage, /優先順位の一般論/);
   });
 
@@ -658,14 +661,39 @@ describe('Wave 2 V6 semantic integrity (offline candidate)', () => {
       }),
     });
     assert.match(built.candidateMessages.systemMessage, /出生由来の特徴、いまの回答、統合による解釈、仮定の具体例を混同しない/);
-    assert.match(built.candidateMessages.systemMessage, /内部の編集指示/);
-    assert.match(built.candidateMessages.userMessage, /この回答だけの意味保持/);
+    assert.match(built.candidateMessages.systemMessage, /誤答例・他ケースの否定例/);
+    assert.match(built.candidateMessages.userMessage, /この回答だけの肯定的な意味の芯/);
     for (const body of Object.values(built.bodies)) {
-      assert.doesNotMatch(body ?? '', /この回答だけの意味保持|内部の編集指示|他ケースの行動を混入/);
+      assert.doesNotMatch(body ?? '', /この回答だけの肯定的な意味の芯|内部の編集指示|他ケースの行動を混入|誤答例/);
       assert.doesNotMatch(body ?? '', /わかった、後で詳しく話そう|詳しい結論はこれから考えますね/);
+      assert.doesNotMatch(body ?? '', /へ変えません|保留や先送りではなく|脇に退けるのではなく/);
       assert.doesNotMatch(body ?? '', INTERNAL_LEAK);
     }
     assert.doesNotMatch(built.candidateMessages.userMessage, INTERNAL_LEAK);
+  });
+
+  it('weaves grounded birth start into II when birth and answer diverge', () => {
+    const aligned = buildPremium({
+      birthDate: '1990-01-15',
+      freeAnswerSet: freeCore({
+        'free.primary_theme': 'free.primary_theme.work',
+        'free.start_style': 'free.start_style.map_first',
+      }),
+      paidAnswerSet: paidCore({ 'paid.work_focus': 'paid.work_focus.priority' }),
+    });
+    const diverged = buildPremium({
+      birthDate: '1990-01-15',
+      freeAnswerSet: freeCore({
+        'free.primary_theme': 'free.primary_theme.work',
+        'free.start_style': 'free.start_style.try_first',
+      }),
+      paidAnswerSet: paidCore({ 'paid.work_focus': 'paid.work_focus.priority' }),
+    });
+    assert.equal(aligned.meaning.workActionJa, diverged.meaning.workActionJa);
+    assert.match(diverged.bodies.s2_composition ?? '', /生年月日から置く始め方の基調/);
+    assert.match(diverged.bodies.s2_composition ?? '', /後回しにする作業/);
+    assert.doesNotMatch(aligned.bodies.s2_composition ?? '', /生年月日から置く始め方の基調/);
+    assert.match(diverged.meaning.portraitJa, /負担側へ傾きやすくなります/);
   });
 });
 
