@@ -19,6 +19,11 @@ import styles from './NarrativeShare.module.css';
 
 type Status = 'idle' | 'copied' | 'cancelled' | 'error' | 'image_saved';
 
+function shareInteractionFailureStatus(err: unknown): 'cancelled' | 'error' {
+  const name = err instanceof DOMException ? err.name : '';
+  return name === 'AbortError' ? 'cancelled' : 'error';
+}
+
 function buildUserShareImagePath(sharePath: string, aspect: ShareAspectRatio): string {
   return `${sharePath}/share-image?aspect=${encodeURIComponent(aspect)}`;
 }
@@ -121,9 +126,9 @@ export default function NarrativeShareActions({
       setShareComplete(true);
       setStatus('idle');
     } catch (err) {
-      const name = err instanceof DOMException ? err.name : '';
-      setStatus(name === 'AbortError' ? 'cancelled' : 'error');
-      if (name !== 'AbortError') {
+      const failure = shareInteractionFailureStatus(err);
+      setStatus(failure);
+      if (failure === 'error') {
         setFallbackText(sanitizeVisibleShareFallbackText(spec.shareTextJa));
       }
     } finally {
@@ -189,13 +194,13 @@ export default function NarrativeShareActions({
         typeof navigator.canShare === 'function' &&
         navigator.canShare({ files: [file] });
       if (!imageFirst && canShareFile) {
+        await navigator.share({ files: [file], title: 'M55', text: spec.shareTextJa });
         trackFunnelActionOnce(
           M55_FUNNEL_EVENTS.shareImageSaved,
           surface,
           `narrative-image-${spec.token}`,
           extras,
         );
-        await navigator.share({ files: [file], title: 'M55', text: spec.shareTextJa });
         setShareComplete(true);
         return;
       }
@@ -210,8 +215,8 @@ export default function NarrativeShareActions({
       if (imageFirst) {
         setStatus('image_saved');
       }
-    } catch {
-      setStatus('error');
+    } catch (err) {
+      setStatus(shareInteractionFailureStatus(err));
     } finally {
       busyRef.current = false;
     }
@@ -225,13 +230,13 @@ export default function NarrativeShareActions({
       const file = await fetchShareImageFile();
       const extras = { shareVariant: variantEnum, shareChannel: 'image' as const };
       if (imageFileShareAvailable) {
+        await navigator.share({ files: [file], title: 'M55', text: spec.shareTextJa });
         trackFunnelActionOnce(
           M55_FUNNEL_EVENTS.shareImageSaved,
           surface,
           `narrative-image-${spec.token}`,
           extras,
         );
-        await navigator.share({ files: [file], title: 'M55', text: spec.shareTextJa });
         setShareComplete(true);
         return;
       }
@@ -245,8 +250,7 @@ export default function NarrativeShareActions({
       setShareComplete(true);
       setStatus('image_saved');
     } catch (err) {
-      const name = err instanceof DOMException ? err.name : '';
-      setStatus(name === 'AbortError' ? 'cancelled' : 'error');
+      setStatus(shareInteractionFailureStatus(err));
     } finally {
       busyRef.current = false;
     }

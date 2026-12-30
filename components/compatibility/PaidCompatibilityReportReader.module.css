@@ -35,10 +35,10 @@
   display: grid;
   gap: 4px;
   min-width: 0;
-  padding: 10px 12px;
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(185, 165, 238, 0.18);
+  padding: 8px 4px 8px 12px;
+  border-radius: 0;
+  background: transparent;
+  border: 0;
 }
 
 .relNode[data-node='you'] {
@@ -410,7 +410,8 @@
 .chapterIndex {
   margin-top: 24px;
   padding: clamp(22px, 5vw, 38px);
-  scroll-margin-top: 18px;
+  /* PublicShell fixed header (64px) + safe area — align with SELF scroll anchors */
+  scroll-margin-top: calc(env(safe-area-inset-top, 0px) + 64px + 12px);
 }
 
 .indexHeading {
@@ -475,7 +476,7 @@
 
 .chapter {
   overflow: clip;
-  scroll-margin-top: 18px;
+  scroll-margin-top: calc(env(safe-area-inset-top, 0px) + 64px + 12px);
 }
 
 .chapterToggle {
@@ -516,9 +517,11 @@
 
 .chapterBody {
   display: grid;
-  gap: 18px;
+  gap: clamp(18px, 3vw, 22px);
   padding: 0 clamp(18px, 5vw, 46px) clamp(28px, 6vw, 52px);
   border-top: 1px solid var(--line);
+  font-size: 17px;
+  line-height: 1.9;
 }
 
 .sceneBlock {
@@ -536,14 +539,47 @@
 .perspectiveGrid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  gap: 20px;
+  align-items: start;
 }
 
 .perspectiveGrid section {
   padding: 20px;
-  border: 1px solid var(--line);
   border-radius: 14px;
   background: rgba(255, 255, 255, 0.04);
+  min-width: 0;
+}
+
+.perspectiveGrid section[data-pair-side='you'] {
+  border: 2px solid rgba(210, 192, 252, 0.55);
+}
+
+.perspectiveGrid section[data-pair-side='partner'] {
+  border: 2px dashed rgba(185, 165, 230, 0.55);
+}
+
+.chapterBody .blockLabel {
+  font-size: clamp(13px, 2.2vw, 14px);
+  line-height: 1.7;
+  letter-spacing: 0.06em;
+}
+
+.perspectiveGrid .blockLabel {
+  color: var(--plum);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.chapterBody .sceneBlock > p:last-child,
+.chapterBody .loopBlock li,
+.chapterBody .resetBlock li,
+.chapterBody .experimentBlock > p:last-child,
+.chapterBody .reflectionBlock > p:last-child,
+.chapterBody .perspectiveGrid p:last-child {
+  max-width: 38em;
+  text-align: left;
+  overflow-wrap: anywhere;
+  min-inline-size: 0;
 }
 
 .loopBlock,
@@ -693,12 +729,16 @@
 }
 
 .highlighted button:focus-visible,
-.chapterIndex button:focus-visible,
-.chapterToggle:focus-visible,
 .phraseBlock button:focus-visible,
 .indexReturn:focus-visible {
   outline: 2px solid rgba(210, 192, 252, 0.85);
   outline-offset: 3px;
+}
+
+.chapterIndex button:focus-visible,
+.chapterToggle:focus-visible {
+  outline: 2px solid rgba(210, 192, 252, 0.85);
+  outline-offset: -4px;
 }
 
 @media (max-width: 700px) {
@@ -713,6 +753,16 @@
   .chapterIndex ol,
   .perspectiveGrid {
     grid-template-columns: 1fr;
+    gap: 16px;
+  }
+
+  .perspectiveGrid section {
+    padding: 14px 12px;
+  }
+
+  .chapterBody {
+    font-size: 16px;
+    line-height: 1.85;
   }
 
   .reader [data-pair-side='partner'] {
@@ -752,6 +802,15 @@
   }
 }
 
+@media (max-width: 430px) {
+  .chapterIndex .indexHeading h2 {
+    font-size: clamp(22px, 6.8vw, 25px);
+    line-height: 1.38;
+    letter-spacing: -0.012em;
+    text-wrap: balance;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .highlighted button,
   .chapterIndex button,
@@ -764,12 +823,16 @@
 }
 .pairIdentity {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: 0.75rem;
   margin: 0.5rem 0 1rem;
+  max-width: 100%;
+  min-width: 0;
   color: var(--m55-pair-ink, #f7efe8);
   font-weight: 700;
+  overflow-wrap: anywhere;
 }
 
 .pairIdentity span {
@@ -778,4 +841,123 @@
   border-radius: 999px;
   font-size: 0.78rem;
   font-weight: 500;
+}
+
+.quietLink {
+  color: var(--plum);
+  text-underline-offset: 3px;
+}
+
+/* Wave 2 — identity, perspectives, chapter index, long-form measure, FAB clearance */
+.relNodeLabel {
+  font-size: 12px;
+}
+
+.relNode strong {
+  font-size: 1.02rem;
+}
+
+.perspectiveGrid section[data-pair-side='you'] {
+  border: 1px solid var(--line);
+  border-left: 2px solid rgba(210, 192, 252, 0.75);
+  padding: 18px 18px 18px 16px;
+}
+
+.perspectiveGrid section[data-pair-side='partner'] {
+  border: 1px solid var(--line);
+  border-left: 2px dashed rgba(185, 165, 230, 0.7);
+  padding: 18px 18px 18px 16px;
+}
+
+.chapterIndex button {
+  min-height: 76px;
+  height: 100%;
+}
+
+.chapterIndex strong {
+  font-size: 15px;
+  line-height: 1.5;
+  text-wrap: pretty;
+  line-break: strict;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+
+.chapterIndex small {
+  font-size: 13px;
+  line-height: 1.65;
+  text-wrap: pretty;
+  line-break: strict;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+
+.loopBlock,
+.resetBlock,
+.phraseBlock,
+.experimentBlock,
+.reflectionBlock {
+  width: 100%;
+  max-inline-size: 42rem;
+  margin-inline: auto;
+  box-sizing: border-box;
+}
+
+.loopBlock,
+.resetBlock {
+  border-color: transparent;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+}
+
+.reader {
+  padding-bottom: calc(112px + env(safe-area-inset-bottom, 0px));
+}
+
+@media (max-width: 700px) {
+  .perspectiveGrid section[data-pair-side='you'],
+  .perspectiveGrid section[data-pair-side='partner'] {
+    padding: 14px 12px;
+  }
+
+  .reader [data-pair-side='partner'] {
+    padding-right: 12px;
+  }
+}
+
+@media (max-width: 379px) {
+  .chapterIndex {
+    padding: 14px;
+  }
+
+  .chapterIndex ol {
+    gap: 8px;
+  }
+
+  .chapterIndex button {
+    grid-template-columns: 22px minmax(0, 1fr);
+    gap: 8px;
+    padding: 12px;
+  }
+
+  .chapterBody {
+    padding-inline: 12px;
+  }
+
+  .loopBlock,
+  .resetBlock,
+  .phraseBlock,
+  .experimentBlock,
+  .reflectionBlock {
+    padding: 14px 12px;
+  }
+
+  .loopBlock li {
+    padding: 10px 0 10px 22px;
+  }
+
+  .loopBlock li::before {
+    left: 2px;
+  }
 }

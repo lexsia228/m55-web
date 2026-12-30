@@ -137,7 +137,16 @@ export default function PublicShareCardPreview({
           {!pairPresentation ? (
             <>
               <p className={styles.brand}>M55</p>
-              <h3 className={styles.headline}>{spec.headline}</h3>
+              <h3 className={styles.headline}>
+                {variant === 'pair_generic' && spec.headline === '二人の相性レポートを読みました' ? (
+                  <>
+                    <span className={styles.pairGenericHeadlineLead}>二人の相性レポート</span>
+                    <span className={styles.pairGenericHeadlineTail}>を読みました</span>
+                  </>
+                ) : (
+                  spec.headline
+                )}
+              </h3>
             </>
           ) : null}
 

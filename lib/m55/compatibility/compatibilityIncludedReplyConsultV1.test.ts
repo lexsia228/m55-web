@@ -1168,33 +1168,88 @@ describe('Pair included reply consult v1', () => {
   });
 
   it('does not invert actor wording when personAUsesFirstPerspective is false', () => {
-    const paid = buildPaidCompatibilityReportV1({
-      pairAxisId: 'A2',
-      paidTopicId: 'T2',
-      relationStatusId: 'R2',
-      temperatureId: 'E2',
-      personAUsesFirstPerspective: false,
-    });
+    const buyerFirstMotion = /次の連絡のタイミングを先に決めようとすることがあります/;
+    const buyerSecondMotion = /返す前に、言葉を整える時間を取りたいことがあります/;
     const entry = CONSULT_QUESTION_CATALOG_V1.find(
       (e) => e.reply_question_id === 'relation.words',
     );
     assert.ok(entry);
     const focus = resolveCompatibilityConsultQuestionChapterFocus(entry!);
-    const chapter = paid.chapters.find((c) => c.key === focus[0]);
+
+    for (const personAUsesFirstPerspective of [true, false] as const) {
+      const paid = buildPaidCompatibilityReportV1({
+        pairAxisId: 'A2',
+        paidTopicId: 'T2',
+        relationStatusId: 'R2',
+        temperatureId: 'E2',
+        personAUsesFirstPerspective,
+      });
+      assert.equal(paid.generationContract?.perspectiveLayout, 'product_ab_v1');
+      const chapter = paid.chapters.find((c) => c.key === focus[0]);
+      assert.ok(chapter);
+      assert.match(chapter!.personAPerspective, /あなた/);
+      assert.doesNotMatch(chapter!.personAPerspective, /^相手/);
+      assert.doesNotMatch(chapter!.personAPerspective, /相手は、/);
+      assert.match(chapter!.personBPerspective, /相手/);
+      assert.doesNotMatch(chapter!.personBPerspective, /あなたは、/);
+      if (personAUsesFirstPerspective) {
+        assert.match(chapter!.personAPerspective, buyerFirstMotion);
+        assert.doesNotMatch(chapter!.personAPerspective, buyerSecondMotion);
+        assert.match(chapter!.personBPerspective, buyerSecondMotion);
+        assert.doesNotMatch(chapter!.personBPerspective, buyerFirstMotion);
+      } else {
+        assert.match(chapter!.personAPerspective, buyerSecondMotion);
+        assert.doesNotMatch(chapter!.personAPerspective, buyerFirstMotion);
+        assert.match(chapter!.personBPerspective, buyerFirstMotion);
+        assert.doesNotMatch(chapter!.personBPerspective, buyerSecondMotion);
+      }
+      const ctx = buildCompatibilityConsultReportContext(paid, { focusChapterKeys: focus });
+      const section = extractCompatibilityConsultChapterSection(ctx, focus[0]!);
+      const perspectiveA = section.split('\n').find((line) => line.startsWith('視点A:')) ?? '';
+      const perspectiveB = section.split('\n').find((line) => line.startsWith('視点B:')) ?? '';
+      assert.match(perspectiveA, /視点A: .*あなた/);
+      assert.doesNotMatch(perspectiveA, /視点A: .*相手/);
+      assert.match(perspectiveB, /視点B: .*相手/);
+      assert.doesNotMatch(perspectiveB, /視点B: .*あなた/);
+      const prompt = buildCompatibilityConsultPromptForCatalogEntry(
+        ctx,
+        `【テーマ】${entry!.themeLabelJa}\n【質問】${entry!.labelJa}`,
+        entry!,
+      );
+      assert.doesNotMatch(prompt, /視点A（あなた側）/);
+      assert.match(prompt, /見出しのA\/Bだけで本人側・相手側を決めつけない/);
+    }
+  });
+
+  it('keeps stored legacy snapshot actor wording through consult context', () => {
+    const manifest = JSON.parse(
+      readFileSync(
+        join(ROOT, 'lib/m55/compatibility/fixtures/baseLegacyPaidSnapshots.feeffe33.v1.json'),
+        'utf8',
+      ),
+    ) as {
+      snapshots: Record<string, PaidCompatibilityReportSnapshot>;
+    };
+    const legacy = manifest.snapshots.R2_false;
+    assert.ok(legacy);
+    assert.equal(
+      (legacy as PaidCompatibilityReportSnapshot & { generationContract?: unknown }).generationContract,
+      undefined,
+    );
+    const chapter = legacy.chapters.find((item) => item.key === 'ch_you_pace');
     assert.ok(chapter);
     assert.match(chapter!.personAPerspective, /相手/);
     assert.match(chapter!.personBPerspective, /あなた/);
-    const ctx = buildCompatibilityConsultReportContext(paid, { focusChapterKeys: focus });
-    const section = extractCompatibilityConsultChapterSection(ctx, focus[0]!);
-    assert.match(section, /視点A: .*相手/);
-    assert.match(section, /視点B: .*あなた/);
-    const prompt = buildCompatibilityConsultPromptForCatalogEntry(
-      ctx,
-      `【テーマ】${entry!.themeLabelJa}\n【質問】${entry!.labelJa}`,
-      entry!,
-    );
-    assert.doesNotMatch(prompt, /視点A（あなた側）/);
-    assert.match(prompt, /見出しのA\/Bだけで本人側・相手側を決めつけない/);
+    const ctx = buildCompatibilityConsultReportContext(legacy, {
+      focusChapterKeys: ['ch_you_pace', 'ch_pair_gap'],
+    });
+    const section = extractCompatibilityConsultChapterSection(ctx, 'ch_you_pace');
+    const perspectiveA = section.split('\n').find((line) => line.startsWith('視点A:')) ?? '';
+    const perspectiveB = section.split('\n').find((line) => line.startsWith('視点B:')) ?? '';
+    assert.match(perspectiveA, /視点A: .*相手/);
+    assert.match(perspectiveB, /視点B: .*あなた/);
+    assert.doesNotMatch(perspectiveA, /あなたは、/);
+    assert.doesNotMatch(perspectiveB, /相手は、/);
   });
 
   it('omits missing perspective fields without emitting undefined or null', () => {

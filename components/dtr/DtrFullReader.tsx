@@ -153,8 +153,15 @@ function runAfterDrawerPanelPaint(fn: () => void): void {
 
 const DRAWER_HUB_SCROLL_FAB_THRESHOLD_PX = 400;
 
-function DrawerHubScrollFab({ hidden = false }: { hidden?: boolean }) {
+function DrawerHubScrollFab({
+  hidden = false,
+  suppressOnNarrowChapter = false,
+}: {
+  hidden?: boolean;
+  suppressOnNarrowChapter?: boolean;
+}) {
   const [visible, setVisible] = useState(false);
+  const [narrow, setNarrow] = useState(false);
 
   useEffect(() => {
     document.body.dataset.m55DtrCoreReader = '1';
@@ -166,22 +173,29 @@ function DrawerHubScrollFab({ hidden = false }: { hidden?: boolean }) {
         0;
       setVisible(y > DRAWER_HUB_SCROLL_FAB_THRESHOLD_PX);
     };
+    const mq = window.matchMedia('(max-width: 430px)');
+    const syncNarrow = () => setNarrow(mq.matches);
     onScroll();
+    syncNarrow();
     window.addEventListener('scroll', onScroll, { passive: true });
+    mq.addEventListener('change', syncNarrow);
     return () => {
       delete document.body.dataset.m55DtrCoreReader;
       window.removeEventListener('scroll', onScroll);
+      mq.removeEventListener('change', syncNarrow);
     };
   }, []);
+
+  const suppressed = hidden || (suppressOnNarrowChapter && narrow);
 
   return (
     <button
       type="button"
-      className={`${styles.readingGuideFab}${visible && !hidden ? ` ${styles.readingGuideFabVisible}` : ''}`}
+      className={`${styles.readingGuideFab}${visible && !suppressed ? ` ${styles.readingGuideFabVisible}` : ''}`}
       onClick={() => m55DtrScrollToChapterMap()}
       aria-label="あなただけの4章へ戻る"
-      aria-hidden={!visible || hidden}
-      tabIndex={visible && !hidden ? 0 : -1}
+      aria-hidden={!visible || suppressed}
+      tabIndex={visible && !suppressed ? 0 : -1}
     >
       <svg
         className={styles.readingGuideFabIcon}
@@ -575,9 +589,8 @@ function ReportPartMotif({ partId }: { partId: '1' | '2' | '3' | '4' }) {
   if (partId === '3') {
     return (
       <svg {...base} className={`${styles.reportPartMotif} ${styles.reportPartMotifAmber}`}>
-        <path d="M20 6 L33 30 H7 Z" fill="none" stroke="currentColor" strokeWidth="0.9" strokeLinejoin="round" opacity="0.55" />
-        <line x1="20" y1="14" x2="20" y2="22" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-        <circle cx="20" cy="26" r="1.8" fill="currentColor" />
+        <path d="M4 9 C 16 9, 16 15, 20 15 C 24 15, 24 9, 36 10" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" opacity="0.7" />
+        <path d="M4 27 C 16 27, 16 21, 20 21 C 24 21, 24 27, 36 26" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" opacity="0.55" />
       </svg>
     );
   }
@@ -1462,8 +1475,8 @@ function strPentPoint(i: number, radius: number): [number, number] {
 // Colour for each readability accent level (used as inline style to avoid dynamic CSS module keys)
 const STR_MAP_READ_COLORS = {
   front:  'rgba(155,135,225,0.95)',
-  bridge: 'rgba(140,120,200,0.75)',
-  quiet:  'rgba(160,148,200,0.55)',
+  bridge: '#c6b8ea',
+  quiet:  '#bcb0d7',
 } as const;
 
 // Display names for radar axis labels — plain language, used in buttons and tips
@@ -1504,6 +1517,8 @@ function StructureInteractionMapFigures({ stemIdx }: { stemIdx: number }) {
     return `${x.toFixed(1)},${y.toFixed(1)}`;
   }).join(' ');
 
+  const outerGridPoly = gridLevels[1];
+
   // Axis grouping for summary card
   const readRows: { label: string; accent: keyof typeof STR_MAP_READ_COLORS; axes: StructureAxisJa[] }[] = [
     {
@@ -1534,6 +1549,7 @@ function StructureInteractionMapFigures({ stemIdx }: { stemIdx: number }) {
         </p>
 
         <div className={styles.strMapFig}>
+          <div className={styles.strMapPlot}>
           <svg
             className={styles.strMapSvg}
             viewBox="0 0 100 100"
@@ -1561,10 +1577,27 @@ function StructureInteractionMapFigures({ stemIdx }: { stemIdx: number }) {
               className={styles.strMapDataReveal}
             />
 
+            {activeAxis
+              ? STRUCTURE_AXIS_ORDER.map((axis, i) => {
+                  if (axis !== activeAxis) return null;
+                  const [vx, vy] = strPentPoint(i, STR_VIZ_R_MAX);
+                  return (
+                    <circle
+                      key={`vertex-${axis}`}
+                      cx={vx}
+                      cy={vy}
+                      r={4}
+                      className={styles.radarAxisVertexRing}
+                    />
+                  );
+                })
+              : null}
+
           </svg>
           {/* Axis label tap targets — sole visible labels; SVG text removed to eliminate duplication */}
           {STRUCTURE_AXIS_ORDER.map((axis, i) => {
             const [lx, ly] = strPentPoint(i, STR_VIZ_R_LABEL);
+            const [gx, gy] = strPentPoint(i, STR_VIZ_R_MAX);
             const isActive = activeAxis === axis;
             return (
               <button
@@ -1575,10 +1608,22 @@ function StructureInteractionMapFigures({ stemIdx }: { stemIdx: number }) {
                 aria-label={`${STRUCTURE_AXIS_DISPLAY[axis]}について詳しく見る`}
                 onClick={() => setActiveAxis(isActive ? null : axis)}
               >
-                {STRUCTURE_AXIS_DISPLAY[axis]}
+                <span className={styles.radarAxisGlyph} aria-hidden="true">
+                  <svg viewBox="0 0 100 100" focusable="false">
+                    <polygon
+                      points={outerGridPoly}
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth={1.25}
+                    />
+                    <circle cx={gx} cy={gy} r={5} fill="currentColor" />
+                  </svg>
+                </span>
+                <span className={styles.radarAxisBtnLabel}>{STRUCTURE_AXIS_DISPLAY[axis]}</span>
               </button>
             );
           })}
+          </div>
           {activeAxis && (
             <div className={styles.radarAxisTip} role="status">
               <span className={styles.radarAxisTipName}>{STRUCTURE_AXIS_DISPLAY[activeAxis as StructureAxisJa]}</span>
@@ -3528,7 +3573,10 @@ function DtrFullReaderCore({
 
   return (
     <div className={styles.reportRoot} data-m55-dtr-scroll-root="true">
-      <DrawerHubScrollFab hidden={openPanel === 'consult'} />
+      <DrawerHubScrollFab
+        hidden={openPanel === 'consult'}
+        suppressOnNarrowChapter={typeof openPanel === 'string' && openPanel.startsWith('chapter-')}
+      />
       <div className={styles.reportMain}>
         <PremiumHero
           stem={stem}

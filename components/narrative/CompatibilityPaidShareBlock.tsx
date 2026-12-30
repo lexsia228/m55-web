@@ -30,16 +30,24 @@ export default function CompatibilityPaidShareBlock({
       aria-labelledby="pair-paid-share-title"
       data-testid="m55-pair-paid-share"
       data-m55-share-subsystem="pair"
+      data-m55-share-host="compatibility-paid-report"
     >
-      <h2 id="pair-paid-share-title" className={styles.headline}>
-        共有できる範囲
-      </h2>
-      <p className={styles.chooserLead}>
-        有料本文・使える一言・実験は公開しません。入口の一文だけを渡せます。
-      </p>
       <PairManualBlock manual={narrative.manualSpec} />
-      <PublicShareCardPreview spec={spec} aspectRatio="4:5" shareSubsystem="pair" />
-      <NarrativeShareActions spec={spec} surface="compatibility_paid_report" requirePreviewAck />
+      <div className={styles.paidSharePublic} data-m55-float-suppress="true">
+        <h2 id="pair-paid-share-title" className={styles.headline}>
+          共有できる範囲
+        </h2>
+        <p className={styles.chooserLead}>
+          有料本文・使える一言・実験は公開しません。入口の一文だけを渡せます。
+        </p>
+        <PublicShareCardPreview spec={spec} aspectRatio="4:5" shareSubsystem="pair" />
+        <NarrativeShareActions
+          spec={spec}
+          surface="compatibility_paid_report"
+          requirePreviewAck
+          aspectRatio="4:5"
+        />
+      </div>
     </section>
   );
 }

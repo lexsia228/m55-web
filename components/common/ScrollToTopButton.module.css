@@ -90,7 +90,7 @@
 /* ── reduced motion ──────────────────────────────────────────────────────── */
 @media (prefers-reduced-motion: reduce) {
   .btn {
-    transition: opacity 0.12s ease;
+    transition: none;
     transform: none !important;
   }
   .btn:active {

@@ -463,7 +463,7 @@
 }
 
 .roleVisualSummary .strMapFig {
-  max-width: min(280px, 72%);
+  max-width: min(320px, 100%);
   margin-inline: auto;
 }
 
@@ -685,7 +685,8 @@
   font-size: clamp(17px, 3.2vw, 20px);
   font-weight: 500;
   color: var(--dtr-text);
-  margin: 0 0 12px;
+  margin: 0 auto 12px;
+  max-width: 34em;
   letter-spacing: 0.03em;
   line-height: 1.38;
   text-wrap: balance;
@@ -696,6 +697,7 @@
   flex-direction: column;
   gap: clamp(20px, 3.6vw, 24px);
   max-width: 34em;
+  margin-inline: auto;
 }
 
 .savedWidePara {
@@ -1151,28 +1153,43 @@
 }
 
 .strMapFig {
-  position: relative;
+  position: static;
+  container-type: inline-size;
   margin: 0 0 12px;
+  padding: 24px 4px 8px;
+}
+
+.strMapPlot {
+  position: relative;
+  width: min(100%, 280px);
+  aspect-ratio: 1;
+  margin-inline: auto;
+  overflow: visible;
 }
 
 .strMapSvg {
   display: block;
   width: 100%;
-  max-width: min(280px, 100%);
-  height: auto;
+  height: 100%;
   margin: 0 auto;
   aspect-ratio: 1;
 }
 
-/* Radar axis tap buttons ? positioned over SVG at % coords matching SVG viewBox */
+/* Radar axis tap buttons ? positioned over the dedicated square plot */
 .radarAxisBtn {
   position: absolute;
   transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   background: transparent;
   border: none;
-  padding: 4px 6px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 2px;
   cursor: pointer;
-  font-size: 0.6rem;
+  font-size: 0.8125rem;
   font-weight: 700;
   color: rgba(200, 185, 240, 0.90);
   letter-spacing: 0.03em;
@@ -1180,14 +1197,39 @@
   transition: background-color 0.14s, color 0.14s;
   white-space: nowrap;
   pointer-events: auto;
-  /* The SVG is centered and max-width 280px, so buttons need to be within its bounds.
-     JS passes left/top as % of SVG viewBox 0-100, which maps to the SVG element size. */
+}
+
+.radarAxisGlyph {
+  display: none;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  color: rgba(200, 185, 240, 0.92);
+}
+
+.radarAxisGlyph svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.radarAxisBtnLabel {
+  line-height: 1.2;
+  text-align: start;
+}
+
+.radarAxisVertexRing {
+  fill: none;
+  stroke: rgba(230, 220, 255, 0.95);
+  stroke-width: 1.5;
+  pointer-events: none;
 }
 .radarAxisBtn:hover,
 .radarAxisBtn:focus-visible {
   background: rgba(155, 135, 225, 0.15);
   color: rgba(220, 210, 255, 1);
-  outline: none;
+  outline: 2px solid #d2c0fc;
+  outline-offset: 2px;
 }
 .radarAxisBtnActive {
   background: rgba(155, 135, 225, 0.22);
@@ -1213,6 +1255,9 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .radarAxisTip { animation: none; }
+  .radarAxisBtn {
+    transition: none;
+  }
 }
 .radarAxisTipName {
   font-size: 0.70rem;
@@ -1239,12 +1284,41 @@
 }
 
 .strMapLinksCaption {
-  font-size: 0.68rem;
-  line-height: 1.45;
+  font-size: 0.875rem;
+  line-height: 1.7;
   color: var(--dtr-body-muted);
   text-align: center;
-  margin: 8px 0 0;
+  margin: 12px 0 0;
   padding: 0 4px;
+}
+
+@container (max-width: 259px) {
+  .strMapPlot {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 7em), 1fr));
+    width: 100%;
+    aspect-ratio: auto;
+    gap: 8px;
+  }
+
+  .strMapPlot .strMapSvg {
+    grid-column: 1 / -1;
+    width: min(100%, 220px);
+    height: auto;
+    margin-inline: auto;
+  }
+
+  .strMapPlot .radarAxisBtn {
+    position: static;
+    transform: none;
+    width: 100%;
+    justify-content: flex-start;
+    white-space: normal;
+  }
+
+  .strMapPlot .radarAxisGlyph {
+    display: block;
+  }
 }
 
 /* ?? ??????E????E?? */
@@ -1290,7 +1364,7 @@
 }
 
 .strMapReadLabel {
-  font-size: 0.63rem;
+  font-size: 0.8125rem;
   font-weight: 700;
   letter-spacing: 0.04em;
   min-width: 6.5em;
@@ -1298,15 +1372,15 @@
 }
 
 .strMapReadAxes {
-  font-size: 0.68rem;
+  font-size: 0.8125rem;
   font-weight: 600;
   color: var(--dtr-body);
   letter-spacing: 0.04em;
 }
 
 .strMapReadLegend {
-  font-size: 0.59rem;
-  line-height: 1.5;
+  font-size: 0.8125rem;
+  line-height: 1.65;
   color: var(--dtr-body-muted);
   border-top: 1px solid rgba(140, 120, 220, 0.14);
   padding-top: 7px;
@@ -3380,7 +3454,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .readingGuideFab {
-    transition: opacity 0.12s ease;
+    transition: none;
     transform: none !important;
   }
 
@@ -5084,9 +5158,31 @@
 
 @media (max-width: 639px) {
   /*
-   * ???Emax-width:50% ?????E?????E?????E????????E????????E   * ??E?E 16em?E??16???????????E??????? width:auto ???E?E?????E   */
+   * Narrow phones: stack type art above copy so hero text keeps full width (320/390).
+   * Desktop (640+) keeps side-by-side poster layout unchanged.
+   */
+  .heroPoster {
+    min-height: 0;
+  }
+
+  .heroPosterTypeImg {
+    position: relative;
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    height: clamp(132px, 36vw, 188px);
+    object-fit: cover;
+    object-position: center 42%;
+  }
+
+  .heroPosterOverlay {
+    min-height: 0;
+    padding-top: 12px;
+  }
+
   .heroPosterMain {
-    max-width: calc(50% - 0.75rem);
+    max-width: 100%;
+    width: 100%;
   }
 
   .heroTypeCard {
@@ -5098,12 +5194,7 @@
   }
 
   .heroTypeCardEssence {
-    max-width: 16em;
-  }
-
-  .heroPosterTypeImg {
-    max-width: 50%;
-    height: 100%;
+    max-width: none;
   }
 
   .heroMetaStrip {
@@ -5578,5 +5669,104 @@
   .savedWideBody,
   .drawerChapterPersonalLead {
     transition: none;
+  }
+}
+
+/* Wave 2 — SELF chapter-1 measure, method density, chapter map, FAB clearance */
+:global([data-m55-dtr-drawer-panel='chapter-1']) .savedWideArticle > [data-visual-role='thesis'],
+:global([data-m55-dtr-drawer-panel='chapter-1']) .savedWideArticle > .chapterPilotGuideText {
+  max-inline-size: 34rem;
+  margin-inline: auto;
+  min-inline-size: 0;
+}
+
+:global([data-m55-dtr-drawer-panel='chapter-1']) .savedWideTitle,
+:global([data-m55-dtr-drawer-panel='chapter-1']) .savedWideTitleSub,
+:global([data-m55-dtr-drawer-panel='chapter-1']) .sectionLedeUnits,
+:global([data-m55-dtr-drawer-panel='chapter-1']) .sectionLede,
+:global([data-m55-dtr-drawer-panel='chapter-1']) .savedWideBody,
+:global([data-m55-dtr-drawer-panel='chapter-1']) .chapterPilotGuideText {
+  max-width: none;
+  width: 100%;
+  margin-inline: 0;
+  box-sizing: border-box;
+}
+
+:global([data-m55-dtr-drawer-panel='chapter-1']) .savedWideStack {
+  gap: clamp(24px, 3.2vw, 32px);
+}
+
+:global([data-m55-dtr-drawer-panel]) .savedWideStack [data-testid='m55-method-purchased-report'] {
+  padding: 12px 14px;
+}
+
+:global([data-m55-dtr-drawer-panel]) .savedWideStack [data-testid='m55-method-report-steps'] {
+  gap: 7px;
+  margin-bottom: 10px;
+}
+
+@media (min-width: 720px) {
+  :global([data-m55-dtr-drawer-panel]) .savedWideStack [data-testid='m55-method-report-steps'] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.personalReadingDepthLabel {
+  font-size: 0.9375rem;
+  text-wrap: pretty;
+}
+
+.personalReadingDepthSublabel {
+  font-size: 0.8125rem;
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+
+.reportPartBandTitle {
+  font-size: clamp(1.125rem, 2.4vw, 1.5rem);
+  letter-spacing: 0.08em;
+}
+
+@media (max-width: 379px) {
+  .personalReadingDepthStep {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .personalReadingDepthStep .reportPartMotif {
+    grid-column: 2;
+    justify-self: start;
+  }
+}
+
+.savedReportShellInDrawer {
+  padding-bottom: calc(120px + env(safe-area-inset-bottom, 0px));
+}
+
+.reportRoot {
+  padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+}
+
+@media (max-width: 430px) {
+  .savedWideBody,
+  .sectionLede,
+  .chapterPilotGuideText,
+  .strMapReadCard,
+  .strMapReadLegend {
+    padding-inline-end: 72px;
+  }
+
+  .strMapFig .strMapLinksCaption {
+    padding-inline: 4px;
+    padding-inline-end: 4px;
+  }
+
+  .strMapFig {
+    padding-inline: 16px;
+  }
+
+  .drawerSummaryPanel > :global([data-testid='m55-premium-narrative-close']),
+  .drawerSummaryPanel > :global([aria-label='プレミアムレポートの情報']) {
+    padding-inline-end: 72px;
   }
 }

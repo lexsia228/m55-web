@@ -205,17 +205,19 @@ export function renderPublicShareExportImage(
   const manualCtaSize = scaleFont(height, 22);
   const manualHeroOverlayPad = scaleFont(height, 16);
   const manualHeroHeadlinePad = scaleFont(height, 72);
-  const headlineSize = scaleFont(height, 34);
-  const bodySize = scaleFont(height, 24);
+  const isPairGeneric = spec.variant === 'pair_generic';
+  const pairGenericPortrait = isPairGeneric && aspect === '4:5';
+  const headlineSize = pairGenericPortrait ? scaleFont(height, 56) : scaleFont(height, 34);
+  const bodySize = pairGenericPortrait ? scaleFont(height, 36) : scaleFont(height, 24);
   const labelSize = scaleFont(height, 20);
-  const brandSize = scaleFont(height, 26);
+  const brandSize = pairGenericPortrait ? scaleFont(height, 28) : scaleFont(height, 26);
+  const ctaSize = pairGenericPortrait ? scaleFont(height, 32) : bodySize;
   const mirrorPaneBg = 'rgba(255,255,255,0.72)';
   const mirrorPaneBorder = 'rgba(28,24,48,0.08)';
 
   const isPoster = spec.variant === 'hidden_spec' || spec.variant === 'premium_takeaway';
   const isMirror = spec.variant === 'seen_vs_actual';
   const isPair = spec.variant === 'pair_manual';
-  const isPairGeneric = spec.variant === 'pair_generic';
 
   return new ImageResponse(
     (
@@ -324,7 +326,7 @@ export function renderPublicShareExportImage(
           style={{
             display: 'flex',
             flexDirection: 'column',
-            justifyContent: isSelfEditorial ? 'flex-start' : 'space-between',
+            justifyContent: isSelfEditorial || pairGenericPortrait ? 'flex-start' : 'space-between',
             flex: isManual ? 0 : 1,
             padding: isManual
               ? `${scaleFont(height, 14)}px ${padX}px ${scaleFont(height, 24)}px`
@@ -510,18 +512,38 @@ export function renderPublicShareExportImage(
               </div>
             </div>
           ) : (
-            <>
+            <div
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                justifyContent: pairGenericPortrait ? 'flex-start' : 'space-between',
+                flex: 1,
+                width: '100%',
+                gap: pairGenericPortrait ? scaleFont(height, 20) : 0,
+              }}
+            >
           <div
             style={{
               display: 'flex',
               flexDirection: 'column',
-              gap: scaleFont(height, 14),
-              flex: 1,
+              gap: pairGenericPortrait ? scaleFont(height, 18) : scaleFont(height, 14),
+              flexGrow: 1,
+              flexShrink: 0,
+              flexBasis: 'auto',
               justifyContent: 'center',
             }}
           >
             {(!isPair || pairPresentation?.showGenericHeadline) ? (
-              <div style={{ display: 'flex', fontSize: headlineSize, fontWeight: 700, lineHeight: 1.2 }}>
+              <div
+                style={{
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  width: '100%',
+                  fontSize: headlineSize,
+                  fontWeight: 700,
+                  lineHeight: 1.35,
+                }}
+              >
                 {spec.headline}
               </div>
             ) : null}
@@ -582,6 +604,7 @@ export function renderPublicShareExportImage(
                     </div>
                     <div
                       style={{
+                        display: 'flex',
                         width: '100%',
                         fontSize: Math.max(bodySize + 2, scaleFont(height, 22)),
                         fontWeight: 700,
@@ -661,22 +684,35 @@ export function renderPublicShareExportImage(
               </div>
             ) : null}
             {isPairGeneric ? (
-              <div style={{ display: 'flex', fontSize: bodySize, lineHeight: 1.45 }}>
+              <div
+                style={{
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  width: '100%',
+                  fontSize: bodySize,
+                  lineHeight: 1.5,
+                  marginTop: pairGenericPortrait ? scaleFont(height, 8) : 0,
+                }}
+              >
                 {spec.body}
               </div>
             ) : null}
           </div>
           <div
             style={{
+              display: 'flex',
               width: '100%',
-              fontSize: bodySize,
+              marginTop: 0,
+              paddingTop: pairGenericPortrait ? scaleFont(height, 28) : 0,
+              borderTop: pairGenericPortrait ? '1px solid rgba(28,24,48,0.16)' : 'none',
+              fontSize: ctaSize,
               color: palette.muted,
               ...(isPair ? PAIR_JA_SIDE_WRAP_STYLE : {}),
             }}
           >
             <span>{pairPresentation?.ctaJa || display.cta || 'あなたはどう出る？'}</span>
           </div>
-            </>
+            </div>
           )}
         </div>
       </div>
