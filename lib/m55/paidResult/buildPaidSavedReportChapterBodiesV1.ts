@@ -228,22 +228,22 @@ function relationMeaningJa(draft: IndividualizationDraft): string {
 function handlingMeaningJa(draft: IndividualizationDraft): string {
   const axes = draft.fingerprint.freeExpression.axes;
   const signalId = paidAnswer(draft, 'paid.fatigue_signal');
-  const signal = FATIGUE_SIGNAL_JA[signalId ?? ''] ?? '負荷が表に出る時点';
-  const signalNote =
-    signalId === 'paid.fatigue_signal.before_start'
-      ? '（始め方のリズムとして条件で見る）'
-      : '';
-  const rest =
-    RECOVERY_SEQUENCE_JA[paidAnswer(draft, 'paid.recovery_sequence') ?? ''] ??
-    RECOVERY_JA[axes.recovery];
+  const signal = FATIGUE_SIGNAL_JA[signalId ?? ''];
+  const signalNote = signalId === 'paid.fatigue_signal.before_start'
+    ? '（始め方のリズムとして条件で見る）'
+    : '';
+  const rest = RECOVERY_SEQUENCE_JA[paidAnswer(draft, 'paid.recovery_sequence') ?? ''];
   const restartId = paidAnswer(draft, 'paid.restart_condition');
-  const restart =
-    RESTART_CONDITION_JA[restartId ?? ''] ?? '今日戻れる範囲を小さく置く';
-  const restartNote =
-    restartId === 'paid.restart_condition.overview_first'
-      ? '（全体を見渡したうえで論点を一つに絞る）'
-      : '';
-  return `負荷の時点「${signal}」${signalNote}。普段の回復「${RECOVERY_JA[axes.recovery]}」。休息への手順「${rest}」。休んだ後の再開条件「${restart}」${restartNote}。`;
+  const restart = RESTART_CONDITION_JA[restartId ?? ''];
+  const restartNote = restartId === 'paid.restart_condition.overview_first'
+    ? '（全体を見渡したうえで論点を一つに絞る）'
+    : '';
+  return [
+    signal ? `負荷の時点「${signal}」${signalNote}。` : '',
+    `普段の回復「${RECOVERY_JA[axes.recovery]}」。`,
+    rest ? `休息への手順「${rest}」。` : '',
+    restart ? `休んだ後の再開条件「${restart}」${restartNote}。` : '',
+  ].join('');
 }
 
 function portraitStrengthLoadCue(draft: IndividualizationDraft): string {
@@ -346,14 +346,45 @@ function answerFactsJa(draft: IndividualizationDraft): string {
 }
 
 function groundedIntegrationCandidatesJa(draft: IndividualizationDraft): string {
-  const axes = draft.fingerprint.freeExpression.axes;
-  if (axes.start === 'map' && axes.change === 'adjust') {
-    return 'いまの回答では、「先に全体を整えてから動く」ことと「変わった部分だけ直す」ことが共存しています。全体を把握していることが、変更箇所を見極める手がかりになっている可能性は検討できます。相関を因果としては断定しません。';
-  }
-  if (axes.start === 'try' && axes.change === 'observe') {
-    return 'いまの回答では、「小さく試してから広げる」ことと「まず様子を見る」ことが共存しています。小さく確かめる動きが、変化の直後に立ち止まる判断とつながっている可能性は検討できます。相関を因果としては断定しません。';
-  }
-  return '材料から支持できる統合解釈候補は置いていません。特徴の列挙と場面の切り替わりまでに留めます。';
+  const { dobBase, freeExpression } = draft.fingerprint;
+  const birth = dobBase.axes;
+  const answer = freeExpression.axes;
+  const starting = `着手では「${START_JA[answer.start]}」、予定が変わった場面では「${CHANGE_JA[answer.change]}」という回答が並ぶ。場面が変われば、先に取る動きも変わり得る。`;
+  const choosing = `「${START_JA[answer.start]}」という動き出し方と、「${DECISION_JA[answer.decision]}」という決め方が共存する。動き出す時点と、判断がまとまる時点は分けて描ける。`;
+  const birthComparison = birth.start === answer.start
+    ? `着手は出生仮説と回答が「${START_JA[answer.start]}」で重なる。`
+    : `着手の出生仮説は「${START_JA[birth.start]}」寄りで、今の回答は「${START_JA[answer.start]}」。二つの情報の違いとして扱う。`;
+  return `${starting}${choosing}${birthComparison}`;
+}
+
+function compositeChapterDiscoveriesJa(draft: IndividualizationDraft): AnswerDerivedCompositeJaV1['chapterDiscoveriesJa'] {
+  const { dobBase, freeExpression } = draft.fingerprint;
+  const birth = dobBase.axes;
+  const answer = freeExpression.axes;
+  const friction = DECISION_FRICTION_JA[paidAnswer(draft, 'paid.decision_friction') ?? ''];
+  const relation = RELATION_FOCUS_JA[paidAnswer(draft, 'paid.relation_focus') ?? ''];
+  const recovery = RECOVERY_SEQUENCE_JA[paidAnswer(draft, 'paid.recovery_sequence') ?? ''];
+  const restart = RESTART_CONDITION_JA[paidAnswer(draft, 'paid.restart_condition') ?? ''];
+  const theme = themeLabelJa(draft);
+  const distanceHypothesis = birth.distance === answer.distance
+    ? `距離の出生仮説と今の回答は「${DISTANCE_JA[answer.distance]}」で重なる。`
+    : `距離の出生仮説は「${DISTANCE_JA[birth.distance]}」寄りで、今の回答は「${DISTANCE_JA[answer.distance]}」。`;
+  return {
+    identity: `着手と予定変更の違いを情景にする。出生仮説の着手は「${START_JA[birth.start]}」、予定変更の基調は「${CHANGE_JA[birth.change]}」。${theme ? `本人が選んだ読み始めの焦点は「${theme}」。` : 'いまの入口はいま表に出ている動き方から置きます。'}`,
+    work: [
+      birthDecisionRelationJa(draft),
+      friction ? `「${DECISION_JA[answer.decision]}」場面で本人が挙げた迷いの条件は「${friction}」。` : '',
+    ].join(''),
+    relation: [
+      distanceHypothesis,
+      relation ? `本人が言葉について選んだ焦点は「${relation}」。距離の取り方を場面に、選んだ言葉を提案に置く。` : '',
+    ].join(''),
+    handling: [
+      birthRecoveryRelationJa(draft),
+      recovery ? `「${recovery}」は回復への一手。` : '',
+      restart ? `「${restart}」は休んだ後に再開する条件。` : '',
+    ].join(''),
+  };
 }
 
 function dialogueContractJa(draft: IndividualizationDraft): string {
@@ -404,12 +435,7 @@ function buildAnswerDerivedCompositeJaV1(
       : '負荷が表れる時点について、本人が選んだ回答はありません。',
     chosenActionsJa: chosenActionsJa(draft),
     integrationCandidatesJa: groundedIntegrationCandidatesJa(draft),
-    chapterDiscoveriesJa: {
-      identity: '出生仮説と今の回答の重なりや違い、場面による切り替わり、強みが負担へ変わる境目。',
-      work: '迷いが増える条件と、本人が選んだ判断の一手。',
-      relation: '近い人との距離の取り方と、回答に焦点がある場合は、その場で使える言葉。',
-      handling: '負荷が表れる時点、休み方、再開条件。',
-    },
+    chapterDiscoveriesJa: compositeChapterDiscoveriesJa(draft),
     dialogueContractJa: dialogueContractJa(draft),
   };
 }
@@ -439,13 +465,13 @@ export function buildAnswerDerivedMeaningJaV1(
     }
     return sentences.length > 2 ? sentences[0] + sentences[sentences.length - 1] : paragraph;
   };
-  const workInsightCore = emphasis
+  const workInsightCore = emphasis && DECISION_FRICTION_JA[paidAnswer(draft, 'paid.decision_friction') ?? '']
     ? selectInsight(emphasis.chapter2, 'paid_ch2__decision_friction_')
     : '';
   const relationInsightCore = emphasis && RELATION_FOCUS_JA[paidAnswer(draft, 'paid.relation_focus') ?? '']
     ? selectInsight(emphasis.chapter3, 'paid_ch3__relation_focus_')
     : '';
-  const handlingInsightCore = emphasis
+  const handlingInsightCore = emphasis && RECOVERY_SEQUENCE_JA[paidAnswer(draft, 'paid.recovery_sequence') ?? '']
     ? selectInsight(emphasis.chapter4, 'paid_ch4__recovery_sequence_')
     : '';
   const workAction = WORK_FOCUS_JA[paidAnswer(draft, 'paid.work_focus') ?? ''];

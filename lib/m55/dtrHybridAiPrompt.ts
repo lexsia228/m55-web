@@ -215,7 +215,7 @@ export function buildHybridAiPromptPayload(
  * Distinct from HYBRID_AI_PROMPT_VERSION so live snapshots keep the current contract.
  */
 export const HYBRID_AI_ANSWER_MEANING_CANDIDATE_VERSION =
-  'hybrid-prompt-answer-meaning-candidate-v9' as const;
+  'hybrid-prompt-answer-meaning-candidate-v10' as const;
 
 /**
  * Minimum life-language pack derived from current answers.
@@ -365,12 +365,14 @@ export function serializeHybridAnswerMeaningCandidateToMessagesV1(
         'ユーザーを決めつけず、「〜しやすくなります」「〜が合いやすくなります」の形を基本にすること。',
         '本人に向けて自然で洗練された生活語で書く。断定を避けるために同じ語尾を繰り返さず、観察・条件・提案を書き分けること。',
       )
+      .replace('同じ人の中の二面、傾向が切り替わる条件', '場面による動きの違い')
+      .replace('仕事での判断基準・迷いの原因・具体的な対応', '仕事での判断基準・迷いが出る場面・具体的な対応')
       .replace(' / miさん', ''),
     '',
-    '【回答材料の統合 — 候補経路のみ】',
+    '【照合済みの人物像を読み物にする】',
     '編集原則: 解析は深く、言葉はやさしく。読んだ後に、一つの気づきが残る。',
     '出生由来の特徴、いまの回答、統合による解釈、仮定の具体例を混同しないこと。',
-    '材料を並列に並べるだけで終わらせない。裏付けがある関係性だけを拾い、一人の人物像として結ぶこと。相反して見える特徴が共存する理由、切り替わる条件、強みが負担へ変わる境目を具体化する。裏付けのない二面性・矛盾・動機を作らない。',
+    'すでに照合された人物像と章ごとの発見を、読み手が日常を思い出せる言葉にする。場面が違えば現れ方も違う。裏付けのない二面性や、共存した理由、隠れた動機を創作しない。',
     '統合解釈は、材料に置かれた候補だけを使う。相関を因果として断定しない。根拠が足りない関係は書かない。',
     '共通指示は文章品質・安全性・意味保持に限定する。回答固有の行動・対象・順序・条件は、このリクエストの材料にだけ従う。他ケースの行動を混入させない。',
     '定型版由来の洞察は、章ごとの条件付き解釈・提案であり、本人の回答や実際に起きた出来事ではない。本人の回答と区別し、相手の内心を推測しない規則は人物像に転用しないこと。',
@@ -382,13 +384,13 @@ export function serializeHybridAnswerMeaningCandidateToMessagesV1(
     '回答材料の行動・対象・順序・タイミングは言い換えても意味を変えない。説明文だけでなく具体例の意味も保持する。負荷が出る時点を原因に置き換えない。書かれていない価値観・動機・不安・恐れ・他者の感情を事実として補わない。負荷の時点について、気力・不安・恐れを原因として確定することも、原因ではないと除外することもしない。',
     '読者向け本文では、行動の肯定的な意味と順番だけを書くこと。編集ルールの説明、禁止事項の言い換え、誤答例・他ケースの否定例、内部ラベルの露出は書かない。',
     '回答材料を列挙するだけで終わらず、行動が変わる条件を書くこと。単なる特徴の列挙、一般論、抽象的な励まし、過剰な比喩、根拠のない称賛を避ける。',
-    '人物の意外な一面、相反する特徴が共存する理由、特徴が切り替わる条件、得意なことが負担へ変わる場面、本人に合った具体的な行動、読み返したくなる洞察を、生活語で書くこと。',
+    '各章で情景を一つ選び、小さな発見を短い一文に置く。柔らかい生活語と具体的な動詞を使い、性別と結び付けた決めつけや抽象的な励ましを避ける。読者が自分の経験を重ねられるところで章を閉じる。',
     '全体2200〜3000字、中心は約2600字。各章は指定字数帯の下限付近まで、具体的な場面と条件で埋める。言い換えや反復で水増ししない。',
-    '読みやすさの目安として、1段落70〜140字、1文35〜55字を意識する。機械的な文字数制限ではなく編集指針として扱う。各章の値は散文とし、意味のまとまりごとに空行で段落を分ける。一段落で章を終えず、場面・読み解き・日常で試せる一手など、話題が移るところで段落を改める。文字数による機械的な分割はしない。見出しや箇条書きは使わない。',
-    'Ⅰ 出生仮説と今の回答の重なりか違いのうち、その人を最もよく描く場面から、ケース固有の書き出しで始める。「あなたの中には」など決まった導入句は使わない。何が変わるともう一面が出るか、力が生きる条件と負担になる境目を描き、その章だけの結びで閉じる。',
+    '読みやすさの目安として、1段落70〜140字、1文35〜55字を意識する。機械的な文字数制限ではなく編集指針として扱う。各章の値は散文とし、意味のまとまりごとに空行で段落を分ける。先に場面・発見・読み解き・生活で使う一手などの流れを組み、各章4〜7段落を目安に話題の変わり目で区切る。最終JSONの各章の文字列に空行を \\n\\n のJSONエスケープとして含める。文字数による機械的な分割はしない。見出しや箇条書きは使わない。',
+    'Ⅰ 出生仮説と今の回答の重なりか違いのうち、その人を最もよく描く場面から、ケース固有の書き出しで始める。「あなたの中には」など決まった導入句は使わない。出生の基調と今の回答が重なるところ、別の動きが表に出る場面を描き、負荷の原因に結び付けず、その章だけの結びで閉じる。',
     'Ⅱ 仕事や日常の依頼を一例に、何を比べるうちに迷いが増えるのか、何を基準に区切ると判断できるのかを示す。出生基調との関係があるときは、同じ一手の意味を保ったまま個別性を添える。提案は本人が既にしている行動と区別し、このリクエストの判断の一手の文言を薄めない。',
-    'Ⅲ 近い人とのやり取りで負担が重なる条件を描く。会話例の契約があるときは契約に沿う短い一例を「」で示す。契約がないときは、回答から分かる距離の取り方や場面を描く。',
-    'Ⅳ 負荷が表れる時点、減らす対象、休息の取り方、休んだ後に再開する条件を順に区別する。再開のための作業を休息中に課さない。休息前・休息中・再開時を混同しない。負荷の時点は条件として描き、気力や不安の有無を確定しない。',
+    'Ⅲ 今の回答にある距離の取り方が現れるやり取りを描く。会話例の契約があるときは契約に沿う短い一例を「」で示す。契約がないときは、回答から分かる距離の取り方や場面を描く。',
+    'Ⅳ 負荷が表れる時点、減らす対象、休息の取り方、休んだ後に再開する条件を順に区別する。負荷が出る時点から、どの強みが負荷を生んだかを推定しない。再開のための作業を休息中に課さない。休息前・休息中・再開時を混同しない。負荷の時点は条件として描き、気力や不安の有無を確定しない。',
     '例は「たとえば〜なら」と仮定し、本人の実体験として書かない。材料が弱い箇所は条件付きで述べる。',
     '根拠のない性格、過去、能力、相手の内心は書かないこと。',
     '章の役割を守り、同じ助言を言い換えて繰り返さないこと。章ごとに異なる発見・書き出し・結びを保つこと。',
@@ -398,10 +400,11 @@ export function serializeHybridAnswerMeaningCandidateToMessagesV1(
 
   const userMessage = [
     '【出生由来の仮説（回答の意味を変更する根拠にしない）】',
-    candidate.traitContext.interactionNote,
-    candidate.traitContext.blueprintDescription,
+    `関わり方の語彙（出生仮説）: ${candidate.traitContext.interactionNote}`,
+    `力を使う場面の語彙（出生仮説）: ${candidate.traitContext.blueprintDescription}`,
     `季節から置く生活リズム: ${candidate.dobContext.seasonDescription}`,
     `続ける・進める場面の生活リズム: ${candidate.dobContext.phaseDescription}`,
+    '季節と位相の語彙は取り組む速さや区切りを描くときの補助。回答や出来事の理由には使わない。',
     '',
     '【意味と表現の分離】',
     '保持する意味: 回答の対象・順序・条件、および下に置いた照合済み関係。',
@@ -420,7 +423,7 @@ export function serializeHybridAnswerMeaningCandidateToMessagesV1(
           `一致・違い・共存: ${answerMeaning.compositeJa.relationsJa}`,
           `場面による切り替わり: ${answerMeaning.compositeJa.sceneSwitchesJa}`,
           `強みが働く条件: ${answerMeaning.compositeJa.strengthConditionsJa}`,
-          `強みが負担につながる条件: ${answerMeaning.compositeJa.loadConditionsJa}`,
+          `回答にある負荷の時点: ${answerMeaning.compositeJa.loadConditionsJa}`,
           `本人が選んだ具体的な行動: ${answerMeaning.compositeJa.chosenActionsJa}`,
           `根拠のある統合解釈候補: ${answerMeaning.compositeJa.integrationCandidatesJa}`,
           `章ごとの発見: Ⅰ ${answerMeaning.compositeJa.chapterDiscoveriesJa.identity} Ⅱ ${answerMeaning.compositeJa.chapterDiscoveriesJa.work} Ⅲ ${answerMeaning.compositeJa.chapterDiscoveriesJa.relation} Ⅳ ${answerMeaning.compositeJa.chapterDiscoveriesJa.handling}`,
@@ -430,8 +433,7 @@ export function serializeHybridAnswerMeaningCandidateToMessagesV1(
           '',
         ]
       : []),
-    '【回答と出生仮説を照合した読み（Ⅰ）】',
-    answerMeaning.portraitJa,
+    ...(!answerMeaning.compositeJa ? ['【回答と出生仮説を照合した読み（Ⅰ）】', answerMeaning.portraitJa] : []),
     ...([
       ['Ⅱ', answerMeaning.chapterInsightsJa?.work],
       ['Ⅲ', answerMeaning.chapterInsightsJa?.relation],

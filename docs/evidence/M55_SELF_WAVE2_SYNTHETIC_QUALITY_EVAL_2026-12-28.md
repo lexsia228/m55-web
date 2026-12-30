@@ -414,3 +414,21 @@ The operator confirmed `/Users/lexsia/Documents/M55_WORKTREE-self-wave2-pr297` a
 - `tsx scripts/validate-self-v9-candidate.ts <output.json> <words|timing|recovery|none>` reads raw chapters or the saved runner's `value` object. It reuses the Hybrid validator and Reader parser, checks for blank-line paragraphs, and flags missing quotation marks and recognizable role/deferral defects. The focus argument comes from the request's relationship answer. Automatic checks cover structure and flag textual indicators. The accompanying review points require reading the dialogue in context and checking grounding and paragraph meaning.
 
 API sends in this delta: **0**. V9 live prose, dialogue fidelity and paragraph quality await a separately authorized synthetic evaluation. The V8 Provider Fresh gap and candidate request-cap readiness remain open. Commercial quality **HOLD**. Production adoption **NOT APPROVED**.
+
+## 23. V10 offline source delta
+
+V9 CASE1 and CASE3 each produced four single-paragraph chapters. CASE2 remains UNKNOWN ACK and out of any resend. V10 reuses the fixed synthetic inputs for request preparation. No evaluation calls were made.
+
+| Existing birth material | V10 use and boundary |
+|---|---|
+| Canonical birth fingerprint and five Free response axes | Existing shared base. The candidate now states the start/change scene switch, separates starting from deciding, and supplies the birth comparison and current answer for the relevant chapter. |
+| Primary trait interaction and blueprint | Retained as distinct birth-hypothesis vocabulary for relationships and strengths, with answers retaining priority. The public trait title is omitted. |
+| Season group and phase descriptions | Retained as optional pacing and interval vocabulary. The candidate prohibits using them to explain a response or event. |
+| Solar-term auxiliary note and handling hint | The auxiliary note combines the season reading and the handling hint. Sending it would repeat seasonal material and introduce unselected handling advice. |
+| Lunar-month essence rhythm, calendar identifiers, birth time, diagrams and seed bodies | Existing sources that serve other surfaces or roles. The candidate leaves them out because there is no verified link to the selected answer or chapter inference. |
+
+M55 prepares the cross-axis interpretation for all supported start, decision and change choices. Chapter II attaches a selected friction to the decision context. Chapter III attaches the actual relationship focus to the distance context while preserving the answer-specific dialogue contract. Chapter IV keeps the reported load timing, the recovery choice and the restart condition separate. Unanswered paid choices contribute no additional action. The old portrait sentence tying a strength to a load timing is excluded from the structured candidate. The deterministic paid reader path still owns its existing portrait. Free remains the shared deterministic base.
+
+The existing premium-reading benchmark mapping and editorial findings support a recognizable scene, one concrete discovery, a short memorable line and a quiet ending. The JSON instruction now asks for blank-line escapes between semantic paragraphs, with the same four body keys, original length targets and no Reader or storage change. The existing saved-body and Reader fixtures cover decoded newline preservation. Actual paragraphing and prose are pending generated-output review.
+
+The affected offline suites cover paired birth and answer variations, a combination outside the fixed three cases, unknown or missing paid choices, dialogue and case isolation, saved-report and Reader compatibility, and the unchanged live Hybrid payload. Commercial quality remains **HOLD** pending actual generation review. Production adoption **NOT APPROVED**.

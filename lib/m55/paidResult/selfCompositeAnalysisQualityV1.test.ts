@@ -383,10 +383,10 @@ describe('Wave 2 Hybrid prompt contract', () => {
     assert.equal(a.messages.userMessage, b.messages.userMessage);
     assert.notEqual(a.candidateMessages.userMessage, b.candidateMessages.userMessage);
     for (const { candidateMessages, meaning } of [a, b, c]) {
-      for (const fact of [meaning.portraitJa, meaning.workJa, meaning.relationJa, meaning.handlingJa]) {
+      for (const fact of [meaning.workJa, meaning.relationJa, meaning.handlingJa]) {
         assert.ok(candidateMessages.userMessage.includes(fact));
       }
-      assert.doesNotMatch(candidateMessages.userMessage, /相手の内心は決めつけず/);
+      assert.doesNotMatch(candidateMessages.userMessage, /相手の内心は決めつけず|同じ力が.*負担側へ/);
       assert.equal(candidateMessages.userMessage.split('比較そのものが仕事になります').length, 2);
       assert.match(candidateMessages.userMessage, /定型版由来の条件付き洞察・提案（Ⅲ）/);
       assert.doesNotMatch(candidateMessages.userMessage, /折り返し|月相のリズム|スタイル参考素材/);
@@ -407,7 +407,7 @@ describe('Wave 2 Hybrid prompt contract', () => {
       assert.match(candidateMessages.userMessage, /休息への手順.*休んだ後の再開条件/);
       assert.match(candidateMessages.userMessage, /比較そのものが仕事になります。.*判断がさらに重く/);
     }
-    assert.equal(a.candidate.candidatePromptVersion, 'hybrid-prompt-answer-meaning-candidate-v9');
+    assert.equal(a.candidate.candidatePromptVersion, 'hybrid-prompt-answer-meaning-candidate-v10');
     assert.equal(a.meaning.workActionJa, '後回しにする作業を先に決める');
     assert.match(a.candidateMessages.userMessage, /後回しにする作業を先に決める/);
     assert.match(a.candidateMessages.userMessage, /後回しにする対象を先に一つ決める順序そのものを残す/);
@@ -797,8 +797,8 @@ describe('Wave 2 V7 portrait integration + affirmative meaning (offline candidat
   });
 });
 
-describe('Wave 2 V9 composite analysis + dialogue/paragraph contract (offline candidate)', () => {
-  it('structures grounded composite materials and keeps insufficient integration uninvented', () => {
+describe('Wave 2 V10 composite analysis + dialogue/paragraph contract (offline candidate)', () => {
+  it('precomputes scene relations and chapter readings without assigning unsupported causes', () => {
     const case1 = buildPremium({
       birthDate: '1990-01-15',
       freeAnswerSet: freeCore({ 'free.primary_theme': 'free.primary_theme.work' }),
@@ -841,7 +841,7 @@ describe('Wave 2 V9 composite analysis + dialogue/paragraph contract (offline ca
     });
 
     for (const built of [case1, case2, case3]) {
-      assert.equal(built.candidate.candidatePromptVersion, 'hybrid-prompt-answer-meaning-candidate-v9');
+      assert.equal(built.candidate.candidatePromptVersion, 'hybrid-prompt-answer-meaning-candidate-v10');
       assert.ok(built.meaning.compositeJa);
       assert.match(built.candidateMessages.userMessage, /構造化した複合解析材料/);
       assert.match(built.candidateMessages.userMessage, /出生由来の仮説:/);
@@ -853,28 +853,53 @@ describe('Wave 2 V9 composite analysis + dialogue/paragraph contract (offline ca
       assert.doesNotMatch(JSON.stringify(built.prompt), /compositeJa|integrationCandidatesJa/);
     }
 
-    assert.match(case1.meaning.compositeJa?.integrationCandidatesJa ?? '', /全体を把握していることが、変更箇所を見極める手がかり/);
-    assert.match(case1.meaning.compositeJa?.integrationCandidatesJa ?? '', /相関を因果としては断定しません/);
-    assert.match(case2.meaning.compositeJa?.integrationCandidatesJa ?? '', /小さく確かめる動きが、変化の直後に立ち止まる判断/);
-    assert.equal(
-      case2.meaning.compositeJa?.answerFactsJa,
-      case3.meaning.compositeJa?.answerFactsJa,
-    );
-    assert.notEqual(
-      case2.meaning.compositeJa?.birthHypothesesJa,
-      case3.meaning.compositeJa?.birthHypothesesJa,
-    );
-    assert.match(unmatched.meaning.compositeJa?.integrationCandidatesJa ?? '', /統合解釈候補は置いていません/);
-    assert.doesNotMatch(
-      unmatched.meaning.compositeJa?.integrationCandidatesJa ?? '',
-      /変更箇所を見極める|立ち止まる判断とつながっている/,
-    );
+    assert.match(case1.meaning.compositeJa?.integrationCandidatesJa ?? '', /着手では「先に全体を整えてから動く」、予定が変わった場面では「変わった部分だけ直す」/);
+    assert.match(case2.meaning.compositeJa?.integrationCandidatesJa ?? '', /着手では「小さく試してから広げる」、予定が変わった場面では「まず様子を見る」/);
+    assert.equal(case2.meaning.compositeJa?.answerFactsJa, case3.meaning.compositeJa?.answerFactsJa);
+    assert.notEqual(case2.meaning.compositeJa?.birthHypothesesJa, case3.meaning.compositeJa?.birthHypothesesJa);
+    assert.notEqual(case2.meaning.compositeJa?.chapterDiscoveriesJa.identity, case3.meaning.compositeJa?.chapterDiscoveriesJa.identity);
+    assert.match(unmatched.meaning.compositeJa?.integrationCandidatesJa ?? '', /着手では「先に全体を整えてから動く」、予定が変わった場面では「まず様子を見る」/);
+    for (const built of [case1, case2, case3, unmatched]) {
+      assert.doesNotMatch(built.candidateMessages.userMessage, /変更箇所を見極める手がかり|同じ力が.*負担側へ/);
+      assert.match(built.candidateMessages.systemMessage, /空行を \\n\\n のJSONエスケープとして含める/);
+      assert.match(built.candidateMessages.systemMessage, /どの強みが負荷を生んだかを推定しない/);
+    }
     assert.match(case1.meaning.compositeJa?.dialogueContractJa ?? '', /話し手は本人/);
     assert.equal(case2.meaning.compositeJa?.dialogueContractJa, case3.meaning.compositeJa?.dialogueContractJa);
     assert.match(case2.meaning.compositeJa?.dialogueContractJa ?? '', /短い反応のあとに具体的な結論を同じ返答で続ける/);
     assert.match(case2.meaning.compositeJa?.dialogueContractJa ?? '', /後日の返事の予告で結論を置き換えない/);
     assert.doesNotMatch(case1.candidateMessages.userMessage, /今日はここまで/);
     assert.doesNotMatch(case2.candidateMessages.userMessage, /後回しにする作業を先に決める/);
+  });
+
+  it('traces a different combination through birth, shared answers and paid chapter choices', () => {
+    const freeAnswerSet = freeCore({
+      'free.start_style': 'free.start_style.ask_first',
+      'free.decision_style': 'free.decision_style.wait_first',
+      'free.change_style': 'free.change_style.rebuild_slow',
+      'free.distance_style': 'free.distance_style.solo_reset',
+      'free.recovery_style': 'free.recovery_style.change_scene',
+    });
+    const paidAnswerSet = paidCore({
+      'paid.work_focus': 'paid.work_focus.pace',
+      'paid.decision_friction': 'paid.decision_friction.unclear_end',
+      'paid.relation_focus': 'paid.relation_focus.recovery',
+      'paid.recovery_sequence': 'paid.recovery_sequence.small_start',
+      'paid.restart_condition': 'paid.restart_condition.trusted_support',
+    });
+    const first = buildPremium({ birthDate: '1990-01-15', freeAnswerSet, paidAnswerSet });
+    const second = buildPremium({ birthDate: '1983-02-28', freeAnswerSet, paidAnswerSet });
+    const a = first.meaning.compositeJa!;
+    const b = second.meaning.compositeJa!;
+    assert.equal(a.answerFactsJa, b.answerFactsJa);
+    assert.notEqual(a.birthHypothesesJa, b.birthHypothesesJa);
+    assert.notDeepEqual(a.chapterDiscoveriesJa, b.chapterDiscoveriesJa);
+    assert.match(a.integrationCandidatesJa, /周囲に確かめてから動く.*前提から組み直す/);
+    assert.match(a.integrationCandidatesJa, /一度置いてから決める/);
+    assert.match(a.chapterDiscoveriesJa.work, /終わりが見えにくいこと/);
+    assert.match(a.chapterDiscoveriesJa.relation, /一人の時間で整えてから関わる.*違和感を小さく外に出す/);
+    assert.match(a.chapterDiscoveriesJa.handling, /小さな完了を一つ置いて動きを戻す.*信頼できる相手に一度話す/);
+    assert.doesNotMatch(first.candidateMessages.userMessage, /後回しにする作業を先に決める|今日はここまで|同じ返答/);
   });
 
   it('keeps Free and Premium on the same answer facts without contradicting the person', () => {
@@ -983,6 +1008,9 @@ describe('Wave 2 V9 composite analysis + dialogue/paragraph contract (offline ca
     const missingCandidate = buildHybridAiAnswerMeaningCandidatePayloadV1(chosen.pack, chosen.ind, missingPaid);
     const messages = serializeHybridAnswerMeaningCandidateToMessagesV1(chosen.messages, missingCandidate);
     assert.equal(missingPaid.compositeJa?.dialogueContractJa, '');
+    assert.doesNotMatch(missingPaid.handlingJa, /休息への手順|休んだ後の再開条件/);
+    assert.doesNotMatch(missingPaid.compositeJa?.chapterDiscoveriesJa.work ?? '', /候補が多い/);
+    assert.doesNotMatch(missingPaid.compositeJa?.chapterDiscoveriesJa.handling ?? '', /休んだ後に再開する条件/);
     assert.doesNotMatch(messages.userMessage, /会話例の契約:|同じ返答|感じたことを一つ返す/);
     assert.match(missingPaid.compositeJa?.loadConditionsJa ?? '', /本人が選んだ回答はありません/);
     const recovery = buildPremium({
