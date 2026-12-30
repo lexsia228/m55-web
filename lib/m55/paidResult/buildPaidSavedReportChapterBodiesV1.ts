@@ -233,6 +233,36 @@ function portraitStrengthLoadCue(draft: IndividualizationDraft): string {
   return `「${START_JA[axes.start]}」動きが生きる場面では整えやすさが出やすく、同じ力が「${signal}」の条件では負担側へ傾きやすくなります。`;
 }
 
+function unusedAxisRelationJa(draft: IndividualizationDraft): string {
+  const axes = draft.fingerprint.freeExpression.axes;
+  const dob = draft.fingerprint.dobBase.axes;
+  const covered = new Set<ExpressionAxisId>([
+    'start',
+    'change',
+    draft.fingerprint.alignItems[0]?.axisId,
+    draft.fingerprint.divergeItems[0]?.axisId,
+  ].filter((axis): axis is ExpressionAxisId => Boolean(axis)));
+  const labels: Record<Exclude<ExpressionAxisId, 'start' | 'change'>, (value: string) => string> = {
+    decision: (value) => DECISION_JA[value as DecisionTendency],
+    recovery: (value) => RECOVERY_JA[value as RecoveryTendency],
+    distance: (value) => DISTANCE_JA[value as DistanceTendency],
+  };
+  const notes: string[] = [];
+  for (const axis of ['decision', 'distance', 'recovery'] as const) {
+    if (covered.has(axis)) continue;
+    const birth = labels[axis](dob[axis]);
+    const answer = labels[axis](axes[axis]);
+    if (dob[axis] === axes[axis]) {
+      notes.push(`${AXIS_LABEL_JA[axis]}は、基調と今の回答が同じ方向です（「${answer}」）`);
+    } else {
+      notes.push(
+        `${AXIS_LABEL_JA[axis]}は、基調では「${birth}」寄りでも、いまの回答では「${answer}」が先に立ちます`,
+      );
+    }
+  }
+  return notes.length ? `${notes.join('。')}。` : '';
+}
+
 function portraitMeaningJa(draft: IndividualizationDraft): string {
   const cueText = alignDivergeCue(draft);
   const theme = themeLabelJa(draft);
@@ -242,7 +272,7 @@ function portraitMeaningJa(draft: IndividualizationDraft): string {
   const cueSentence = cueText
     ? `このレポートで生年月日から置く基調と、今の回答を分けて見ると、${cueText}ことが手がかりになります。`
     : '';
-  return `${cueSentence}${portraitSwitchSentence(draft)}${portraitStrengthLoadCue(draft)}${themeSentence}`;
+  return `${cueSentence}${portraitSwitchSentence(draft)}${unusedAxisRelationJa(draft)}${portraitStrengthLoadCue(draft)}${themeSentence}`;
 }
 
 /** Birth-start bridge for II work actions — keeps the same answer meaning. */
@@ -263,6 +293,26 @@ function birthDistanceBridgeJa(draft: IndividualizationDraft): string {
     return `いまの関わりは「${DISTANCE_JA[axes.distance]}」側に出やすいので、`;
   }
   return `生年月日から置く距離の基調は「${DISTANCE_JA[dob.distance]}」寄りでも、いま先に出るのは「${DISTANCE_JA[axes.distance]}」で、`;
+}
+
+/** Birth-decision relation for II — same judgment meaning, individualized baseline. */
+function birthDecisionRelationJa(draft: IndividualizationDraft): string {
+  const axes = draft.fingerprint.freeExpression.axes;
+  const dob = draft.fingerprint.dobBase.axes;
+  if (dob.decision === axes.decision) {
+    return `決め方は、基調と今の回答が同じ方向です（「${DECISION_JA[axes.decision]}」）。`;
+  }
+  return `生年月日から置く決め方の基調は「${DECISION_JA[dob.decision]}」寄りでも、いまの判断では「${DECISION_JA[axes.decision]}」が先に立ちます。`;
+}
+
+/** Birth-recovery relation for IV — same handling meaning, individualized baseline. */
+function birthRecoveryRelationJa(draft: IndividualizationDraft): string {
+  const axes = draft.fingerprint.freeExpression.axes;
+  const dob = draft.fingerprint.dobBase.axes;
+  if (dob.recovery === axes.recovery) {
+    return `回復の仕方は、基調と今の回答が同じ方向です（「${RECOVERY_JA[axes.recovery]}」）。`;
+  }
+  return `生年月日から置く回復の基調は「${RECOVERY_JA[dob.recovery]}」寄りでも、いまの回答では「${RECOVERY_JA[axes.recovery]}」が先に立ちます。`;
 }
 
 /** Local meaning pack for deterministic chapters. Not a Hybrid send payload. */
@@ -290,10 +340,32 @@ export function buildAnswerDerivedMeaningJaV1(
     }
     return sentences.length > 2 ? sentences[0] + sentences[sentences.length - 1] : paragraph;
   };
+  const workInsightCore = emphasis
+    ? selectInsight(emphasis.chapter2, 'paid_ch2__decision_friction_')
+    : '';
+  const relationInsightCore = emphasis
+    ? selectInsight(emphasis.chapter3, 'paid_ch3__relation_focus_')
+    : '';
+  const handlingInsightCore = emphasis
+    ? selectInsight(emphasis.chapter4, 'paid_ch4__recovery_sequence_')
+    : '';
+  const workAction = WORK_FOCUS_JA[paidAnswer(draft, 'paid.work_focus') ?? ''];
   const chapterInsightsJa = emphasis && {
-    work: selectInsight(emphasis.chapter2, 'paid_ch2__decision_friction_'),
-    relation: selectInsight(emphasis.chapter3, 'paid_ch3__relation_focus_'),
-    handling: selectInsight(emphasis.chapter4, 'paid_ch4__recovery_sequence_'),
+    work: [
+      workInsightCore,
+      workAction ? `判断の一手は「${workAction}」。` : '',
+      birthDecisionRelationJa(draft),
+      birthStartBridgeJa(draft, '仕事の入口でも同じ始め方が出やすい。'),
+    ]
+      .filter(Boolean)
+      .join(''),
+    relation: [
+      relationInsightCore,
+      `${birthDistanceBridgeJa(draft)}言葉の場面でも同じ距離が出やすい。`,
+    ]
+      .filter(Boolean)
+      .join(''),
+    handling: [handlingInsightCore, birthRecoveryRelationJa(draft)].filter(Boolean).join(''),
   };
   return {
     portraitJa: portraitMeaningJa(draft),

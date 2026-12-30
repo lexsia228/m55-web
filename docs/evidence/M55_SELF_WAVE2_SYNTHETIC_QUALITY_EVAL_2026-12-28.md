@@ -119,8 +119,8 @@ Before sales acceptance: HOME promised value must match delivered report content
 | Method / birth+answer authority labels | `EXISTING CONTRACT` | `docs/ssot/M55_METHOD_AND_AUTHORITY_SSOT_v1.md` |
 | Composite stem / calendar engine program | `EXISTING CONTRACT` / historical GREEN | `docs/ssot/M55_SYSTEM_SSOT.md` + `docs/ssot/M55_PHASE5_6H_5Z_I_V_ENGINE_*` / `M55_DIVINATION_RESULT_PARITY_P0_CLOSEOUT_2026-05-26.md` |
 | Funnel Self / Pair | `EXISTING CONTRACT` | `docs/ssot/M55_SELF_FUNNEL_CONTRACT.md`, `docs/ssot/M55_PAIR_FUNNEL_CONTRACT.md` |
-| Offline Hybrid candidate (V7) | PR source | `lib/m55/dtrHybridAiPrompt.ts` (`hybrid-prompt-answer-meaning-candidate-v7`), `lib/m55/paidResult/buildPaidSavedReportChapterBodiesV1.ts` |
-| Synthetic eval chronology | this file (sections above) | V1–V5 + Gemini comparison §18 + V6 source §19 + V6 measured §19b + V7 source §20 |
+| Offline Hybrid candidate (V8) | PR source | `lib/m55/dtrHybridAiPrompt.ts` (`hybrid-prompt-answer-meaning-candidate-v8`), `lib/m55/paidResult/buildPaidSavedReportChapterBodiesV1.ts` |
+| Synthetic eval chronology | this file (sections above) | V1–V5 + Gemini comparison §18 + V6 source §19 + V6 measured §19b + V7 source §20 + V7 measured §20b + V8 source §21 |
 
 ### 1. Existing M55 birth / calendar / analysis authority — adoption policy
 
@@ -320,3 +320,48 @@ Internal length bands are **not** public guarantees or SKU changes.
 **Unresolved without new materials (explicit):** deeper birth individuality in II–IV still limited to existing axis/trait packs; commercial ≥85 and reader satisfaction cannot be proven offline; length/density of live prose remains for a separately authorized V7 synthetic run.
 
 **Next:** V7 synthetic generation readiness (API send requires separate Human GO). Do not confuse V7 source completion with commercial quality GREEN. Production adoption = NOT APPROVED.
+
+## 20b. V7 Gemini synthetic generation — measured (accepted; NO REPLAY)
+
+**Classification:** Human-authorized V7 live synthetic generation on Project `M55-Quality-Eval` / model `gemini-4-hydrogen`.  
+**Durability:** LOCAL evidence only under `M55_LOCAL_EVIDENCE_ARCHIVE/m55-quality-v6.prep20261230/v7-runtime/`. Not Production adoption.
+
+**Accepted editorial scores (synthetic GPT editing review; not real-user):** CASE1 75 / CASE2 69 / CASE3 76; mean **73.3/100**. V6 mean 71.7/100. Commercial quality remains **HOLD**.  
+**Generation:** 3/3 success; body lengths 1888 / 2074 / 1855 chars (mean 1939); mean latency ~12.06s; estimated USD ~0.06512 within the then-authorized $0.20 ops budget.  
+**Requests SHA-256:** `d6e4b7271997985facab7128ba22d19a878421546c27c194619f143702b2a60b`.  
+**countTokens journal SHA-256:** `b6d3790497d01c53c5f61be23629f4b7c40ee6e531f3c4ea5f4166203be07513` (counts 3059/3107/3139).  
+**generateContent journal SHA-256:** `7c1eccdff86e2f7dbf54f07dba8442e53b5b1d0ec3fbf65705f573143d8258f1`.
+
+**Bounded mapping against V7 request + generated bodies (facts, not assumed causes):**
+- Candidate user materials passed only `interactionNote` + `blueprintDescription` as birth hypotheses. Live payload already held season/phase life rhythms and five-axis dob vs answer relations; those were not in the V7 candidate request. Essence/auxiliary notes containing calendar phrasing such as「折り返し」were correctly omitted.
+- Portrait collation used only the first align item, first diverge item, and start/change switch. Remaining axes with evidence were unused: CASE1 distance diverge + recovery align; CASE2 decision diverge + distance diverge; CASE3 recovery diverge (+ distance align).
+- Chapter II–IV insights were identical for CASE2 and CASE3 despite different DOB, because insights extracted only answer-bound friction/relation/recovery sentences. Deterministic II/III already computed birth-start / birth-distance bridges, but those bridges were not copied into the candidate meaning pack.
+- Generated Chapter I closely restated portrait/answer wording. II–IV largely restated insight sentences. This is observed induction from supplied explanation text, not proof that wording must be copied.
+- All 12 generated chapter values were single paragraphs (0 newlines). System guidance asked for 70–140 char paragraphs, but JSON strings contained no blank-line breaks. Paragraph shortage is therefore in the generated bodies, not in a later save/submit strip.
+- CASE2 IV wrote「これは気力の問題ではなく」, excluding a psychological cause without evidence. CASE3 III opened the example with「少し確認するね」, a receipt-like line before the later conclusion.
+
+## 21. V8 offline candidate — grounded composite + meaning/expression split (source gate)
+
+**Classification:** `HUMAN APPROVED` Draft-PR-first delta on branch `cursor/m55-self-composite-analysis-quality-d0f8` / PR #297.  
+**API calls this gate: 0.** No provider send, countTokens, model comparison replay, production switch, checkout, entitlement, DB, or live Hybrid send changes.
+
+**Candidate label:** `hybrid-prompt-answer-meaning-candidate-v8` in `lib/m55/dtrHybridAiPrompt.ts`.
+
+**Reusable assets:** V6/V7 semantic integrity, existing fingerprint align/diverge + dobBase axes, existing season/phase life-rhythm descriptions, V7 LOCAL journals/fixtures (read-only). Live fulfillment serializers remain disconnected.
+
+**Non-regression (protected):** answer meaning / target / order; CASE isolation; birth hypothesis vs answer fact; reply-before-conclusion; rest-before / rest / restart; four-chapter schema; live outbound unchanged; no new divination or analysis engine.
+
+**V8 TRUE_DELTA (grounded integration, not instruction volume):**
+- Pass previously unused life-rhythm materials already on the live payload: season description and phase description, labeled as life rhythm (not calendar causation; still omit essence/auxiliary calendar notes, fallback style seeds, and publicTitle type names).
+- Portrait adds remaining axis relations only when the axis is not already covered by the first align/diverge cue or the start/change switch.
+- II insights add birth-decision and birth-start relations from dobBase vs current answers, while keeping the same work-action meaning. Same answers + different DOB now change II materials.
+- III insights add the existing birth-distance bridge. IV insights add birth-recovery relation.
+- Meaning vs expression: candidate materials mark answer targets/order/conditions and grounded relations as meaning to keep; explanation wording is editable and verbatim reuse is not required.
+- Insufficient evidence: aligned axes are stated as same-direction, not rewritten as divergence; missing paid answers do not invent paid work actions.
+- Reading-experience instruction: chapter JSON strings should use blank-line paragraph breaks. Reader/UIUX source is unchanged.
+
+**Explicitly not adopted (insufficient or unsafe evidence):** coexistence stories beyond observed scene-switch; psychological cause confirmation or exclusion; calendar essence/auxiliary as personality cause; publicTitle type labels; fallback seed prose.
+
+**Unresolved without live V8 generation:** whether grounded materials raise editorial score/length/paragraphing; commercial ≥85 cannot be proven offline.
+
+**Next:** V8 synthetic generation readiness (API send requires separate Human GO; generation budget currently unapproved). Do not confuse V8 source completion with commercial quality GREEN. Production adoption = NOT APPROVED.

@@ -404,7 +404,7 @@ describe('Wave 2 Hybrid prompt contract', () => {
       assert.match(candidateMessages.userMessage, /休息への手順.*休んだ後の再開条件/);
       assert.match(candidateMessages.userMessage, /比較そのものが仕事になります。.*判断がさらに重く/);
     }
-    assert.equal(a.candidate.candidatePromptVersion, 'hybrid-prompt-answer-meaning-candidate-v7');
+    assert.equal(a.candidate.candidatePromptVersion, 'hybrid-prompt-answer-meaning-candidate-v8');
     assert.equal(a.meaning.workActionJa, '後回しにする作業を先に決める');
     assert.match(a.candidateMessages.userMessage, /後回しにする作業を先に決める/);
     assert.match(a.candidateMessages.userMessage, /後回しにする対象を先に一つ決める順序そのものを残す/);
@@ -427,7 +427,7 @@ describe('Wave 2 Hybrid prompt contract', () => {
     assert.match(a.candidateMessages.systemMessage, /出生由来材料に根拠があるときだけ、Ⅱ〜Ⅳでも/);
     assert.match(a.meaning.portraitJa, /負担側へ傾きやすくなります/);
     assert.equal(b.meaning.workActionJa, c.meaning.workActionJa);
-    assert.deepEqual(b.meaning.chapterInsightsJa, c.meaning.chapterInsightsJa);
+    assert.notDeepEqual(b.meaning.chapterInsightsJa, c.meaning.chapterInsightsJa);
     assert.throws(() => buildHybridAiAnswerMeaningCandidatePayloadV1(a.pack, a.ind,
       { ...a.meaning, workActionJa: 'free.start_style.try_first' }), /unsafe/);
     assert.notEqual(a.meaning.portraitJa, b.meaning.portraitJa);
@@ -443,6 +443,10 @@ describe('Wave 2 Hybrid prompt contract', () => {
     assert.equal(b.meaning.workJa, c.meaning.workJa);
     assert.equal(b.meaning.relationJa, c.meaning.relationJa);
     assert.equal(b.meaning.handlingJa, c.meaning.handlingJa);
+    assert.equal(b.meaning.workActionJa, c.meaning.workActionJa);
+    assert.notEqual(b.meaning.chapterInsightsJa?.work, c.meaning.chapterInsightsJa?.work);
+    assert.notEqual(b.meaning.chapterInsightsJa?.relation, c.meaning.chapterInsightsJa?.relation);
+    assert.notEqual(b.meaning.chapterInsightsJa?.handling, c.meaning.chapterInsightsJa?.handling);
     assert.notEqual(b.prompt.traitContext.publicTitle, c.prompt.traitContext.publicTitle);
     assert.notEqual(b.messages.userMessage, c.messages.userMessage);
     assert.match(b.candidateMessages.userMessage, /小さく試してから広げる/);
@@ -576,6 +580,96 @@ describe('Wave 2 Hybrid prompt contract', () => {
     )!.body;
     assert.equal(typeof storedS1, 'string');
     assert.ok((storedS1 ?? '').length > 20);
+  });
+});
+
+describe('Wave 2 V8 grounded composite + meaning/expression split (offline candidate)', () => {
+  it('passes unused birth rhythms and remaining axis relations without calendar leakage', () => {
+    const sameAnswersA = buildPremium({
+      birthDate: '1990-01-15',
+      freeAnswerSet: freeCore({
+        'free.primary_theme': 'free.primary_theme.work',
+        'free.start_style': 'free.start_style.try_first',
+        'free.change_style': 'free.change_style.observe_first',
+      }),
+      paidAnswerSet: paidCore({
+        'paid.work_focus': 'paid.work_focus.boundary',
+        'paid.relation_focus': 'paid.relation_focus.timing',
+        'paid.fatigue_signal': 'paid.fatigue_signal.before_start',
+      }),
+    });
+    const sameAnswersB = buildPremium({
+      birthDate: '1983-02-28',
+      freeAnswerSet: freeCore({
+        'free.primary_theme': 'free.primary_theme.work',
+        'free.start_style': 'free.start_style.try_first',
+        'free.change_style': 'free.change_style.observe_first',
+      }),
+      paidAnswerSet: paidCore({
+        'paid.work_focus': 'paid.work_focus.boundary',
+        'paid.relation_focus': 'paid.relation_focus.timing',
+        'paid.fatigue_signal': 'paid.fatigue_signal.before_start',
+      }),
+    });
+    const alignedStart = buildPremium({
+      birthDate: '1990-01-15',
+      freeAnswerSet: freeCore({ 'free.primary_theme': 'free.primary_theme.work' }),
+      paidAnswerSet: paidCore(),
+    });
+
+    assert.match(sameAnswersA.candidateMessages.userMessage, /季節から置く生活リズム:/);
+    assert.match(sameAnswersA.candidateMessages.userMessage, /続ける・進める場面の生活リズム:/);
+    assert.match(sameAnswersA.candidateMessages.userMessage, /意味と表現の分離/);
+    assert.match(sameAnswersA.candidateMessages.userMessage, /材料の逐語再現は求めない/);
+    assert.doesNotMatch(sameAnswersA.candidateMessages.userMessage, /折り返し|月相のリズム|スタイル参考素材|インフルエンサー|アナリスト/);
+    assert.notEqual(
+      sameAnswersA.prompt.dobContext.seasonDescription,
+      sameAnswersB.prompt.dobContext.seasonDescription,
+    );
+    assert.match(
+      sameAnswersA.candidateMessages.userMessage,
+      new RegExp(sameAnswersA.prompt.dobContext.seasonDescription),
+    );
+    assert.match(
+      sameAnswersB.candidateMessages.userMessage,
+      new RegExp(sameAnswersB.prompt.dobContext.seasonDescription),
+    );
+    assert.notEqual(sameAnswersA.meaning.portraitJa, sameAnswersB.meaning.portraitJa);
+    assert.match(sameAnswersA.meaning.portraitJa, /距離の取り方は、基調では/);
+    assert.match(sameAnswersB.meaning.portraitJa, /回復の仕方は、基調では/);
+    assert.match(sameAnswersA.meaning.chapterInsightsJa?.work ?? '', /生年月日から置く始め方の基調/);
+    assert.match(sameAnswersA.meaning.chapterInsightsJa?.work ?? '', /生年月日から置く決め方の基調/);
+    assert.doesNotMatch(sameAnswersB.meaning.chapterInsightsJa?.work ?? '', /生年月日から置く決め方の基調/);
+    assert.match(sameAnswersB.meaning.chapterInsightsJa?.work ?? '', /決め方は、基調と今の回答が同じ方向です/);
+    assert.match(alignedStart.meaning.chapterInsightsJa?.work ?? '', /いまは「先に全体を整えてから動く」順番が先に立つ/);
+    assert.doesNotMatch(alignedStart.meaning.chapterInsightsJa?.work ?? '', /生年月日から置く始め方の基調/);
+    assert.match(sameAnswersA.meaning.chapterInsightsJa?.relation ?? '', /生年月日から置く距離の基調/);
+    assert.match(sameAnswersB.meaning.chapterInsightsJa?.relation ?? '', /いまの関わりは「近い距離で言葉を交わす」/);
+    assert.match(sameAnswersB.meaning.chapterInsightsJa?.handling ?? '', /生年月日から置く回復の基調/);
+    assert.match(sameAnswersA.candidateMessages.systemMessage, /材料にない重なり・相違・共存理由は作らない/);
+    assert.match(sameAnswersA.candidateMessages.systemMessage, /気力・不安・恐れを原因として確定することも、原因ではないと除外することもしない/);
+    assert.match(sameAnswersA.candidateMessages.systemMessage, /受領通知や後日の返答予告だけで終わらせない/);
+    assert.match(sameAnswersA.candidateMessages.systemMessage, /段落の区切りは空行で入れる/);
+    assert.doesNotMatch(sameAnswersA.candidateMessages.systemMessage, /今日はここまで|結論の前に返す/);
+  });
+
+  it('does not invent paid-specific integration when paid answers are missing', () => {
+    const chosen = buildPremium({
+      birthDate: '1990-01-15',
+      freeAnswerSet: freeCore({ 'free.primary_theme': 'free.primary_theme.work' }),
+      paidAnswerSet: paidCore(),
+    });
+    const missingPaid = buildAnswerDerivedMeaningJaV1({
+      ...chosen.purchase.individualization,
+      questionnaire: {
+        ...chosen.purchase.individualization.questionnaire,
+        paidAnswerSet: null,
+      },
+    });
+    assert.equal(missingPaid.workActionJa, undefined);
+    assert.match(missingPaid.workJa, /判断が止まりやすい条件/);
+    assert.doesNotMatch(missingPaid.chapterInsightsJa?.work ?? '', /後回しにする作業を先に決める|今日はここまで/);
+    assert.match(missingPaid.portraitJa, /始め方|距離の取り方|回復の仕方/);
   });
 });
 
