@@ -623,9 +623,14 @@ describe('Wave 2 V6 semantic integrity (offline candidate)', () => {
       freeAnswerSet: freeCore({ 'free.primary_theme': 'free.primary_theme.relation' }),
       paidAnswerSet: paidCore({ 'paid.relation_focus': 'paid.relation_focus.timing' }),
     });
-    assert.match(built.bodies.s3_essence ?? '', /わかった、後で詳しく話そう/);
-    assert.match(built.bodies.s3_essence ?? '', /詳しい結論はこれから考えますね/);
-    assert.match(built.meaning.chapterInsightsJa?.relation ?? '', /わかった、後で詳しく話そう/);
+    assert.match(built.bodies.s3_essence ?? '', /結論の前に返すタイミング/);
+    assert.match(built.bodies.s3_essence ?? '', /返答の保留や先送りではなく/);
+    assert.doesNotMatch(built.bodies.s3_essence ?? '', /わかった、後で詳しく話そう|詳しい結論はこれから考えますね|へ変えません/);
+    assert.doesNotMatch(built.meaning.chapterInsightsJa?.relation ?? '', /わかった、後で詳しく話そう|詳しい結論はこれから考えますね|へ変えないこと/);
+    assert.match(built.meaning.chapterInsightsJa?.relation ?? '', /返答の保留や先送りではありません/);
+    assert.match(built.candidateMessages.userMessage, /この回答だけの意味保持/);
+    assert.match(built.candidateMessages.userMessage, /わかった、後で詳しく話そう/);
+    assert.match(built.candidateMessages.userMessage, /詳しい結論はこれから考えますね/);
     assert.match(built.candidateMessages.userMessage, /返答の保留・先送り・話題の回避ではない/);
     assert.doesNotMatch(built.candidateMessages.systemMessage, /わかった、後で詳しく話そう/);
   });
@@ -657,6 +662,7 @@ describe('Wave 2 V6 semantic integrity (offline candidate)', () => {
     assert.match(built.candidateMessages.userMessage, /この回答だけの意味保持/);
     for (const body of Object.values(built.bodies)) {
       assert.doesNotMatch(body ?? '', /この回答だけの意味保持|内部の編集指示|他ケースの行動を混入/);
+      assert.doesNotMatch(body ?? '', /わかった、後で詳しく話そう|詳しい結論はこれから考えますね/);
       assert.doesNotMatch(body ?? '', INTERNAL_LEAK);
     }
     assert.doesNotMatch(built.candidateMessages.userMessage, INTERNAL_LEAK);
