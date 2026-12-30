@@ -3,6 +3,7 @@
  * Mirrors GET /api/room/core wallet SELECT — no mutation, no wallet logic changes.
  */
 import { getSupabaseAdmin } from '../../supabaseAdmin';
+import { readWalletSpendableCountV1 } from './replyWalletSpendable';
 
 export type ConsultWalletDisplaySnapshot = {
   availableCount: number;
@@ -74,7 +75,7 @@ export async function readConsultWalletDisplaySnapshot(
 
     const { data: walletRow, error } = await db
       .from('reply_ticket_wallets')
-      .select('initial_included_count, purchased_count, consumed_count, available_count, status')
+      .select('id, initial_included_count, purchased_count, consumed_count, status')
       .eq('user_id', userId)
       .eq('report_instance_id', reportInstanceId.trim())
       .maybeSingle();
@@ -84,21 +85,21 @@ export async function readConsultWalletDisplaySnapshot(
     const pic = Number(walletRow.initial_included_count);
     const pc = Number(walletRow.purchased_count);
     const cc = Number(walletRow.consumed_count);
-    const ac = Number(walletRow.available_count);
     const st = walletRow.status;
+    const ac = await readWalletSpendableCountV1(db, String(walletRow.id));
 
     if (
       typeof st !== 'string' ||
       !Number.isFinite(pic) ||
       !Number.isFinite(pc) ||
       !Number.isFinite(cc) ||
-      !Number.isFinite(ac)
+      ac === null
     ) {
       return null;
     }
 
     return {
-      availableCount: Math.trunc(ac),
+      availableCount: ac,
       consumedCount: Math.trunc(cc),
       totalGrantedCount: Math.trunc(pic) + Math.trunc(pc),
       status: st,

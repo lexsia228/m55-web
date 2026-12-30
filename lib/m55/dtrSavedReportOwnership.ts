@@ -5,6 +5,7 @@ import {
   DTR_SAVED_REPORT_OWNERSHIP_PRODUCT_IDS,
   isDtrCoreSavedReportOneTimeProduct,
 } from '../oneTimeCheckout';
+import { getSupabaseAdmin } from '../supabaseAdmin';
 import {
   getLatestDtrReportSnapshotIncludingHidden,
   getVisibleDtrReportSnapshot,
@@ -14,6 +15,10 @@ import {
   type DtrReportSnapshotLatestReadOutcome,
   type DtrReportSnapshotRow,
 } from './dtrDraftDb';
+import {
+  resolveSavedReportCurrentPaidAccessV1,
+  resolveSavedReportProductPaidStateV1,
+} from './dtrCurrentPaidAccess';
 
 export { DTR_SAVED_REPORT_OWNERSHIP_PRODUCT_IDS };
 
@@ -77,13 +82,17 @@ export async function resolveSavedReportSnapshotCommerceStateV1(
   return { kind: 'absent' };
 }
 
-/** Latest visible snapshot across FULL → light → legacy static. */
+/** Latest visible snapshot across FULL → light → legacy static, limited to current paid access. */
 export async function getVisibleSavedReportSnapshot(
   userId: string,
 ): Promise<DtrReportSnapshotRow | null> {
+  const db = getSupabaseAdmin();
   for (const productId of DTR_SAVED_REPORT_OWNERSHIP_PRODUCT_IDS) {
     const snap = await getVisibleDtrReportSnapshot(userId, productId);
-    if (snap) return snap;
+    if (!snap) continue;
+    const paid = await resolveSavedReportProductPaidStateV1(db, userId, productId);
+    if (paid.kind === 'read_error') return null;
+    if (paid.kind === 'paid') return snap;
   }
   return null;
 }
@@ -98,27 +107,8 @@ export async function hasSavedReportPaymentBacking(
   db: any,
   userId: string,
 ): Promise<boolean> {
-  for (const productId of DTR_SAVED_REPORT_OWNERSHIP_PRODUCT_IDS) {
-    const { data: entRow, error: entErr } = await db
-      .from('entitlements')
-      .select('id')
-      .eq('user_id', userId)
-      .eq('product_id', productId)
-      .eq('status', 'active')
-      .maybeSingle();
-    if (!entErr && entRow) return true;
-
-    const { data: otfRow, error: otfErr } = await db
-      .from('one_time_fulfillments')
-      .select('checkout_session_id')
-      .eq('user_id', userId)
-      .eq('product_id', productId)
-      .order('fulfilled_at', { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    if (!otfErr && otfRow) return true;
-  }
-  return false;
+  const access = await resolveSavedReportCurrentPaidAccessV1(db, userId);
+  return access.kind === 'paid';
 }
 
 export async function findActiveSavedReportEntitlement(
