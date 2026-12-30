@@ -1,6 +1,6 @@
 # M55_REPO_ASSET_INDEX
 
-Generated: 2026-12-29T03:41:29.632929+00:00
+Generated: 2026-12-30T01:52:09.402534+00:00
 Total records: 727
 
 - [ssot] `docs/ssot/CHECKPOINT_2026-03-02.md` (1717 bytes)
@@ -10,7 +10,7 @@ Total records: 727
 - [ssot] `docs/ssot/M55_ASSET_FIRST_COMMERCIAL_SSOT_v1.md` (6447 bytes)
 - [ssot] `docs/ssot/M55_AUTH_NAMESPACE_FRESH_CHECKOUT_CANARY_FREEZE_R_2026-05-23.md` (9579 bytes)
 - [ssot] `docs/ssot/M55_AUTOMATION_OPERATING_SYSTEM_v1_2026-03-06.md` (4202 bytes)
-- [ssot] `docs/ssot/M55_BACKEND_COMMERCE_CONTRACT_A_REFUND_POLICY_CLOSEOUT_2026-05-26.md` (11121 bytes)
+- [ssot] `docs/ssot/M55_BACKEND_COMMERCE_CONTRACT_A_REFUND_POLICY_CLOSEOUT_2026-05-26.md` (17769 bytes)
 - [ssot] `docs/ssot/M55_BACKEND_COMMERCE_CONTRACT_C_FRESH_LANE_COMPOSITE_CLOSE_R_2026-05-25.md` (10319 bytes)
 - [ssot] `docs/ssot/M55_BASELINE_FREEZE_20260330.md` (6333 bytes)
 - [ssot] `docs/ssot/M55_CANONICAL_REFERENCE_MAP_MACHINE_v1.json` (6374 bytes)
