@@ -119,8 +119,8 @@ Before sales acceptance: HOME promised value must match delivered report content
 | Method / birth+answer authority labels | `EXISTING CONTRACT` | `docs/ssot/M55_METHOD_AND_AUTHORITY_SSOT_v1.md` |
 | Composite stem / calendar engine program | `EXISTING CONTRACT` / historical GREEN | `docs/ssot/M55_SYSTEM_SSOT.md` + `docs/ssot/M55_PHASE5_6H_5Z_I_V_ENGINE_*` / `M55_DIVINATION_RESULT_PARITY_P0_CLOSEOUT_2026-05-26.md` |
 | Funnel Self / Pair | `EXISTING CONTRACT` | `docs/ssot/M55_SELF_FUNNEL_CONTRACT.md`, `docs/ssot/M55_PAIR_FUNNEL_CONTRACT.md` |
-| Offline Hybrid candidate (V8) | PR source | `lib/m55/dtrHybridAiPrompt.ts` (`hybrid-prompt-answer-meaning-candidate-v8`), `lib/m55/paidResult/buildPaidSavedReportChapterBodiesV1.ts` |
-| Synthetic eval chronology | this file (sections above) | V1–V5 + Gemini comparison §18 + V6 source §19 + V6 measured §19b + V7 source §20 + V7 measured §20b + V8 source §21 |
+| Offline Hybrid candidate (V9) | PR source | `lib/m55/dtrHybridAiPrompt.ts` (`hybrid-prompt-answer-meaning-candidate-v9`), `lib/m55/paidResult/buildPaidSavedReportChapterBodiesV1.ts` |
+| Synthetic eval chronology | this file (sections above) | V1–V5 + Gemini comparison §18 + V6 source §19 + V6 measured §19b + V7 source §20 + V7 measured §20b + V8 source §21 + V8 measured §21b + V9 source §22 |
 
 ### 1. Existing M55 birth / calendar / analysis authority — adoption policy
 
@@ -365,3 +365,41 @@ Internal length bands are **not** public guarantees or SKU changes.
 **Unresolved without live V8 generation:** whether grounded materials raise editorial score/length/paragraphing; commercial ≥85 cannot be proven offline.
 
 **Next:** V8 synthetic generation readiness (API send requires separate Human GO; generation budget currently unapproved). Do not confuse V8 source completion with commercial quality GREEN. Production adoption = NOT APPROVED.
+
+## 21b. V8 Gemini synthetic generation — measured (accepted; NO REPLAY)
+
+**Classification:** Human-authorized V8 live synthetic generation on Project `M55-Quality-Eval` / model `gemini-4-hydrogen`.  
+**Durability:** LOCAL evidence only under `M55_LOCAL_EVIDENCE_ARCHIVE/m55-quality-v6.prep20261230/v8-runtime/`. Not Production adoption. This source gate does not replay generation.
+
+**Generation:** 3/3 success; body lengths 2203 / 1692 / 2207 chars; estimated USD ~0.06891 within the authorized $0.20 ops budget.  
+**Requests SHA-256:** `db5b048f9b5b965bf103947a3760a6ac5023683b35f6b33e7cd98d81a243e762`.  
+**countTokens journal SHA-256:** `76a1c67b5d150535f8b062df6bb95f5c9070a84c886d0c465f021dddbcd9f1ec` (counts 3524/3596/3599).  
+**generateContent journal SHA-256:** `cad4690610af9b7fce557248d4e7f66f0a367d5fba9a6be4c313c9fc8268c22a`.
+
+**Observed residual defects carried into V9 source (no API replay):**
+- Materials increased, but generated prose still listed traits more than deriving a new person-understanding from relations among materials.
+- All 12 generated chapter values were single paragraphs (0 newlines). Deterministic Premium bodies already contain blank-line paragraphs; JSON round-trip preserves `\n`; Reader `parseReportBodyBlocks` splits stored newlines. Paragraph shortage is therefore in the generated originals, not in later save/Reader stripping.
+- CASE1 III deferred the conclusion until the next morning instead of concluding in the same reply.
+- CASE2 III used listener-side thanks (`話を聞いてくれてありがとう`) from the consulted speaker.
+
+Commercial quality remains **HOLD**. Production adoption = **NOT APPROVED**.
+
+## 22. V9 offline candidate — structured composite + dialogue/paragraph contract (source gate)
+
+**Classification:** `HUMAN APPROVED` Draft-PR-first delta on branch `cursor/m55-self-composite-analysis-quality-d0f8` / PR #297.  
+**API calls this gate: 0.** No provider send, countTokens, model comparison replay, production switch, checkout, entitlement, DB, HOME/LP, or live Hybrid send changes.
+
+**Candidate label:** `hybrid-prompt-answer-meaning-candidate-v9` in `lib/m55/dtrHybridAiPrompt.ts`.
+
+**Reusable assets:** V6–V8 semantic integrity, existing align/diverge + dobBase axes, Free deterministic depth analysis, Premium four-chapter bodies, Reader paragraph parser. Live fulfillment serializers remain disconnected.
+
+**V9 TRUE_DELTA:**
+- Structure existing materials before candidate serialization: birth hypotheses, current-answer facts, align/diverge relations, scene switches, strength/load conditions, chosen actions, grounded integration candidates, chapter-specific discoveries, and dialogue speaker/order.
+- Integration candidates are emitted only when current answers support them (map+adjust; try+observe). Otherwise the pack states that no candidate is placed. Correlation is not written as causation.
+- Dialogue contract: speaker is the person, listener is the other party; short reaction then concrete conclusion in the same reply. Same-reply conclusion is not rewritten as deferral.
+- Paragraph instruction: split by meaning units with blank lines; do not split mechanically by character count. Reader/UIUX source unchanged.
+- Free generation remains deterministic and unchanged. Offline Free/Premium comparison keeps the same answer facts.
+
+**Unresolved:** live V9 prose, paragraphing, and dialogue fidelity cannot be proven offline. V9 candidate request bytes currently exceed the V8 LOCAL runner cap (18432) and need a separately authorized readiness gate before any send. Commercial ≥85 cannot be proven offline. V8 Provider Fresh confirmation remains unresolved for the next live API gate.
+
+**Next:** V9 synthetic generation readiness only after separate Human GO. Do not send. Commercial quality HOLD. Production adoption = NOT APPROVED.

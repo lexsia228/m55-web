@@ -30,6 +30,7 @@ import {
   buildPaidSavedReportChapterBodiesV1,
   hashChapterBodiesForEquality,
 } from './buildPaidSavedReportChapterBodiesV1';
+import { parseReportBodyBlocks } from './reportBodyBlocks';
 import {
   buildPurchaseInputSnapshotV1,
   purchaseInputExtraJson,
@@ -404,7 +405,7 @@ describe('Wave 2 Hybrid prompt contract', () => {
       assert.match(candidateMessages.userMessage, /休息への手順.*休んだ後の再開条件/);
       assert.match(candidateMessages.userMessage, /比較そのものが仕事になります。.*判断がさらに重く/);
     }
-    assert.equal(a.candidate.candidatePromptVersion, 'hybrid-prompt-answer-meaning-candidate-v8');
+    assert.equal(a.candidate.candidatePromptVersion, 'hybrid-prompt-answer-meaning-candidate-v9');
     assert.equal(a.meaning.workActionJa, '後回しにする作業を先に決める');
     assert.match(a.candidateMessages.userMessage, /後回しにする作業を先に決める/);
     assert.match(a.candidateMessages.userMessage, /後回しにする対象を先に一つ決める順序そのものを残す/);
@@ -414,6 +415,8 @@ describe('Wave 2 Hybrid prompt contract', () => {
     assert.doesNotMatch(a.meaning.chapterInsightsJa?.relation ?? '', /へ変えない|ではない/);
     assert.match(b.candidateMessages.userMessage, /結論の前に短い返答を置く順番/);
     assert.match(b.meaning.chapterInsightsJa?.relation ?? '', /短い反応のあとに具体的な結論/);
+    assert.match(b.candidateMessages.userMessage, /会話例の話し手は本人/);
+    assert.match(a.candidateMessages.userMessage, /同じ返答の中で具体的な結論/);
     assert.doesNotMatch(b.candidateMessages.userMessage, /わかった、後で詳しく話そう|詳しい結論はこれから考えますね/);
     assert.match(b.candidateMessages.userMessage, /始め方のリズムとして条件で描く|始め方のリズムとして条件で見る/);
     assert.match(a.candidateMessages.userMessage, /全体の図を一度見渡して論点を一本化する/);
@@ -649,7 +652,8 @@ describe('Wave 2 V8 grounded composite + meaning/expression split (offline candi
     assert.match(sameAnswersA.candidateMessages.systemMessage, /材料にない重なり・相違・共存理由は作らない/);
     assert.match(sameAnswersA.candidateMessages.systemMessage, /気力・不安・恐れを原因として確定することも、原因ではないと除外することもしない/);
     assert.match(sameAnswersA.candidateMessages.systemMessage, /受領通知や後日の返答予告だけで終わらせない/);
-    assert.match(sameAnswersA.candidateMessages.systemMessage, /段落の区切りは空行で入れる/);
+    assert.match(sameAnswersA.candidateMessages.systemMessage, /意味のまとまりごとに空行で段落を分ける/);
+    assert.match(sameAnswersA.candidateMessages.systemMessage, /文字数による機械的な分割はしない/);
     assert.doesNotMatch(sameAnswersA.candidateMessages.systemMessage, /今日はここまで|結論の前に返す/);
   });
 
@@ -728,7 +732,7 @@ describe('Wave 2 V7 portrait integration + affirmative meaning (offline candidat
     assert.doesNotMatch(built.meaning.chapterInsightsJa?.relation ?? '', /わかった、後で詳しく話そう|詳しい結論はこれから考えますね|へ変えないこと|ではありません/);
     assert.match(built.meaning.chapterInsightsJa?.relation ?? '', /短い反応のあとに具体的な結論/);
     assert.match(built.candidateMessages.userMessage, /この回答だけの肯定的な意味の芯/);
-    assert.match(built.candidateMessages.userMessage, /短い反応のあとに具体的な結論を続ける形/);
+    assert.match(built.candidateMessages.userMessage, /短い反応のあとに具体的な結論を同じ返答で続ける/);
     assert.doesNotMatch(built.candidateMessages.userMessage, /わかった、後で詳しく話そう|詳しい結論はこれから考えますね/);
     assert.doesNotMatch(built.candidateMessages.systemMessage, /わかった、後で詳しく話そう/);
   });
@@ -788,6 +792,168 @@ describe('Wave 2 V7 portrait integration + affirmative meaning (offline candidat
     assert.match(diverged.bodies.s2_composition ?? '', /後回しにする作業/);
     assert.doesNotMatch(aligned.bodies.s2_composition ?? '', /生年月日から置く始め方の基調/);
     assert.match(diverged.meaning.portraitJa, /負担側へ傾きやすくなります/);
+  });
+});
+
+function detectCandidateDialogueDefectsV1(text: string): string[] {
+  const defects: string[] = [];
+  if (/明日の午前中に返事|後で詳しく話そう|詳しい結論はこれから|翌日まで.*結論|結論を保留/.test(text)) {
+    defects.push('deferral');
+  }
+  if (/話を聞いてくれてありがとう|聞いてくれてありがとう/.test(text)) {
+    defects.push('role_reversal');
+  }
+  return defects;
+}
+
+describe('Wave 2 V9 composite analysis + dialogue/paragraph contract (offline candidate)', () => {
+  it('structures grounded composite materials and keeps insufficient integration uninvented', () => {
+    const case1 = buildPremium({
+      birthDate: '1990-01-15',
+      freeAnswerSet: freeCore({ 'free.primary_theme': 'free.primary_theme.work' }),
+      paidAnswerSet: paidCore(),
+    });
+    const case2 = buildPremium({
+      birthDate: '1990-01-15',
+      freeAnswerSet: freeCore({
+        'free.primary_theme': 'free.primary_theme.work',
+        'free.start_style': 'free.start_style.try_first',
+        'free.change_style': 'free.change_style.observe_first',
+      }),
+      paidAnswerSet: paidCore({
+        'paid.work_focus': 'paid.work_focus.boundary',
+        'paid.relation_focus': 'paid.relation_focus.timing',
+        'paid.fatigue_signal': 'paid.fatigue_signal.before_start',
+      }),
+    });
+    const case3 = buildPremium({
+      birthDate: '1983-02-28',
+      freeAnswerSet: freeCore({
+        'free.primary_theme': 'free.primary_theme.work',
+        'free.start_style': 'free.start_style.try_first',
+        'free.change_style': 'free.change_style.observe_first',
+      }),
+      paidAnswerSet: paidCore({
+        'paid.work_focus': 'paid.work_focus.boundary',
+        'paid.relation_focus': 'paid.relation_focus.timing',
+        'paid.fatigue_signal': 'paid.fatigue_signal.before_start',
+      }),
+    });
+    const unmatched = buildPremium({
+      birthDate: '1990-01-15',
+      freeAnswerSet: freeCore({
+        'free.primary_theme': 'free.primary_theme.work',
+        'free.start_style': 'free.start_style.map_first',
+        'free.change_style': 'free.change_style.observe_first',
+      }),
+      paidAnswerSet: paidCore(),
+    });
+
+    for (const built of [case1, case2, case3]) {
+      assert.equal(built.candidate.candidatePromptVersion, 'hybrid-prompt-answer-meaning-candidate-v9');
+      assert.ok(built.meaning.compositeJa);
+      assert.match(built.candidateMessages.userMessage, /構造化した複合解析材料/);
+      assert.match(built.candidateMessages.userMessage, /出生由来の仮説:/);
+      assert.match(built.candidateMessages.userMessage, /現在の回答による事実:/);
+      assert.match(built.candidateMessages.userMessage, /根拠のある統合解釈候補:/);
+      assert.match(built.candidateMessages.systemMessage, /相関を因果として断定しない/);
+      assert.match(built.candidateMessages.systemMessage, /話し手は本人、聞き手は相手/);
+      assert.doesNotMatch(built.candidateMessages.userMessage, INTERNAL_LEAK);
+      assert.doesNotMatch(JSON.stringify(built.prompt), /compositeJa|integrationCandidatesJa/);
+    }
+
+    assert.match(case1.meaning.compositeJa?.integrationCandidatesJa ?? '', /全体を把握していることが、変更箇所を見極める手がかり/);
+    assert.match(case1.meaning.compositeJa?.integrationCandidatesJa ?? '', /相関を因果としては断定しません/);
+    assert.match(case2.meaning.compositeJa?.integrationCandidatesJa ?? '', /小さく確かめる動きが、変化の直後に立ち止まる判断/);
+    assert.equal(
+      case2.meaning.compositeJa?.answerFactsJa,
+      case3.meaning.compositeJa?.answerFactsJa,
+    );
+    assert.notEqual(
+      case2.meaning.compositeJa?.birthHypothesesJa,
+      case3.meaning.compositeJa?.birthHypothesesJa,
+    );
+    assert.match(unmatched.meaning.compositeJa?.integrationCandidatesJa ?? '', /統合解釈候補は置いていません/);
+    assert.doesNotMatch(
+      unmatched.meaning.compositeJa?.integrationCandidatesJa ?? '',
+      /変更箇所を見極める|立ち止まる判断とつながっている/,
+    );
+    assert.match(case1.meaning.compositeJa?.dialogueContractJa ?? '', /話し手は本人/);
+    assert.match(case2.meaning.compositeJa?.dialogueContractJa ?? '', /同じ返答で具体的な結論を続ける/);
+    assert.doesNotMatch(case1.candidateMessages.userMessage, /今日はここまで/);
+    assert.doesNotMatch(case2.candidateMessages.userMessage, /後回しにする作業を先に決める/);
+  });
+
+  it('keeps Free and Premium on the same answer facts without contradicting the person', () => {
+    const freeAnswers = ensureCompleteFreeAnswerSet(
+      freeCore({ 'free.primary_theme': 'free.primary_theme.work' }),
+    )!;
+    const free = buildFreeDepthAnalysisV1({
+      birthDate: '1990-01-15',
+      stemLaneIndex: 2,
+      freeAnswerSet: freeAnswers,
+    });
+    const premium = buildPremium({
+      birthDate: '1990-01-15',
+      freeAnswerSet: freeCore({ 'free.primary_theme': 'free.primary_theme.work' }),
+      paidAnswerSet: paidCore(),
+    });
+    assert.equal(free.ok, true);
+    if (!free.ok) return;
+    assert.match(free.value.manifestationJa, /細部だけ直し始めている|変わったところだけ直/);
+    assert.match(premium.meaning.portraitJa, /変わった部分だけ直す/);
+    assert.match(premium.meaning.compositeJa?.answerFactsJa ?? '', /先に全体を整えてから動く/);
+    assert.match(premium.meaning.compositeJa?.answerFactsJa ?? '', /変わった部分だけ直す/);
+    assert.doesNotMatch(premium.bodies.s1_identity ?? '', /やり直すつもり/);
+    assert.doesNotMatch(free.value.manifestationJa, /やり直すつもり/);
+    assert.ok((free.value.hiddenSideJa ?? '').length > 20);
+    assert.match(free.value.premiumOpenLoopJa, /プレミアムでは/);
+  });
+
+  it('detects V8 dialogue defects and preserves paragraph newlines through JSON and Reader parse', () => {
+    const v8Case1 =
+      '「その話、すごく具体的でイメージが湧いたよ。まずは今週の予定を確認してから、明日の午前中に返事をするね」';
+    const v8Case2 = '「話を聞いてくれてありがとう。いまの予定だと、木曜の午後なら時間が取れるよ」';
+    const healthy =
+      '「その話、具体的でイメージが湧いたよ。結論としては、明日の午前中にこの案で進めるのが良さそうです」';
+    assert.deepEqual(detectCandidateDialogueDefectsV1(v8Case1), ['deferral']);
+    assert.deepEqual(detectCandidateDialogueDefectsV1(v8Case2), ['role_reversal']);
+    assert.deepEqual(detectCandidateDialogueDefectsV1(healthy), []);
+
+    const premium = buildPremium({
+      birthDate: '1990-01-15',
+      freeAnswerSet: freeCore({ 'free.primary_theme': 'free.primary_theme.work' }),
+      paidAnswerSet: paidCore(),
+    });
+    const chapter = premium.bodies.s1_identity ?? '';
+    assert.ok(chapter.includes('\n\n'));
+    const roundTrip = JSON.parse(JSON.stringify({ s1_identity: chapter })) as {
+      s1_identity: string;
+    };
+    assert.equal(roundTrip.s1_identity, chapter);
+    const blocks = parseReportBodyBlocks(roundTrip.s1_identity);
+    assert.ok(blocks.reduce((count, block) => count + block.units.length, 0) > 1);
+
+    const generatedWithoutBreaks = chapter.replace(/\n+/g, '');
+    assert.equal(generatedWithoutBreaks.includes('\n'), false);
+    assert.equal(parseReportBodyBlocks(generatedWithoutBreaks).reduce((count, block) => count + block.units.length, 0), 1);
+  });
+
+  it('does not invent chosen paid actions when paid answers are missing', () => {
+    const chosen = buildPremium({
+      birthDate: '1990-01-15',
+      freeAnswerSet: freeCore({ 'free.primary_theme': 'free.primary_theme.work' }),
+      paidAnswerSet: paidCore(),
+    });
+    const missingPaid = buildAnswerDerivedMeaningJaV1({
+      ...chosen.purchase.individualization,
+      questionnaire: {
+        ...chosen.purchase.individualization.questionnaire,
+        paidAnswerSet: null,
+      },
+    });
+    assert.match(missingPaid.compositeJa?.chosenActionsJa ?? '', /具体的な行動は置いていません/);
+    assert.doesNotMatch(missingPaid.compositeJa?.chosenActionsJa ?? '', /後回しにする作業を先に決める/);
   });
 });
 

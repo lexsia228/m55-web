@@ -16,6 +16,7 @@
  */
 import type { ChapterMaterialPack } from './dtrPaidChapterMaterialPack';
 import type { PaidDtrIndividualization } from './dtrPaidIndividualization';
+import type { AnswerDerivedCompositeJaV1 } from './paidResult/buildPaidSavedReportChapterBodiesV1';
 
 // ── Prompt version ─────────────────────────────────────────────────────────────
 
@@ -214,7 +215,7 @@ export function buildHybridAiPromptPayload(
  * Distinct from HYBRID_AI_PROMPT_VERSION so live snapshots keep the current contract.
  */
 export const HYBRID_AI_ANSWER_MEANING_CANDIDATE_VERSION =
-  'hybrid-prompt-answer-meaning-candidate-v8' as const;
+  'hybrid-prompt-answer-meaning-candidate-v9' as const;
 
 /**
  * Minimum life-language pack derived from current answers.
@@ -227,6 +228,7 @@ export type HybridAiAnswerMeaningJaV1 = {
   handlingJa: string;
   workActionJa?: string;
   chapterInsightsJa?: { work: string; relation: string; handling: string };
+  compositeJa?: AnswerDerivedCompositeJaV1;
 };
 
 export type HybridAiAnswerMeaningCandidatePayloadV1 = HybridAiPromptPayload & {
@@ -239,7 +241,25 @@ const CANDIDATE_UNSAFE_MEANING =
 
 function assertCandidateMeaningSafe(answerMeaning: HybridAiAnswerMeaningJaV1): void {
   const fields = ['portraitJa', 'workJa', 'relationJa', 'handlingJa'] as const;
-  for (const insight of [answerMeaning.workActionJa ?? '', ...Object.values(answerMeaning.chapterInsightsJa ?? {})]) {
+  const compositeValues = answerMeaning.compositeJa
+    ? [
+        answerMeaning.compositeJa.birthHypothesesJa,
+        answerMeaning.compositeJa.answerFactsJa,
+        answerMeaning.compositeJa.relationsJa,
+        answerMeaning.compositeJa.sceneSwitchesJa,
+        answerMeaning.compositeJa.strengthConditionsJa,
+        answerMeaning.compositeJa.loadConditionsJa,
+        answerMeaning.compositeJa.chosenActionsJa,
+        answerMeaning.compositeJa.integrationCandidatesJa,
+        answerMeaning.compositeJa.dialogueContractJa,
+        ...Object.values(answerMeaning.compositeJa.chapterDiscoveriesJa),
+      ]
+    : [];
+  for (const insight of [
+    answerMeaning.workActionJa ?? '',
+    ...Object.values(answerMeaning.chapterInsightsJa ?? {}),
+    ...compositeValues,
+  ]) {
     if (CANDIDATE_UNSAFE_MEANING.test(insight)) throw new Error('hybrid_candidate_unsafe_insight');
   }
   for (const field of fields) {
@@ -273,6 +293,7 @@ export function buildHybridAiAnswerMeaningCandidatePayloadV1(
       handlingJa: answerMeaning.handlingJa.trim(),
       workActionJa: answerMeaning.workActionJa,
       chapterInsightsJa: answerMeaning.chapterInsightsJa,
+      compositeJa: answerMeaning.compositeJa,
     },
   };
 }
@@ -311,12 +332,12 @@ function candidateCaseFidelityNotes(answerMeaning: HybridAiAnswerMeaningJaV1): s
 
   if (bundle.includes('感じたことを一つ返す')) {
     notes.push(
-      '肯定的な芯: 「感じたことを一つ返す」は、自分の観察や反応を短く共有する一手。会話例もその共有から始める。',
+      '肯定的な芯: 「感じたことを一つ返す」は、自分の観察や反応を短く共有する一手。会話例の話し手は本人。短い反応のあと、同じ返答の中で具体的な結論を伝える。',
     );
   }
   if (bundle.includes('結論の前に返す') || bundle.includes('結論の前に一つだけ返す')) {
     notes.push(
-      '肯定的な芯: 「結論の前に返す」は、結論の前に短い返答を置く順番。会話例は短い反応のあとに具体的な結論を続ける形にする。',
+      '肯定的な芯: 「結論の前に返す」は、結論の前に短い返答を置く順番。会話例の話し手は本人。短い反応のあとに具体的な結論を同じ返答で続ける。',
     );
   }
   if (bundle.includes('違和感を小さく外に出す')) {
@@ -367,6 +388,7 @@ export function serializeHybridAnswerMeaningCandidateToMessagesV1(
     '編集原則: 解析は深く、言葉はやさしく。読んだ後に、一つの気づきが残る。',
     '出生由来の特徴、いまの回答、統合による解釈、仮定の具体例を混同しないこと。',
     '材料を並列に並べるだけで終わらせない。裏付けがある関係性だけを拾い、一人の人物像として結ぶこと。相反して見える特徴が共存する理由、切り替わる条件、強みが負担へ変わる境目を具体化する。裏付けのない二面性・矛盾・動機を作らない。',
+    '統合解釈は、材料に置かれた候補だけを使う。相関を因果として断定しない。根拠が足りない関係は書かない。',
     '共通指示は文章品質・安全性・意味保持に限定する。回答固有の行動・対象・順序・条件は、このリクエストの材料にだけ従う。他ケースの行動を混入させない。',
     '定型版由来の洞察は、章ごとの条件付き解釈・提案であり、本人の回答や実際に起きた出来事ではない。本人の回答と区別し、相手の内心を推測しない規則は人物像に転用しないこと。',
     '「ようです」「でしょう」「かもしれません」「大切になるでしょう」の一律反復や一般論で字数を埋めない。仮説の確かさは条件で示すこと。',
@@ -379,10 +401,10 @@ export function serializeHybridAnswerMeaningCandidateToMessagesV1(
     '回答材料を列挙するだけで終わらず、行動が変わる条件を書くこと。単なる特徴の列挙、一般論、抽象的な励まし、過剰な比喩、根拠のない称賛を避ける。',
     '人物の意外な一面、相反する特徴が共存する理由、特徴が切り替わる条件、得意なことが負担へ変わる場面、本人に合った具体的な行動、読み返したくなる洞察を、生活語で書くこと。',
     '全体2200〜3000字、中心は約2600字。各章は指定字数帯の下限付近まで、具体的な場面と条件で埋める。言い換えや反復で水増ししない。',
-    '読みやすさの目安として、1段落70〜140字、1文35〜55字を意識する。機械的な文字数制限ではなく編集指針として扱う。各章の値は散文とし、段落の区切りは空行で入れる。見出しや箇条書きは使わない。',
+    '読みやすさの目安として、1段落70〜140字、1文35〜55字を意識する。機械的な文字数制限ではなく編集指針として扱う。各章の値は散文とし、意味のまとまりごとに空行で段落を分ける。文字数による機械的な分割はしない。見出しや箇条書きは使わない。',
     'Ⅰ 出生仮説と今の回答の重なりか違いのうち、その人を最もよく描く場面から、ケース固有の書き出しで始める。「あなたの中には」など決まった導入句は使わない。何が変わるともう一面が出るか、力が生きる条件と負担になる境目を描き、その章だけの結びで閉じる。',
     'Ⅱ 仕事や日常の依頼を一例に、何を比べるうちに迷いが増えるのか、何を基準に区切ると判断できるのかを示す。出生基調との関係があるときは、同じ一手の意味を保ったまま個別性を添える。提案は本人が既にしている行動と区別し、このリクエストの判断の一手の文言を薄めない。',
-    'Ⅲ 近い人とのやり取りで負担が重なる条件を描き、このリクエストの回答焦点に沿う短い会話例を「」で必ず示す。会話例は自然な日本語で、短い反応から具体的な結論まで同じ返答の中で描写する。受領通知や後日の返答予告だけで終わらせない。「返答を返す」など同語反復を避ける。何をいつ返すか、その順番の意味まで肯定形で書く。',
+    'Ⅲ 近い人とのやり取りで負担が重なる条件を描き、このリクエストの回答焦点に沿う短い会話例を「」で必ず示す。会話例の話し手は本人、聞き手は相手。短い反応から具体的な結論まで同じ返答の中で描写する。受領通知や後日の返答予告だけで終わらせない。相談を受けた本人が、聞いてもらった側の言葉を使わない。「返答を返す」など同語反復を避ける。何をいつ返すか、その順番の意味まで肯定形で書く。',
     'Ⅳ 負荷が表れる時点、減らす対象、休息の取り方、休んだ後に再開する条件を順に区別する。再開のための作業を休息中に課さない。休息前・休息中・再開時を混同しない。負荷の時点は条件として描き、気力や不安の有無を確定しない。',
     '例は「たとえば〜なら」と仮定し、本人の実体験として書かない。材料が弱い箇所は条件付きで述べる。',
     '根拠のない性格、過去、能力、相手の内心は書かないこと。',
@@ -407,6 +429,22 @@ export function serializeHybridAnswerMeaningCandidateToMessagesV1(
     `関わりと言葉: ${answerMeaning.relationJa}`,
     `負荷と戻り方: ${answerMeaning.handlingJa}`,
     '',
+    ...(answerMeaning.compositeJa
+      ? [
+          '【構造化した複合解析材料】',
+          `出生由来の仮説: ${answerMeaning.compositeJa.birthHypothesesJa}`,
+          `現在の回答による事実: ${answerMeaning.compositeJa.answerFactsJa}`,
+          `一致・違い・共存: ${answerMeaning.compositeJa.relationsJa}`,
+          `場面による切り替わり: ${answerMeaning.compositeJa.sceneSwitchesJa}`,
+          `強みが働く条件: ${answerMeaning.compositeJa.strengthConditionsJa}`,
+          `強みが負担につながる条件: ${answerMeaning.compositeJa.loadConditionsJa}`,
+          `本人が選んだ具体的な行動: ${answerMeaning.compositeJa.chosenActionsJa}`,
+          `根拠のある統合解釈候補: ${answerMeaning.compositeJa.integrationCandidatesJa}`,
+          `章ごとの発見: Ⅰ ${answerMeaning.compositeJa.chapterDiscoveriesJa.identity} Ⅱ ${answerMeaning.compositeJa.chapterDiscoveriesJa.work} Ⅲ ${answerMeaning.compositeJa.chapterDiscoveriesJa.relation} Ⅳ ${answerMeaning.compositeJa.chapterDiscoveriesJa.handling}`,
+          `会話例の契約: ${answerMeaning.compositeJa.dialogueContractJa}`,
+          '',
+        ]
+      : []),
     '【回答と出生仮説を照合した読み（Ⅰ）】',
     answerMeaning.portraitJa,
     ...([

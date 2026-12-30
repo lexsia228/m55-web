@@ -106,6 +106,24 @@ const RESTART_CONDITION_JA: Readonly<Record<string, string>> = {
  * Answer-derived life-language pack shared by deterministic composition.
  * Hybrid transmission of this pack is not authorized by the current send contract.
  */
+export type AnswerDerivedCompositeJaV1 = {
+  birthHypothesesJa: string;
+  answerFactsJa: string;
+  relationsJa: string;
+  sceneSwitchesJa: string;
+  strengthConditionsJa: string;
+  loadConditionsJa: string;
+  chosenActionsJa: string;
+  integrationCandidatesJa: string;
+  chapterDiscoveriesJa: {
+    identity: string;
+    work: string;
+    relation: string;
+    handling: string;
+  };
+  dialogueContractJa: string;
+};
+
 export type AnswerDerivedMeaningJaV1 = {
   portraitJa: string;
   workJa: string;
@@ -113,6 +131,7 @@ export type AnswerDerivedMeaningJaV1 = {
   handlingJa: string;
   workActionJa?: string;
   chapterInsightsJa?: { work: string; relation: string; handling: string };
+  compositeJa?: AnswerDerivedCompositeJaV1;
 };
 
 function paidAnswer(draft: IndividualizationDraft, questionId: string): string | null {
@@ -315,6 +334,82 @@ function birthRecoveryRelationJa(draft: IndividualizationDraft): string {
   return `生年月日から置く回復の基調は「${RECOVERY_JA[dob.recovery]}」寄りでも、いまの回答では「${RECOVERY_JA[axes.recovery]}」が先に立ちます。`;
 }
 
+function birthHypothesesJa(draft: IndividualizationDraft): string {
+  const dob = draft.fingerprint.dobBase.axes;
+  return `始め方の基調は「${START_JA[dob.start]}」、決め方の基調は「${DECISION_JA[dob.decision]}」、距離の基調は「${DISTANCE_JA[dob.distance]}」、変化への基調は「${CHANGE_JA[dob.change]}」、回復の基調は「${RECOVERY_JA[dob.recovery]}」。`;
+}
+
+function answerFactsJa(draft: IndividualizationDraft): string {
+  const axes = draft.fingerprint.freeExpression.axes;
+  return `いまの回答では、着手は「${START_JA[axes.start]}」、判断は「${DECISION_JA[axes.decision]}」、距離は「${DISTANCE_JA[axes.distance]}」、変化は「${CHANGE_JA[axes.change]}」、回復は「${RECOVERY_JA[axes.recovery]}」。`;
+}
+
+function groundedIntegrationCandidatesJa(draft: IndividualizationDraft): string {
+  const axes = draft.fingerprint.freeExpression.axes;
+  if (axes.start === 'map' && axes.change === 'adjust') {
+    return 'いまの回答では、「先に全体を整えてから動く」ことと「変わった部分だけ直す」ことが共存しています。全体を把握していることが、変更箇所を見極める手がかりになっている可能性は検討できます。相関を因果としては断定しません。';
+  }
+  if (axes.start === 'try' && axes.change === 'observe') {
+    return 'いまの回答では、「小さく試してから広げる」ことと「まず様子を見る」ことが共存しています。小さく確かめる動きが、変化の直後に立ち止まる判断とつながっている可能性は検討できます。相関を因果としては断定しません。';
+  }
+  return '材料から支持できる統合解釈候補は置いていません。特徴の列挙と場面の切り替わりまでに留めます。';
+}
+
+function dialogueContractJa(draft: IndividualizationDraft): string {
+  const focusId = paidAnswer(draft, 'paid.relation_focus');
+  const speaker =
+    '会話例の話し手は本人、聞き手は相手。短い反応のあと、同じ返答の中で具体的な結論を伝える。';
+  if (focusId === 'paid.relation_focus.words') {
+    return `${speaker}いまの一手は、自分の観察や反応を短く共有してから、同じ返答で結論まで届けること。`;
+  }
+  if (focusId === 'paid.relation_focus.timing') {
+    return `${speaker}いまの一手は、結論の前に短い返答を置き、同じ返答で具体的な結論を続けること。`;
+  }
+  return speaker;
+}
+
+function chosenActionsJa(draft: IndividualizationDraft): string {
+  const work = WORK_FOCUS_JA[paidAnswer(draft, 'paid.work_focus') ?? ''];
+  const relation = RELATION_FOCUS_JA[paidAnswer(draft, 'paid.relation_focus') ?? ''];
+  const recovery = RECOVERY_SEQUENCE_JA[paidAnswer(draft, 'paid.recovery_sequence') ?? ''];
+  const restart = RESTART_CONDITION_JA[paidAnswer(draft, 'paid.restart_condition') ?? ''];
+  const parts = [
+    work ? `判断の一手は「${work}」。` : '',
+    relation ? `言葉の焦点は「${relation}」。` : '',
+    recovery ? `休息への手順は「${recovery}」。` : '',
+    restart ? `再開条件は「${restart}」。` : '',
+  ].filter(Boolean);
+  return parts.length
+    ? parts.join('')
+    : '有料回答が揃っていないため、本人が選んだ具体的な行動は置いていません。';
+}
+
+function buildAnswerDerivedCompositeJaV1(
+  draft: IndividualizationDraft,
+): AnswerDerivedCompositeJaV1 {
+  const axes = draft.fingerprint.freeExpression.axes;
+  const signal =
+    FATIGUE_SIGNAL_JA[paidAnswer(draft, 'paid.fatigue_signal') ?? ''] ??
+    '負荷が表に出る時点';
+  return {
+    birthHypothesesJa: birthHypothesesJa(draft),
+    answerFactsJa: answerFactsJa(draft),
+    relationsJa: `${alignDivergeCue(draft)}${alignDivergeCue(draft) ? '。' : ''}${unusedAxisRelationJa(draft)}`.trim(),
+    sceneSwitchesJa: `着手の場面では「${START_JA[axes.start]}」、予定が変わった場面では「${CHANGE_JA[axes.change]}」。`,
+    strengthConditionsJa: `「${START_JA[axes.start]}」動きが生きる場面では、整えやすさが出やすい。`,
+    loadConditionsJa: `同じ力が「${signal}」の条件では、負担側へ傾きやすい。`,
+    chosenActionsJa: chosenActionsJa(draft),
+    integrationCandidatesJa: groundedIntegrationCandidatesJa(draft),
+    chapterDiscoveriesJa: {
+      identity: '出生仮説と今の回答の重なりや違い、場面による切り替わり、強みが負担へ変わる境目。',
+      work: '迷いが増える条件と、本人が選んだ判断の一手。',
+      relation: '近い人との言葉の順番と、同じ返答の中の結論。',
+      handling: '負荷が表れる時点、休み方、再開条件。',
+    },
+    dialogueContractJa: dialogueContractJa(draft),
+  };
+}
+
 /** Local meaning pack for deterministic chapters. Not a Hybrid send payload. */
 export function buildAnswerDerivedMeaningJaV1(
   draft: IndividualizationDraft,
@@ -330,10 +425,10 @@ export function buildAnswerDerivedMeaningJaV1(
       return sentences.slice(0, 2).join('');
     }
     if (selected === 'paid_ch3__relation_focus_words') {
-      return '感じたことを一つ返すとは、自分の観察や反応を短く共有することです。正しさを先に整えようとすると返事が遅れ、内側だけが忙しくなることがあります。';
+      return '感じたことを一つ返すとは、自分の観察や反応を短く共有することです。正しさを先に整えようとすると返事が遅れ、内側だけが忙しくなることがあります。会話例の話し手は本人で、短い反応のあと、同じ返答の中で具体的な結論を伝えます。';
     }
     if (selected === 'paid_ch3__relation_focus_timing') {
-      return '結論の前に一つだけ返すのは、結論の前に短い返答を置く順番です。短い反応のあとに具体的な結論を続けると、やりとりの温度が保たれやすくなります。';
+      return '結論の前に一つだけ返すのは、結論の前に短い返答を置く順番です。短い反応のあとに具体的な結論を続けると、やりとりの温度が保たれやすくなります。会話例の話し手は本人で、同じ返答の中で結論まで届けます。';
     }
     if (selected === 'paid_ch4__recovery_sequence_pause_first') {
       return '休みの前に決めごとを増やすと、休んでいても判断が続く場合があります。';
@@ -374,6 +469,7 @@ export function buildAnswerDerivedMeaningJaV1(
     relationJa: relationMeaningJa(draft),
     handlingJa: handlingMeaningJa(draft),
     chapterInsightsJa,
+    compositeJa: buildAnswerDerivedCompositeJaV1(draft),
   };
 }
 
