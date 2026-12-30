@@ -214,14 +214,15 @@ function workMeaningJa(draft: IndividualizationDraft): string {
 function relationMeaningJa(draft: IndividualizationDraft): string {
   const axes = draft.fingerprint.freeExpression.axes;
   const focusId = paidAnswer(draft, 'paid.relation_focus');
-  const relation = RELATION_FOCUS_JA[focusId ?? ''] ?? '自分が使える言葉と返す順番';
+  const relation = RELATION_FOCUS_JA[focusId ?? ''];
   const focusNote =
     focusId === 'paid.relation_focus.words'
       ? '（自分の観察や反応を短く共有する一手）'
       : focusId === 'paid.relation_focus.timing'
         ? '（結論の前に短い返答を置く順番）'
         : '';
-  return `人との関わりでは「${DISTANCE_JA[axes.distance]}」。焦点は「${relation}」${focusNote}。`;
+  const distance = `人との関わりでは「${DISTANCE_JA[axes.distance]}」。`;
+  return relation ? `${distance}焦点は「${relation}」${focusNote}。` : distance;
 }
 
 function handlingMeaningJa(draft: IndividualizationDraft): string {
@@ -357,15 +358,17 @@ function groundedIntegrationCandidatesJa(draft: IndividualizationDraft): string 
 
 function dialogueContractJa(draft: IndividualizationDraft): string {
   const focusId = paidAnswer(draft, 'paid.relation_focus');
-  const speaker =
-    '会話例の話し手は本人、聞き手は相手。短い反応のあと、同じ返答の中で具体的な結論を伝える。';
+  const speaker = '会話例の話し手は本人、聞き手は相手。';
   if (focusId === 'paid.relation_focus.words') {
-    return `${speaker}いまの一手は、自分の観察や反応を短く共有してから、同じ返答で結論まで届けること。`;
+    return `${speaker}相手の話を受け、自分が感じたことや気づいた点を一つ、短く言葉にする。返事の予告だけでその反応を置き換えない。`;
   }
   if (focusId === 'paid.relation_focus.timing') {
-    return `${speaker}いまの一手は、結論の前に短い返答を置き、同じ返答で具体的な結論を続けること。`;
+    return `${speaker}相手の話への短い反応のあとに具体的な結論を同じ返答で続ける。後日の返事の予告で結論を置き換えない。`;
   }
-  return speaker;
+  if (focusId === 'paid.relation_focus.recovery') {
+    return `${speaker}その場で生じた小さな違和感を一つ、自分の言葉で伝える。`;
+  }
+  return '';
 }
 
 function chosenActionsJa(draft: IndividualizationDraft): string {
@@ -388,22 +391,23 @@ function buildAnswerDerivedCompositeJaV1(
   draft: IndividualizationDraft,
 ): AnswerDerivedCompositeJaV1 {
   const axes = draft.fingerprint.freeExpression.axes;
-  const signal =
-    FATIGUE_SIGNAL_JA[paidAnswer(draft, 'paid.fatigue_signal') ?? ''] ??
-    '負荷が表に出る時点';
+  const signal = FATIGUE_SIGNAL_JA[paidAnswer(draft, 'paid.fatigue_signal') ?? ''];
+  const alignment = alignDivergeCue(draft);
   return {
     birthHypothesesJa: birthHypothesesJa(draft),
     answerFactsJa: answerFactsJa(draft),
-    relationsJa: `${alignDivergeCue(draft)}${alignDivergeCue(draft) ? '。' : ''}${unusedAxisRelationJa(draft)}`.trim(),
+    relationsJa: `${alignment ? `${alignment}。` : ''}${unusedAxisRelationJa(draft)}`.trim(),
     sceneSwitchesJa: `着手の場面では「${START_JA[axes.start]}」、予定が変わった場面では「${CHANGE_JA[axes.change]}」。`,
-    strengthConditionsJa: `「${START_JA[axes.start]}」動きが生きる場面では、整えやすさが出やすい。`,
-    loadConditionsJa: `同じ力が「${signal}」の条件では、負担側へ傾きやすい。`,
+    strengthConditionsJa: `着手の仕方が役立つ条件は、回答にある「${START_JA[axes.start]}」という動きに照らして描く。`,
+    loadConditionsJa: signal
+      ? `負荷が表れるという回答は「${signal}」。この時点を負荷の原因や特定の強みの結果として扱わない。`
+      : '負荷が表れる時点について、本人が選んだ回答はありません。',
     chosenActionsJa: chosenActionsJa(draft),
     integrationCandidatesJa: groundedIntegrationCandidatesJa(draft),
     chapterDiscoveriesJa: {
       identity: '出生仮説と今の回答の重なりや違い、場面による切り替わり、強みが負担へ変わる境目。',
       work: '迷いが増える条件と、本人が選んだ判断の一手。',
-      relation: '近い人との言葉の順番と、同じ返答の中の結論。',
+      relation: '近い人との距離の取り方と、回答に焦点がある場合は、その場で使える言葉。',
       handling: '負荷が表れる時点、休み方、再開条件。',
     },
     dialogueContractJa: dialogueContractJa(draft),
@@ -425,7 +429,7 @@ export function buildAnswerDerivedMeaningJaV1(
       return sentences.slice(0, 2).join('');
     }
     if (selected === 'paid_ch3__relation_focus_words') {
-      return '感じたことを一つ返すとは、自分の観察や反応を短く共有することです。正しさを先に整えようとすると返事が遅れ、内側だけが忙しくなることがあります。会話例の話し手は本人で、短い反応のあと、同じ返答の中で具体的な結論を伝えます。';
+      return '感じたことを一つ返すとは、自分の観察や反応を短く共有することです。正しさを先に整えようとすると返事が遅れ、内側だけが忙しくなることがあります。';
     }
     if (selected === 'paid_ch3__relation_focus_timing') {
       return '結論の前に一つだけ返すのは、結論の前に短い返答を置く順番です。短い反応のあとに具体的な結論を続けると、やりとりの温度が保たれやすくなります。会話例の話し手は本人で、同じ返答の中で結論まで届けます。';
@@ -438,7 +442,7 @@ export function buildAnswerDerivedMeaningJaV1(
   const workInsightCore = emphasis
     ? selectInsight(emphasis.chapter2, 'paid_ch2__decision_friction_')
     : '';
-  const relationInsightCore = emphasis
+  const relationInsightCore = emphasis && RELATION_FOCUS_JA[paidAnswer(draft, 'paid.relation_focus') ?? '']
     ? selectInsight(emphasis.chapter3, 'paid_ch3__relation_focus_')
     : '';
   const handlingInsightCore = emphasis

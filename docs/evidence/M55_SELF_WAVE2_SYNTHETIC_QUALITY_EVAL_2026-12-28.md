@@ -403,3 +403,14 @@ Commercial quality remains **HOLD**. Production adoption = **NOT APPROVED**.
 **Unresolved:** live V9 prose, paragraphing, and dialogue fidelity cannot be proven offline. V9 candidate request bytes currently exceed the V8 LOCAL runner cap (18432) and need a separately authorized readiness gate before any send. Commercial ≥85 cannot be proven offline. V8 Provider Fresh confirmation remains unresolved for the next live API gate.
 
 **Next:** V9 synthetic generation readiness only after separate Human GO. Do not send. Commercial quality HOLD. Production adoption = NOT APPROVED.
+
+### 22b. V9 completion delta — offline only
+
+The operator confirmed `/Users/lexsia/Documents/M55_WORKTREE-self-wave2-pr297` as the active worktree for Draft PR #297 after recovery. Git marks the absent former temp path as prunable. The historical anchor above records the prior path.
+
+- Chapter III takes its dialogue requirement from the current relationship answer. CASE1 shares one observation or reaction. CASE2/3 give a short response followed by a concrete conclusion in the same turn. The recovery answer names one point of discomfort, and a missing answer supplies no dialogue contract. The person speaks to the other party in each supplied example.
+- The candidate keeps the V9 grounded integration examples and the distinction between a birth hypothesis, an answer, a conditional reading, and a hypothetical scene. The reported time of strain is kept separate from any proposed cause. Blank lines mark changes of subject inside each chapter. The existing character targets remain editorial guidance.
+- Deterministic Free generation already uses the shared birth and answer axes. The comparison crosses two birth dates and two Free start choices, with two Premium-only relationship choices for each shared input. The public Free analysis retains its standalone finding and Premium holds the relationship-specific action and integrated reading.
+- `tsx scripts/validate-self-v9-candidate.ts <output.json> <words|timing|recovery|none>` reads raw chapters or the saved runner's `value` object. It reuses the Hybrid validator and Reader parser, checks for blank-line paragraphs, and flags missing quotation marks and recognizable role/deferral defects. The focus argument comes from the request's relationship answer. Automatic checks cover structure and flag textual indicators. The accompanying review points require reading the dialogue in context and checking grounding and paragraph meaning.
+
+API sends in this delta: **0**. V9 live prose, dialogue fidelity and paragraph quality await a separately authorized synthetic evaluation. The V8 Provider Fresh gap and candidate request-cap readiness remain open. Commercial quality **HOLD**. Production adoption **NOT APPROVED**.

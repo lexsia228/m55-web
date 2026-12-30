@@ -317,34 +317,17 @@ function candidateWorkActionFidelityNote(workActionJa: string): string {
 }
 
 function candidateCaseFidelityNotes(answerMeaning: HybridAiAnswerMeaningJaV1): string[] {
-  const relationInsight = answerMeaning.chapterInsightsJa?.relation ?? '';
   const handlingInsight = answerMeaning.chapterInsightsJa?.handling ?? '';
   const bundle = [
     answerMeaning.workJa,
     answerMeaning.relationJa,
     answerMeaning.handlingJa,
     answerMeaning.workActionJa ?? '',
-    relationInsight,
     handlingInsight,
     answerMeaning.chapterInsightsJa?.work ?? '',
   ].join('\n');
   const notes: string[] = [];
 
-  if (bundle.includes('感じたことを一つ返す')) {
-    notes.push(
-      '肯定的な芯: 「感じたことを一つ返す」は、自分の観察や反応を短く共有する一手。会話例の話し手は本人。短い反応のあと、同じ返答の中で具体的な結論を伝える。',
-    );
-  }
-  if (bundle.includes('結論の前に返す') || bundle.includes('結論の前に一つだけ返す')) {
-    notes.push(
-      '肯定的な芯: 「結論の前に返す」は、結論の前に短い返答を置く順番。会話例の話し手は本人。短い反応のあとに具体的な結論を同じ返答で続ける。',
-    );
-  }
-  if (bundle.includes('違和感を小さく外に出す')) {
-    notes.push(
-      '肯定的な芯: 「違和感を小さく外に出す」は、小さな違和感を言葉にして共有する一手。',
-    );
-  }
   if (bundle.includes('全体の図を一度見渡して論点を一本化する')) {
     notes.push(
       '肯定的な芯: 「全体の図を一度見渡して論点を一本化する」は、全体を見渡したうえで論点を一つに絞る再開手順。',
@@ -401,10 +384,10 @@ export function serializeHybridAnswerMeaningCandidateToMessagesV1(
     '回答材料を列挙するだけで終わらず、行動が変わる条件を書くこと。単なる特徴の列挙、一般論、抽象的な励まし、過剰な比喩、根拠のない称賛を避ける。',
     '人物の意外な一面、相反する特徴が共存する理由、特徴が切り替わる条件、得意なことが負担へ変わる場面、本人に合った具体的な行動、読み返したくなる洞察を、生活語で書くこと。',
     '全体2200〜3000字、中心は約2600字。各章は指定字数帯の下限付近まで、具体的な場面と条件で埋める。言い換えや反復で水増ししない。',
-    '読みやすさの目安として、1段落70〜140字、1文35〜55字を意識する。機械的な文字数制限ではなく編集指針として扱う。各章の値は散文とし、意味のまとまりごとに空行で段落を分ける。文字数による機械的な分割はしない。見出しや箇条書きは使わない。',
+    '読みやすさの目安として、1段落70〜140字、1文35〜55字を意識する。機械的な文字数制限ではなく編集指針として扱う。各章の値は散文とし、意味のまとまりごとに空行で段落を分ける。一段落で章を終えず、場面・読み解き・日常で試せる一手など、話題が移るところで段落を改める。文字数による機械的な分割はしない。見出しや箇条書きは使わない。',
     'Ⅰ 出生仮説と今の回答の重なりか違いのうち、その人を最もよく描く場面から、ケース固有の書き出しで始める。「あなたの中には」など決まった導入句は使わない。何が変わるともう一面が出るか、力が生きる条件と負担になる境目を描き、その章だけの結びで閉じる。',
     'Ⅱ 仕事や日常の依頼を一例に、何を比べるうちに迷いが増えるのか、何を基準に区切ると判断できるのかを示す。出生基調との関係があるときは、同じ一手の意味を保ったまま個別性を添える。提案は本人が既にしている行動と区別し、このリクエストの判断の一手の文言を薄めない。',
-    'Ⅲ 近い人とのやり取りで負担が重なる条件を描き、このリクエストの回答焦点に沿う短い会話例を「」で必ず示す。会話例の話し手は本人、聞き手は相手。短い反応から具体的な結論まで同じ返答の中で描写する。受領通知や後日の返答予告だけで終わらせない。相談を受けた本人が、聞いてもらった側の言葉を使わない。「返答を返す」など同語反復を避ける。何をいつ返すか、その順番の意味まで肯定形で書く。',
+    'Ⅲ 近い人とのやり取りで負担が重なる条件を描く。会話例の契約があるときは契約に沿う短い一例を「」で示す。契約がないときは、回答から分かる距離の取り方や場面を描く。',
     'Ⅳ 負荷が表れる時点、減らす対象、休息の取り方、休んだ後に再開する条件を順に区別する。再開のための作業を休息中に課さない。休息前・休息中・再開時を混同しない。負荷の時点は条件として描き、気力や不安の有無を確定しない。',
     '例は「たとえば〜なら」と仮定し、本人の実体験として書かない。材料が弱い箇所は条件付きで述べる。',
     '根拠のない性格、過去、能力、相手の内心は書かないこと。',
@@ -441,7 +424,9 @@ export function serializeHybridAnswerMeaningCandidateToMessagesV1(
           `本人が選んだ具体的な行動: ${answerMeaning.compositeJa.chosenActionsJa}`,
           `根拠のある統合解釈候補: ${answerMeaning.compositeJa.integrationCandidatesJa}`,
           `章ごとの発見: Ⅰ ${answerMeaning.compositeJa.chapterDiscoveriesJa.identity} Ⅱ ${answerMeaning.compositeJa.chapterDiscoveriesJa.work} Ⅲ ${answerMeaning.compositeJa.chapterDiscoveriesJa.relation} Ⅳ ${answerMeaning.compositeJa.chapterDiscoveriesJa.handling}`,
-          `会話例の契約: ${answerMeaning.compositeJa.dialogueContractJa}`,
+          ...(answerMeaning.compositeJa.dialogueContractJa
+            ? [`会話例の契約: ${answerMeaning.compositeJa.dialogueContractJa}`]
+            : []),
           '',
         ]
       : []),

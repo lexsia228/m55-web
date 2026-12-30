@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
+import { validateSelfV9Candidate } from '../../../scripts/validate-self-v9-candidate';
 import { DTR_CORE_LIGHT_V1 } from '../../oneTimeCheckout';
 import { resetCalendarBundleCacheForTests } from '../calendar/loadCalendarBundle';
 import { buildV2FulfillmentSnapshotFromFields } from '../compositeStem/buildV2FulfillmentSnapshot';
@@ -23,6 +24,7 @@ import { serializeHybridPayloadToMessages } from '../dtrOpenAiHybridAiProvider';
 import { createMockHybridAiProvider } from '../dtrHybridAiProvider';
 import { runHybridAiSnapshotGeneration } from '../dtrHybridAiSnapshotGeneration';
 import { ensureCompleteFreeAnswerSet } from '../freeResult/ensureFreeAnswerSetCompleteV1';
+import { resolveDobAxes, resolveFreeAxes } from '../freeResult/buildFreeFiveViewCompositionV1';
 import { buildFreeDepthAnalysisV1 } from '../freeResult/buildFreeDepthAnalysisV1';
 import { lintPersonalPrimaryCopy } from '../freeResult/personalFreeManifestationV4';
 import {
@@ -416,7 +418,7 @@ describe('Wave 2 Hybrid prompt contract', () => {
     assert.match(b.candidateMessages.userMessage, /結論の前に短い返答を置く順番/);
     assert.match(b.meaning.chapterInsightsJa?.relation ?? '', /短い反応のあとに具体的な結論/);
     assert.match(b.candidateMessages.userMessage, /会話例の話し手は本人/);
-    assert.match(a.candidateMessages.userMessage, /同じ返答の中で具体的な結論/);
+    assert.doesNotMatch(a.candidateMessages.userMessage, /同じ返答|結論の前に/);
     assert.doesNotMatch(b.candidateMessages.userMessage, /わかった、後で詳しく話そう|詳しい結論はこれから考えますね/);
     assert.match(b.candidateMessages.userMessage, /始め方のリズムとして条件で描く|始め方のリズムとして条件で見る/);
     assert.match(a.candidateMessages.userMessage, /全体の図を一度見渡して論点を一本化する/);
@@ -651,7 +653,7 @@ describe('Wave 2 V8 grounded composite + meaning/expression split (offline candi
     assert.match(sameAnswersB.meaning.chapterInsightsJa?.handling ?? '', /生年月日から置く回復の基調/);
     assert.match(sameAnswersA.candidateMessages.systemMessage, /材料にない重なり・相違・共存理由は作らない/);
     assert.match(sameAnswersA.candidateMessages.systemMessage, /気力・不安・恐れを原因として確定することも、原因ではないと除外することもしない/);
-    assert.match(sameAnswersA.candidateMessages.systemMessage, /受領通知や後日の返答予告だけで終わらせない/);
+    assert.match(sameAnswersA.candidateMessages.systemMessage, /会話例の契約があるときは契約に沿う/);
     assert.match(sameAnswersA.candidateMessages.systemMessage, /意味のまとまりごとに空行で段落を分ける/);
     assert.match(sameAnswersA.candidateMessages.systemMessage, /文字数による機械的な分割はしない/);
     assert.doesNotMatch(sameAnswersA.candidateMessages.systemMessage, /今日はここまで|結論の前に返す/);
@@ -795,17 +797,6 @@ describe('Wave 2 V7 portrait integration + affirmative meaning (offline candidat
   });
 });
 
-function detectCandidateDialogueDefectsV1(text: string): string[] {
-  const defects: string[] = [];
-  if (/明日の午前中に返事|後で詳しく話そう|詳しい結論はこれから|翌日まで.*結論|結論を保留/.test(text)) {
-    defects.push('deferral');
-  }
-  if (/話を聞いてくれてありがとう|聞いてくれてありがとう/.test(text)) {
-    defects.push('role_reversal');
-  }
-  return defects;
-}
-
 describe('Wave 2 V9 composite analysis + dialogue/paragraph contract (offline candidate)', () => {
   it('structures grounded composite materials and keeps insufficient integration uninvented', () => {
     const case1 = buildPremium({
@@ -857,7 +848,7 @@ describe('Wave 2 V9 composite analysis + dialogue/paragraph contract (offline ca
       assert.match(built.candidateMessages.userMessage, /現在の回答による事実:/);
       assert.match(built.candidateMessages.userMessage, /根拠のある統合解釈候補:/);
       assert.match(built.candidateMessages.systemMessage, /相関を因果として断定しない/);
-      assert.match(built.candidateMessages.systemMessage, /話し手は本人、聞き手は相手/);
+      assert.match(built.candidateMessages.userMessage, /話し手は本人、聞き手は相手/);
       assert.doesNotMatch(built.candidateMessages.userMessage, INTERNAL_LEAK);
       assert.doesNotMatch(JSON.stringify(built.prompt), /compositeJa|integrationCandidatesJa/);
     }
@@ -879,7 +870,9 @@ describe('Wave 2 V9 composite analysis + dialogue/paragraph contract (offline ca
       /変更箇所を見極める|立ち止まる判断とつながっている/,
     );
     assert.match(case1.meaning.compositeJa?.dialogueContractJa ?? '', /話し手は本人/);
-    assert.match(case2.meaning.compositeJa?.dialogueContractJa ?? '', /同じ返答で具体的な結論を続ける/);
+    assert.equal(case2.meaning.compositeJa?.dialogueContractJa, case3.meaning.compositeJa?.dialogueContractJa);
+    assert.match(case2.meaning.compositeJa?.dialogueContractJa ?? '', /短い反応のあとに具体的な結論を同じ返答で続ける/);
+    assert.match(case2.meaning.compositeJa?.dialogueContractJa ?? '', /後日の返事の予告で結論を置き換えない/);
     assert.doesNotMatch(case1.candidateMessages.userMessage, /今日はここまで/);
     assert.doesNotMatch(case2.candidateMessages.userMessage, /後回しにする作業を先に決める/);
   });
@@ -910,33 +903,68 @@ describe('Wave 2 V9 composite analysis + dialogue/paragraph contract (offline ca
     assert.match(free.value.premiumOpenLoopJa, /プレミアムでは/);
   });
 
-  it('detects V8 dialogue defects and preserves paragraph newlines through JSON and Reader parse', () => {
-    const v8Case1 =
-      '「その話、すごく具体的でイメージが湧いたよ。まずは今週の予定を確認してから、明日の午前中に返事をするね」';
-    const v8Case2 = '「話を聞いてくれてありがとう。いまの予定だと、木曜の午後なら時間が取れるよ」';
-    const healthy =
-      '「その話、具体的でイメージが湧いたよ。結論としては、明日の午前中にこの案で進めるのが良さそうです」';
-    assert.deepEqual(detectCandidateDialogueDefectsV1(v8Case1), ['deferral']);
-    assert.deepEqual(detectCandidateDialogueDefectsV1(v8Case2), ['role_reversal']);
-    assert.deepEqual(detectCandidateDialogueDefectsV1(healthy), []);
+  it('reuses Free birth and answer axes across Premium-only choices and input variations', () => {
+    for (const birthDate of ['1990-01-15', '1983-02-28']) {
+      for (const startStyle of ['map_first', 'try_first']) {
+        const freeAnswerSet = freeCore({ 'free.start_style': `free.start_style.${startStyle}` });
+        const words = buildPremium({ birthDate, freeAnswerSet, paidAnswerSet: paidCore() });
+        const timing = buildPremium({
+          birthDate,
+          freeAnswerSet,
+          paidAnswerSet: paidCore({ 'paid.relation_focus': 'paid.relation_focus.timing' }),
+        });
+        const sharedAnswers = ensureCompleteFreeAnswerSet(freeAnswerSet)!;
+        const dob = resolveDobAxes({ birthDate });
+        const answers = resolveFreeAxes(sharedAnswers);
+        assert.ok(dob.ok && answers.ok);
+        for (const built of [words, timing]) {
+          const fingerprint = built.purchase.individualization.fingerprint;
+          assert.deepEqual(fingerprint.dobBase.axes, dob.value);
+          assert.deepEqual(fingerprint.freeExpression.axes, answers.value.axes);
+        }
+        const free = buildFreeDepthAnalysisV1({ birthDate, freeAnswerSet: sharedAnswers });
+        assert.ok(free.ok);
+        assert.ok(free.value.hiddenSideJa.trim());
+        assert.doesNotMatch(JSON.stringify(free.value), /感じたことを一つ返す|結論の前に返す|paid\./);
+        assert.equal(words.meaning.compositeJa?.answerFactsJa, timing.meaning.compositeJa?.answerFactsJa);
+        assert.equal(words.meaning.compositeJa?.birthHypothesesJa, timing.meaning.compositeJa?.birthHypothesesJa);
+        assert.notEqual(words.meaning.compositeJa?.dialogueContractJa, timing.meaning.compositeJa?.dialogueContractJa);
+      }
+    }
+  });
 
-    const premium = buildPremium({
-      birthDate: '1990-01-15',
-      freeAnswerSet: freeCore({ 'free.primary_theme': 'free.primary_theme.work' }),
-      paidAnswerSet: paidCore(),
+  it('screens saved chapter output for structural and dialogue defects', () => {
+    const observation = '「地図があると、どこへ行くか想像しやすかったよ」';
+    const ordered = '「その日なら集まりやすいね。木曜の午後にしよう」';
+    const deferred = '「その日なら集まりやすいね。明日、時間を見て返事するね」';
+    const reversed = '「話を聞いてくれてありがとう。木曜の午後にしよう」';
+    const prose = '段取りが見えると、動き始めるまでの迷いが減ります。';
+    const output = (quote: string) => ({
+      s1_identity: `${prose}\n\n予定の一箇所が動いた日は、変わったところだけを見直せます。`,
+      s2_composition: `${prose}\n\n比較を始める前に、決めたいことを一つに絞ってみます。`,
+      s3_essence: `たとえば予定を相談されたとき、${quote}\n\n近い相手にも、考えたことが伝わる場面です。`,
+      s4_strengths: `${prose}\n\n立ち止まったあとは、予定を見渡すところから戻れます。`,
     });
-    const chapter = premium.bodies.s1_identity ?? '';
-    assert.ok(chapter.includes('\n\n'));
-    const roundTrip = JSON.parse(JSON.stringify({ s1_identity: chapter })) as {
-      s1_identity: string;
-    };
-    assert.equal(roundTrip.s1_identity, chapter);
-    const blocks = parseReportBodyBlocks(roundTrip.s1_identity);
-    assert.ok(blocks.reduce((count, block) => count + block.units.length, 0) > 1);
 
-    const generatedWithoutBreaks = chapter.replace(/\n+/g, '');
-    assert.equal(generatedWithoutBreaks.includes('\n'), false);
-    assert.equal(parseReportBodyBlocks(generatedWithoutBreaks).reduce((count, block) => count + block.units.length, 0), 1);
+    for (const [quote, focus] of [[observation, 'words'], [ordered, 'timing']] as const) {
+      const saved = JSON.parse(JSON.stringify({ value: output(quote) }));
+      const result = validateSelfV9Candidate(saved, focus);
+      assert.deepEqual(result.dialogueFlags, []);
+      assert.ok(result.chapters.every(chapter => chapter.paragraphCount === 2 && chapter.readerUnitCount === 2));
+      assert.ok(result.semanticReviewRequired.length > 0);
+      assert.equal(parseReportBodyBlocks(saved.value.s3_essence)[0]?.units.length, 2);
+    }
+
+    assert.deepEqual(validateSelfV9Candidate(output(deferred), 'timing').dialogueFlags, ['possible_deferred_reply']);
+    assert.deepEqual(validateSelfV9Candidate(output(reversed), 'timing').dialogueFlags, ['possible_role_reversal']);
+    assert.deepEqual(validateSelfV9Candidate(output('日程を見直します。'), 'timing').dialogueFlags, ['missing_dialogue_quote']);
+    assert.deepEqual(validateSelfV9Candidate(output('日程を見直します。'), 'none').dialogueFlags, []);
+
+    const flat = { ...output(ordered), s1_identity: output(ordered).s1_identity.replace('\n\n', '\n') };
+    const result = validateSelfV9Candidate(flat, 'timing');
+    assert.equal(result.chapters[0]?.paragraphCount, 1);
+    assert.equal(result.chapters[0]?.readerUnitCount, 2);
+    assert.equal(result.automaticChecksPass, false);
   });
 
   it('does not invent chosen paid actions when paid answers are missing', () => {
@@ -952,6 +980,18 @@ describe('Wave 2 V9 composite analysis + dialogue/paragraph contract (offline ca
         paidAnswerSet: null,
       },
     });
+    const missingCandidate = buildHybridAiAnswerMeaningCandidatePayloadV1(chosen.pack, chosen.ind, missingPaid);
+    const messages = serializeHybridAnswerMeaningCandidateToMessagesV1(chosen.messages, missingCandidate);
+    assert.equal(missingPaid.compositeJa?.dialogueContractJa, '');
+    assert.doesNotMatch(messages.userMessage, /会話例の契約:|同じ返答|感じたことを一つ返す/);
+    assert.match(missingPaid.compositeJa?.loadConditionsJa ?? '', /本人が選んだ回答はありません/);
+    const recovery = buildPremium({
+      birthDate: chosen.fields.birthDate,
+      freeAnswerSet: freeCore(),
+      paidAnswerSet: paidCore({ 'paid.relation_focus': 'paid.relation_focus.recovery' }),
+    });
+    assert.match(recovery.candidateMessages.userMessage, /小さな違和感を一つ、自分の言葉で伝える/);
+    assert.doesNotMatch(recovery.candidateMessages.userMessage, /同じ返答|結論の前に|感じたことを一つ返す/);
     assert.match(missingPaid.compositeJa?.chosenActionsJa ?? '', /具体的な行動は置いていません/);
     assert.doesNotMatch(missingPaid.compositeJa?.chosenActionsJa ?? '', /後回しにする作業を先に決める/);
   });
