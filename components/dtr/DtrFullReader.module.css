@@ -467,6 +467,12 @@
   margin-inline: auto;
 }
 
+/* V4.1 .map paper scale — do not keep the compact radar max-width. */
+.roleVisualSummary .strMapFig[data-m55-chart-optics='v4.1-washi'] {
+  max-width: min(520px, 100%);
+  width: 100%;
+}
+
 .roleRisk .idDesignShell,
 .roleRisk .gridInsertShell {
   border-color: rgba(218, 165, 64, 0.28);
@@ -768,8 +774,11 @@
   margin: 0 0 clamp(18px, 3.5vw, 26px);
   padding: clamp(16px, 3vw, 22px) clamp(14px, 2.8vw, 20px);
   border-radius: 18px;
-  background: rgba(255, 252, 244, 0.15);
-  border: 1px solid var(--dtr-border);
+  background:
+    linear-gradient(180deg, rgba(255, 252, 244, 0.42), rgba(255, 252, 244, 0.14)),
+    radial-gradient(ellipse at 10% 0%, rgba(45, 109, 121, 0.1), transparent 58%),
+    rgba(255, 252, 244, 0.15);
+  border: 1px solid rgba(90, 72, 40, 0.2);
   box-shadow: 0 10px 36px rgba(4, 18, 33, 0.14);
   box-sizing: border-box;
 }
@@ -1157,22 +1166,210 @@
   container-type: inline-size;
   margin: 0 0 12px;
   padding: 24px 4px 8px;
+  scroll-margin-top: 132px;
 }
 
-.strMapPlot {
-  position: relative;
-  width: min(100%, 280px);
-  aspect-ratio: 1;
-  margin-inline: auto;
+/* V4.1 .chart brand — deep teal panel; pairs visually with figure.insight (no %). */
+.strMapFig[data-m55-chart-brand='deep'] {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin: 36px 0 18px;
+  padding: 32px clamp(19px, 3vw, 40px) 26px;
+  border-radius: 3px;
+  color: #f7efde;
+  background: radial-gradient(ellipse at 45% 30%, #174f58, #061b2a 72%);
+  border: 1px solid rgba(227, 200, 136, 0.22);
+  box-shadow: inset 0 1px 0 rgba(247, 239, 222, 0.06);
+  overflow: hidden;
+}
+
+.strMapChartTitle {
+  align-self: flex-start;
+  margin: 0;
+  font-family: var(--dtr-serif);
+  font-weight: 500;
+  font-size: clamp(1.15rem, 2.2vw, 1.45rem);
+  letter-spacing: 0.02em;
+  color: #f7efde;
+}
+
+.strMapChartLead {
+  align-self: stretch;
+  margin: 8px 0 0;
+  font-size: 0.78em;
+  line-height: 1.8;
+  color: #c3d7d3;
+  line-break: strict;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+.strMapFig[data-m55-chart-brand='deep'] .strMapPattern {
+  align-self: flex-start;
+  margin: 10px 0 0;
+  color: #f7efde;
+}
+
+.strMapFig[data-m55-chart-brand='deep'] .strMapPatternLabel {
+  font-family: var(--dtr-serif);
+  font-weight: 600;
+  font-size: 1.12em;
+  letter-spacing: 0.04em;
+  /* Override base --dtr-body so labels stay readable on deep teal. */
+  color: #fff5dd;
+  text-shadow:
+    0 1px 0 rgba(4, 18, 33, 0.72),
+    0 0 12px rgba(4, 18, 33, 0.45);
+}
+
+.strMapFig[data-m55-chart-brand='deep'] .strMapKeyBtn {
+  color: #fff5dd;
+}
+
+.strMapFig[data-m55-chart-brand='deep'] .strMapChartNote,
+.strMapFig[data-m55-chart-brand='deep'] .strMapLinksCaption {
+  color: #d5e6e2;
+}
+
+/* Shared deep/glaze tokens — chart panel + insight discs stay one brand family. */
+.reportRoot {
+  --m55-chart-deep: #0f5354;
+  --m55-chart-glaze: #e3c888;
+}
+
+.reportRoot[data-m55-night='true'] {
+  --m55-chart-deep: #7bdacd;
+  --m55-chart-glaze: #e3c888;
+}
+
+.strMapFig[data-m55-chart-brand='deep'] .strMapLinksCaption {
+  align-self: stretch;
+  margin-top: 10px;
+  color: #c3d7d3;
+  font-size: 0.87em;
+  line-height: 1.9;
+  line-break: strict;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+.strMapChartNote {
+  align-self: stretch;
+  margin: 10px 0 0;
+  font-size: 0.78em;
+  line-height: 1.8;
+  color: #c3d7d3;
+  line-break: strict;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+/* V4.1 .map — washi layers + gold curve; up to 410px. */
+.strMapFig[data-m55-chart-optics='v4.1-washi'] .strMapSvg,
+.strMapSvg {
+  display: block;
+  width: min(100%, 410px);
+  height: auto;
+  margin: 12px 0 14px;
   overflow: visible;
 }
 
-.strMapSvg {
-  display: block;
+.strMapGoldCurve {
+  fill: rgba(255, 240, 205, 0.14);
+  stroke: #f0d9aa;
+}
+
+.strMapVertexLabel {
+  fill: #fff5dd;
+  font: 600 20px var(--dtr-serif);
+  paint-order: stroke;
+  stroke: #0b2938;
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+
+.strMapVertexHalo {
+  transition: opacity 0.35s ease, stroke 0.35s ease, stroke-width 0.35s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .strMapVertexHalo {
+    transition: none;
+  }
+}
+
+/* V4.1 .chart .key — group select lights matching vertices. */
+.strMapKey {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  margin: 10px 0 0;
   width: 100%;
-  height: 100%;
-  margin: 0 auto;
-  aspect-ratio: 1;
+}
+
+.strMapKeyBtn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  margin: 0;
+  padding: 9px 0;
+  border: 0;
+  border-top: 1px solid rgba(146, 184, 181, 0.28);
+  border-radius: 0;
+  background: transparent;
+  color: #f7efde;
+  font-family: var(--dtr-serif);
+  font-size: 0.91em;
+  text-align: right;
+  cursor: pointer;
+}
+
+.strMapKeyAxes {
+  margin-right: auto;
+  text-align: left;
+  font: 13px var(--dtr-sans, system-ui, sans-serif);
+  color: #bbd3d3;
+}
+
+.strMapKeyBtn[aria-pressed='true'],
+.strMapKeyBtn[aria-pressed='true'] .strMapKeyAxes {
+  color: #ffdb96;
+}
+
+.strMapKeyBtn[aria-pressed='true']::before {
+  content: '✦';
+  color: #edcd88;
+  font-size: 12px;
+  margin-right: 4px;
+}
+
+@media (max-width: 820px) {
+  .strMapVertexLabel {
+    font-size: 23px;
+  }
+
+  .strMapKeyBtn {
+    gap: 8px;
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+
+  .strMapKeyAxes {
+    flex: 1 1 12em;
+    white-space: normal;
+    word-break: keep-all;
+  }
+
+  .strMapKeyBtn {
+    white-space: normal;
+  }
+
+  .strMapKeyBtn[aria-pressed='true']::before {
+    display: none;
+  }
 }
 
 /* Radar axis tap buttons ? positioned over the dedicated square plot */
@@ -1444,6 +1641,8 @@
   border: 1px solid var(--dtr-border);
   background: rgba(255, 252, 244, 0.2);
   box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .stabCellLabel {
@@ -1459,6 +1658,9 @@
   line-height: 1.72;
   margin: 0;
   color: var(--dtr-body);
+  overflow-wrap: break-word;
+  word-break: keep-all;
+  line-break: strict;
 }
 
 .stabCellCalm {
@@ -1746,9 +1948,9 @@
 
 /* Landing glow ?Eadded/removed by scrollTo() for 1.4 s after TOC navigation */
 @keyframes reportPartLandPulse {
-  0%   { box-shadow: 0 0  0px 0 rgba(155, 135, 225, 0.00); }
-  18%  { box-shadow: 0 0 18px 0 rgba(155, 135, 225, 0.22); }
-  100% { box-shadow: 0 0  0px 0 rgba(155, 135, 225, 0.00); }
+  0%   { box-shadow: 0 0  0px 0 rgba(31, 83, 97, 0.00); }
+  18%  { box-shadow: 0 0 18px 0 rgba(31, 83, 97, 0.22); }
+  100% { box-shadow: 0 0  0px 0 rgba(31, 83, 97, 0.00); }
 }
 .reportPartBandLanding {
   animation: reportPartLandPulse 1.2s ease-out forwards;
@@ -2110,7 +2312,7 @@
   margin-top: 2px;
   background: no-repeat center / contain;
   opacity: 0.55;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%236b5fa8'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M12 18v-5.25m0 0a6.01 6.01 0 001.5-.189m-1.5.189a6.01 6.01 0 01-1.5-.189m3.75 7.478a12.06 12.06 0 01-4.5 0m3.75 2.383a14.406 14.406 0 01-3 0M14.25 18v-.192c0-.983.658-1.823 1.508-2.316a7.5 7.5 0 10-7.517 0c.85.493 1.509 1.333 1.509 2.316V18' /%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%231f5361'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M12 18v-5.25m0 0a6.01 6.01 0 001.5-.189m-1.5.189a6.01 6.01 0 01-1.5-.189m3.75 7.478a12.06 12.06 0 01-4.5 0m3.75 2.383a14.406 14.406 0 01-3 0M14.25 18v-.192c0-.983.658-1.823 1.508-2.316a7.5 7.5 0 10-7.517 0c.85.493 1.509 1.333 1.509 2.316V18' /%3E%3C/svg%3E");
 }
 
 /* ?? WorkGuideCards ? S7 4-block cards preceding PracticalGuidanceSection ?? */
@@ -5745,7 +5947,29 @@
 }
 
 .reportRoot {
-  padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: calc(128px + env(safe-area-inset-bottom, 0px));
+}
+
+.premiumHero {
+  padding-bottom: calc(220px + env(safe-area-inset-bottom, 0px));
+}
+
+.premiumHero .heroCoverMeta {
+  position: relative;
+  z-index: 2;
+  margin-bottom: 24px;
+  padding-bottom: 16px;
+}
+
+@media (max-width: 430px) {
+  .premiumHero {
+    padding-bottom: calc(280px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .premiumHero .heroCoverMeta {
+    margin-bottom: 28px;
+    padding-bottom: 20px;
+  }
 }
 
 @media (max-width: 430px) {
@@ -5791,7 +6015,69 @@
   background: rgba(255, 252, 244, 0.78);
 }
 
-.heroFace img {
+/* Reader light-field canvas sits under interactive layer UI (do not restack absolute children). */
+.heroFace [data-m55-reader-light='1'],
+.heroFace canvas {
+  z-index: 1;
+}
+
+.heroFace::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: radial-gradient(28% 36% at var(--mx, 62%) var(--my, 38%), rgba(227, 200, 136, 0.28), transparent 68%);
+  mix-blend-mode: screen;
+  opacity: 0.55;
+}
+
+.premiumHero[data-m55-lit-on='true'] .heroFace::after {
+  opacity: 0.9;
+}
+
+/*
+ * Optical dedupe: scene ReaderLightField already draws glow / scatter / pointer.
+ * Keep CSS dust + strong ::after only for css-soft / off fallbacks.
+ */
+.heroFace[data-m55-reader-light-mode='canvas2d'] .heroDust,
+.heroFace[data-m55-reader-light-mode='webgl2'] .heroDust {
+  opacity: 0;
+}
+
+.heroFace[data-m55-reader-light-mode='canvas2d'] .heroOrbit circle,
+.heroFace[data-m55-reader-light-mode='webgl2'] .heroOrbit circle {
+  opacity: 0;
+}
+
+.heroFace[data-m55-reader-light-mode='canvas2d']::after,
+.heroFace[data-m55-reader-light-mode='webgl2']::after {
+  opacity: 0.08;
+}
+
+.premiumHero[data-m55-lit-on='true'] .heroFace[data-m55-reader-light-mode='canvas2d']::after,
+.premiumHero[data-m55-lit-on='true'] .heroFace[data-m55-reader-light-mode='webgl2']::after {
+  opacity: 0.14;
+}
+
+.reportRoot[data-m55-reading='true'] .heroFace[data-m55-reader-light-mode='canvas2d']::after,
+.reportRoot[data-m55-reading='true'] .heroFace[data-m55-reader-light-mode='webgl2']::after {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .heroFace::after {
+    opacity: 0.28;
+  }
+
+  .heroFace[data-m55-reader-light-mode='canvas2d']::after,
+  .heroFace[data-m55-reader-light-mode='webgl2']::after {
+    opacity: 0;
+  }
+}
+
+.heroFace > img,
+.heroFaceBase {
   display: block;
   width: 100%;
   height: 100%;
@@ -6198,11 +6484,14 @@
   min-height: clamp(260px, 42vw, 420px);
   margin-top: 0;
   padding: 28px clamp(20px, 5vw, 44px);
-  overflow: hidden;
+  overflow: clip;
   border: 0;
   border-radius: 4px;
   background: #061c2d;
   color: #f2eadc;
+  box-shadow:
+    10px 16px 28px rgba(4, 18, 33, 0.28),
+    inset 0 1px 0 rgba(242, 234, 220, 0.12);
 }
 
 .reportRoot .reportPartBand[data-part]::before {
@@ -6290,5 +6579,3032 @@
 
   .groundingPillar {
     min-width: 0;
+  }
+}
+
+/* ── V3 SELF reader fidelity ── */
+.premiumHero {
+  display: grid;
+  grid-template-columns: 40fr 60fr;
+  min-height: max(720px, 100svh);
+  background: #f1e9db;
+}
+
+.heroFace {
+  min-height: max(720px, 100svh);
+}
+
+.heroFace img {
+  object-fit: cover;
+  object-position: 30% 20%;
+}
+
+.premiumHero .heroPoster {
+  min-height: max(720px, 100svh);
+  background: url("/m55-art/grain.webp"), #f1e9db;
+  background-blend-mode: soft-light;
+}
+
+.premiumHero .heroPosterOverlay {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-height: max(720px, 100svh);
+  padding: 150px clamp(22px, 5vw, 72px) 90px clamp(40px, 6.4vw, 104px);
+}
+
+.premiumHero .heroPosterMain {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 100%;
+  gap: 0;
+}
+
+.heroCoverKicker {
+  margin: 0 0 auto;
+  font-family: var(--dtr-serif);
+  font-size: clamp(17px, 1.5vw, 20px);
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  color: #17252f;
+  white-space: nowrap;
+  overflow: visible;
+}
+
+.premiumHero .heroTypeCardLabel {
+  margin: 0;
+  font-size: 13px;
+  letter-spacing: 0.14em;
+  color: #6f521f;
+}
+
+.premiumHero .heroTypeCardType {
+  margin: 4px 0 16px -4px;
+  max-width: 100%;
+  min-width: 0;
+  font-size: clamp(56px, 8.4vw, 122px);
+  line-height: 1.25;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  line-break: strict;
+}
+
+.premiumHero .heroTypeCardType[data-m55-trait-fit='wrap'] {
+  display: flex;
+  flex-wrap: wrap;
+  white-space: normal;
+  text-wrap: wrap;
+  overflow-wrap: normal;
+  word-break: keep-all;
+  letter-spacing: 0.01em;
+  line-height: 1.22;
+}
+
+.premiumHero .heroTypeCardTypeUnit {
+  white-space: nowrap;
+}
+
+.premiumHero .heroTypeCardTypeUnit [data-m55-trait-sub] {
+  white-space: nowrap;
+}
+
+.premiumHero .heroTypeCardEssence {
+  margin: 0;
+  font-family: var(--dtr-serif);
+  font-size: clamp(18px, 1.7vw, 23px);
+  font-weight: 600;
+  line-height: 1.9;
+  color: #17252f;
+  line-break: strict;
+  word-break: auto-phrase;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.heroCoverMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 44px;
+  margin: 44px 0 0;
+  padding-top: 20px;
+  border-top: 1px solid rgba(90, 72, 40, 0.24);
+}
+
+.heroCoverMeta dt {
+  color: #5a5c55;
+  font-size: 13px;
+}
+
+.heroCoverMeta dd {
+  margin: 0;
+  font-family: var(--dtr-serif);
+  font-size: 16px;
+  line-height: 2;
+  color: #17252f;
+}
+
+.heroCoverMeta .heroFirstRecordDate {
+  font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif;
+  font-size: 21px;
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: 0.02em;
+  font-variant-numeric: lining-nums;
+}
+
+.premiumHero .heroBlueprintPrefix {
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  text-transform: none;
+  color: #5a5c55;
+}
+
+.premiumHero .heroBlueprintName {
+  display: none;
+}
+
+.personalReadingDepthList {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(16px, 2vw, 28px);
+}
+
+.personalReadingDepthStep {
+  display: block;
+  grid-template-columns: none;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #f2eadc;
+  text-align: left;
+  cursor: pointer;
+}
+
+.personalReadingDepthArt {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  object-fit: cover;
+  border-radius: 14px;
+}
+
+.personalReadingDepthRoman {
+  display: inline;
+  margin-right: 0.5em;
+  font-family: var(--dtr-serif);
+  font-size: 21px;
+  color: #cdb07e;
+}
+
+.personalReadingDepthLabel {
+  display: inline;
+  font-family: var(--dtr-serif);
+  font-size: 21px;
+}
+
+.questionFirstList {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.questionFirstHeading {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.questionFirstDestination {
+  white-space: normal;
+}
+
+.questionFirstEntry {
+  border: 0;
+  border-radius: 14px;
+  padding: 24px;
+  background: linear-gradient(180deg, rgba(34, 82, 97, 0.5), rgba(7, 29, 47, 0.7));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.26), inset 0 0 0 1px rgba(222, 241, 233, 0.22);
+}
+
+.readerThreadDock {
+  position: fixed;
+  z-index: 45;
+  left: 50%;
+  bottom: max(16px, env(safe-area-inset-bottom));
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto;
+  gap: 0 8px;
+  width: min(620px, calc(100vw - 20px));
+  padding: 6px;
+  color: #f2eadc;
+  background: linear-gradient(180deg, rgba(24, 66, 82, 0.93), rgba(7, 29, 47, 0.965));
+  border-radius: 14px;
+  box-shadow: 0 28px 60px -18px rgba(4, 18, 33, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.26), inset 0 0 0 1px rgba(222, 241, 233, 0.22);
+  transform: translate(-50%, calc(100% + 40px));
+  visibility: hidden;
+}
+
+.readerThreadTools {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 6px;
+  padding: 2px 4px 2px;
+  border-top: 1px solid rgba(222, 241, 233, 0.14);
+}
+
+.readerThreadTool {
+  min-height: 40px;
+  min-width: 44px;
+  flex: 1 1 0;
+  border: 0;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+  color: inherit;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+
+.readerThreadTool[aria-pressed='true'] {
+  background: rgba(226, 196, 142, 0.22);
+  box-shadow: inset 0 0 0 1px rgba(226, 196, 142, 0.45);
+}
+
+.reportRoot[data-m55-night='true'] {
+  color-scheme: dark;
+  background: #041221;
+  color: #e8e2d4;
+}
+
+.reportRoot[data-m55-night='true'] .readerContinuous,
+.reportRoot[data-m55-night='true'] .readerContinuousChapter,
+.reportRoot[data-m55-night='true'] .savedReportShellInDrawer,
+.reportRoot[data-m55-night='true'] .savedWideStack,
+.reportRoot[data-m55-night='true'] .savedWideArticle,
+.reportRoot[data-m55-night='true'] .drawerSummaryPanel,
+.reportRoot[data-m55-night='true'] .prModuleShell,
+.reportRoot[data-m55-night='true'] .modulePaid {
+  background: #071d2f !important;
+  background-image: none !important;
+  color: #e8e2d4;
+  box-shadow: none;
+}
+
+.reportRoot[data-m55-night='true'] :is(h1, h2, h3, h4, p, li, dt, dd, span, label) {
+  color: inherit;
+}
+
+/* Light material cards keep dark ink in night mode so body copy stays readable. */
+.reportRoot[data-m55-night='true'] .rolePrimaryRecognition,
+.reportRoot[data-m55-night='true'] .roleRecognition,
+.reportRoot[data-m55-night='true'] .idDesignShell,
+.reportRoot[data-m55-night='true'] .rolePrimaryRecognition :is(h1, h2, h3, h4, p, li, dt, dd, span, label, small, strong, b, em),
+.reportRoot[data-m55-night='true'] .roleRecognition :is(h1, h2, h3, h4, p, li, dt, dd, span, label, small, strong, b, em),
+.reportRoot[data-m55-night='true'] .idDesignShell :is(h1, h2, h3, h4, p, li, dt, dd, span, label, small, strong, b, em),
+.reportRoot[data-m55-night='true'] .graphCaptionBlock,
+.reportRoot[data-m55-night='true'] .graphCaptionBlock :is(p, span),
+.reportRoot[data-m55-night='true'] .stabCell,
+.reportRoot[data-m55-night='true'] .stabCell :is(p, span, label),
+.reportRoot[data-m55-night='true'] .idGrowthCard,
+.reportRoot[data-m55-night='true'] .idGrowthCard :is(p, span, label),
+.reportRoot[data-m55-night='true'] .savedGridArticle,
+.reportRoot[data-m55-night='true'] .savedGridArticle :is(p, span, label, h3, h4) {
+  color: #17252f;
+}
+
+.reportRoot[data-m55-night='true'] .rolePrimaryRecognition,
+.reportRoot[data-m55-night='true'] .roleRecognition {
+  background: linear-gradient(168deg, rgba(255, 252, 244, 0.94), rgba(248, 243, 232, 0.92));
+  border-color: rgba(226, 196, 142, 0.4);
+}
+
+.reportRoot[data-m55-night='true'] .idDesignShell {
+  background:
+    linear-gradient(180deg, rgba(255, 252, 244, 0.94), rgba(248, 243, 232, 0.9)),
+    rgba(255, 252, 244, 0.92);
+  border-color: rgba(226, 196, 142, 0.35);
+}
+
+.reportRoot[data-m55-night='true'] .graphCaptionLabel,
+.reportRoot[data-m55-night='true'] .graphCaption {
+  color: #3d4a52;
+}
+
+.reportRoot[data-m55-night='true'] .idDesignOverline {
+  color: #1f5361;
+}
+
+.reportRoot[data-m55-night='true'] .idDesignBlockTitle {
+  color: #17252f;
+}
+
+.reportRoot[data-m55-night='true'] .idDesignHint,
+.reportRoot[data-m55-night='true'] .idDesignHintGlossLine {
+  color: #3d4a52;
+}
+
+.reportRoot[data-m55-night='true'] .stabCell {
+  background: rgba(248, 243, 232, 0.92);
+  border-color: rgba(226, 196, 142, 0.35);
+}
+
+.reportRoot[data-m55-night='true'] .stabCellCalm {
+  background: rgba(214, 232, 224, 0.94);
+}
+
+.reportRoot[data-m55-night='true'] .stabCellGrow {
+  background: rgba(232, 236, 228, 0.94);
+}
+
+.reportRoot[data-m55-night='true'] .stabCellRisk {
+  background: rgba(244, 228, 210, 0.94);
+}
+
+.reportRoot[data-m55-night='true'] .stabCellGuard {
+  background: rgba(236, 232, 220, 0.94);
+}
+
+.reportRoot[data-m55-night='true'] .stabCellCalm .stabCellLabel,
+.reportRoot[data-m55-night='true'] .stabCellRisk .stabCellLabel {
+  color: #1f5361;
+}
+
+.reportRoot[data-m55-night='true'] .stabCellGrow .stabCellLabel,
+.reportRoot[data-m55-night='true'] .stabCellGuard .stabCellLabel {
+  color: #6f521f;
+}
+
+.reportRoot[data-m55-night='true'] .stabCellText {
+  color: #17252f;
+}
+
+.reportRoot[data-m55-night='true'] :is(a) {
+  color: #cdb07e;
+}
+
+.reportRoot .readerContinuous {
+  font-size: var(--m55-reader-body, inherit);
+}
+
+.readerThreadDockOn {
+  transform: translate(-50%, 0);
+  visibility: visible;
+}
+
+.readerThreadIndexBtn,
+.readerThreadNext {
+  min-height: 50px;
+  min-width: 50px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: inherit;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 0 16px;
+  cursor: pointer;
+}
+
+.readerThreadNow {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 0 6px;
+}
+
+.readerThreadNowLabel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35em 0.45em;
+  min-width: 0;
+  font-family: var(--dtr-serif);
+  font-weight: 600;
+  font-size: 15px;
+  line-height: 1.25;
+  color: inherit;
+}
+
+.readerThreadNowRoman {
+  flex: 0 0 auto;
+  letter-spacing: 0.04em;
+}
+
+.readerThreadNowTitle {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+  line-break: strict;
+}
+
+.readerThreadPos {
+  display: block;
+  width: 100%;
+  height: 12px;
+  margin-top: 2px;
+}
+
+.readerThreadPos path {
+  fill: none;
+  stroke: rgba(222, 241, 233, 0.28);
+  stroke-width: 1.2;
+}
+
+/* Stronger than the track path so gold progress stays visible. */
+.readerThreadPos path.readerThreadGone {
+  stroke: #e2c48e;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+}
+
+.readerIndexScrim {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(2, 9, 17, 0.5);
+}
+
+.readerIndexDialog {
+  position: fixed;
+  inset: 0 0 0 auto;
+  margin: 0;
+  height: 100dvh;
+  width: min(500px, 100vw);
+  max-width: none;
+  border: 0;
+  padding: 0;
+  color: #f2eadc;
+  background: linear-gradient(200deg, rgba(24, 72, 88, 0.9), rgba(4, 18, 33, 0.96) 60%);
+  overflow: auto;
+}
+
+.readerIndexTop {
+  position: sticky;
+  top: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 14px 18px 14px 28px;
+}
+
+.readerIndexTop h2 {
+  margin: 0;
+  font-size: 20px;
+}
+
+.readerIndexClose {
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.readerIndexList {
+  list-style: none;
+  margin: 0;
+  padding: 4px 28px 60px;
+}
+
+.readerIndexItem {
+  display: grid;
+  grid-template-columns: 72px 1fr;
+  gap: 18px;
+  align-items: center;
+  width: 100%;
+  padding: 14px 0;
+  border: 0;
+  border-top: 1px solid rgba(222, 241, 233, 0.22);
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.readerIndexItem img {
+  width: 72px;
+  height: 52px;
+  object-fit: cover;
+  border-radius: 3px;
+}
+
+.readerIndexItem b {
+  font-family: var(--dtr-serif);
+  font-size: 18px;
+}
+
+.readerIndexItem em {
+  font-style: normal;
+  color: #cdb07e;
+  margin-right: 0.55em;
+}
+
+.readingGuideFab {
+  display: none;
+}
+
+@media (max-width: 820px) {
+  .premiumHero {
+    display: block;
+    min-height: 0;
+  }
+
+  .heroFace,
+  .premiumHero .heroPoster {
+    min-height: 0;
+  }
+
+  .heroFace {
+    height: 38svh;
+    min-height: 260px;
+  }
+
+  .premiumHero .heroPosterOverlay {
+    padding: 26px clamp(22px, 5vw, 72px) 40px;
+  }
+
+  .heroCoverKicker {
+    margin-bottom: 18px;
+  }
+
+  .premiumHero .heroPosterOverlay {
+    min-height: 0;
+  }
+
+  .premiumHero .heroPosterMain {
+    min-height: 0;
+  }
+
+  .premiumHero .heroTypeCardType {
+    font-size: clamp(48px, 12.4vw, 72px);
+    white-space: nowrap;
+  }
+
+  .premiumHero .heroTypeCardType[data-m55-trait-fit='wrap'] {
+    display: flex;
+    flex-wrap: wrap;
+    white-space: normal;
+    text-wrap: wrap;
+    font-size: clamp(48px, 12.4vw, 64px);
+    line-height: 1.22;
+    letter-spacing: 0.01em;
+    overflow-wrap: normal;
+    word-break: keep-all;
+  }
+
+  .heroCoverMeta {
+    margin-top: 30px;
+  }
+
+  .personalReadingDepthList {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .questionFirstList {
+    grid-template-columns: 1fr;
+  }
+
+  .readerIndexDialog {
+    inset: auto 0 0;
+    width: 100vw;
+    height: auto;
+    max-height: 82dvh;
+    border-radius: 18px 18px 0 0;
+  }
+
+  .readerThreadIndexLabel {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .readerThreadDock {
+    transition: none;
+  }
+}
+
+.premiumHero .heroPoster {
+  margin-bottom: 0;
+}
+
+.premiumHero .heroPosterTypeImg {
+  display: none !important;
+  height: 0 !important;
+  width: 0 !important;
+}
+
+.premiumHero .heroPosterOverlay {
+  min-height: max(720px, 100svh);
+}
+
+.readerPreviewHeader {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 24;
+  display: flex;
+  align-items: center;
+  gap: 32px;
+  min-height: 76px;
+  padding: 8px clamp(22px, 5vw, 72px);
+  color: #17252f;
+}
+
+.readerPreviewLogo {
+  margin-right: auto;
+  font-family: "Hiragino Mincho ProN", "Yu Mincho", serif;
+  font-size: 36px;
+  font-weight: 500;
+  letter-spacing: 0.055em;
+  text-decoration: none;
+  color: #f2eadc;
+}
+
+.readerPreviewNav {
+  display: flex;
+  gap: 32px;
+  font-size: 14.5px;
+  color: #17252f;
+}
+
+.readerPreviewMenu {
+  display: none;
+  min-height: 44px;
+  align-items: center;
+  color: #f2eadc;
+}
+
+.readerPreviewNav a {
+  color: inherit;
+  text-decoration: none;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+}
+
+.reportMain > .readerContinuous {
+  width: 100%;
+  margin-inline: 0;
+}
+
+.readerContinuous {
+  background: url("/m55-art/grain.webp"), #f1e9db;
+  background-blend-mode: soft-light;
+  padding-bottom: calc(120px + env(safe-area-inset-bottom, 0px));
+}
+
+.readerContinuous .reportPartBand[data-part] {
+  min-height: clamp(420px, 46vw, 620px);
+  border-radius: 0;
+}
+
+.readerContinuous .reportPartBand[data-part] .reportPartBandNum {
+  font-size: clamp(76px, 10vw, 156px);
+}
+
+.readerContinuousChapter {
+  scroll-margin-top: 76px;
+}
+
+/* V4.1 sample page-turn: perspective enter when TOC/dock lands on a chapter. */
+@keyframes readerChapterTurn {
+  from {
+    opacity: 0.42;
+    transform: perspective(1000px) translateX(9px) rotateY(-3deg);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.readerChapterEnter {
+  animation: readerChapterTurn 0.48s ease-out both;
+  transform-origin: left center;
+}
+
+/* Long-body (~V4 ~1800 chars): keep book measure; do not invent content. */
+.readerContinuous .savedWideStack p,
+.readerContinuous .savedWideArticle p,
+.readerContinuous .bodyParaUnits,
+.readerContinuous .para,
+.readerContinuous .sectionLede {
+  max-width: 42em;
+  line-height: 1.92;
+  text-wrap: pretty;
+  overflow-wrap: break-word;
+  word-break: keep-all;
+  line-break: strict;
+  min-width: 0;
+}
+
+/* Quiet material rim on chapter doors — CSS approx on the plate (img cannot host ::after). */
+.readerContinuous .reportPartBand.reportPartBandChapterPlate::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(115deg, rgba(227, 200, 136, 0.14), transparent 42%),
+    radial-gradient(48% 40% at 72% 28%, rgba(163, 203, 197, 0.18), transparent 70%);
+  mix-blend-mode: soft-light;
+  opacity: 0.85;
+}
+
+.readerContinuous .savedReportShellInDrawer {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: clamp(44px, 7vw, 110px) clamp(22px, 5vw, 72px);
+}
+
+.readerContinuous .savedWideStack {
+  display: flex;
+  flex-direction: column;
+}
+
+.readerContinuous {
+  container-type: inline-size;
+  container-name: reader-continuous;
+}
+
+.readerContinuous .reportPartBand[data-part] {
+  order: -1;
+  /* Use container width (excludes scrollbar) instead of 100vw. */
+  width: 100cqw;
+  margin-left: calc(50% - 50cqw);
+  margin-right: calc(50% - 50cqw);
+}
+
+.readerIndexSections {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 14px 90px;
+}
+
+.readerIndexSection {
+  display: block;
+  width: 100%;
+  padding: 8px 0;
+  border: 0;
+  background: transparent;
+  color: #c3cbc6;
+  font-size: 14px;
+  line-height: 1.7;
+  text-align: left;
+  cursor: pointer;
+}
+
+@media (max-width: 1000px) {
+  .readerPreviewHeader {
+    min-height: 62px;
+  }
+
+  .readerPreviewLogo {
+    font-size: 32px;
+  }
+
+  .readerPreviewNav {
+    display: none;
+  }
+
+  .readerPreviewMenu {
+    display: flex;
+  }
+}
+
+@media (max-width: 820px) {
+  .readerPreviewHeader,
+  .readerPreviewNav {
+    color: #f2eadc;
+  }
+
+  .premiumHero .heroPoster,
+  .premiumHero .heroPosterOverlay {
+    min-height: 0;
+  }
+
+  .readerContinuous .reportPartBand[data-part] {
+    min-height: 52svh;
+    max-height: 430px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .readerContinuousChapter,
+  .readerIndexSection {
+    scroll-behavior: auto;
+  }
+
+  .readerChapterEnter {
+    animation: none;
+  }
+}
+
+/* Original plate>img depth — chapter doors only; unsupported browsers stay static */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .readerContinuous .reportPartBand[data-part] > .reportPartBandArt {
+      animation: readerPlateDepth linear both;
+      animation-timeline: view();
+    }
+
+    @keyframes readerPlateDepth {
+      from {
+        transform: scale(1.1) translateY(-2.5%);
+      }
+      to {
+        transform: scale(1.1) translateY(2.5%);
+      }
+    }
+  }
+}
+
+/* Purchased trait card — V4.1 .print: perspective binding + gold glaze. */
+.premiumHero .stemPrint {
+  position: relative;
+  isolation: isolate;
+  display: block;
+  width: clamp(104px, 12vw, 164px);
+  max-width: 152px;
+  aspect-ratio: 470 / 588;
+  margin: 0.85rem 0 1rem;
+  padding: 5%;
+  box-sizing: border-box;
+  border: 1px solid #b6975d;
+  border-radius: 2px;
+  background: #eddbb2;
+  box-shadow:
+    0 17px 27px -6px rgba(39, 35, 17, 0.3),
+    0 3px 4px rgba(52, 36, 9, 0.2);
+  transform: perspective(620px) rotateY(-10deg) rotateZ(3deg);
+}
+
+.premiumHero .stemPrint img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 5;
+  object-fit: cover;
+  outline: 1px solid #be9f69;
+}
+
+.premiumHero .stemPrint::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    118deg,
+    rgba(255, 233, 184, 0.29),
+    transparent 19%,
+    transparent 52%,
+    rgba(255, 238, 189, 0.22) 66%,
+    transparent 77%
+  );
+  background-size: 200%;
+  transition: background-position 0.8s ease;
+}
+
+@media (max-width: 799px) {
+  .heroFace {
+    height: 32svh;
+    min-height: 220px;
+  }
+
+  .premiumHero .stemPrint {
+    width: 84px;
+    padding: 3px;
+    margin-block: 0.35rem 0.4rem;
+  }
+
+  .premiumHero .heroPosterOverlay {
+    padding-top: 12px;
+    padding-bottom: 20px;
+  }
+
+  .heroCoverKicker {
+    margin-bottom: 10px;
+  }
+
+  .premiumHero .heroTypeCardType {
+    margin-bottom: 8px;
+  }
+
+  .premiumHero .heroCoverMeta {
+    margin-top: 10px;
+    padding-top: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) and (hover: hover) {
+  .premiumHero .stemPrint {
+    transition: transform 0.6s ease, box-shadow 0.6s ease;
+  }
+
+  .premiumHero .stemPrint:hover {
+    transform: perspective(620px) rotateY(6deg) rotateZ(0);
+  }
+
+  .premiumHero .stemPrint:hover::after {
+    background-position: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .premiumHero .stemPrint,
+  .premiumHero .stemPrint::after {
+    transition: none;
+  }
+
+  .premiumHero .stemPrint {
+    transform: none;
+  }
+}
+
+.heroIdentity {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 12px 16px;
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.heroIdentityCopy {
+  grid-column: 1;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.premiumHero .heroTypeCardType {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  overflow: hidden;
+}
+
+.premiumHero .heroTypeCardEssence {
+  max-width: 100%;
+  overflow-wrap: break-word;
+  line-break: strict;
+}
+
+.premiumHero .heroIdentity .stemPrint {
+  grid-column: 2;
+  grid-row: 1;
+  margin: 0;
+  width: clamp(72px, 15vw, 112px);
+  flex: none;
+  z-index: 1;
+  justify-self: end;
+  align-self: start;
+}
+
+/* Desktop: trait name LEFT, art card RIGHT — explicit columns prevent swap/overlap. */
+@media (min-width: 1280px) {
+  .heroIdentity {
+    grid-template-columns: minmax(0, 1fr) 120px;
+    column-gap: 20px;
+  }
+
+  .heroIdentityCopy {
+    grid-column: 1;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .premiumHero .heroIdentity .stemPrint {
+    grid-column: 2;
+    grid-row: 1;
+    width: 112px;
+    max-width: 120px;
+    justify-self: end;
+  }
+
+  .premiumHero .heroTypeCardType {
+    font-size: clamp(1.75rem, 2.6vw, 3rem);
+    line-height: 1.18;
+    max-width: 100%;
+  }
+}
+
+@media (max-width: 430px) {
+  /* Flex + order: copy stays dominant even if grid auto-placement swapped. */
+  .heroIdentity {
+    display: flex;
+    flex-direction: row;
+    align-items: flex-start;
+    gap: 12px;
+    grid-template-columns: none;
+  }
+
+  .heroIdentityCopy {
+    flex: 1 1 auto;
+    order: 1;
+    min-width: 0;
+    max-width: none;
+    grid-column: auto;
+  }
+
+  .premiumHero .heroIdentity .stemPrint {
+    flex: 0 0 72px;
+    order: 2;
+    grid-column: auto;
+    width: 72px;
+    max-width: 72px;
+    justify-self: auto;
+  }
+
+  .premiumHero .heroTypeCardType {
+    font-size: clamp(32px, 9vw, 48px);
+    white-space: normal;
+    text-wrap: wrap;
+  }
+
+  .premiumHero .heroTypeCardEssence {
+    font-size: clamp(0.95rem, 3.6vw, 1.05rem);
+    line-height: 1.7;
+    text-wrap: pretty;
+    overflow-wrap: break-word;
+    word-break: normal;
+    line-break: strict;
+  }
+}
+
+@media (max-width: 359px) {
+  .heroIdentity {
+    gap: 10px;
+  }
+
+  .premiumHero .heroIdentity .stemPrint {
+    flex-basis: 64px;
+    width: 64px;
+    max-width: 64px;
+  }
+}
+
+.heroConditionPair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0;
+  margin: 18px 0 8px;
+  padding: 16px 0;
+  border-block: 1px solid rgba(90, 72, 40, 0.28);
+}
+
+.heroConditionPair section {
+  min-width: 0;
+  padding-right: 14px;
+}
+
+.heroConditionPair section + section {
+  padding: 0 0 0 14px;
+  border-left: 1px solid rgba(90, 72, 40, 0.28);
+}
+
+.heroConditionKicker {
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: #1f5361;
+}
+
+.heroConditionPair section + section .heroConditionKicker {
+  color: #6f521f;
+}
+
+.heroConditionPair p:last-child {
+  margin: 0;
+  font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif;
+  font-size: 15px;
+  line-height: 1.85;
+  color: #17252f;
+  text-wrap: balance;
+  word-break: keep-all;
+  line-break: strict;
+  overflow-wrap: break-word;
+}
+
+.heroConditionPair p:last-child span {
+  display: inline;
+}
+
+.heroOrbit {
+  position: absolute;
+  inset: 8% 6% 18%;
+  width: auto;
+  height: auto;
+  pointer-events: none;
+  fill: none;
+  stroke: rgba(227, 200, 136, 0.78);
+  stroke-width: 1.25;
+}
+
+.heroOrbit circle {
+  fill: rgba(242, 234, 220, 0.92);
+  stroke: none;
+}
+
+/* Keep the reference canvas arcs and glints as the dominant gold detail. */
+.reportRoot[data-m55-continuity='true'] .heroOrbit ellipse {
+  stroke-opacity: 0.3;
+}
+
+.heroDust {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 18% 22%, rgba(242, 234, 220, 0.78) 0 1.4px, transparent 2.1px),
+    radial-gradient(circle at 72% 18%, rgba(190, 230, 220, 0.7) 0 1.3px, transparent 2px),
+    radial-gradient(circle at 64% 68%, rgba(227, 200, 136, 0.66) 0 1.4px, transparent 2.1px),
+    radial-gradient(circle at 28% 74%, rgba(242, 234, 220, 0.62) 0 1.2px, transparent 1.9px),
+    radial-gradient(circle at 46% 36%, rgba(190, 230, 220, 0.5) 0 1px, transparent 1.7px),
+    radial-gradient(circle at 82% 48%, rgba(242, 234, 220, 0.48) 0 1px, transparent 1.7px);
+}
+
+.heroFaceBase {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.heroPlanes {
+  position: absolute;
+  inset: 10% 12% 16%;
+  display: grid;
+  place-items: center;
+  opacity: 0;
+  pointer-events: none;
+  perspective: 1250px;
+  transform-style: preserve-3d;
+  transition: opacity 0.62s ease;
+}
+
+/* V4.1 #planes .rig — tilt, scale, and 3D spread. */
+.heroPlanesRig {
+  position: relative;
+  width: min(57%, 45svh);
+  aspect-ratio: 4 / 5;
+  transform-style: preserve-3d;
+  transform: rotateX(4deg) rotateY(-33deg) rotateZ(-5deg);
+  transition:
+    transform 0.95s ease,
+    rotate 0.95s ease,
+    translate 0.95s ease,
+    width 0.95s ease,
+    scale 0.95s ease;
+}
+
+.heroPlane {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: 4 / 5;
+  outline: 1px solid transparent;
+  border: 0;
+  box-shadow:
+    inset 0 1px rgba(247, 233, 187, 0.53),
+    1px 1px rgba(106, 205, 197, 0.46),
+    0 18px 60px rgba(0, 15, 29, 0.28);
+  background-color: transparent;
+  background:
+    linear-gradient(calc(135deg + var(--reader-paper-reflection, 0deg)), rgba(187, 252, 235, 0.08), rgba(18, 67, 89, 0.27) 70%, rgba(244, 212, 151, 0.06)),
+    var(--surface) center / cover;
+  background-blend-mode: screen;
+  transition:
+    transform 1.15s cubic-bezier(0.2, 0.72, 0.2, 1),
+    opacity 0.58s ease,
+    outline 0.58s ease,
+    box-shadow 0.58s ease,
+    background-color 0.5s ease;
+  opacity: 0;
+  transform: translateZ(0);
+}
+
+@media (max-width: 820px) {
+  .heroPlanesRig {
+    width: min(42%, 26svh);
+  }
+}
+
+@media (min-width: 821px) {
+  .heroPlanesRig {
+    width: min(52%, 42svh);
+  }
+
+  .strMapFig {
+    scroll-margin-top: 72px;
+  }
+}
+
+.heroPlaneBase {
+  background-color: #0a2434;
+}
+
+.heroPlaneVeil {
+  opacity: 0;
+}
+
+.heroPlaneWashi {
+  opacity: 0;
+}
+
+.heroFacePeeled .heroPlanes {
+  opacity: 1;
+}
+
+.heroFacePeeled .heroFaceBase {
+  opacity: 0.22;
+  filter: saturate(0.85) brightness(0.9);
+}
+
+/* V4.1 .peeled .pane spread (desktop first / last). */
+.heroFacePeeled .heroPlaneBase {
+  opacity: 1;
+  transform: translate3d(19%, 4%, -15vw);
+}
+
+.heroFacePeeled .heroPlaneVeil {
+  opacity: 0.92;
+  transform: translate3d(0, 0, 0);
+}
+
+.heroFacePeeled .heroPlaneWashi {
+  opacity: 0.95;
+  transform: translate3d(-16%, -2%, 11vw);
+}
+
+@media (max-width: 820px) {
+  .heroFacePeeled .heroPlaneBase {
+    transform: translate3d(16%, 3%, -26vw);
+  }
+
+  .heroFacePeeled .heroPlaneWashi {
+    transform: translate3d(-17%, -3%, 19vw);
+  }
+}
+
+.heroFacePeeled .heroPlanes[data-m55-layer-step='0'] .heroPlaneVeil,
+.heroFacePeeled .heroPlanes[data-m55-layer-step='0'] .heroPlaneWashi,
+.heroFacePeeled .heroPlanes[data-m55-layer-step='1'] .heroPlaneBase,
+.heroFacePeeled .heroPlanes[data-m55-layer-step='1'] .heroPlaneWashi {
+  opacity: 0.48;
+}
+
+/* V4.1 #planes[data-step] — step focus without discarding peel spread. */
+.heroFacePeeled .heroPlanes[data-m55-layer-step='1'] .heroPlaneVeil {
+  opacity: 1;
+  transform: translate3d(0, -9%, 5vw);
+}
+
+/* V4.1 overlap: register the image planes in XY and retain the paper thickness in Z. */
+.heroFacePeeled .heroPlanes[data-m55-layer-step='2'] .heroPlaneBase {
+  transform: translateZ(-6px);
+}
+
+.heroFacePeeled .heroPlanes[data-m55-layer-step='2'] .heroPlaneWashi {
+  transform: translateZ(6px);
+}
+
+.heroFacePeeled .heroPlanes[data-m55-layer-step='2'] .heroPlaneBase,
+.heroFacePeeled .heroPlanes[data-m55-layer-step='2'] .heroPlaneVeil,
+.heroFacePeeled .heroPlanes[data-m55-layer-step='2'] .heroPlaneWashi {
+  opacity: 1;
+}
+
+.heroFacePeeled .heroPlanes[data-m55-layer-step='2'] .heroPlanesRig {
+  rotate: y 26deg;
+  scale: 1.06;
+}
+
+@media (min-width: 821px) {
+  .heroFacePeeled .heroPlanes[data-m55-layer-step='2'] .heroPlanesRig {
+    /* Match the original 57% of art width inside the inset Reader stage. */
+    width: min(68%, 45svh);
+    translate: 0 -4.5svh;
+  }
+}
+
+@media (max-width: 820px) {
+  .heroFacePeeled .heroPlanes[data-m55-layer-step='2'] .heroPlanesRig {
+    /* Match the original 42% of art width inside the inset Reader stage. */
+    width: min(52.5%, 26svh);
+  }
+}
+
+.heroFacePeeled .heroPlanes[data-m55-layer-step='2'] .heroPlaneOn {
+  box-shadow:
+    inset 0 0 25px rgba(125, 230, 214, 0.19),
+    0 0 18px rgba(96, 227, 218, 0.15);
+}
+
+.heroPlaneOn {
+  outline-color: rgba(250, 231, 178, 0.74);
+  background-color: rgba(178, 231, 212, 0.09);
+  box-shadow:
+    inset 0 0 25px rgba(125, 230, 214, 0.19),
+    0 0 18px rgba(96, 227, 218, 0.15),
+    inset 0 1px rgba(247, 233, 187, 0.53),
+    1px 1px rgba(106, 205, 197, 0.46),
+    0 18px 60px rgba(0, 15, 29, 0.28);
+}
+
+.heroUnfold {
+  position: absolute;
+  top: 12px;
+  right: 14px;
+  bottom: auto;
+  z-index: 5;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid rgba(242, 234, 220, 0.38);
+  border-radius: 999px;
+  background: rgba(6, 34, 50, 0.62);
+  color: #f2eadc;
+  font-size: 13px;
+}
+
+/* V4.1 .pick lives on the sheet, not over the peeled art. */
+.heroLayerLegend {
+  position: relative;
+  z-index: 2;
+  margin: 0;
+  padding: clamp(36px, 6vh, 72px) clamp(22px, 3.8vw, 86px) 28px;
+  background: transparent;
+  color: #17252f;
+  pointer-events: auto;
+}
+
+.heroLayerKicker {
+  margin: 0 0 10px;
+  font-family: var(--dtr-serif);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: #86602c;
+}
+
+.heroLayerTitle {
+  margin: 0 0 22px;
+  font-family: var(--dtr-serif);
+  font-size: clamp(26px, 2.15vw, 39px);
+  font-weight: 600;
+  line-height: 1.45;
+  letter-spacing: 0.045em;
+  color: #17252f;
+}
+
+.heroLayerActions {
+  display: flex;
+  align-items: center;
+  gap: 12px 25px;
+  flex-wrap: wrap;
+  margin: 8px 0 0;
+}
+
+.heroFacePeeled .heroPlanes {
+  inset: 8% 8% 12%;
+}
+
+.heroLayerPicks {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.heroLayerPick {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  min-height: 44px;
+  padding: 14px 0;
+  border: 0;
+  border-top: 1px solid rgba(137, 118, 72, 0.34);
+  border-radius: 0;
+  background: transparent;
+  color: #485d60;
+  font-family: var(--dtr-serif);
+  font-size: 17px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.heroLayerPick b {
+  font-family: var(--dtr-num, "Cormorant Garamond", "Times New Roman", serif);
+  font-size: 22px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  color: #86602c;
+}
+
+.heroLayerPick span {
+  font-size: 17px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+
+.heroLayerPick[aria-pressed='true'] {
+  color: #0f5354;
+  font-weight: 700;
+}
+
+.heroLayerPick[aria-pressed='true']::after {
+  content: '✦';
+  margin-left: auto;
+  color: #86602c;
+}
+
+.heroLayerNote {
+  margin: 0;
+  min-height: 72px;
+  padding: 22px 0;
+  border-top: 1px solid rgba(137, 118, 72, 0.34);
+  font-family: var(--dtr-serif);
+  font-size: 17px;
+  line-height: 2;
+  color: #17252f;
+}
+
+.reportRoot[data-m55-night='true'] .heroLayerLegend,
+.reportRoot[data-m55-night='true'] .heroLayerNote,
+.reportRoot[data-m55-night='true'] .heroLayerTitle {
+  color: #e8e2d4;
+}
+
+.reportRoot[data-m55-night='true'] .heroLayerKicker {
+  color: #e3c888;
+}
+
+.reportRoot[data-m55-night='true'] .heroLayerPick {
+  color: #c3d4d7;
+  border-top-color: rgba(179, 181, 150, 0.33);
+}
+
+.reportRoot[data-m55-night='true'] .heroLayerPick[aria-pressed='true'] {
+  color: #7bdacd;
+}
+
+@media (max-width: 820px) {
+  .heroUnfold {
+    top: 12px;
+    right: 10px;
+  }
+
+  .heroFacePeeled .heroPlanes {
+    inset: 10% 10% 12%;
+  }
+
+  .heroLayerLegend {
+    padding: 18px var(--pad, 6.2vw) 16px;
+  }
+
+  .heroLayerTitle {
+    font-size: 24px;
+    margin-bottom: 14px;
+  }
+
+  .heroLayerPick {
+    min-height: 44px;
+    padding: 10px 0;
+    gap: 12px;
+    font-size: 16px;
+  }
+
+  .heroLayerPick span {
+    font-size: 16px;
+  }
+
+  .heroLayerNote {
+    font-size: 16px;
+    line-height: 1.85;
+    min-height: 0;
+    padding: 12px 0;
+  }
+
+  .heroLayerActions {
+    margin-top: 4px;
+  }
+}
+
+.reportPartBand[data-part] {
+  min-height: 220px;
+  perspective: 980px;
+  transform-style: preserve-3d;
+}
+
+.reportPartBand[data-part] > .reportPartBandArt {
+  transform: rotateY(-7deg) scale(1.06);
+  transform-origin: 28% 42%;
+}
+
+.reportRoot[data-m55-night='true'] .premiumHero,
+.reportRoot[data-m55-night='true'] .heroPoster,
+.reportRoot[data-m55-night='true'] .heroPosterOverlay {
+  background: #071d2f !important;
+  background-image: none !important;
+  color: #e8e2d4;
+}
+
+.reportRoot[data-m55-night='true'] .heroCoverKicker,
+.reportRoot[data-m55-night='true'] .heroTypeCardLabel,
+.reportRoot[data-m55-night='true'] .heroTypeCardType,
+.reportRoot[data-m55-night='true'] .heroTypeCardEssence,
+.reportRoot[data-m55-night='true'] .heroFirstRecordLabel,
+.reportRoot[data-m55-night='true'] .heroFirstRecordDate,
+.reportRoot[data-m55-night='true'] .heroBlueprintPrefix,
+.reportRoot[data-m55-night='true'] .heroConditionPair p,
+.reportRoot[data-m55-night='true'] .heroConditionKicker,
+.reportRoot[data-m55-night='true'] .heroBlueprintName,
+.reportRoot[data-m55-night='true'] .heroBlueprintTitle {
+  color: #e8e2d4;
+}
+
+/* Night body prose on dark continuous surfaces — keep ≥ ~4.5:1 vs #071d2f. */
+.reportRoot[data-m55-night='true'] .premiumIntroValueBand,
+.reportRoot[data-m55-night='true'] .premiumIntroValueBand :is(p, li, h2, h3, h4, span, strong, small, label),
+.reportRoot[data-m55-night='true'] .readerContinuous .savedWidePara,
+.reportRoot[data-m55-night='true'] .readerContinuous .savedWideStack :is(p, li, h2, h3, h4),
+.reportRoot[data-m55-night='true'] .readerContinuous .savedGridTitle,
+.reportRoot[data-m55-night='true'] .readerContinuous .graphCaption,
+.reportRoot[data-m55-night='true'] .readerContinuous .graphCaptionLabel,
+.reportRoot[data-m55-night='true'] .readerContinuous .bodyParaUnits,
+.reportRoot[data-m55-night='true'] .readerContinuous .para,
+.reportRoot[data-m55-night='true'] .readerContinuous .sectionLede {
+  color: #e8e2d4;
+}
+
+.reportRoot[data-m55-night='true'] .premiumIntroOverline,
+.reportRoot[data-m55-night='true'] .premiumIntroSectionLabel,
+.reportRoot[data-m55-night='true'] .premiumIntroPanelStep,
+.reportRoot[data-m55-night='true'] .premiumIntroPointLabel {
+  color: #cdb07e;
+}
+
+.reportRoot[data-m55-night='true'] .premiumIntroLead,
+.reportRoot[data-m55-night='true'] .premiumIntroBody,
+.reportRoot[data-m55-night='true'] .premiumIntroPointText,
+.reportRoot[data-m55-night='true'] .graphCaption {
+  color: #d5d0c2;
+}
+
+/* Light material cards keep dark ink only when their surface stays light. */
+.reportRoot[data-m55-night='true'] .rolePrimaryRecognition :is(h1, h2, h3, h4, p, li, span, label, small, strong),
+.reportRoot[data-m55-night='true'] .roleRecognition :is(h1, h2, h3, h4, p, li, span, label, small, strong),
+.reportRoot[data-m55-night='true'] .idDesignShell :is(h1, h2, h3, h4, p, li, span, label, small, strong),
+.reportRoot[data-m55-night='true'] .savedGridArticle :is(p, span, label, h3, h4),
+.reportRoot[data-m55-night='true'] .graphCaptionBlock :is(p, span) {
+  color: #17252f;
+}
+
+@media (max-width: 820px) {
+  .heroConditionPair p:last-child {
+    text-wrap: wrap;
+  }
+
+  .heroConditionPair p:last-child span {
+    display: inline-block;
+    max-width: 100%;
+  }
+}
+
+@media (max-width: 430px) {
+  .heroConditionPair {
+    grid-template-columns: 1fr;
+  }
+
+  .heroConditionPair section {
+    padding-right: 0;
+  }
+
+  .heroConditionPair section + section {
+    margin-top: 14px;
+    padding: 14px 0 0;
+    border-left: 0;
+    border-top: 1px solid rgba(90, 72, 40, 0.28);
+  }
+
+  .heroConditionPair p:last-child span {
+    display: inline;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .heroPlane,
+  .reportPartBand[data-part] > .reportPartBandArt,
+  .reportRoot .reportPartBand[data-part] {
+    transition: none;
+    transform: none;
+  }
+
+  .heroFacePeeled .heroPlaneBase,
+  .heroFacePeeled .heroPlaneVeil,
+  .heroFacePeeled .heroPlaneWashi {
+    transform: none;
+  }
+
+  .heroBackdrop {
+    transition: none;
+  }
+}
+
+/* ── V4.3 art continuity: left fixed art + right sheet (SELF only via data attr) ── */
+.reportRoot[data-m55-continuity='true'] {
+  --reader-art-w: 45%;
+  --reader-art-sticky-h: clamp(230px, 34svh, 390px);
+  --reader-dock-sticky-top: 56px;
+  padding-bottom: 32px;
+}
+
+.reportRoot[data-m55-continuity='true'] :is(.readerContinuousChapter, .strMapFig, .foundationAnswerInsight) {
+  scroll-margin-top: calc(var(--reader-dock-sticky-top) + var(--reader-dock-height, 75px) + 12px);
+}
+
+@media (max-width: 1120px) and (min-width: 821px) {
+  .reportRoot[data-m55-continuity='true'] {
+    --reader-art-w: 42%;
+  }
+}
+
+.reportRoot[data-m55-continuity='true'] .readingGuideFab {
+  display: none !important;
+}
+
+.reportRoot[data-m55-continuity='true'] .readerContinuous {
+  padding-bottom: 48px;
+}
+
+.heroBackdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: center 45% / cover no-repeat;
+  transition: opacity 0.9s ease, background-image 0.9s ease;
+  pointer-events: none;
+}
+
+.heroShade {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: linear-gradient(#00152580, transparent 19%, transparent 73%, #00152185);
+}
+
+.reportRoot[data-m55-reading='true'] .heroShade {
+  background: linear-gradient(#01192d90, transparent 22%, #00162518 39%, #041522cc 86%);
+}
+
+.reportRoot[data-m55-reading='true'] .heroBackdrop {
+  background-position: 39% 50%;
+}
+
+.heroDoor {
+  position: absolute;
+  z-index: 2;
+  left: 8%;
+  right: 8%;
+  bottom: 20%;
+  text-shadow: 0 3px 25px #041522;
+  pointer-events: none;
+  color: #fff5dc;
+}
+
+.heroDoorRoman {
+  font-family: var(--dtr-num, "Cormorant Garamond", "Times New Roman", serif);
+  font-size: clamp(68px, 9vw, 155px);
+  line-height: 1;
+  letter-spacing: -0.06em;
+  color: #e6cca0;
+}
+
+.heroDoorTitle {
+  font-family: var(--dtr-serif);
+  font-weight: 500;
+  font-size: clamp(30px, 3.2vw, 65px);
+  line-height: 1.65;
+  letter-spacing: 0.09em;
+  margin: 6px 0 14px;
+}
+
+.heroDoorSub {
+  font-family: var(--dtr-serif);
+  font-size: 16px;
+  line-height: 1.9;
+  letter-spacing: 0.05em;
+}
+
+.readerThreadDockSticky {
+  position: sticky;
+  top: 0;
+  left: auto;
+  bottom: auto;
+  transform: none !important;
+  visibility: visible;
+  width: 100%;
+  max-width: none;
+  border-radius: 0;
+  z-index: 8;
+  background: color-mix(in srgb, #f1e9db 94%, transparent);
+  color: #17252f;
+  box-shadow: none;
+  border-bottom: 1px solid rgba(90, 72, 40, 0.18);
+  backdrop-filter: blur(14px);
+  padding: 10px clamp(16px, 3.8vw, 48px);
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
+.readerThreadDockSticky .readerThreadTools {
+  border-top-color: rgba(90, 72, 40, 0.14);
+}
+
+.readerThreadDockSticky .readerThreadTool {
+  background: rgba(4, 18, 33, 0.06);
+  color: #17252f;
+}
+
+.readerThreadDockSticky .readerThreadTool[aria-pressed='true'] {
+  background: rgba(226, 196, 142, 0.28);
+  box-shadow: inset 0 0 0 1px rgba(111, 82, 31, 0.35);
+}
+
+.readerThreadDockSticky .readerThreadPos path {
+  stroke: rgba(23, 37, 47, 0.22);
+}
+
+.readerThreadDockSticky .readerThreadPos path.readerThreadGone {
+  stroke: #6f521f;
+}
+
+.reportRoot[data-m55-night='true'] .readerThreadDockSticky {
+  background: color-mix(in srgb, #071d2f 94%, transparent);
+  color: #e8e2d4;
+  border-bottom-color: rgba(222, 241, 233, 0.14);
+}
+
+.reportRoot[data-m55-night='true'] .readerThreadDockSticky .readerThreadTool {
+  background: rgba(255, 255, 255, 0.06);
+  color: #e8e2d4;
+}
+
+@media (min-width: 821px) {
+  .reportRoot[data-m55-continuity='true'] .reportMain {
+    display: grid;
+    grid-template-columns: var(--reader-art-w) minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr;
+    align-items: start;
+  }
+
+  .reportRoot[data-m55-continuity='true'] .premiumHero {
+    display: contents;
+  }
+
+  .reportRoot[data-m55-continuity='true'] .heroFace {
+    grid-column: 1;
+    grid-row: 1 / -1;
+    position: sticky;
+    top: 0;
+    width: 100%;
+    height: 100dvh;
+    min-height: 100dvh;
+    max-height: 100dvh;
+    z-index: 4;
+    background: #031627;
+    align-self: start;
+  }
+
+  .reportRoot[data-m55-continuity='true'] .readerThreadDockSticky {
+    grid-column: 2;
+    grid-row: 1;
+    /* Beat `.reportMain > :not(.premiumHero)` 896px cap — dock is a reportMain child. */
+    width: 100%;
+    max-width: none;
+    margin-inline: 0;
+    min-width: 0;
+    box-sizing: border-box;
+    /* Keep sheet tools below the sticky public header while reading. */
+    top: var(--reader-dock-sticky-top);
+    z-index: 9;
+  }
+
+  .reportRoot[data-m55-continuity='true'] .heroSheet {
+    grid-column: 2;
+    grid-row: 2;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .reportRoot[data-m55-continuity='true'] .heroPoster {
+    width: 100%;
+    min-height: calc(100svh - 130px);
+  }
+
+  .reportRoot[data-m55-continuity='true'] .readerContinuous {
+    grid-column: 2;
+    grid-row: 3;
+    width: 100%;
+  }
+
+  .reportRoot[data-m55-continuity='true'] .readerContinuousChapter,
+  .reportRoot[data-m55-continuity='true'] .heroPosterOverlay,
+  .reportRoot[data-m55-continuity='true'] .heroPosterMain {
+    max-width: none;
+  }
+
+  .reportRoot[data-m55-reading='true'] .heroUnfold {
+    display: none;
+  }
+}
+
+@media (max-width: 820px) {
+  .reportRoot[data-m55-continuity='true'] {
+    --reader-dock-sticky-top: var(--reader-art-sticky-h);
+  }
+
+  .reportRoot[data-m55-continuity='true'] .reportMain {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .reportRoot[data-m55-continuity='true'] .premiumHero {
+    display: contents;
+  }
+
+  .reportRoot[data-m55-continuity='true'] .heroFace {
+    order: 1;
+    position: relative;
+    width: 100%;
+    height: clamp(257px, 39svh, 500px);
+    min-height: unset;
+    background: #031627;
+  }
+
+  .reportRoot[data-m55-continuity='true'][data-m55-reading='true'] .heroFace {
+    position: sticky;
+    top: 0;
+    z-index: 6;
+    height: var(--reader-art-sticky-h);
+  }
+
+  .reportRoot[data-m55-continuity='true'] .readerThreadDockSticky {
+    order: 2;
+    z-index: 7;
+    flex-wrap: wrap;
+    row-gap: 6px;
+    padding-block: 6px;
+  }
+
+  .reportRoot[data-m55-continuity='true'] .readerThreadDockSticky .readerThreadTools {
+    flex: 1 1 100%;
+    margin-left: 0;
+    justify-content: flex-end;
+  }
+
+  .reportRoot[data-m55-continuity='true'][data-m55-reading='true'] .readerThreadDockSticky {
+    /* Sit just under sticky art; keep sheet tools out of mid-prose float. */
+    top: var(--reader-dock-sticky-top);
+    max-height: none;
+    box-shadow: 0 8px 18px -12px rgba(4, 18, 33, 0.28);
+  }
+
+  .reportRoot[data-m55-continuity='true'] .heroSheet {
+    order: 3;
+    width: 100%;
+  }
+
+  .reportRoot[data-m55-continuity='true'] .heroPoster {
+    min-height: 0;
+  }
+
+  .reportRoot[data-m55-continuity='true'] .readerContinuous {
+    order: 4;
+  }
+
+  .reportRoot[data-m55-continuity='true'] .heroDoor {
+    left: 6%;
+    bottom: 25%;
+  }
+
+  .reportRoot[data-m55-continuity='true'] .heroDoorRoman {
+    font-size: 48px;
+  }
+
+  .reportRoot[data-m55-continuity='true'] .heroDoorTitle {
+    font-size: 32px;
+    margin: 0;
+  }
+
+  .reportRoot[data-m55-continuity='true'] .heroDoorSub {
+    display: none;
+  }
+
+  .reportRoot[data-m55-reading='true'] .heroShade {
+    background: linear-gradient(#01192d96, transparent 26%, #01142690 54%, #041522b8 80%);
+  }
+
+  .reportRoot[data-m55-reading='true'] .heroUnfold {
+    display: none;
+  }
+
+  .reportRoot[data-m55-continuity='true'] .heroFacePeeled {
+    height: 32svh;
+    min-height: 220px;
+  }
+}
+
+.reportRoot[data-m55-continuity='true'] .heroFaceBase {
+  opacity: 0;
+}
+
+.reportRoot[data-m55-continuity='true'] .heroFacePeeled .heroBackdrop {
+  opacity: 0.12;
+}
+
+.reportRoot[data-m55-continuity='true'] .heroFacePeeled .heroOrbit {
+  opacity: 0.28;
+}
+
+.reportRoot[data-m55-continuity='true'] .heroFacePeeled::after {
+  opacity: 0.06;
+}
+
+.reportRoot[data-m55-continuity='true'] .heroFacePeeled .heroFaceBase {
+  opacity: 0;
+}
+
+/* ── V4.3 exact reference fidelity (cover + right sheet vs V4.1) ── */
+.heroSheet {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.reportRoot[data-m55-continuity='true'] .heroPosterOverlay {
+  justify-content: center;
+  min-height: calc(100svh - 130px);
+  padding: clamp(44px, 7vh, 110px) clamp(22px, 3.8vw, 86px) 28px;
+}
+
+.reportRoot[data-m55-continuity='true'] .heroCoverKicker {
+  margin: 0 0 12px;
+  font-size: clamp(16px, 1.45vw, 24px);
+  letter-spacing: 0.09em;
+  white-space: nowrap;
+  overflow: visible;
+}
+
+.reportRoot[data-m55-continuity='true'] .heroIdentity {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(96px, 23%);
+  align-items: center;
+  gap: 3%;
+  margin: clamp(24px, 5vh, 72px) 0 clamp(20px, 4vh, 48px);
+  overflow: visible;
+}
+
+.reportRoot[data-m55-continuity='true'] .heroIdentityCopy {
+  min-width: 0;
+  overflow: visible;
+  max-width: 100%;
+}
+
+.reportRoot[data-m55-continuity='true'] .heroTypeCardLabel {
+  letter-spacing: 0.14em;
+}
+
+.reportRoot[data-m55-continuity='true'] .heroTypeCardType {
+  /* V4.1 h1.trait — approved original size floor; no clip-shrink */
+  display: block;
+  font-size: clamp(36px, 4.63vw, 78px);
+  line-height: 1.3;
+  letter-spacing: 0.035em;
+  margin: 10px 0 14px -0.065em;
+  overflow: visible;
+  max-width: 100%;
+  word-break: keep-all;
+  white-space: nowrap;
+  text-wrap: nowrap;
+}
+
+.reportRoot[data-m55-continuity='true'] .heroTypeCardType[data-m55-trait-fit='compound'] {
+  display: flex;
+  flex-wrap: wrap;
+  white-space: normal;
+  text-wrap: wrap;
+  overflow-wrap: normal;
+  letter-spacing: 0.02em;
+  line-height: 1.28;
+}
+
+.reportRoot[data-m55-continuity='true'] .heroTypeCardTypeUnit {
+  display: inline;
+  white-space: nowrap;
+}
+
+.reportRoot[data-m55-continuity='true'] .heroIdentity[data-m55-trait-span='true'] .heroIdentityCopy {
+  display: contents;
+}
+
+.reportRoot[data-m55-continuity='true'] .heroIdentity[data-m55-trait-span='true'] .heroTypeCardLabel {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.reportRoot[data-m55-continuity='true'] .heroIdentity[data-m55-trait-span='true'] .heroTypeCardType {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  max-width: none;
+}
+
+.reportRoot[data-m55-continuity='true'] .heroIdentity[data-m55-trait-span='true'] .heroTypeCardEssence {
+  grid-column: 1;
+  grid-row: 3;
+}
+
+.reportRoot[data-m55-continuity='true'] .heroIdentity[data-m55-trait-span='true'] .stemPrint {
+  grid-column: 2;
+  grid-row: 3;
+  align-self: start;
+}
+
+.reportRoot[data-m55-continuity='true'] .heroTypeCardEssence {
+  font-size: clamp(17px, 1.45vw, 25px);
+  line-height: 1.9;
+  letter-spacing: 0.035em;
+}
+
+.reportRoot[data-m55-continuity='true'] .stemPrint {
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  max-width: 152px;
+  margin: auto;
+  transform: perspective(620px) rotateY(-10deg) rotateZ(3deg);
+  padding: 5%;
+  background: #eddbb2;
+  border: 1px solid #b6975d;
+  border-radius: 2px;
+  box-shadow: 0 17px 27px -6px rgba(39, 35, 17, 0.3), 0 3px 4px rgba(52, 36, 9, 0.2);
+}
+
+.reportRoot[data-m55-continuity='true'] .stemPrint img {
+  aspect-ratio: 4 / 5;
+  object-fit: cover;
+  outline: 1px solid #be9f69;
+}
+
+/* Preserve V4.1 .print gold glaze under continuity override. */
+.reportRoot[data-m55-continuity='true'] .stemPrint::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    118deg,
+    rgba(255, 233, 184, 0.29),
+    transparent 19%,
+    transparent 52%,
+    rgba(255, 238, 189, 0.22) 66%,
+    transparent 77%
+  );
+  background-size: 200%;
+  transition: background-position 0.8s ease;
+}
+
+@media (prefers-reduced-motion: no-preference) and (hover: hover) {
+  .reportRoot[data-m55-continuity='true'] .stemPrint:hover::after {
+    background-position: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reportRoot[data-m55-continuity='true'] .stemPrint::after {
+    transition: none;
+  }
+}
+
+.reportRoot[data-m55-continuity='true'] .heroConditionPair {
+  border-block: 1px solid rgba(90, 72, 40, 0.28);
+  margin: 0 0 clamp(22px, 4vh, 44px);
+  padding: 22px 0;
+}
+
+/* Long titles span a full trait row. Keep V4.1 type size; compact cover rhythm so レポートを読む stays in the 1280×800 first viewport. */
+@media (min-width: 821px) {
+  .reportRoot[data-m55-continuity='true'] .heroPoster:has(.heroIdentity[data-m55-trait-span='true']) .heroPosterOverlay {
+    justify-content: flex-start;
+    padding-top: clamp(28px, 4.2vh, 48px);
+    padding-bottom: 16px;
+  }
+
+  .reportRoot[data-m55-continuity='true'] .heroIdentity[data-m55-trait-span='true'] {
+    margin: 14px 0 12px;
+  }
+
+  .reportRoot[data-m55-continuity='true'] .heroPoster:has(.heroIdentity[data-m55-trait-span='true']) .heroConditionPair {
+    margin: 0 0 16px;
+    padding: 14px 0;
+  }
+}
+
+.reportRoot[data-m55-continuity='true'] .heroCoverMeta {
+  margin: 22px 0 0;
+  padding-top: 16px;
+}
+
+.heroCoverActions {
+  display: flex;
+  align-items: center;
+  gap: 12px 25px;
+  flex-wrap: wrap;
+  margin: 8px 0 4px;
+}
+
+.heroCoverCta {
+  font-family: var(--dtr-serif);
+  font-weight: 600;
+  font-size: 16px;
+  letter-spacing: 0.05em;
+  min-height: 56px;
+  padding: 13px 25px;
+  border: 0;
+  border-radius: 3px;
+  color: #fff4df;
+  background: linear-gradient(116deg, #174551, #082736);
+  box-shadow: 0 8px 22px -12px rgba(2, 32, 54, 0.56);
+  cursor: pointer;
+}
+
+.heroCoverLink {
+  font-size: 14px;
+  color: #0f5354;
+  text-decoration: underline;
+  text-decoration-color: rgba(137, 118, 72, 0.34);
+  text-underline-offset: 6px;
+  background: none;
+  border: 0;
+  min-height: 44px;
+  padding: 0;
+  cursor: pointer;
+}
+
+.reportRoot[data-m55-night='true'] .heroCoverCta {
+  background: #ebddbc;
+  color: #192e35;
+}
+
+.reportRoot[data-m55-night='true'] .heroCoverLink {
+  color: #7bdacd;
+}
+
+/* Right sheet chapter openings = story headers (door lives on left art only). */
+.reportRoot[data-m55-continuity='true'] .readerContinuous .reportPartBand[data-part],
+.reportRoot[data-m55-continuity='true'] .reportPartBand.reportPartBandChapterPlate {
+  display: block;
+  min-height: 0 !important;
+  width: auto !important;
+  margin: clamp(28px, 5vh, 56px) 0 18px !important;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+  padding: 18px 0 8px !important;
+  border: 0 !important;
+  border-top: 1px solid rgba(90, 72, 40, 0.22) !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  color: #17252f !important;
+  box-shadow: none !important;
+  overflow: visible;
+}
+
+.reportRoot[data-m55-continuity='true'] .readerContinuous .reportPartBand[data-part]::before,
+.reportRoot[data-m55-continuity='true'] .readerContinuous .reportPartBand[data-part]::after,
+.reportRoot[data-m55-continuity='true'] .reportPartBand.reportPartBandChapterPlate::before,
+.reportRoot[data-m55-continuity='true'] .reportPartBand.reportPartBandChapterPlate::after {
+  display: none !important;
+}
+
+.reportRoot[data-m55-continuity='true'] .reportPartBand[data-part] > .reportPartBandArt {
+  display: none !important;
+}
+
+.reportRoot[data-m55-continuity='true'] .reportPartBand[data-part] .reportPartBandNum {
+  font-family: var(--dtr-num, "Cormorant Garamond", "Times New Roman", serif);
+  font-size: 1.15em !important;
+  font-weight: 500;
+  color: #6f521f !important;
+  letter-spacing: 0.04em;
+}
+
+.reportRoot[data-m55-continuity='true'] .reportPartBand[data-part] .reportPartBandTitle {
+  font-size: clamp(26px, 2.15vw, 39px) !important;
+  line-height: 1.65;
+  letter-spacing: 0.045em;
+  color: #17252f !important;
+}
+
+.reportRoot[data-m55-continuity='true'] .reportPartBand[data-part] .reportPartBandSublabel {
+  color: #4b5557 !important;
+  font-size: 0.95rem;
+}
+
+.reportRoot[data-m55-night='true'] .reportPartBand[data-part] .reportPartBandTitle,
+.reportRoot[data-m55-night='true'] .reportPartBand[data-part] .reportPartBandNum {
+  color: #e8e2d4 !important;
+}
+
+.reportRoot[data-m55-night='true'] .reportPartBand[data-part] .reportPartBandSublabel {
+  color: #c3d4d7 !important;
+}
+
+/* Sticky sheet tools — V4.1 single-row header */
+.reportRoot[data-m55-continuity='true'] .readerThreadDockSticky {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 12px 18px;
+  padding: 12px clamp(16px, 2.4vw, 48px);
+  grid-template-columns: none;
+  grid-template-rows: none;
+  width: 100%;
+  max-width: none;
+  margin-inline: 0;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.reportRoot[data-m55-continuity='true'] .readerThreadDockSticky .readerThreadNow {
+  flex: 1 1 auto;
+  min-width: 4.5rem;
+}
+
+.reportRoot[data-m55-continuity='true'] .readerThreadDockSticky .readerThreadTool {
+  width: auto;
+  min-width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0 10px;
+  flex: 0 0 auto;
+  border-radius: 999px;
+  font-size: 12px;
+  white-space: nowrap;
+  line-height: 1;
+  overflow: visible;
+}
+
+.reportRoot[data-m55-continuity='true'] .readerThreadIndexLabelWide {
+  display: inline;
+}
+
+.reportRoot[data-m55-continuity='true'] .readerThreadIndexLabelCompact {
+  display: none;
+}
+
+.reportRoot[data-m55-continuity='true'] .readerThreadDockSticky .readerThreadTools {
+  display: flex;
+  margin-left: auto;
+  justify-content: flex-end;
+  gap: 5px;
+  border-top: 0;
+  padding: 0;
+  grid-column: auto;
+}
+
+.reportRoot[data-m55-continuity='true'] .readerContinuous .savedReportShellInDrawer {
+  max-width: 940px;
+  margin: 0 auto;
+  padding: clamp(28px, 5vh, 56px) clamp(22px, 3.8vw, 86px) 56px;
+}
+
+.reportRoot[data-m55-continuity='true'] .heroSheet > :not(.heroPoster) {
+  max-width: 940px;
+  margin-inline: auto;
+  width: 100%;
+  padding-inline: clamp(22px, 3.8vw, 86px);
+}
+
+@media (max-width: 820px) {
+  .reportRoot[data-m55-continuity='true'] .heroPosterOverlay {
+    min-height: 0;
+    /* V4.1 mobile .cover */
+    padding: 23px var(--pad, 6.2vw) 20px;
+    justify-content: center;
+  }
+
+  /*
+   * V4.1 mobile .identity — trait LEFT (1fr), print RIGHT (23%).
+   * Explicit columns beat older flex/order and display:contents cascade swaps.
+   */
+  .reportRoot[data-m55-continuity='true'] .heroIdentity {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) 23%;
+    align-items: center;
+    gap: 2%;
+    margin: 22px 0 23px;
+    overflow: visible;
+  }
+
+  .reportRoot[data-m55-continuity='true'] .heroIdentityCopy {
+    grid-column: 1 !important;
+    grid-row: 1;
+    order: unset;
+    min-width: 0;
+    max-width: none;
+    overflow: visible;
+  }
+
+  .reportRoot[data-m55-continuity='true'] .heroIdentity .stemPrint,
+  .reportRoot[data-m55-continuity='true'] .stemPrint {
+    grid-column: 2 !important;
+    grid-row: 1;
+    order: unset;
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    justify-self: stretch;
+    align-self: center;
+    flex: unset;
+  }
+
+  .reportRoot[data-m55-continuity='true'] .heroIdentity[data-m55-trait-span='true'] .stemPrint {
+    grid-column: 2 !important;
+    grid-row: 3 !important;
+    align-self: start;
+  }
+
+  .reportRoot[data-m55-continuity='true'] .heroIdentity[data-m55-trait-span='true'] .heroTypeCardType {
+    grid-column: 1 / -1 !important;
+    grid-row: 2;
+    max-width: none;
+  }
+
+  .reportRoot[data-m55-continuity='true'] .heroTypeCardType {
+    display: block;
+    font-size: min(11vw, 65px);
+    margin: 6px 0 9px;
+    letter-spacing: 0.015em;
+    white-space: nowrap;
+    text-wrap: nowrap;
+    overflow: visible;
+    overflow-wrap: normal;
+    word-break: keep-all;
+    max-width: 100%;
+  }
+
+  /* Compound titles such as グローバルリーダー wrap at the natural joint even before fit JS. */
+  .reportRoot[data-m55-continuity='true'] .heroTypeCardType:has(.heroTypeCardTypeUnit),
+  .reportRoot[data-m55-continuity='true'] .heroTypeCardType[data-m55-trait-fit='compound'] {
+    display: flex;
+    flex-wrap: wrap;
+    white-space: normal;
+    text-wrap: wrap;
+    font-size: min(11vw, 65px);
+    line-height: 1.22;
+  }
+
+  .reportRoot[data-m55-continuity='true'] .heroTypeCardEssence {
+    font-size: clamp(15px, 3.8vw, 21px);
+    line-height: 1.75;
+    letter-spacing: 0;
+  }
+
+  .reportRoot[data-m55-continuity='true'] .heroCoverKicker {
+    font-size: 16px;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+    overflow: visible;
+  }
+
+  .reportRoot[data-m55-continuity='true'] .heroCoverCta {
+    min-height: 52px;
+    font-size: 15px;
+    padding: 12px 18px;
+  }
+
+  .reportRoot[data-m55-continuity='true'] .heroCoverActions {
+    gap: 9px 18px;
+  }
+
+  .reportRoot[data-m55-continuity='true'] .readerThreadDockSticky {
+    padding: 4px var(--pad, 6.2vw) 8px;
+    gap: 8px 12px;
+    min-height: 0;
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+
+  .reportRoot[data-m55-continuity='true'] .readerThreadDockSticky .readerThreadTools {
+    flex: 1 1 100%;
+    margin-left: 0;
+    justify-content: flex-end;
+  }
+
+  /*
+   * Parent `.readerThreadIndexLabel { display:none }` (≤820) hid Compact too.
+   * Continuity sticky: show parent so Compact「目次」can paint.
+   */
+  .reportRoot[data-m55-continuity='true'] .readerThreadDockSticky .readerThreadIndexLabel {
+    display: inline;
+  }
+
+  .reportRoot[data-m55-continuity='true'] .readerThreadDockSticky .readerThreadIndexLabelWide {
+    display: none;
+  }
+
+  .reportRoot[data-m55-continuity='true'] .readerThreadDockSticky .readerThreadIndexLabelCompact {
+    display: inline;
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    white-space: nowrap;
+    writing-mode: horizontal-tb;
+    text-orientation: mixed;
+  }
+
+  .reportRoot[data-m55-continuity='true'] .readerThreadDockSticky .readerThreadNow {
+    flex: 1 1 6.5rem;
+    min-width: 6.5rem;
+  }
+
+  .reportRoot[data-m55-continuity='true'] .readerThreadDockSticky .readerThreadNowLabel {
+    font-size: 12.5px;
+    gap: 0.15em 0.35em;
+    flex-wrap: nowrap;
+  }
+
+  .reportRoot[data-m55-continuity='true'] .readerThreadDockSticky .readerThreadNowTitle {
+    white-space: nowrap;
+    overflow: visible;
+    text-overflow: unset;
+    line-height: 1.3;
+  }
+
+  @media (max-width: 360px) {
+    .reportRoot[data-m55-continuity='true'] .readerThreadDockSticky .readerThreadNowLabel {
+      font-size: 11.5px;
+    }
+
+    .reportRoot[data-m55-continuity='true'] .readerThreadDockSticky .readerThreadTools {
+      gap: 3px;
+    }
+
+    .reportRoot[data-m55-continuity='true'] .readerThreadDockSticky .readerThreadTool {
+      width: auto;
+      min-width: 36px;
+      height: 36px;
+      min-height: 36px;
+      padding: 0 7px;
+      font-size: 11px;
+      overflow: visible;
+    }
+
+    .reportRoot[data-m55-continuity='true'] .readerThreadDockSticky .readerThreadNow {
+      min-width: 5.8rem;
+    }
+
+    .reportRoot[data-m55-continuity='true'] .readerThreadDockSticky .readerThreadNowLabel {
+      flex-wrap: wrap;
+    }
+
+    .reportRoot[data-m55-continuity='true'] .readerThreadDockSticky .readerThreadNowTitle {
+      white-space: nowrap;
+    }
+
+    .reportRoot[data-m55-continuity='true'] .readerThreadDockSticky .readerThreadIndexBtn {
+      min-width: 3.8rem;
+      padding: 0 6px;
+    }
+
+    .reportRoot[data-m55-continuity='true'] .readerThreadDockSticky .readerThreadNext {
+      min-width: 36px;
+      width: 36px;
+      padding: 0;
+    }
+  }
+
+  .reportRoot[data-m55-continuity='true'] .readerThreadDockSticky .readerThreadTool {
+    width: auto;
+    min-width: 40px;
+    height: 40px;
+    min-height: 40px;
+    padding: 0 8px;
+    white-space: nowrap;
+    line-height: 1;
+    overflow: visible;
+  }
+
+  /* ☰ + 「目次」 stay one horizontal unit — avoid 目/次 vertical wrap. */
+  .reportRoot[data-m55-continuity='true'] .readerThreadDockSticky .readerThreadIndexBtn {
+    min-width: 4.5rem;
+    width: auto;
+    min-height: 40px;
+    padding: 0 10px;
+    gap: 6px;
+    flex: 0 0 auto;
+  }
+
+  .reportRoot[data-m55-continuity='true'] .readerThreadDockSticky .readerThreadNext {
+    min-width: 40px;
+    min-height: 40px;
+    padding: 0 8px;
+  }
+
+  .reportRoot[data-m55-continuity='true'] .heroFace {
+    /* V4.1 mobile #art */
+    height: clamp(257px, 39svh, 500px);
+  }
+
+  .reportRoot[data-m55-continuity='true'][data-m55-reading='true'] .heroFace {
+    height: clamp(230px, 34svh, 390px);
+  }
+
+  /* V4.1 390 cover keeps レポートを読む in the first viewport. Compact rhythm without shrinking trait type. */
+  .reportRoot[data-m55-continuity='true']:not([data-m55-reading='true']) .heroFace:not(.heroFacePeeled) {
+    height: clamp(210px, 28svh, 320px);
+  }
+
+  .reportRoot[data-m55-continuity='true'] .heroPosterOverlay {
+    padding: 16px var(--pad, 6.2vw) 14px;
+  }
+
+  .reportRoot[data-m55-continuity='true'] .heroIdentity {
+    margin: 12px 0 14px;
+  }
+
+  .reportRoot[data-m55-continuity='true'] .heroConditionPair {
+    margin: 0 0 14px;
+    padding: 12px 0;
+  }
+
+  /* Later cover-art height must not override V4.1 peeled 32svh, or mobile peel CTAs leave the first viewport. */
+  .reportRoot[data-m55-continuity='true'] .heroFacePeeled {
+    height: 32svh;
+    min-height: 220px;
+  }
+}
+
+@media (max-width: 430px) and (min-width: 366px) {
+  .reportRoot[data-m55-continuity='true']:not([data-m55-reading='true']) .heroFace:not(.heroFacePeeled) {
+    height: clamp(257px, 39svh, 500px);
+  }
+
+  .reportRoot[data-m55-continuity='true'] .readerThreadDockSticky {
+    flex-wrap: nowrap;
+    align-items: center;
+    column-gap: 6px;
+    padding-inline: 10px;
+  }
+
+  .reportRoot[data-m55-continuity='true'] .readerThreadDockSticky .readerThreadTools {
+    flex: 0 0 auto;
+    margin-left: auto;
+    gap: 4px;
+  }
+
+  .reportRoot[data-m55-continuity='true'] .readerThreadDockSticky .readerThreadTool {
+    min-width: 34px;
+    width: auto;
+    padding: 0 6px;
+    font-size: 12px;
+  }
+
+  .reportRoot[data-m55-continuity='true'] .readerThreadDockSticky .readerThreadIndexBtn {
+    min-width: 4.1rem;
+    padding: 0 8px;
+  }
+
+  .reportRoot[data-m55-continuity='true'] .readerThreadDockSticky .readerThreadNext {
+    min-width: 34px;
+    width: 34px;
+    padding: 0;
+  }
+}
+
+@media (max-width: 430px) {
+  /* Keep the opening action with the title and print on narrow covers. */
+  .reportRoot[data-m55-continuity='true'] .heroCoverSurface {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .reportRoot[data-m55-continuity='true'] .heroCoverActions {
+    grid-row: 3;
+    margin: 0 0 14px;
+    column-gap: 12px;
+  }
+
+  .reportRoot[data-m55-continuity='true'] .heroConditionPair p:last-child {
+    word-break: normal;
+    text-wrap: pretty;
+  }
+
+  @supports (word-break: auto-phrase) {
+    .reportRoot[data-m55-continuity='true'] .heroConditionPair p:last-child {
+      word-break: auto-phrase;
+    }
+  }
+
+  .reportRoot[data-m55-continuity='true'] .readerThreadDockSticky .readerThreadNowTitle {
+    white-space: normal;
+    text-wrap: pretty;
+  }
+}
+
+@media (max-width: 365px) {
+  .reportRoot[data-m55-continuity='true'] .heroFacePeeled {
+    height: 22svh;
+    min-height: 156px;
+  }
+
+  .reportRoot[data-m55-continuity='true'] .heroIdentity {
+    grid-template-columns: minmax(0, 1fr) 23%;
+    margin-block: 8px;
+    padding-inline-end: 4px;
+    box-sizing: border-box;
+  }
+
+  .reportRoot[data-m55-continuity='true'] .heroPosterOverlay {
+    padding-top: 12px;
+  }
+
+  .reportRoot[data-m55-continuity='true'] .stemPrint {
+    transform: perspective(620px) rotateY(-6deg) rotateZ(2deg);
+    transform-origin: center center;
+    max-width: 100%;
+  }
+
+  .reportRoot[data-m55-continuity='true'] .heroCoverCta {
+    font-size: 14px;
+    padding: 12px;
+  }
+}
+
+@media (min-width: 310px) and (max-width: 365px) {
+  .reportRoot[data-m55-continuity='true']:not([data-m55-reading='true']) .heroFace:not(.heroFacePeeled) {
+    /* V4.1 mobile #art. Restore the portrait's vertical field on narrow covers. */
+    height: clamp(257px, 39svh, 500px);
+  }
+
+  .reportRoot[data-m55-continuity='true'] .heroFacePeeled {
+    height: 32svh;
+    min-height: 220px;
+  }
+
+  .reportRoot[data-m55-continuity='true'] .heroFace[data-m55-reading='false'] .heroBackdrop {
+    background-position: center 47%;
+  }
+
+  .reportRoot[data-m55-continuity='true'] .heroUnfold {
+    top: auto;
+    right: 7.4%;
+    bottom: 14px;
+  }
+
+  .reportRoot[data-m55-continuity='true'] .heroCoverKicker {
+    margin-bottom: 4px;
+  }
+
+  .reportRoot[data-m55-continuity='true'] .heroIdentity {
+    margin-bottom: 6px;
+  }
+
+  .reportRoot[data-m55-continuity='true'] .heroTypeCardEssence {
+    text-wrap: pretty;
+    word-break: auto-phrase;
+  }
+
+  .reportRoot[data-m55-continuity='true'] .heroLayerLegend {
+    padding-top: 12px;
+  }
+
+  .reportRoot[data-m55-continuity='true'] .heroLayerTitle {
+    margin-bottom: 8px;
+  }
+
+  .reportRoot[data-m55-continuity='true'] .heroLayerNote {
+    padding-block: 8px;
+  }
+
+  .reportRoot[data-m55-continuity='true'] .readerThreadDockSticky {
+    flex-wrap: nowrap;
+    gap: 4px;
+    padding: 4px 8px;
+  }
+
+  .reportRoot[data-m55-continuity='true'] .readerThreadDockSticky .readerThreadTools {
+    flex: 0 0 auto;
+    margin: 0;
+    padding-inline: 0;
+  }
+
+  .reportRoot[data-m55-continuity='true'] .readerThreadDockSticky .readerThreadNow {
+    min-width: 0;
+    padding-inline: 2px;
+  }
+
+  .reportRoot[data-m55-continuity='true'] .readerThreadDockSticky :is(.readerThreadTool, .readerThreadIndexBtn, .readerThreadNext) {
+    min-height: 40px;
+    min-width: 32px;
+    padding-inline: 5px;
+  }
+}
+
+/* V4.1 figure.insight recovery — dual discs; area is decorative, not a match rate. */
+.foundationAnswerInsight {
+  margin: 22px 0 28px;
+  padding: 18px 0 12px;
+  border-block: 1px solid rgba(137, 118, 72, 0.34);
+}
+
+.foundationAnswerInsightTitle {
+  margin: 0 0 14px;
+  font-family: var(--dtr-serif);
+  font-weight: 600;
+  font-size: clamp(1.25rem, 2.4vw, 1.85rem);
+  line-height: 1.35;
+  letter-spacing: 0.02em;
+  color: inherit;
+  line-break: strict;
+  word-break: keep-all;
+  text-wrap: balance;
+}
+
+.foundationAnswerInsightTitle span {
+  display: inline;
+}
+
+.foundationAnswerInsightGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0;
+}
+
+.foundationAnswerInsightCol {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.85em;
+  margin: 0;
+  padding: 12px 10px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  min-height: 72px;
+  border-radius: 8px;
+}
+
+.foundationAnswerInsightCol + .foundationAnswerInsightCol {
+  border-left: 1px solid rgba(137, 118, 72, 0.34);
+}
+
+.foundationAnswerInsightColOn {
+  background: rgba(15, 83, 84, 0.06);
+  box-shadow: inset 0 0 0 1px rgba(15, 83, 84, 0.22);
+}
+
+.foundationAnswerInsightDisc {
+  position: relative;
+  flex: none;
+  width: 4.5em;
+  height: 4.15em;
+  isolation: isolate;
+}
+
+.foundationAnswerInsightDisc b,
+.foundationAnswerInsightDisc::before,
+.foundationAnswerInsightDisc::after {
+  content: '';
+  position: absolute;
+  left: 0.3em;
+  top: 0.2em;
+  border-radius: 47% 52% 42% 57% / 55% 46% 50% 45%;
+  width: 3.4em;
+  height: 3.6em;
+  transform: rotate(37deg);
+  box-shadow: inset 0 0 10px rgba(249, 244, 209, 0.22), 0 3px 6px rgba(4, 22, 47, 0.1);
+}
+
+.foundationAnswerInsightDisc::before {
+  background: var(--m55-chart-deep, #0f5354);
+}
+
+.foundationAnswerInsightDisc::after {
+  left: 0.54em;
+  top: 0.06em;
+  background: var(--m55-chart-glaze, #e3c888);
+  opacity: 0.72;
+  transform: rotate(19deg);
+}
+
+.foundationAnswerInsightDisc b {
+  display: none;
+}
+
+/* V4.1 figure.insight join / apart — finite, RM-off only. */
+@keyframes m55InsightJoin {
+  from {
+    left: 1.72em;
+  }
+}
+
+@keyframes m55InsightApart {
+  from {
+    left: 0.4em;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .foundationAnswerInsightDisc:not(.foundationAnswerInsightDiscApart)::after {
+    animation: m55InsightJoin 1.3s ease;
+  }
+
+  .foundationAnswerInsightDiscApart::after {
+    animation: m55InsightApart 1.3s ease;
+  }
+}
+
+.foundationAnswerInsightDiscApart::after {
+  left: 1.62em;
+  top: 0.34em;
+  transform: rotate(-12deg);
+}
+
+.foundationAnswerInsightCopy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: min-content;
+}
+
+.foundationAnswerInsightAxis {
+  font-size: 0.87em;
+  line-height: 1.5;
+  color: rgba(72, 93, 96, 0.95);
+}
+
+.foundationAnswerInsightCopy strong {
+  font-family: var(--dtr-serif);
+  font-weight: 600;
+  font-size: 1.2em;
+  line-height: 1.45;
+  letter-spacing: 0.03em;
+  color: inherit;
+  white-space: nowrap;
+}
+
+.foundationAnswerInsightCaption {
+  display: flex;
+  gap: 22px;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin: 12px 0 0;
+  font-size: 12px;
+  color: rgba(72, 93, 96, 0.95);
+}
+
+.foundationAnswerInsightCaption span::before {
+  content: '';
+  display: inline-block;
+  width: 0.75em;
+  height: 0.75em;
+  border-radius: 50%;
+  margin-right: 8px;
+  vertical-align: -0.05em;
+  background: var(--m55-chart-deep, #0f5354);
+}
+
+.foundationAnswerInsightCaption span[data-tone='answer']::before {
+  background: var(--m55-chart-glaze, #e3c888);
+}
+
+.reportRoot[data-m55-night='true'] .foundationAnswerInsightColOn {
+  background: rgba(123, 218, 205, 0.08);
+  box-shadow: inset 0 0 0 1px rgba(123, 218, 205, 0.28);
+}
+
+.reportRoot[data-m55-night='true'] .foundationAnswerInsightAxis,
+.reportRoot[data-m55-night='true'] .foundationAnswerInsightCaption {
+  color: #c3d4d7;
+}
+
+.reportRoot[data-m55-night='true'] .foundationAnswerInsight {
+  border-block-color: rgba(179, 181, 150, 0.33);
+}
+
+.reportRoot[data-m55-night='true'] .foundationAnswerInsightCol + .foundationAnswerInsightCol {
+  border-left-color: rgba(179, 181, 150, 0.33);
+}
+
+/* 390 keeps side-by-side compare (V4.1 figure.insight). Stack only on very narrow. */
+@media (max-width: 820px) {
+  .foundationAnswerInsightGrid {
+    grid-template-columns: 1fr 1fr;
+    gap: 0;
+  }
+
+  .foundationAnswerInsightCol {
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    text-align: center;
+    padding: 10px 6px;
+    gap: 2px;
+    min-height: 64px;
+  }
+
+  .foundationAnswerInsightDisc {
+    width: 3.6em;
+    height: 3.35em;
+    margin: 0 0 4px;
+  }
+
+  .foundationAnswerInsightDisc b,
+  .foundationAnswerInsightDisc::before,
+  .foundationAnswerInsightDisc::after {
+    width: 2.75em;
+    height: 2.95em;
+  }
+
+  .foundationAnswerInsightCopy {
+    align-items: center;
+    width: 100%;
+  }
+
+  .foundationAnswerInsightAxis {
+    font-size: 0.8em;
+  }
+
+  .foundationAnswerInsightCopy strong {
+    font-size: 1.05em;
+    white-space: nowrap;
+    overflow-wrap: normal;
+    word-break: keep-all;
+    line-break: strict;
+    letter-spacing: 0.02em;
+  }
+}
+
+@media (max-width: 359px) {
+  .foundationAnswerInsightGrid {
+    grid-template-columns: 1fr 1fr;
+    gap: 0;
+  }
+
+  .foundationAnswerInsightCopy strong {
+    font-size: 0.98em;
+    white-space: nowrap;
+    letter-spacing: 0;
+  }
+}
+
+.foundationAnswerInsightTitle span[data-m55-insight-title-side][data-on='true'] {
+  color: #0f5354;
+  text-decoration: underline;
+  text-decoration-color: rgba(15, 83, 84, 0.45);
+  text-underline-offset: 0.18em;
+}
+
+.foundationAnswerInsightCaption span[data-on='true'] {
+  opacity: 1;
+}
+
+.reportRoot[data-m55-night='true'] .foundationAnswerInsightTitle span[data-m55-insight-title-side][data-on='true'] {
+  color: #7bdacd;
+  text-decoration-color: rgba(123, 218, 205, 0.5);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .heroCoverCta,
+  .stemPrint,
+  .foundationAnswerInsightCol,
+  .foundationAnswerInsightDisc::before,
+  .foundationAnswerInsightDisc::after,
+  .heroPlanes,
+  .heroPlanesRig,
+  .heroPlane {
+    transition: none;
+    animation: none;
   }
 }

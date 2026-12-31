@@ -160,7 +160,7 @@ export default function CoreRadarSection({
               key={idx}
               points={p}
               fill="none"
-              stroke="rgba(107, 95, 168, 0.13)"
+              stroke="rgba(31, 83, 97, 0.18)"
               strokeWidth={idx === 0 ? 0.9 : 1}
             />
           ))}
@@ -169,8 +169,8 @@ export default function CoreRadarSection({
             <g className={styles.radarDataGroup}>
               <polygon
                 points={poly.join(' ')}
-                fill="rgba(107, 95, 168, 0.10)"
-                stroke="rgba(107, 95, 168, 0.72)"
+                fill="rgba(31, 83, 97, 0.12)"
+                stroke="rgba(31, 83, 97, 0.72)"
                 strokeWidth={1.75}
                 strokeLinejoin="round"
               />

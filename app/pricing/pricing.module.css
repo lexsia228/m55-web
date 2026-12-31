@@ -37,14 +37,14 @@
 }
 
 .planCardFeatured {
-  border-color: rgba(107, 95, 168, 0.35);
+  border-color: rgba(31, 83, 97, 0.35);
 }
 
 .planBadge {
   display: inline-block;
   font-size: 12px;
   margin-bottom: 8px;
-  color: #6b5fa8;
+  color: #176365;
 }
 
 .planName {

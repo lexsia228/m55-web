@@ -325,10 +325,12 @@ export default function BirthProfileIntakeLayer({
         tabIndex={-1}
         onClick={onClose}
       />
-      <div className={styles.panel}>
-        <h2 id={`${id}-title`} className={styles.title}>
-          {GUEST_PROFILE_INTAKE_COPY_V1.titleJa}
-        </h2>
+      <div className={styles.panel} data-filled={canSave}>
+        <div className={styles.front}>
+          <h2 id={`${id}-title`} className={styles.title}>
+            {GUEST_PROFILE_INTAKE_COPY_V1.titleJa}
+          </h2>
+        </div>
         <p className={styles.lead}>{GUEST_PROFILE_INTAKE_COPY_V1.leadJa}</p>
         <p className={styles.lead} style={{ fontSize: '0.82rem', opacity: 0.88 }}>
           {GUEST_PROFILE_INTAKE_COPY_V1.loginHintJa}

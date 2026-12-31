@@ -165,16 +165,18 @@
 }
 
 .signatureNight {
-  background:
+  /* Solid opaque plate first — gradient shorthand alone can leave transparent bgColor. */
+  background-color: #071d2f;
+  background-image:
     radial-gradient(ellipse 88% 68% at 8% -6%, rgba(163, 203, 197, 0.14), transparent 56%),
-    linear-gradient(168deg, rgba(7, 29, 47, 0.96), rgba(7, 29, 47, 0.94));
-  border: 1px solid rgba(90, 72, 40, 0.28);
+    linear-gradient(168deg, #071d2f, #0a2438);
+  border: 1px solid rgba(163, 203, 197, 0.28);
   color: #f2eadc;
 }
 
 .signatureNight .eyebrow,
 .signatureNight .chips span {
-  color: #cdb07e;
+  color: #e2c48e;
 }
 
 .signatureNight .title,
@@ -185,7 +187,8 @@
 }
 
 .signatureNight .chips li {
-  background: rgba(255, 255, 255, 0.04);
+  background-color: #0a1c28;
+  background-image: none;
   border-color: rgba(163, 203, 197, 0.28);
 }
 

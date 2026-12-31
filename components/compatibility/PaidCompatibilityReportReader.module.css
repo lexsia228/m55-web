@@ -1340,13 +1340,16 @@
   min-height: 148px;
   padding: 26px clamp(20px, 5vw, 44px);
   overflow: hidden;
-  background: linear-gradient(90deg, rgba(4, 18, 33, 0.9) 8%, rgba(4, 18, 33, 0.66) 58%, rgba(4, 18, 33, 0.34));
+  /* Opaque base under gradient so night ink never composites against cream. */
+  background-color: #041221;
+  background-image: linear-gradient(90deg, rgba(4, 18, 33, 0.92) 8%, rgba(4, 18, 33, 0.72) 58%, rgba(4, 18, 33, 0.55));
   color: #f2eadc;
 }
 
 .chapterStack .chapterToggle[aria-expanded='true'] {
   min-height: clamp(280px, 44vw, 440px);
-  background: linear-gradient(180deg, rgba(4, 18, 33, 0.22) 6%, rgba(4, 18, 33, 0.84) 40%, rgba(4, 18, 33, 0.97) 78%);
+  background-color: #041221;
+  background-image: linear-gradient(180deg, rgba(4, 18, 33, 0.55) 6%, rgba(4, 18, 33, 0.88) 40%, #041221 78%);
   color: #f2eadc;
 }
 .chapterStack .chapterToggle[aria-expanded='true'] > span {
@@ -1491,4 +1494,184 @@
 .chapterStack .chapterToggle[aria-expanded='true'] > * {
   position: relative;
   z-index: 1;
+}
+
+/* ── V4.2 unified Reader experience (PAIR) ─────────────────────────────── */
+
+.readerDockHost {
+  padding: 0 !important;
+  margin: 0;
+}
+
+.pairCover [data-m55-reader-light='1'],
+.pairCover canvas {
+  z-index: 1;
+}
+
+.pairCoverName,
+.pairCoverCopy {
+  z-index: 3;
+}
+
+.reader {
+  --m55-reader-body: inherit;
+  font-size: var(--m55-reader-body);
+}
+
+.reader[data-m55-night='true'] {
+  --ink: #e8e2d4;
+  --muted: #c3cbc6;
+  --plum: #9ec4c0;
+  --line: rgba(210, 196, 168, 0.28);
+  --surface: #0e1c24;
+  --surface-up: #152630;
+  color: var(--ink);
+  background:
+    url("/m55-art/grain.webp"),
+    #0e1c24;
+  background-blend-mode: soft-light;
+}
+
+.reader[data-m55-night='true'] .reportHeader,
+.reader[data-m55-night='true'] .overview,
+.reader[data-m55-night='true'] .chapterIndex,
+.reader[data-m55-night='true'] .safetyNote,
+.reader[data-m55-night='true'] .chapterStack,
+.reader[data-m55-night='true'] .relationalGrammar {
+  color: var(--ink);
+}
+
+/* Override hardcoded day inks so night body stays ≥ ~4.5:1 on dark surfaces. */
+.reader[data-m55-night='true'] :is(
+  .eyebrow,
+  .subtitle,
+  .readingGuide,
+  .ownedChip,
+  .blockLabel,
+  .summary,
+  .foundationGrid h3,
+  .foundationGrid p,
+  .recurringLoop h3,
+  .recurringLoop p,
+  .openingMoves h3,
+  .openingMoves p,
+  .openingHandling p,
+  .contextProof h3,
+  .contextProof p,
+  .highlighted h3,
+  .highlighted strong,
+  .highlighted small,
+  .highlighted em,
+  .indexHeading h2,
+  .chapterIndex strong,
+  .chapterIndex small,
+  .safetyNote h2,
+  .safetyNote p,
+  .relNodeLabel,
+  .relNode strong,
+  .relBridgeWord
+) {
+  color: var(--ink);
+}
+
+.reader[data-m55-night='true'] :is(.eyebrow, .blockLabel, .ownedChip, .relNodeLabel) {
+  color: #cdb07e;
+}
+
+.reader[data-m55-night='true'] :is(.subtitle, .readingGuide, .chapterIndex small, .highlighted small) {
+  color: var(--muted);
+}
+
+.reader[data-m55-night='true'] .overview,
+.reader[data-m55-night='true'] .reportHeader,
+.reader[data-m55-night='true'] .chapterIndex,
+.reader[data-m55-night='true'] .safetyNote,
+.reader[data-m55-night='true'] .foundationGrid > div,
+.reader[data-m55-night='true'] .openingMoves,
+.reader[data-m55-night='true'] .openingHandling,
+.reader[data-m55-night='true'] .contextProof,
+.reader[data-m55-night='true'] .recurringLoop {
+  background: transparent;
+}
+
+.reader[data-m55-night='true'] .chapterBody {
+  color: #e8e2d4;
+  background-color: #0a1822;
+  background-image: none;
+}
+
+.reader[data-m55-night='true'] .chapterBody :is(p, li, blockquote, .blockLabel) {
+  color: #e8e2d4;
+}
+
+.reader[data-m55-night='true'] .chapterBody .blockLabel {
+  color: #cdb07e;
+}
+
+.reader[data-m55-night='true'] .chapterBody .perspectiveGrid section,
+.reader[data-m55-night='true'] .chapterBody .sceneBlock,
+.reader[data-m55-night='true'] .chapterBody .loopBlock,
+.reader[data-m55-night='true'] .chapterBody .resetBlock,
+.reader[data-m55-night='true'] .chapterBody .phraseBlock,
+.reader[data-m55-night='true'] .chapterBody .experimentBlock,
+.reader[data-m55-night='true'] .chapterBody .reflectionBlock {
+  background-color: #0a1822;
+}
+
+.reader[data-m55-night='true'] .chapterToggle[aria-expanded='true'] > span,
+.reader[data-m55-night='true'] .chapterToggle[aria-expanded='true'] > strong,
+.reader[data-m55-night='true'] .chapterToggle[aria-expanded='true'] > small {
+  color: #f2eadc;
+}
+
+/* Night open-chapter blocks stay on opaque plate (not transparent→cream). */
+.reader[data-m55-night='true'] .chapterBody .perspectiveGrid section,
+.reader[data-m55-night='true'] .chapterBody .sceneBlock,
+.reader[data-m55-night='true'] .chapterBody .loopBlock,
+.reader[data-m55-night='true'] .chapterBody .resetBlock,
+.reader[data-m55-night='true'] .chapterBody .phraseBlock,
+.reader[data-m55-night='true'] .chapterBody .experimentBlock,
+.reader[data-m55-night='true'] .chapterBody .reflectionBlock {
+  background-color: #0a1822;
+  background-image: none;
+  color: #e8e2d4;
+}
+
+/* Variable-length chapter prose: no fixed height cut, no horizontal scroll. */
+.chapterBody p,
+.chapterBody li,
+.chapterBody blockquote {
+  max-width: 42em;
+  line-height: 1.92;
+  overflow-wrap: break-word;
+  word-break: normal;
+  line-break: strict;
+  text-wrap: pretty;
+  overflow-x: visible;
+}
+
+.chapterBody {
+  overflow-x: clip;
+}
+
+@keyframes pairChapterTurn {
+  from {
+    opacity: 0.42;
+    transform: perspective(1000px) translateX(9px) rotateY(-3deg);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.chapterEnter {
+  animation: pairChapterTurn 0.48s ease-out both;
+  transform-origin: left center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chapterEnter {
+    animation: none;
+  }
 }

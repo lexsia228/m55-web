@@ -91,7 +91,7 @@
 }
 
 .breadcrumb a {
-  color: #6b5fa8;
+  color: #176365;
   text-decoration: none;
 }
 
@@ -428,8 +428,8 @@
   gap: 10px;
   min-height: 48px;
   padding: 12px 14px;
-  background: rgba(107, 95, 168, 0.04);
-  border: 1px solid rgba(107, 95, 168, 0.14);
+  background: rgba(31, 83, 97, 0.04);
+  border: 1px solid rgba(31, 83, 97, 0.14);
   border-radius: 10px;
 }
 
@@ -438,7 +438,7 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: rgba(107, 95, 168, 0.55);
+  background: rgba(31, 83, 97, 0.55);
 }
 
 .fiveViewChipLabel {
@@ -538,7 +538,7 @@
   flex-shrink: 0;
   width: 3px;
   min-height: 48px;
-  background: rgba(107, 95, 168, 0.2);
+  background: rgba(31, 83, 97, 0.2);
   border-radius: 2px;
   margin-top: 2px;
 }
@@ -604,9 +604,9 @@
 }
 
 .depthFree {
-  background: rgba(107, 95, 168, 0.08);
+  background: rgba(31, 83, 97, 0.08);
   color: #5c5280;
-  border-color: rgba(107, 95, 168, 0.18);
+  border-color: rgba(31, 83, 97, 0.18);
 }
 
 .depthEntry {
@@ -931,7 +931,7 @@
   font-size: 14px;
   font-weight: 600;
   color: #ffffff;
-  background: #6b5fa8;
+  background: #176365;
   border: 1px solid rgba(58, 48, 98, 0.25);
   border-radius: 8px;
   text-decoration: none;
@@ -944,7 +944,7 @@
 }
 
 .primaryCta:focus-visible {
-  outline: 2px solid rgba(107, 95, 168, 0.55);
+  outline: 2px solid rgba(31, 83, 97, 0.55);
   outline-offset: 3px;
 }
 
@@ -957,7 +957,7 @@
   font-weight: 600;
   color: #453d58;
   background: rgba(255, 255, 255, 0.85);
-  border: 1px solid rgba(107, 95, 168, 0.38);
+  border: 1px solid rgba(31, 83, 97, 0.38);
   border-radius: 8px;
   text-decoration: none;
   box-sizing: border-box;
@@ -967,12 +967,12 @@
 }
 
 .secondaryCta:hover {
-  background: rgba(107, 95, 168, 0.07);
-  border-color: rgba(107, 95, 168, 0.48);
+  background: rgba(31, 83, 97, 0.07);
+  border-color: rgba(31, 83, 97, 0.48);
 }
 
 .secondaryCta:focus-visible {
-  outline: 2px solid rgba(107, 95, 168, 0.45);
+  outline: 2px solid rgba(31, 83, 97, 0.45);
   outline-offset: 3px;
 }
 
@@ -987,7 +987,7 @@
   color: #534a72;
   text-decoration: none;
   background: transparent;
-  border: 1px solid rgba(107, 95, 168, 0.28);
+  border: 1px solid rgba(31, 83, 97, 0.28);
   border-radius: 8px;
   margin-top: 4px;
   cursor: pointer;
@@ -998,13 +998,13 @@
 }
 
 .tertiaryCta:hover {
-  background: rgba(107, 95, 168, 0.05);
-  border-color: rgba(107, 95, 168, 0.4);
+  background: rgba(31, 83, 97, 0.05);
+  border-color: rgba(31, 83, 97, 0.4);
   color: #453d62;
 }
 
 .tertiaryCta:focus-visible {
-  outline: 2px solid rgba(107, 95, 168, 0.4);
+  outline: 2px solid rgba(31, 83, 97, 0.4);
   outline-offset: 3px;
 }
 
@@ -1057,7 +1057,7 @@
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.06em;
-  color: rgba(107, 95, 168, 0.85);
+  color: rgba(31, 83, 97, 0.85);
   margin: 0;
 }
 
@@ -1093,8 +1093,8 @@
 .compositeHighlight {
   margin-top: 32px;
   padding: 24px 20px;
-  background: rgba(107, 95, 168, 0.05);
-  border: 1px solid rgba(107, 95, 168, 0.12);
+  background: rgba(31, 83, 97, 0.05);
+  border: 1px solid rgba(31, 83, 97, 0.12);
   border-radius: 10px;
 }
 
@@ -1172,7 +1172,7 @@
   color: #534a72;
   text-decoration: none;
   background: transparent;
-  border: 1px solid rgba(107, 95, 168, 0.24);
+  border: 1px solid rgba(31, 83, 97, 0.24);
   border-radius: 8px;
   box-sizing: border-box;
   transition:
@@ -1182,13 +1182,13 @@
 }
 
 .midFlowLink:hover {
-  background: rgba(107, 95, 168, 0.05);
-  border-color: rgba(107, 95, 168, 0.36);
+  background: rgba(31, 83, 97, 0.05);
+  border-color: rgba(31, 83, 97, 0.36);
   color: #453d62;
 }
 
 .midFlowLink:focus-visible {
-  outline: 2px solid rgba(107, 95, 168, 0.4);
+  outline: 2px solid rgba(31, 83, 97, 0.4);
   outline-offset: 3px;
 }
 

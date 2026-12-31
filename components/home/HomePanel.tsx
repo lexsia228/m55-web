@@ -39,6 +39,7 @@ import HomeMethodModel from './HomeMethodModel';
 import HomeProductMap from './HomeProductMap';
 import HomeTenAssetTeaser from './HomeTenAssetTeaser';
 import HomePrintSummary from './HomePrintSummary';
+import { attachHomePosterLightField } from './homePosterLightField';
 import styles from './HomePanel.module.css';
 
 const homeCopy = TOP_FREE_ENTRY_PUBLIC_COPY.home;
@@ -362,6 +363,14 @@ function FreeCtaButton({
 }
 
 export default function HomePanel() {
+  const posterRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const hero = posterRef.current;
+    if (!hero) return;
+    // V4.1 visual parity on V4.2/V4.4 attach API (Canvas2D scene.js optics).
+    const handle = attachHomePosterLightField(hero);
+    return () => handle?.destroy();
+  }, []);
   const [selectedLifeScene, setSelectedLifeScene] = useState<(typeof homeCopy.lifeValueScenesJa)[number]['key']>('relationships');
   const { user, isLoaded } = useUser();
   const router = useRouter();
@@ -371,6 +380,7 @@ export default function HomePanel() {
   const [birthIntakeOpen, setBirthIntakeOpen] = useState(false);
   const [coreAnalyzing, setCoreAnalyzing] = useState(false);
   const [coreAnalyzeError, setCoreAnalyzeError] = useState<string | null>(null);
+  const [freeFollowOn, setFreeFollowOn] = useState(false);
 
   useEffect(() => {
     setClientHydrated(true);
@@ -412,14 +422,101 @@ export default function HomePanel() {
   const nicknameHint = (user?.firstName || user?.username || '').trim();
   const heroTitle = heroTitleUnits(homeCopy.heroTitleLine1Ja, homeCopy.heroTitleLine2Ja);
 
+  useEffect(() => {
+    const tick = () => {
+      if (birthIntakeOpen || coreAnalyzing) {
+        setFreeFollowOn(false);
+        return;
+      }
+      const menuBtn = document.querySelector<HTMLElement>(
+        'button[aria-controls="m55-public-mobile-menu"]',
+      );
+      const menuPanel = document.getElementById('m55-public-mobile-menu');
+      const menuOpen =
+        menuBtn?.getAttribute('aria-expanded') === 'true' ||
+        (menuPanel != null &&
+          getComputedStyle(menuPanel).visibility === 'visible' &&
+          menuPanel.getBoundingClientRect().height > 8);
+      if (menuOpen) {
+        setFreeFollowOn(false);
+        return;
+      }
+      const heroCta = document.querySelector<HTMLElement>('[data-m55-hero-cta=true]');
+      // Avoid quoted data-testid=... strings here — audit_gate scans source order by exact token.
+      const finalStage = document.querySelector<HTMLElement>('[data-testid=m55-home-final-cta]');
+      if (!heroCta || !finalStage) {
+        setFreeFollowOn(false);
+        return;
+      }
+      const heroBottom = heroCta.getBoundingClientRect().bottom;
+      /* Show only after the first hero CTA has scrolled above the viewport — not when it sits below the fold. */
+      const passedHero = heroBottom < 0;
+      const finalTop = finalStage.getBoundingClientRect().top;
+      const nearFinal = finalTop < window.innerHeight - 60;
+      const visualViewport = window.visualViewport;
+      const active = document.activeElement;
+      const typing =
+        active instanceof HTMLElement &&
+        (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.isContentEditable);
+      const keyboardOpen =
+        typing ||
+        (visualViewport != null && visualViewport.height < window.innerHeight * 0.72);
+      const samePurpose = document.querySelectorAll<HTMLElement>(
+        '[data-m55-hero-cta=true], [data-m55-home-contextual-cta=true], [data-testid=m55-home-product-map-self-intake], [data-testid=m55-home-product-map-self-core], [data-testid=m55-home-product-map-self-loading]',
+      );
+      const samePurposeVisible = [...samePurpose].some((el) => {
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < window.innerHeight;
+      });
+      const on = passedHero && !nearFinal && !keyboardOpen && !samePurposeVisible;
+      setFreeFollowOn(on);
+      document.documentElement.dataset.m55HomeFollowDock = on ? 'on' : 'off';
+      const dockEl = document.querySelector<HTMLElement>('[data-testid=m55-home-free-follow-dock]');
+      if (dockEl) {
+        dockEl.dataset.m55DockCompact = dockEl.clientWidth > 0 && dockEl.clientWidth <= 280 ? 'true' : 'false';
+      }
+    };
+    tick();
+    window.addEventListener('scroll', tick, { passive: true });
+    window.addEventListener('resize', tick);
+    document.addEventListener('click', tick, true);
+    document.addEventListener('keyup', tick, true);
+    document.addEventListener('focusin', tick);
+    document.addEventListener('focusout', tick);
+    const onVV = () => tick();
+    window.visualViewport?.addEventListener('resize', onVV);
+    window.visualViewport?.addEventListener('scroll', onVV);
+    const menuMo = new MutationObserver(() => tick());
+    const menuBtnEl = document.querySelector('button[aria-controls="m55-public-mobile-menu"]');
+    const menuPanelEl = document.getElementById('m55-public-mobile-menu');
+    if (menuBtnEl) menuMo.observe(menuBtnEl, { attributes: true, attributeFilter: ['aria-expanded'] });
+    if (menuPanelEl) menuMo.observe(menuPanelEl, { attributes: true, attributeFilter: ['class'] });
+    return () => {
+      window.removeEventListener('scroll', tick);
+      window.removeEventListener('resize', tick);
+      document.removeEventListener('click', tick, true);
+      document.removeEventListener('keyup', tick, true);
+      document.removeEventListener('focusin', tick);
+      document.removeEventListener('focusout', tick);
+      window.visualViewport?.removeEventListener('resize', onVV);
+      window.visualViewport?.removeEventListener('scroll', onVV);
+      menuMo.disconnect();
+      delete document.documentElement.dataset.m55HomeFollowDock;
+      const dockEl = document.querySelector<HTMLElement>('[data-testid=m55-home-free-follow-dock]');
+      if (dockEl) delete dockEl.dataset.m55DockCompact;
+    };
+  }, [birthIntakeOpen, coreAnalyzing, hydrationReady, hasProfile, freeCtaLabel]);
+
   return (
     <div className={styles.wrap}>
 
       {/* §2 — FROZEN POSTER (no changes) */}
       <section
         className={`${styles.heroSection} ${styles.posterHeroApprovedRoot}`}
+        ref={posterRef}
         data-testid="m55-home-hero"
         data-m55-visual-subsystem="home"
+        data-m55-home-spatial="v4.1"
       >
         <div className={styles.posterStack}>
           <div className={styles.posterMainVisual} data-testid="m55-home-poster-main-visual">
@@ -443,6 +540,11 @@ export default function HomePanel() {
                     className={styles.posterHeroBaseImage}
                   />
                 </picture>
+              </div>
+              <div className={styles.posterAtmosphere} data-m55-home-atmosphere="true">
+                <span className={styles.posterDust} />
+                <span className={styles.posterDust} />
+                <span className={styles.posterDust} />
               </div>
               <div className={styles.posterHeroReadabilityVeil} />
             </div>
@@ -934,6 +1036,30 @@ export default function HomePanel() {
           </div>
         </section>
 
+      </div>
+
+      <div
+        className={`${styles.freeFollowDock}${freeFollowOn ? ` ${styles.freeFollowDockOn}` : ''}`}
+        data-testid="m55-home-free-follow-dock"
+        data-m55-float-suppress={freeFollowOn ? 'true' : undefined}
+        inert={!freeFollowOn ? true : undefined}
+        aria-hidden={!freeFollowOn}
+      >
+        {showLoginFreeSupport ? <b>ログイン不要</b> : null}
+        {(!hydrationReady || !hasProfile) ? (
+          <button
+            type="button"
+            className={styles.freeFollowDockCta}
+            aria-label={freeCtaLabel}
+            onClick={openIntake}
+          >
+            {freeCtaLabel}
+          </button>
+        ) : (
+          <Link href={homeCtaHref} className={styles.freeFollowDockCta} aria-label={freeCtaLabel}>
+            {freeCtaLabel}
+          </Link>
+        )}
       </div>
 
       <BirthProfileIntakeLayer

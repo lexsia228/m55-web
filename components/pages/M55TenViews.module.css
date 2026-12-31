@@ -53,7 +53,9 @@
 .introCtaRow {
   margin-top: 24px;
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
+  gap: 10px;
 }
 
 .systemOverview {
@@ -500,12 +502,35 @@
 
 .introFold .pageTitle {
   max-width: 18em;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  line-break: strict;
+  text-wrap: pretty;
 }
 
 .introFold .introSecondaryCta {
   color: #f2eadc;
   border-color: rgba(163, 203, 197, 0.34);
   background: rgba(163, 203, 197, 0.08);
+}
+
+/* Narrow: stack intro CTAs so「る」「む」do not orphan alone. */
+@media (max-width: 430px) {
+  .introFold .pageTitle {
+    max-width: none;
+  }
+
+  .introCtaRow {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .introFold .introSecondaryCta {
+    width: 100%;
+    justify-content: center;
+    white-space: nowrap;
+  }
 }
 
 .galleryFold {

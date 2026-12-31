@@ -8,15 +8,15 @@
   width: 100%;
   /* Keep plan/checkout first content below the fixed public header on scroll. */
   scroll-margin-top: calc(72px + env(safe-area-inset-top, 0px));
-  --m55-paid-ink: var(--m55-subsystem-ink, rgba(28, 24, 48, 0.94));
+  --m55-paid-ink: var(--m55-subsystem-ink, rgba(7, 29, 47, 0.94));
   --m55-paid-meta: #4b5557;
   --m55-paid-accent: var(--m55-subsystem-accent, rgba(196, 110, 90, 0.88));
-  --m55-paid-progress-track: rgba(107, 95, 168, 0.14);
+  --m55-paid-progress-track: rgba(31, 83, 97, 0.14);
   --m55-paid-progress-fill: var(--m55-subsystem-accent, rgba(196, 110, 90, 0.72));
   --m55-paid-card-bg: rgba(255, 255, 255, 0.78);
-  --m55-paid-card-border: var(--m55-subsystem-accent-soft, rgba(107, 95, 168, 0.22));
+  --m55-paid-card-border: var(--m55-subsystem-accent-soft, rgba(31, 83, 97, 0.22));
   --m55-paid-card-selected: var(--m55-subsystem-accent-soft, rgba(196, 110, 90, 0.1));
-  --m55-paid-primary-bg: var(--m55-subsystem-ink, rgba(28, 24, 48, 0.94));
+  --m55-paid-primary-bg: var(--m55-subsystem-ink, rgba(7, 29, 47, 0.94));
   --m55-paid-primary-fg: #fffaf1;
 }
 
@@ -714,7 +714,9 @@
   font-weight: 600;
   line-height: 1.4;
   color: #17252f;
-  overflow-wrap: anywhere;
+  line-break: strict;
+  word-break: keep-all;
+  overflow-wrap: break-word;
 }
 
 .planComparePrice {
@@ -1063,4 +1065,29 @@
 .shell[data-m55-paid-phase='need-free'] .primaryBtn,
 .shell[data-m55-paid-phase='need-free'] .secondaryBtn {
   width: 100%;
+}
+
+/* M55 V4.1 — keyboard and selection feedback. */
+.shell[data-m55-paid-phase='question'] .choice, .shell[data-m55-paid-phase='question'] .choiceSelected {
+  min-height: 48px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  border-radius: 7px;
+  background: linear-gradient(#fffcf4, #f6efdf);
+  color: #17252f;
+  border: 1px solid #958368;
+}
+.shell[data-m55-paid-phase='question'] .choiceSelected {
+  transform: none;
+  border-color: #176365;
+  box-shadow: inset 4px 0 #176365, inset 0 0 0 1px #176365;
+  background: #e1f0e9;
+  color: #0b383e;
+}
+.shell[data-m55-paid-phase='question'] .choice:focus-visible, .shell[data-m55-paid-phase='question'] .choiceSelected:focus-visible {
+  outline: 3px solid #996525;
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .shell[data-m55-paid-phase='question'] .choice, .shell[data-m55-paid-phase='question'] .choiceSelected { transition: none; }
 }

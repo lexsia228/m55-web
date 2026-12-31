@@ -85,7 +85,7 @@
     rgba(239, 243, 250, 0.88) 50%,
     rgba(245, 242, 252, 0.92) 100%
   );
-  border-color: rgba(107, 95, 168, 0.08);
+  border-color: rgba(31, 83, 97, 0.08);
   padding-top: clamp(14px, 3.6vw, 20px);
   padding-bottom: clamp(12px, 3vw, 18px);
 }
@@ -5358,6 +5358,30 @@
   letter-spacing: 0.03em;
 }
 
+.freeResultHero .freeResultHeroArt {
+  isolation: isolate;
+  box-shadow:
+    0 22px 40px -18px rgba(4, 18, 33, 0.35),
+    10px 0 0 #efe5d2,
+    12px 0 0 #cbbb9d;
+}
+
+.freeResultHero .freeResultHeroArt::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: radial-gradient(32% 28% at 62% 28%, rgba(227, 200, 136, 0.28), transparent 70%);
+  mix-blend-mode: screen;
+  opacity: 0.7;
+}
+
+.freeResultHero .freeResultHeroTraitName {
+  color: #6f521f;
+  text-shadow: 0 1px 0 rgba(255, 252, 244, 0.55);
+}
+
 .freePaperStack {
   position: relative;
   isolation: isolate;
@@ -5554,4 +5578,54 @@
   .freeResultFinish {
     display: none;
   }
+}
+
+/* M55 V4.1 — keyboard and selection feedback. */
+.freeSegmentedDobRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1.44fr) repeat(2, minmax(0, 1fr));
+  gap: clamp(5px, 1.6vw, 10px);
+  container-type: inline-size;
+}
+.freeSegmentedDobField {min-width: 0;}
+.freeSegmentedDobField input {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  padding-inline: 2px;
+  min-height: 48px;
+  font-size: max(16px, 1rem);
+  background: #fffcf4;
+  border: 1px solid #91866f;
+  border-radius: 5px;
+}
+.freeSegmentedDobField input:focus {outline: 3px solid #126166; outline-offset: 1px;}
+@container (max-width: 16rem) {
+  .freeSegmentedDobField {flex-direction: column; align-items: stretch; text-align: center;}
+}
+@container (max-width: 11rem) {
+  .freeSegmentedDobField {grid-column: 1 / -1;}
+}
+.freeQuestionnaireChoice, .freeQuestionnaireChoiceSelected {
+  min-height: 48px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  border-radius: 7px;
+  background: linear-gradient(#fffcf4, #f6efdf);
+  color: #17252f;
+  border: 1px solid #958368;
+}
+.freeQuestionnaireChoiceSelected {
+  transform: none;
+  border-color: #176365;
+  box-shadow: inset 4px 0 #176365, inset 0 0 0 1px #176365;
+  background: #e1f0e9;
+  color: #0b383e;
+}
+.freeQuestionnaireChoice:focus-visible, .freeQuestionnaireChoiceSelected:focus-visible {
+  outline: 3px solid #996525;
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .freeQuestionnaireChoice, .freeQuestionnaireChoiceSelected { transition: none; }
 }

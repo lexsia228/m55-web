@@ -784,3 +784,20 @@
 .drawerHubEntryCard .drawerHubSublabel {
   color: #c3cbc6;
 }
+
+.drawerHub {
+  margin: 0;
+}
+
+.drawerHubEntryCard {
+  border-radius: 0;
+  border-left: 0;
+  border-right: 0;
+  box-shadow: none;
+}
+
+.drawerHubReadingSurface {
+  background: url("/m55-art/grain.webp"), #fbf5e9;
+  background-blend-mode: soft-light;
+  color: #17252f;
+}

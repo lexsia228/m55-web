@@ -114,7 +114,7 @@
 .m55-exp-inlineLink {
   color: var(--m55-purple);
   text-decoration: underline;
-  text-decoration-color: rgba(107, 95, 168, 0.45);
+  text-decoration-color: rgba(31, 83, 97, 0.45);
   text-underline-offset: 3px;
 }
 
@@ -237,16 +237,16 @@
 [data-m55-pathname^='/r/'],
 [data-m55-share-subsystem='self'],
 [data-m55-share-subsystem='pair'] {
-  --m55-subsystem-accent: #6b5fa8;
-  --m55-subsystem-accent-soft: rgba(107, 95, 168, 0.16);
-  --m55-subsystem-ink: #1c1830;
+  --m55-subsystem-accent: #1f5361;
+  --m55-subsystem-accent-soft: rgba(31, 83, 97, 0.16);
+  --m55-subsystem-ink: #17252f;
   --m55-subsystem-surface: #f0ebe3;
   --m55-read-width: 36rem;
 }
 
 [data-m55-share-subsystem='pair'] {
-  --m55-subsystem-accent: #725d89;
-  --m55-subsystem-accent-soft: rgba(114, 93, 137, 0.18);
+  --m55-subsystem-accent: #2d6d79;
+  --m55-subsystem-accent-soft: rgba(45, 109, 121, 0.18);
 }
 
 [data-m55-pathname='/home'] {
@@ -313,6 +313,8 @@
   --m55-brand-radius-lg: 14px;
   --m55-brand-ease: cubic-bezier(0.22, 0.7, 0.2, 1);
   --m55-navy: var(--m55-brand-navy);
+  --m55-purple: var(--m55-brand-teal-2);
+  --m55-purple-soft: rgba(45, 109, 121, 0.12);
   --m55-ivory: var(--m55-brand-paper);
   --m55-text: var(--m55-brand-ink-2);
   --m55-text-strong: var(--m55-brand-ink);

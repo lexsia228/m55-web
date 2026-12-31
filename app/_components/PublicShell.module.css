@@ -72,3 +72,101 @@
   font-family: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP", sans-serif;
 }
 
+/* Fill the reserved 64px band so HOME/TEN do not show a paper gap under the fixed nav. */
+.page[data-m55-public-shell]:is([data-m55-pathname='/home'], [data-m55-pathname='/ten-views']) > :global(header) {
+  min-height: calc(64px + env(safe-area-inset-top, 0px));
+  align-items: center;
+}
+
+/* /dtr/lp only: original overlay header. HOME and other public pages keep the reserved header band. */
+.page[data-m55-pathname='/dtr/lp'] {
+  padding-top: 0;
+  scroll-padding-top: 76px;
+}
+
+/* overflow-x:hidden on .main creates a scrollport and pins view() at 50%. */
+.page[data-m55-pathname='/dtr/lp'] .main,
+.page[data-m55-pathname='/home'] .main {
+  overflow: visible;
+}
+
+/*
+ * Hide only armed non-critical nodes that are still waiting for reveal.
+ * Specificity must stay below the revealed/critical rules, otherwise
+ * `.m55-rv-in` never wins and lower sales bands stay blank.
+ */
+.page[data-m55-pathname='/dtr/lp'][data-m55-rv-armed='true'] [data-m55-rv]:not([data-m55-rv-critical='true']):not(:global(.m55-rv-in)) {
+  opacity: 0;
+  transform: translateY(18px);
+  pointer-events: none;
+  transition: opacity 0.7s cubic-bezier(0.22, 0.7, 0.2, 1), transform 0.7s cubic-bezier(0.22, 0.7, 0.2, 1);
+}
+
+.page[data-m55-pathname='/dtr/lp'][data-m55-rv-armed='true'] [data-m55-rv]:global(.m55-rv-in),
+.page[data-m55-pathname='/dtr/lp'] [data-m55-rv]:global(.m55-rv-in),
+.page[data-m55-pathname='/dtr/lp'] [data-m55-rv-critical='true'] {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+
+/* Original .lit cursor follow light — Premium hero only in this lane. */
+.page[data-m55-pathname='/dtr/lp'] [data-m55-lit] {
+  position: relative;
+  --mx: 70%;
+  --my: 40%;
+}
+
+.page[data-m55-pathname='/dtr/lp'] [data-m55-lit]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.6s;
+  background: radial-gradient(
+    420px circle at var(--mx, 70%) var(--my, 40%),
+    rgba(190, 230, 220, 0.17),
+    transparent 70%
+  );
+  mix-blend-mode: screen;
+}
+
+.page[data-m55-pathname='/dtr/lp'] [data-m55-lit][data-m55-lit-on='true']::before {
+  opacity: 1;
+}
+
+.page[data-m55-pathname='/dtr/lp'] [data-m55-lit] > * {
+  position: relative;
+  z-index: 2;
+}
+
+@media (max-width: 1000px) {
+  .page[data-m55-pathname='/dtr/lp'] {
+    scroll-padding-top: 62px;
+  }
+}
+
+.page [data-m55-legal-support] a {
+  color: #176365;
+  text-underline-offset: 0.15em;
+}
+
+.page [data-m55-legal-support] h2 {
+  color: #154f52;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page[data-m55-pathname='/dtr/lp'] [data-m55-rv],
+  .page[data-m55-pathname='/dtr/lp'][data-m55-rv-armed='true'] [data-m55-rv] {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+
+  .page[data-m55-pathname='/dtr/lp'] [data-m55-lit]::before {
+    display: none;
+  }
+}
+

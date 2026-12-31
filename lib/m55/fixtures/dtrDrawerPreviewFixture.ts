@@ -3,7 +3,8 @@
  * Deterministic v2 envelope — no DB, entitlement, or checkout.
  */
 import { buildV2FulfillmentSnapshotFromFields } from '../compositeStem/buildV2FulfillmentSnapshot';
-import type { DtrEnvelope } from '../dtrEngine';
+import { toCompositeCanonicalInput } from '../compositeStem/parseFulfillmentMetadata';
+import { runM55CompositeStemPipeline } from '../compositeStem/pipeline';
 import { buildPremiumPurchasedSemanticProjectionV1 } from '../narrative/buildPremiumPurchasedSemanticProjectionV1';
 import { buildPurchaseInputSnapshotV1 } from '../paidResult/purchaseInputSnapshotV1';
 import { DTR_CORE_LIGHT_V1 } from '../../oneTimeCheckout';
@@ -41,14 +42,23 @@ const PREVIEW_PAID_ANSWERS = {
   'paid.restart_condition': 'paid.restart_condition.overview_first',
 } as const;
 
-const previewFoundation = buildV2FulfillmentSnapshotFromFields({ ...PREVIEW_PROFILE });
+// Synthetic dates selected with the composite pipeline, indexed by resolved stem.
+const PREVIEW_BIRTH_DATES = [
+  '1983-02-09', '1983-02-10', '1983-02-01', '1983-02-02', '1983-02-03',
+  '1983-02-04', '1983-02-05', '1983-02-06', '1983-02-07', PREVIEW_PROFILE.birthDate,
+] as const;
 
-function buildDeterministicPreviewPurchaseInput() {
-  const stemLaneIndex = previewFoundation.envelope_json.auditMeta.stemLaneIndex;
+function buildPreviewReport(birthDate: string, expectedStem?: number) {
+  const profile = { ...PREVIEW_PROFILE, birthDate };
+  const { stemLaneIndex } = runM55CompositeStemPipeline(toCompositeCanonicalInput(profile));
+  if (expectedStem != null && stemLaneIndex !== expectedStem) {
+    throw new Error(`dtr_drawer_preview_stem_mismatch:${expectedStem}:${stemLaneIndex}`);
+  }
+
   const purchaseInput = buildPurchaseInputSnapshotV1({
     userId: 'user_dtr_drawer_preview',
     productId: DTR_CORE_LIGHT_V1,
-    profile: { ...PREVIEW_PROFILE },
+    profile,
     freeAnswerSet: PREVIEW_FREE_ANSWERS,
     paidAnswerSet: PREVIEW_PAID_ANSWERS,
     stemLaneIndex,
@@ -57,53 +67,59 @@ function buildDeterministicPreviewPurchaseInput() {
   if (!purchaseInput.ok) {
     throw new Error(`dtr_drawer_preview_purchase_input:${purchaseInput.code}`);
   }
-  return purchaseInput.value;
+
+  const built = buildV2FulfillmentSnapshotFromFields(profile, { purchaseInput: purchaseInput.value });
+  return {
+    purchaseInput: purchaseInput.value,
+    purchasedSnapshot: {
+      envelope: built.envelope_json,
+      profile: {
+        nickname: built.profile_snapshot.nickname,
+        birthDate: built.profile_snapshot.birthDate,
+      },
+    },
+  };
 }
 
-const previewPurchaseInput = buildDeterministicPreviewPurchaseInput();
-const built = buildV2FulfillmentSnapshotFromFields(
-  { ...PREVIEW_PROFILE },
-  { purchaseInput: previewPurchaseInput },
-);
-
-function buildDeterministicPreviewProjection() {
-  const stemLaneIndex = built.envelope_json.auditMeta.stemLaneIndex;
-  const projection = buildPremiumPurchasedSemanticProjectionV1({
-    purchaseInput: previewPurchaseInput,
-    stemLaneIndex,
-  });
-  if (!projection.ok) {
-    throw new Error(`dtr_drawer_preview_projection:${projection.code}`);
-  }
-  return projection.value;
-}
-
-export const DTR_DRAWER_PREVIEW_PURCHASED_SNAPSHOT: {
-  envelope: DtrEnvelope;
-  profile: { nickname: string; birthDate: string };
-} = {
-  envelope: built.envelope_json,
-  profile: {
-    nickname: built.profile_snapshot.nickname,
-    birthDate: built.profile_snapshot.birthDate,
-  },
-};
+const defaultPreview = buildPreviewReport(PREVIEW_PROFILE.birthDate, 9);
+export const DTR_DRAWER_PREVIEW_PURCHASED_SNAPSHOT = defaultPreview.purchasedSnapshot;
 
 export function getDtrDrawerPreviewReaderProps(
   withConsult: boolean,
   consultWallet?: string,
   withProjection = false,
+  stemLaneIndexOverride?: number,
 ) {
   const consultDevPreviewRoomData: ConsultRoomPreviewRoomData | undefined = withConsult
     ? getConsultRoomPreviewRoomData(resolveConsultRoomPreviewScenario(consultWallet))
     : undefined;
 
+  const requestedStem =
+    stemLaneIndexOverride != null && stemLaneIndexOverride >= 0 && stemLaneIndexOverride <= 9
+      ? Math.floor(stemLaneIndexOverride)
+      : undefined;
+  const birthDate = requestedStem == null ? undefined : PREVIEW_BIRTH_DATES[requestedStem];
+  const { purchasedSnapshot, purchaseInput } =
+    birthDate && birthDate !== PREVIEW_PROFILE.birthDate
+      ? buildPreviewReport(birthDate, requestedStem)
+      : defaultPreview;
+
+  const projection = withProjection
+    ? buildPremiumPurchasedSemanticProjectionV1({
+        purchaseInput,
+        stemLaneIndex: purchasedSnapshot.envelope.auditMeta.stemLaneIndex,
+      })
+    : null;
+  if (projection && !projection.ok) {
+    throw new Error(`dtr_drawer_preview_projection:${projection.code}`);
+  }
+
   return {
     ownershipType: 'owned',
     aiConsultIncluded: withConsult,
     expiresAt: null as string | null,
-    purchasedSnapshot: DTR_DRAWER_PREVIEW_PURCHASED_SNAPSHOT,
-    premiumProjection: withProjection ? buildDeterministicPreviewProjection() : null,
+    purchasedSnapshot,
+    premiumProjection: projection?.value ?? null,
     consultDevPreviewRoomData,
   };
 }

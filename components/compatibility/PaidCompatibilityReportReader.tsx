@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   PaidCompatibilityChapter,
   PaidCompatibilityReportSnapshot,
@@ -14,6 +14,8 @@ import {
 import PairResultSignature from './PairResultSignature';
 import CompatibilityPaidShareBlock from '../narrative/CompatibilityPaidShareBlock';
 import CompatibilityIncludedReplyConsult from './CompatibilityIncludedReplyConsult';
+import ReaderExperienceDock from '../reader/ReaderExperienceDock';
+import { attachReaderLightField } from '../reader/ReaderLightField';
 import styles from './PaidCompatibilityReportReader.module.css';
 import {
   legacyPairDisplayIdentity,
@@ -28,6 +30,18 @@ import {
   paidCompatibilityReportDisplayLimits,
   preparePaidCompatibilityReportForDisplay,
 } from '../../lib/m55/compatibility/paidCompatibilityReportDisplayV1';
+
+/**
+ * Prefs scope from ownedReportId.
+ * Reuse the product opaque id only. Unexpected shapes → session-only (null).
+ * Never put names / birth / report body in the key. No dual-hash fallback.
+ */
+function opaquePairPrefsScope(ownedReportId: string | undefined): string | null {
+  const id = ownedReportId?.trim() ?? '';
+  if (!id) return null;
+  if (/^[A-Za-z0-9_-]{8,128}$/.test(id)) return `p:id:${id}`;
+  return null;
+}
 
 function phraseSpeakerBlockLabel(
   chapter: PaidCompatibilityChapter,
@@ -124,6 +138,7 @@ export default function PaidCompatibilityReportReader({
 }) {
   const [openChapterKeys, setOpenChapterKeys] = useState<readonly string[]>([]);
   const [copyState, setCopyState] = useState<CopyState>(null);
+  const coverRef = useRef<HTMLDivElement | null>(null);
   const displaySnapshot = preparePaidCompatibilityReportForDisplay(snapshot);
   const displayLimits = paidCompatibilityReportDisplayLimits(snapshot);
   const inferredRelationStatus = inferRelationStatusFromSnapshot(snapshot);
@@ -131,6 +146,18 @@ export default function PaidCompatibilityReportReader({
     (chapter) => chapter.key === displaySnapshot.highlightedChapterKeys[0],
   );
   const displayIdentity = displaySnapshot.displayIdentity ?? legacyPairDisplayIdentity();
+  const prefsScope = useMemo(() => opaquePairPrefsScope(ownedReportId), [ownedReportId]);
+  const dockChapters = useMemo(
+    () =>
+      displaySnapshot.chapters.map((chapter) => ({
+        id: chapter.key,
+        no: String(chapter.number).padStart(2, '0'),
+        title: chapter.title,
+        img: `/m55-art/pair-ch${chapter.number}.webp`,
+        elementId: chapterAnchor(chapter),
+      })),
+    [displaySnapshot.chapters],
+  );
 
   useEffect(() => {
     if (!analyticsEnabled) return;
@@ -148,9 +175,17 @@ export default function PaidCompatibilityReportReader({
     }
   }, [analyticsEnabled, owned]);
 
+  // Cover-only light field (shared engine). Not body prose; one context per host.
+  useEffect(() => {
+    const el = coverRef.current;
+    if (!el) return;
+    const handle = attachReaderLightField(el, { seed: 77, gains: 0.78 });
+    return () => handle.destroy();
+  }, []);
+
   function openChapter(
     chapter: PaidCompatibilityChapter,
-    options?: { moveFocusToChapter?: boolean },
+    options?: { moveFocusToChapter?: boolean; enterMotion?: boolean },
   ) {
     const alreadyOpen = openChapterKeys.includes(chapter.key);
     setOpenChapterKeys((current) =>
@@ -163,6 +198,7 @@ export default function PaidCompatibilityReportReader({
       );
     }
     const moveFocus = options?.moveFocusToChapter === true;
+    const enterMotion = options?.enterMotion !== false;
     window.requestAnimationFrame(() => {
       window.requestAnimationFrame(() => {
         if (moveFocus) {
@@ -171,6 +207,15 @@ export default function PaidCompatibilityReportReader({
             ?.focus({ preventScroll: true });
         }
         scrollChapterIntoView(chapter);
+        if (enterMotion && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          const body = document.getElementById(`${chapterAnchor(chapter)}-body`);
+          if (body) {
+            body.classList.remove(styles.chapterEnter);
+            void body.offsetWidth;
+            body.classList.add(styles.chapterEnter);
+            window.setTimeout(() => body.classList.remove(styles.chapterEnter), 700);
+          }
+        }
       });
     });
   }
@@ -184,6 +229,34 @@ export default function PaidCompatibilityReportReader({
     }
     openChapter(chapter);
   }
+
+  const navigateDockChapter = useCallback(
+    (chapterId: string) => {
+      const chapter = displaySnapshot.chapters.find((c) => c.key === chapterId);
+      if (!chapter) return;
+      // Accordion: open closed chapter, then scroll. Do not steal focus from dock opener.
+      openChapter(chapter, { moveFocusToChapter: false });
+    },
+    // openChapter closes over fresh openChapterKeys; chapters are snapshot-stable.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [displaySnapshot.chapters, analyticsEnabled, openChapterKeys],
+  );
+
+  // Scope change: clear open chapters so prior report keys cannot bleed into the next.
+  useEffect(() => {
+    setOpenChapterKeys([]);
+  }, [prefsScope]);
+
+  const restoreOpenChapters = useCallback(
+    (chapterIds: readonly string[]) => {
+      // Replace (do not merge) — empty array clears; never inherit previous report keys.
+      const allowed = chapterIds.filter((key) =>
+        displaySnapshot.chapters.some((c) => c.key === key),
+      );
+      setOpenChapterKeys(allowed);
+    },
+    [displaySnapshot.chapters],
+  );
 
   async function copyPhrase(chapter: PaidCompatibilityChapter) {
     try {
@@ -202,8 +275,14 @@ export default function PaidCompatibilityReportReader({
   }
 
   return (
-    <article className={styles.reader} aria-labelledby="paid-report-title" data-m55-pair-premium-tone="night" data-m55-visual-subsystem="pair">
-      <div className={styles.pairCover}>
+    <article
+      className={styles.reader}
+      aria-labelledby="paid-report-title"
+      data-m55-pair-premium-tone="night"
+      data-m55-visual-subsystem="pair"
+      data-m55-pair-scroll-root="true"
+    >
+      <div className={styles.pairCover} ref={coverRef} data-m55-reader-cover-light="true">
         <picture>
           <source media="(max-width: 820px)" srcSet="/m55-art/pair-cover-m.webp" />
           <img src="/m55-art/pair-cover.webp" alt="" />
@@ -214,7 +293,7 @@ export default function PaidCompatibilityReportReader({
         <p className={styles.pairCoverName} data-side="partner">
           {displayIdentity.partnerLabel}
         </p>
-        <div className={styles.pairCoverCopy} aria-hidden="true">
+        <div className={styles.pairCoverCopy} data-m55-cover-meta="true">
           <p className={styles.pairCoverKicker}>二人の関係を読み解く</p>
           <p className={styles.pairCoverTitle}>{displaySnapshot.reportTitle}</p>
           <p className={styles.pairCoverIdentity}>
@@ -569,6 +648,21 @@ export default function PaidCompatibilityReportReader({
         <p>{displaySnapshot.safetyNote}</p>
       </footer>
       <CompatibilityPaidShareBlock snapshot={displaySnapshot} />
+      <div className={styles.readerDockHost} data-m55-float-suppress="true">
+        <ReaderExperienceDock
+          family="pair"
+          prefsScope={prefsScope}
+          chapters={dockChapters}
+          ariaLabel="二人の章"
+          indexTitle="二人の章"
+          scrollRootSelector='[data-m55-pair-scroll-root="true"]'
+          coverMetaSelector='[data-m55-cover-meta="true"]'
+          mode="accordion"
+          openChapterIds={openChapterKeys}
+          onNavigateChapter={navigateDockChapter}
+          onRestoreOpenChapters={restoreOpenChapters}
+        />
+      </div>
     </article>
   );
 }

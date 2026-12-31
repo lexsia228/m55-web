@@ -1,8 +1,8 @@
 .page {
   min-height: 100vh;
   padding: 24px 16px 48px;
-  background: rgba(250, 246, 255, 0.98);
-  color: #2f2640;
+  background: transparent;
+  color: #17252f;
   font-family: inherit;
 }
 
@@ -15,7 +15,8 @@
   font-size: 1.25rem;
   font-weight: 600;
   margin: 0 0 24px;
-  color: #2f2640;
+  color: #17252f;
+  font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif;
 }
 
 .section {
@@ -26,8 +27,8 @@
   font-size: 0.875rem;
   font-weight: 600;
   margin: 0 0 8px;
-  color: #4a3d6b;
-  border-bottom: 1px solid rgba(60, 35, 110, 0.15);
+  color: #154f52;
+  border-bottom: 1px solid rgba(137, 118, 72, 0.34);
   padding-bottom: 4px;
 }
 
@@ -43,6 +44,6 @@
 }
 
 .back a {
-  color: #4a3d6b;
+  color: #176365;
   text-decoration: underline;
 }
