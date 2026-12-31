@@ -2,8 +2,8 @@
   margin: 0 0 24px;
   padding: 20px;
   border-radius: 12px;
-  background: rgba(107, 95, 168, 0.08);
-  border: 1px solid rgba(107, 95, 168, 0.18);
+  background: rgba(45, 109, 121, 0.068);
+  border: 1px solid rgba(90, 72, 40, 0.22);
   break-inside: avoid;
 }
 
@@ -32,12 +32,12 @@
   align-items: center;
   padding: 0.65rem 1rem;
   border-radius: 999px;
-  background: #6b5fa8;
+  background: rgba(216, 200, 174, 0.85);
   color: #fffaf1;
   text-decoration: none;
   font-weight: 600;
 }
 
 .cta:hover {
-  background: #5a4f96;
+  background: #1f5361;
 }

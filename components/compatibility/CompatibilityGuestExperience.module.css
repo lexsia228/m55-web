@@ -1,5 +1,5 @@
 .page {
-  --ink: var(--m55-subsystem-ink, #292535);
+  --ink: #17252f;
   --muted: #6d6876;
   --line: var(--m55-subsystem-accent-soft, rgba(55, 45, 70, 0.14));
   --plum: var(--m55-subsystem-accent, #4b3b60);
@@ -11,7 +11,7 @@
   box-sizing: border-box;
   color: var(--ink);
   background:
-    radial-gradient(80% 50% at 50% 0%, var(--m55-subsystem-accent-soft, rgba(92, 61, 110, 0.08)), transparent 55%),
+    radial-gradient(80% 50% at 50% 0%, var(--m55-subsystem-accent-soft, rgba(45, 109, 121, 0.08)), transparent 55%),
     var(--m55-subsystem-surface, transparent);
 }
 
@@ -27,7 +27,7 @@
 
 .eyebrow {
   margin: 0 0 10px;
-  color: #786a83;
+  color: #4b5557;
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.13em;
@@ -61,7 +61,7 @@
   border: 1px solid var(--line);
   border-radius: 20px;
   background: rgba(255, 255, 255, 0.78);
-  box-shadow: 0 16px 38px rgba(43, 34, 57, 0.06);
+  box-shadow: 0 16px 38px rgba(4, 18, 33, 0.06);
 }
 
 .inputGrid,
@@ -95,7 +95,7 @@
   width: fit-content;
   margin-bottom: 12px;
   padding: 4px 9px;
-  border: 1px solid rgba(75, 59, 96, 0.2);
+  border: 1px solid rgba(90, 72, 40, 0.22);
   border-radius: 999px;
   color: var(--plum);
   font-size: 11px;
@@ -113,7 +113,7 @@
   min-height: 48px;
   box-sizing: border-box;
   padding: 9px 11px;
-  border: 1px solid rgba(55, 45, 70, 0.2);
+  border: 1px solid rgba(90, 72, 40, 0.22);
   border-radius: 9px;
   background: #fcfbfa;
   color: var(--ink);
@@ -126,7 +126,7 @@
 .segmentedDobInputDay:focus-visible,
 .submit:focus-visible,
 .purchaseLink:focus-visible {
-  outline: 2px solid #725d89;
+  outline: 2px solid #6f521f;
   outline-offset: 3px;
 }
 
@@ -154,7 +154,7 @@
   box-sizing: border-box;
   min-height: 48px;
   padding: 9px 6px;
-  border: 1px solid rgba(55, 45, 70, 0.2);
+  border: 1px solid rgba(90, 72, 40, 0.22);
   border-radius: 9px;
   background: #fcfbfa;
   color: var(--ink);
@@ -208,7 +208,7 @@
   min-height: 48px;
   box-sizing: border-box;
   padding: 9px 11px;
-  border: 1px solid rgba(55, 45, 70, 0.12);
+  border: 1px solid rgba(90, 72, 40, 0.22);
   border-radius: 9px;
   background: #f6f4f2;
   color: var(--ink);
@@ -246,7 +246,7 @@
 }
 
 .profileBirthdateChangeLink:focus-visible {
-  outline: 2px solid #725d89;
+  outline: 2px solid #6f521f;
   outline-offset: 3px;
   border-radius: 4px;
 }
@@ -271,7 +271,7 @@
   border: 1px solid var(--line);
   border-radius: 10px;
   background: #faf8f7;
-  color: #4f4a57;
+  color: #17252f;
   font-size: 12px;
   line-height: 1.6;
 }
@@ -288,8 +288,8 @@
   margin-top: 18px;
   border: 0;
   border-radius: 11px;
-  background: #352a46;
-  color: #fff;
+  background: #071d2f;
+  color: #f2eadc;
   font: inherit;
   font-weight: 700;
   cursor: pointer;
@@ -307,7 +307,7 @@
   border: 1px solid var(--line);
   border-radius: 20px;
   background: rgba(255, 255, 255, 0.82);
-  box-shadow: 0 16px 38px rgba(43, 34, 57, 0.06);
+  box-shadow: 0 16px 38px rgba(4, 18, 33, 0.06);
 }
 
 .questionPurpose {
@@ -348,14 +348,14 @@
   overflow: hidden;
   height: 5px;
   border-radius: 999px;
-  background: rgba(75, 59, 96, 0.11);
+  background: rgba(45, 109, 121, 0.11);
 }
 
 .progressTrack > span {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: #725d89;
+  background: #1f5361;
 }
 
 .questionTitle {
@@ -393,8 +393,8 @@
 }
 
 .choiceSelected {
-  border-color: rgba(75, 59, 96, 0.48);
-  background: #f2edf3;
+  border-color: rgba(90, 72, 40, 0.4);
+  background: #fbf5e9;
 }
 
 .choiceSelected small {
@@ -429,8 +429,8 @@
 
 .nextButton {
   border: 0;
-  background: #352a46;
-  color: #fff;
+  background: #071d2f;
+  color: #f2eadc;
 }
 
 .nextButton:disabled {
@@ -443,7 +443,7 @@
 .backButton:focus-visible,
 .nextButton:focus-visible,
 .resetJourney:focus-visible {
-  outline: 2px solid #725d89;
+  outline: 2px solid #6f521f;
   outline-offset: 3px;
 }
 
@@ -462,9 +462,9 @@
 
 .pairResultHero {
   padding: clamp(20px, 3.5vw, 30px);
-  border: 1px solid rgba(101, 79, 137, 0.18);
+  border: 1px solid rgba(90, 72, 40, 0.22);
   border-radius: 18px;
-  background: rgba(250, 247, 253, 0.92);
+  background: rgba(251, 245, 233, 0.92);
 }
 
 .pairIdentityStrip {
@@ -476,14 +476,14 @@
 }
 
 .pairIdentityDyad {
-  color: #3b3049;
+  color: #17252f;
   font-size: clamp(15px, 2.2vw, 17px);
   font-weight: 700;
   letter-spacing: 0.02em;
 }
 
 .pairIdentityRelation {
-  color: #756a7e;
+  color: #4b5557;
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -504,7 +504,7 @@
 .pairResultTrust {
   margin: 14px 0 0;
   max-width: 38em;
-  color: #4f4a57;
+  color: #17252f;
   line-height: 1.85;
 }
 
@@ -522,7 +522,7 @@
   gap: 8px 10px;
   margin-top: 16px;
   padding-top: 14px;
-  border-top: 1px solid rgba(101, 79, 137, 0.12);
+  border-top: 1px solid rgba(90, 72, 40, 0.22);
 }
 
 .pairTraitBadgeItem {
@@ -533,8 +533,8 @@
   padding: 6px 10px 6px 6px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.88);
-  border: 1px solid rgba(101, 79, 137, 0.14);
-  color: #3b3049;
+  border: 1px solid rgba(90, 72, 40, 0.22);
+  color: #17252f;
   font-size: 0.82rem;
   font-weight: 700;
 }
@@ -548,7 +548,7 @@
 }
 
 .pairTraitBadgeBridge {
-  color: rgba(107, 95, 168, 0.72);
+  color: #6f521f;
   font-weight: 700;
 }
 
@@ -556,7 +556,7 @@
   display: grid;
   gap: 14px;
   padding: clamp(20px, 3.5vw, 30px);
-  border: 1px solid rgba(101, 79, 137, 0.18);
+  border: 1px solid rgba(90, 72, 40, 0.22);
   border-radius: 18px;
   background: rgba(255, 255, 255, 0.82);
 }
@@ -580,8 +580,8 @@
 }
 
 .pairConvictionConclusion {
-  border-color: rgba(75, 59, 96, 0.22);
-  background: rgba(244, 238, 250, 0.72);
+  border-color: rgba(90, 72, 40, 0.22);
+  background: rgba(251, 245, 233, 0.72);
 }
 
 .convictionLabel {
@@ -597,13 +597,13 @@
 .convictionSupport {
   margin: 0;
   max-width: 38em;
-  color: #4f4a57;
+  color: #17252f;
   line-height: 1.85;
 }
 
 .convictionSupport {
   margin-top: 12px;
-  color: #756a7e;
+  color: #4b5557;
   font-size: 14px;
 }
 
@@ -618,14 +618,14 @@
 
 .pairLead {
   padding: clamp(18px, 3vw, 26px);
-  border: 1px solid rgba(101, 79, 137, 0.18);
+  border: 1px solid rgba(90, 72, 40, 0.22);
   border-radius: 18px;
-  background: rgba(250, 247, 253, 0.92);
+  background: rgba(251, 245, 233, 0.92);
 }
 
 .pairLeadStage {
   margin: 0 0 10px;
-  color: #756a7e;
+  color: #4b5557;
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -643,7 +643,7 @@
 .pairLeadSupport,
 .pairLeadTrust {
   margin: 14px 0 0;
-  color: #4f4a57;
+  color: #17252f;
   line-height: 1.85;
 }
 
@@ -656,7 +656,7 @@
 
 .pairFreeSummaryHub {
   padding: clamp(20px, 3.5vw, 30px);
-  border: 1px solid rgba(101, 79, 137, 0.18);
+  border: 1px solid rgba(90, 72, 40, 0.22);
   border-radius: 18px;
   background: rgba(255, 255, 255, 0.82);
 }
@@ -697,7 +697,7 @@
 .summaryCard p,
 .summaryExpression p {
   margin: 0;
-  color: #4f4a57;
+  color: #17252f;
   line-height: 1.85;
 }
 
@@ -716,12 +716,12 @@
   border: 1px solid var(--line);
   border-radius: 14px;
   background: rgba(255, 255, 255, 0.76);
-  border-left: 3px solid rgba(75, 59, 96, 0.34);
+  border-left: 3px solid rgba(90, 72, 40, 0.34);
 }
 
 .flowIntro {
   margin: 12px 0 0;
-  color: #756a7e;
+  color: #4b5557;
   font-size: 14px;
   line-height: 1.7;
 }
@@ -763,16 +763,16 @@
 .baselineSection {
   margin-top: 8px;
   padding: clamp(16px, 3vw, 24px);
-  border: 1px solid rgba(101, 79, 137, 0.16);
+  border: 1px solid rgba(90, 72, 40, 0.22);
   border-radius: 16px;
-  background: rgba(250, 247, 253, 0.72);
+  background: rgba(251, 245, 233, 0.72);
 }
 
 .relationalReadingStack {
   display: grid;
   gap: 0;
   margin-top: 14px;
-  border: 1px solid rgba(101, 79, 137, 0.18);
+  border: 1px solid rgba(90, 72, 40, 0.22);
   border-radius: 18px;
   overflow: hidden;
   background: rgba(255, 255, 255, 0.82);
@@ -788,16 +788,16 @@
 }
 
 .relationalReadingStack .expressionCard {
-  border-bottom: 1px solid rgba(101, 79, 137, 0.1);
-  background: rgba(244, 238, 250, 0.45);
+  border-bottom: 1px solid rgba(90, 72, 40, 0.22);
+  background: rgba(251, 245, 233, 0.45);
 }
 
 .expressionCard {
   margin-top: 14px;
   padding: clamp(22px, 4vw, 34px);
-  border: 1px solid rgba(75, 59, 96, 0.2);
+  border: 1px solid rgba(90, 72, 40, 0.22);
   border-radius: 18px;
-  background: #f4f0f5;
+  background: #fbf5e9;
 }
 
 .loopCard {
@@ -806,7 +806,7 @@
   border: 1px solid var(--line);
   border-radius: 18px;
   background: rgba(255, 255, 255, 0.76);
-  border-left: 2px solid rgba(75, 59, 96, 0.34);
+  border-left: 2px solid rgba(90, 72, 40, 0.34);
 }
 
 .baselineSection > h3 {
@@ -834,7 +834,7 @@
 
 .cardNumber {
   margin: 0 0 18px;
-  color: #8e8296;
+  color: #4b5557;
   font-size: 11px;
   letter-spacing: 0.12em;
 }
@@ -842,9 +842,9 @@
 .dynamicBlock {
   margin-top: 16px;
   padding: clamp(18px, 3vw, 26px);
-  border: 1px solid rgba(75, 59, 96, 0.22);
+  border: 1px solid rgba(90, 72, 40, 0.22);
   border-radius: 14px;
-  background: #f4f0f5;
+  background: #fbf5e9;
 }
 
 .dynamicBlock h4 {
@@ -856,7 +856,7 @@
 
 .dynamicBlock p {
   margin: 12px 0 0;
-  color: #453f4d;
+  color: #17252f;
   font-size: 15px;
   line-height: 1.95;
 }
@@ -881,7 +881,7 @@
 .dynamicCard > p:last-child,
 .freeDetail > p:last-child {
   margin: 15px 0 0;
-  color: #4f4a57;
+  color: #17252f;
   line-height: 1.9;
 }
 
@@ -898,8 +898,8 @@
 .perspectiveGrid p {
   margin: 0;
   padding: 17px;
-  border-left: 2px solid rgba(75, 59, 96, 0.24);
-  background: rgba(245, 242, 246, 0.72);
+  border-left: 2px solid rgba(90, 72, 40, 0.24);
+  background: rgba(251, 245, 233, 0.72);
   line-height: 1.75;
 }
 
@@ -918,7 +918,7 @@
 .glanceLabel {
   margin: 14px 0 0;
   padding: 8px 12px;
-  border: 1px solid rgba(75, 59, 96, 0.22);
+  border: 1px solid rgba(90, 72, 40, 0.22);
   border-radius: 999px;
   width: fit-content;
   max-width: 100%;
@@ -947,7 +947,7 @@
 }
 
 .loopStepLabel {
-  color: #75677f;
+  color: #4b5557;
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -955,7 +955,7 @@
 
 .loopSteps p {
   margin: 0;
-  color: #4f4a57;
+  color: #17252f;
   line-height: 1.85;
 }
 
@@ -969,20 +969,20 @@
 .actionCard {
   margin-top: 34px;
   padding: clamp(24px, 5vw, 42px);
-  border: 1px solid rgba(75, 59, 96, 0.25);
+  border: 1px solid rgba(90, 72, 40, 0.25);
   border-radius: 18px;
-  background: #f0ebf2;
+  background: #f1e9db;
 }
 
 .actionSituation {
   margin: 22px 0 4px;
-  color: #4e4855;
+  color: #17252f;
   line-height: 1.8;
 }
 
 .actionText {
   margin: 0;
-  color: #30273d;
+  color: #17252f;
   font-family: "Yu Mincho", "Hiragino Mincho ProN", serif;
   font-size: clamp(19px, 3vw, 25px);
   line-height: 1.7;
@@ -1112,7 +1112,7 @@
 
 .connectionLabel {
   margin-top: 16px !important;
-  color: #75677f !important;
+  color: #4b5557 !important;
   font-size: 10px !important;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -1124,7 +1124,7 @@
 
 .concreteValue {
   margin: 8px 0 0 !important;
-  color: #30273d !important;
+  color: #17252f !important;
   font-size: 14px !important;
   font-weight: 700;
   line-height: 1.65 !important;
@@ -1148,7 +1148,7 @@
   padding: 12px 14px;
   border: 1px solid var(--line);
   border-radius: 10px;
-  color: #4f4a57;
+  color: #17252f;
   font-size: 13px;
   line-height: 1.55;
 }
@@ -1160,7 +1160,7 @@
   align-items: stretch;
   margin-top: 26px;
   padding: 18px;
-  border: 1px solid rgba(82, 62, 103, 0.16);
+  border: 1px solid rgba(90, 72, 40, 0.22);
   border-radius: 14px;
   background: rgba(255, 255, 255, 0.68);
 }
@@ -1175,7 +1175,7 @@
 }
 
 .commerceOffer span {
-  color: #4e405b;
+  color: #17252f;
   font-size: 14px;
   font-weight: 700;
 }
@@ -1195,8 +1195,8 @@
   box-sizing: border-box;
   padding: 12px 18px;
   border-radius: 11px;
-  background: #352a46;
-  color: #fff;
+  background: #071d2f;
+  color: #f2eadc;
   font-size: 15px;
   font-weight: 700;
   text-align: center;
@@ -1317,28 +1317,28 @@
     transition: none !important;
   }
 }
-.pairContext { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 20px; padding: 14px 16px; border: 1px solid rgba(101,79,137,.18); border-radius: 14px; background: rgba(250,247,253,.92); color: #3b3049; }
+.pairContext { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 20px; padding: 14px 16px; border: 1px solid rgba(90, 72, 40, 0.22); border-radius: 14px; background: rgba(251, 245, 233, 0.92); color: #17252f; }
 .pairTraitHero {
   margin: 0;
   padding: 18px 16px 16px;
   border-radius: 18px;
-  border: 1px solid rgba(101, 79, 137, 0.22);
+  border: 1px solid rgba(90, 72, 40, 0.22);
   background:
-    radial-gradient(100% 120% at 0% 0%, rgba(155, 135, 225, 0.14), transparent 58%),
-    linear-gradient(165deg, rgba(250, 247, 253, 0.98), rgba(236, 228, 248, 0.92));
+    radial-gradient(100% 120% at 0% 0%, rgba(45, 109, 121, 0.119), transparent 58%),
+    linear-gradient(165deg, rgba(251, 245, 233, 0.98), rgba(241, 233, 219, 0.92));
 }
 .pairTraitEyebrow {
   margin: 0 0 8px;
   font-size: 0.72rem;
   font-weight: 700;
   letter-spacing: 0.14em;
-  color: #756a7e;
+  color: #4b5557;
 }
 .pairTraitHeadline {
   margin: 0 0 14px;
   font-size: 1.35rem;
   line-height: 1.3;
-  color: #3b3049;
+  color: #17252f;
 }
 .pairTraitVisuals {
   display: grid;
@@ -1352,7 +1352,7 @@
   padding: 10px;
   border-radius: 14px;
   background: rgba(255, 255, 255, 0.9);
-  border: 1px solid rgba(101, 79, 137, 0.14);
+  border: 1px solid rgba(90, 72, 40, 0.22);
 }
 .pairTraitImageWrap {
   overflow: hidden;
@@ -1372,28 +1372,28 @@
   font-size: 0.68rem;
   font-weight: 700;
   letter-spacing: 0.12em;
-  color: #756a7e;
+  color: #4b5557;
 }
 .pairTraitName {
   margin: 0;
   font-size: 0.98rem;
   font-weight: 700;
   line-height: 1.3;
-  color: #3b3049;
+  color: #17252f;
 }
 .pairTraitIdentityLine {
   margin: 0;
   font-size: 0.82rem;
   line-height: 1.45;
-  color: #5f536f;
+  color: #4b5557;
 }
 .pairTraitTransition {
   margin: 14px 0 0;
   font-size: 0.92rem;
   line-height: 1.5;
-  color: #5f536f;
+  color: #4b5557;
 }
-.pairContext span { color: #756a7e; font-size: .86rem; }
+.pairContext span { color: #4b5557; font-size: .86rem; }
 .pairRelationalBanner {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
@@ -1402,11 +1402,11 @@
   margin: 0 0 16px;
   padding: 16px 18px;
   border-radius: 18px;
-  border: 1px solid rgba(101, 79, 137, 0.24);
+  border: 1px solid rgba(90, 72, 40, 0.24);
   background:
-    radial-gradient(100% 120% at 0% 0%, rgba(155, 135, 225, 0.16), transparent 58%),
-    linear-gradient(165deg, rgba(250, 247, 253, 0.98), rgba(236, 228, 248, 0.92));
-  box-shadow: 0 10px 28px rgba(75, 59, 96, 0.08);
+    radial-gradient(100% 120% at 0% 0%, rgba(45, 109, 121, 0.136), transparent 58%),
+    linear-gradient(165deg, rgba(251, 245, 233, 0.98), rgba(241, 233, 219, 0.92));
+  box-shadow: 0 10px 28px rgba(4, 18, 33, 0.08);
 }
 .pairRelNode {
   display: grid;
@@ -1415,13 +1415,13 @@
   padding: 10px 12px;
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.86);
-  border: 1px solid rgba(101, 79, 137, 0.14);
+  border: 1px solid rgba(90, 72, 40, 0.22);
 }
-.pairRelNode[data-node='you'] { border-left: 3px solid rgba(107, 95, 168, 0.65); }
-.pairRelNode[data-node='partner'] { border-left: 3px dashed rgba(155, 135, 225, 0.65); }
-.pairRelNode span { font-size: 10px; font-weight: 700; letter-spacing: 0.12em; color: #756a7e; }
-.pairRelNode strong { font-size: 0.95rem; line-height: 1.35; color: #3b3049; word-break: break-word; }
-.pairRelBridge { font-size: 1rem; font-weight: 700; color: rgba(107, 95, 168, 0.72); padding: 0 4px; }
+.pairRelNode[data-node='you'] { border-left: 3px solid #1f5361; }
+.pairRelNode[data-node='partner'] { border-left: 3px dashed rgba(90, 72, 40, 0.4); }
+.pairRelNode span { font-size: 10px; font-weight: 700; letter-spacing: 0.12em; color: #4b5557; }
+.pairRelNode strong { font-size: 0.95rem; line-height: 1.35; color: #17252f; word-break: break-word; }
+.pairRelBridge { font-size: 1rem; font-weight: 700; color: #6f521f; padding: 0 4px; }
 @media (max-width: 560px) {
   .pairContext { align-items: flex-start; flex-direction: column; gap: 4px; }
   .pairRelationalBanner { grid-template-columns: 1fr; justify-items: stretch; }
@@ -1430,8 +1430,370 @@
   .pairTraitImageWrap { min-height: 9rem; }
 }
 .inputFieldLabel { display: grid; gap: 8px; }
-.partnerLabelPrivacy { color: #756a7e; font-size: .78rem; line-height: 1.65; }
+.partnerLabelPrivacy { color: #4b5557; font-size: .78rem; line-height: 1.65; }
 .partnerLabelCompletion { display: grid; gap: 8px; min-width: min(100%, 260px); }
 .partnerLabelCompletion label { font-weight: 700; }
-.partnerLabelCompletion input { min-height: 44px; padding: 10px 12px; border: 1px solid rgba(101,79,137,.28); border-radius: 10px; font: inherit; }
-.partnerLabelCompletion small { color: #756a7e; line-height: 1.55; }
+.partnerLabelCompletion input { min-height: 44px; padding: 10px 12px; border: 1px solid rgba(90, 72, 40, 0.28); border-radius: 10px; font: inherit; }
+.partnerLabelCompletion small { color: #4b5557; line-height: 1.55; }
+
+/* v2 composition: photographed cover, then sheets of paper on the page */
+.buildStage {
+  margin: 18px 0;
+  padding: 12px 0;
+  border-radius: 4px;
+  background: radial-gradient(70% 90% at 78% 110%, #17495a 0, #082236 48%, #071d2f 100%);
+}
+
+.choiceList[hidden] {
+  display: none;
+}
+
+.pairResultHero {
+  overflow: hidden;
+  border: 0;
+  border-radius: 4px;
+  background: #f1e9db url("/m55-art/grain.webp");
+  background-blend-mode: soft-light;
+  box-shadow: 0 24px 54px rgba(4, 18, 33, 0.2);
+}
+
+.pairResultCover {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  margin: calc(-1 * clamp(20px, 3.5vw, 30px)) calc(-1 * clamp(20px, 3.5vw, 30px)) 24px;
+  overflow: hidden;
+  background: #071d2f;
+}
+
+.pairResultCover img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 30%;
+}
+
+.pairResultFinish {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-items: center;
+  background: #0f3448;
+  animation: pairResultFinishOut 700ms ease 2300ms 1 forwards;
+}
+
+@keyframes pairResultFinishOut {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pairResultFinish {
+    display: none;
+  }
+}
+
+@media (min-width: 900px) {
+  .pairResultCover {
+    aspect-ratio: 21 / 9;
+  }
+}
+
+/* Brand-scope meta contrast; HOME ECP tokens stay untouched. */
+.page :global(.m55-exp-meta) {
+  color: #4b5557;
+}
+
+/* Prototype pair-free: night entry, overlapping person sheets. */
+.page {
+  --ink: #17252f;
+  --muted: #4b5557;
+  --plum: #1f5361;
+  --line: rgba(90, 72, 40, 0.24);
+  max-width: none;
+  width: 100%;
+  padding: 0 0 88px;
+  background: transparent;
+}
+
+.intro {
+  max-width: none;
+  margin: 0;
+  padding: clamp(48px, 9vw, 96px) clamp(16px, 4vw, 28px) clamp(40px, 7vw, 72px);
+  color: #f2eadc;
+  background:
+    radial-gradient(56% 70% at 74% 40%, #1c5566 0, #0b2d42 50%, #071d2f 100%);
+}
+
+.intro .eyebrow {
+  color: #cdb07e;
+}
+
+.intro h1,
+.intro .lead {
+  color: #f2eadc;
+}
+
+.intro .lead {
+  color: #c3cbc6;
+}
+
+.form {
+  margin-top: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.inputGrid {
+  grid-template-columns: 1fr;
+  gap: 0;
+}
+
+.inputCard {
+  position: relative;
+  padding: clamp(22px, 4vw, 34px) clamp(18px, 4vw, 28px);
+  border: 0;
+  border-radius: 4px;
+  background: #fbf5e9 url("/m55-art/grain.webp");
+  background-blend-mode: soft-light;
+  color: #17252f;
+  box-shadow: 0 18px 40px rgba(4, 18, 33, 0.28);
+}
+
+.inputCard:nth-child(1) {
+  z-index: 2;
+  background:
+    url("/m55-art/grain.webp"),
+    linear-gradient(100deg, #e2d4ba 0, #f3eada 55%, #fbf5e9 100%);
+  background-blend-mode: soft-light;
+}
+
+.inputCard:nth-child(2) {
+  z-index: 1;
+  margin-top: -18px;
+  margin-left: 18px;
+  color: #fbf6ea;
+  background: linear-gradient(180deg, rgba(150, 198, 191, 0.62) 0, rgba(58, 110, 120, 0.9) 46px, rgba(30, 76, 90, 0.97) 110px, rgba(22, 62, 76, 0.98) 100%);
+}
+
+.inputCard:nth-child(2) .inputLabel,
+.inputCard:nth-child(2) .inputRole,
+.inputCard:nth-child(2) .partnerLabelPrivacy {
+  color: #f2eadc;
+}
+
+.inputCard:nth-child(3) {
+  margin-top: 14px;
+}
+
+.inputRole {
+  color: #6f521f;
+  border-color: rgba(90, 72, 40, 0.28);
+}
+
+.privacyNote,
+.trustStrip li {
+  color: #c3cbc6;
+  background: rgba(163, 203, 197, 0.08);
+  border-color: rgba(163, 203, 197, 0.22);
+}
+
+.submit {
+  border-radius: 4px;
+  background: #f1e9db;
+  color: #17252f;
+}
+
+.questionnaire {
+  border: 0;
+  border-radius: 4px;
+  background: #fbf5e9 url("/m55-art/grain.webp");
+  background-blend-mode: soft-light;
+  box-shadow: 0 18px 40px rgba(4, 18, 33, 0.2);
+}
+
+.pairConvictionStack,
+.manual,
+.freeDetail,
+.share,
+.paidBridge {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.pairConvictionStack {
+  color: #17252f;
+  background: #f1e9db url("/m55-art/grain.webp");
+  background-blend-mode: soft-light;
+  padding: clamp(28px, 5vw, 48px) clamp(16px, 4vw, 28px);
+}
+
+.pairConvictionBlock {
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  padding-left: 0;
+  padding-right: 0;
+}
+
+.pairConvictionBlock:nth-of-type(1) {
+  padding: clamp(24px, 4vw, 40px);
+  background:
+    url("/m55-art/grain.webp"),
+    linear-gradient(100deg, #e2d4ba 0, #f3eada 55%, #fbf5e9 100%);
+  background-blend-mode: soft-light;
+}
+
+.pairConvictionBlock:nth-of-type(2) {
+  margin-top: -24px;
+  margin-left: 18px;
+  padding: clamp(24px, 4vw, 40px);
+  color: #fbf6ea;
+  background: linear-gradient(180deg, rgba(150, 198, 191, 0.62) 0, rgba(58, 110, 120, 0.9) 46px, rgba(30, 76, 90, 0.97) 110px, rgba(22, 62, 76, 0.98) 100%);
+}
+
+.pairConvictionBlock:nth-of-type(2) :is(.convictionLabel, .convictionBody, .convictionSupport, .glanceLabel) {
+  color: inherit;
+}
+
+.paidBridge {
+  color: #f2eadc;
+  background:
+    radial-gradient(70% 90% at 78% 110%, #17495a 0, #082236 48%, #071d2f 100%);
+  padding: clamp(36px, 6vw, 64px) clamp(16px, 4vw, 28px);
+}
+
+.paidBridge :is(.unresolvedQuestion, .deliverableLead, .mappedTitle, .sixTitle, .bridgePending, .toolkitTiles strong, .toolkitTiles span, .useCases span, .mappedChapters p, .mappedChapters h4) {
+  color: #f2eadc;
+}
+
+.paidBridge :is(.deliverableLead, .toolkitTiles span, .mappedChapters p, .bridgePending) {
+  color: #c3cbc6;
+}
+
+.paidBridge :is(.toolkitTiles li, .mappedChapters article, .useCases span, .bridgePending) {
+  background: rgba(163, 203, 197, 0.08);
+  border-color: rgba(163, 203, 197, 0.24);
+}
+
+.share {
+  color: #f2eadc;
+  background:
+    radial-gradient(56% 70% at 74% 40%, #1c5566 0, #0b2d42 50%, #071d2f 100%);
+  padding: clamp(36px, 6vw, 64px) clamp(16px, 4vw, 28px);
+}
+
+.share :is(h3, p) {
+  color: #f2eadc;
+}
+
+.convictionLabel,
+.progressRow {
+  color: #6f521f;
+}
+
+/* Contrast fixes for night bands and teal person sheets. */
+.paidBridge :is(.connectionLabel, .concreteValue, .convictionLabel, .mappedTitle, .sixTitle) {
+  color: #e2c48e;
+}
+
+.paidBridge .concreteValue {
+  color: #f2eadc;
+}
+
+.inputCard:nth-child(2) :is(.segmentedDobUnit, .inputLabel, .inputRole) {
+  color: #f2eadc;
+}
+
+.inputCard:nth-child(1) .segmentedDobUnit {
+  color: #4b5557;
+}
+
+.pairConvictionBlock:nth-of-type(2) .convictionLabel {
+  color: #e2c48e;
+}
+
+/* Higher-specificity contrast for person sheets and night bridge. */
+.page .inputCard:nth-child(2) .segmentedDobUnit {
+  color: #f2eadc;
+}
+
+.page .paidBridge .connectionLabel {
+  color: #e2c48e;
+}
+
+.page .paidBridge .concreteValue {
+  color: #f2eadc;
+}
+
+.page .pairConvictionBlock:nth-of-type(2) .convictionLabel {
+  color: #e2c48e;
+}
+
+.page .pairConvictionBlock:nth-of-type(2) .convictionBody {
+  color: #f2eadc;
+}
+
+.page :global(.m55-exp-meta) {
+  color: #4b5557;
+}
+
+/* Final pair-result night contrast. */
+.page .paidBridge .mappedChapters article {
+  background: rgba(7, 29, 47, 0.72) !important;
+  border-color: rgba(163, 203, 197, 0.28) !important;
+  color: #f2eadc !important;
+}
+
+.page .paidBridge .mappedChapters article :is(.connectionLabel, .concreteValue, h4, p, span, strong) {
+  color: #f2eadc !important;
+}
+
+.page .paidBridge .mappedChapters article .connectionLabel {
+  color: #e2c48e !important;
+}
+
+.page .pairConvictionBlock:nth-of-type(2) {
+  background: linear-gradient(180deg, rgba(22, 62, 76, 0.98) 0, rgba(8, 34, 54, 0.99) 100%) !important;
+}
+.page .pairConvictionBlock:nth-of-type(2) :is(.convictionLabel, .convictionBody, .convictionSupport, .glanceLabel) {
+  color: #f7f2e6 !important;
+  text-shadow: 0 1px 2px rgba(4, 18, 33, 0.55);
+}
+
+.page :global(.m55-exp-meta) {
+  color: #17252f;
+  opacity: 1;
+}
+
+/* M55 V4.1 — keyboard and selection feedback. */
+.choiceList .choice, .choiceList .choiceSelected {
+  min-height: 48px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  border-radius: 7px;
+  background: linear-gradient(#fffcf4, #f6efdf);
+  color: #17252f;
+  border: 1px solid #958368;
+}
+.choiceList .choiceSelected {
+  transform: none;
+  border-color: #176365;
+  box-shadow: inset 4px 0 #176365, inset 0 0 0 1px #176365;
+  background: #e1f0e9;
+  color: #0b383e;
+}
+.choiceList .choice:focus-visible, .choiceList .choiceSelected:focus-visible {
+  outline: 3px solid #996525;
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .choiceList .choice, .choiceList .choiceSelected { transition: none; }
+}

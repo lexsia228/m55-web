@@ -111,3 +111,21 @@ export function PrintFrame({ children, className, testId }: ChildrenProps) {
     </div>
   );
 }
+
+/** Night stage used by purchased reading and waiting. */
+export function BrandNight({ children, className, testId }: ChildrenProps) {
+  return (
+    <div className={cx('m55-brand-night', className)} data-testid={testId}>
+      {children}
+    </div>
+  );
+}
+
+/** Washi reading surface. */
+export function BrandPaper({ children, className, testId }: ChildrenProps) {
+  return (
+    <div className={cx('m55-brand-paper', className)} data-testid={testId}>
+      {children}
+    </div>
+  );
+}

@@ -41,7 +41,7 @@ const ulStyle = {
 
 export default function CreatorAffiliateTermsPage() {
   return (
-    <main style={mainStyle}>
+    <main data-m55-legal-support="" style={mainStyle}>
       <h1 style={h1Style}>M55 Creator Affiliate 規約</h1>
 
       <p style={{ ...pStyle, fontSize: 12, opacity: 0.75 }}>

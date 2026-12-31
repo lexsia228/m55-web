@@ -12,7 +12,8 @@ export type FreeRevealUxPhase =
 
 export type FreeJourneyStep = 'profile' | 'questions' | 'result';
 
-export const FREE_REVEAL_TRANSITION_MS = 750 as const;
+/** Result generation is already finished before this handoff. No artificial hold. */
+export const FREE_REVEAL_TRANSITION_MS = 0 as const;
 
 export function shouldShowHero(phase: FreeRevealUxPhase): boolean {
   return phase === 'RESULT';

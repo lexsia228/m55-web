@@ -86,11 +86,11 @@ export function PurchaseSuccessBridge({
           margin: '0 0 16px',
           fontSize: 13,
           lineHeight: 1.65,
-          color: '#5a4ea0',
+          color: '#4b5557',
         }}
       >
         権限の反映に時間がかかっています。マイページで状態を確認するか、しばらくしてから
-        <a href={DTR_CORE_DEST} style={{ color: '#6b5fa8', marginLeft: 4 }}>
+        <a href={DTR_CORE_DEST} style={{ color: '#176365', marginLeft: 4 }}>
           プレミアムレポートを開く
         </a>
         を再度お試しください。

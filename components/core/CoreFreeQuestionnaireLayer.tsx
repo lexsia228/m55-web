@@ -120,6 +120,10 @@ export default function CoreFreeQuestionnaireLayer({
         />
       </div>
 
+      <div className={styles.freePaperStack} data-sheets={completedClues}>
+        <i className={styles.freePaperSheet} style={{ ['--k' as string]: 3 }} aria-hidden />
+        <i className={styles.freePaperSheet} style={{ ['--k' as string]: 2 }} aria-hidden />
+        <i className={styles.freePaperSheet} style={{ ['--k' as string]: 1 }} aria-hidden />
       <div className={styles.freeGuidedFormCol}>
         {!isReanswerFlow && (dobSummaryJa || onRequestProfileEdit) ? (
           <div className={styles.freeDobCompactBar}>
@@ -213,6 +217,7 @@ export default function CoreFreeQuestionnaireLayer({
             {isLast ? completeLabel : '次の質問へ'}
           </button>
         </div>
+      </div>
       </div>
     </section>
   );

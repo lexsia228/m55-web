@@ -92,7 +92,7 @@ function BadgeApplePay() {
 function BadgeGooglePay() {
   return (
     <svg className={styles.iconSvg} viewBox="0 0 56 16" aria-hidden focusable="false">
-      <circle cx="8.2" cy="8" r="6.2" fill="#fff" stroke="rgba(107, 95, 168, 0.12)" strokeWidth="0.85" />
+      <circle cx="8.2" cy="8" r="6.2" fill="#fff" stroke="rgba(31, 83, 97, 0.12)" strokeWidth="0.85" />
       <text
         x="5.1"
         y="11.1"

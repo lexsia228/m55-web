@@ -10,8 +10,8 @@
    ══════════════════════════════════════════════════════════════════════ */
 
 .page {
-  color: #3d3d3d;
-  font-family: "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
+  color: #17252f;
+  font-family: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
   line-height: 1.8;
   padding: 0 0 56px;
 }
@@ -45,7 +45,7 @@
 
 .pageSupport {
   font-size: 13px;
-  color: rgba(60, 60, 60, 0.7);
+  color: #4b5557;
   margin: 0;
   line-height: 1.7;
 }
@@ -53,7 +53,9 @@
 .introCtaRow {
   margin-top: 24px;
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
+  gap: 10px;
 }
 
 .systemOverview {
@@ -66,7 +68,7 @@
   margin: 0 0 14px;
   font-size: 13px;
   letter-spacing: 0.04em;
-  color: rgba(60, 60, 60, 0.72);
+  color: #4b5557;
 }
 
 /* Secondary: 仕組み案内 — 本文末尾の下線リンクに見えないよう輪郭ボタンに限定 */
@@ -77,10 +79,10 @@
   padding: 10px 22px;
   font-size: 13px;
   font-weight: 600;
-  color: #534a72;
+  color: #4b5557;
   text-decoration: none;
   background: rgba(255, 255, 255, 0.6);
-  border: 1px solid rgba(107, 95, 168, 0.4);
+  border: 1px solid rgba(90, 72, 40, 0.4);
   border-radius: 8px;
   box-sizing: border-box;
   transition:
@@ -90,13 +92,13 @@
 }
 
 .introSecondaryCta:hover {
-  background: rgba(107, 95, 168, 0.06);
-  border-color: rgba(107, 95, 168, 0.5);
-  color: #453d62;
+  background: rgba(45, 109, 121, 0.051);
+  border-color: rgba(90, 72, 40, 0.4);
+  color: #17252f;
 }
 
 .introSecondaryCta:focus-visible {
-  outline: 2px solid rgba(107, 95, 168, 0.45);
+  outline: 2px solid rgba(90, 72, 40, 0.4);
   outline-offset: 3px;
 }
 
@@ -141,9 +143,11 @@
 }
 
 .viewCard {
-  background-color: #ffffff;
-  border: 1px solid rgba(0, 0, 0, 0.06);
-  border-radius: 12px;
+  background-color: #f1e9db;
+  background-image: url("/m55-art/grain.webp");
+  background-blend-mode: soft-light;
+  border: 1px solid rgba(90, 72, 40, 0.18);
+  border-radius: 14px;
   padding: 0;
   text-align: center;
   transition: box-shadow 0.2s ease;
@@ -151,7 +155,7 @@
 }
 
 .viewCard:hover {
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
+  box-shadow: 0 4px 16px rgba(4, 18, 33, 0.06);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -165,7 +169,7 @@
   width: 36px;
   height: 36px;
   margin: 0 auto 12px;
-  background: linear-gradient(135deg, rgba(107, 95, 168, 0.12), rgba(107, 95, 168, 0.06));
+  background: linear-gradient(135deg, rgba(45, 109, 121, 0.102), rgba(45, 109, 121, 0.051));
   border-radius: 50%;
   display: flex;
   align-items: center;
@@ -199,7 +203,7 @@
 .symbolNumber {
   font-size: 14px;
   font-weight: 500;
-  color: #6b5fa8;
+  color: #6f521f;
 }
 
 .viewName {
@@ -213,7 +217,7 @@
 
 .viewTagline {
   font-size: 12px;
-  color: #6b5fa8;
+  color: #6f521f;
   margin: 0 0 10px;
   letter-spacing: 0.01em;
 }
@@ -269,7 +273,7 @@
   top: 8px;
   width: 6px;
   height: 6px;
-  background-color: rgba(107, 95, 168, 0.4);
+  background-color: rgba(45, 109, 121, 0.34);
   border-radius: 50%;
 }
 
@@ -305,7 +309,7 @@
   font-size: 14px;
   font-weight: 500;
   color: #ffffff;
-  background-color: #6b5fa8;
+  background-color: #0f3448;
   border: none;
   border-radius: 8px;
   cursor: pointer;
@@ -353,7 +357,7 @@
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.08em;
-  color: #5c5280;
+  color: #4b5557;
   margin: 0 0 12px;
   line-height: 1.4;
 }
@@ -368,7 +372,7 @@
 .depthPriceLine {
   font-size: 14px;
   font-weight: 600;
-  color: #2a2638;
+  color: #17252f;
   margin: 0 0 20px;
   line-height: 1.55;
   letter-spacing: 0.02em;
@@ -384,8 +388,8 @@
   font-weight: 600;
   color: #ffffff;
   text-decoration: none;
-  background: #6b5fa8;
-  border: 1px solid rgba(58, 48, 98, 0.25);
+  background: #0f3448;
+  border: 1px solid rgba(90, 72, 40, 0.25);
   border-radius: 8px;
   box-sizing: border-box;
   transition:
@@ -395,12 +399,12 @@
 }
 
 .depthPrimaryCta:hover {
-  background: #625699;
-  border-color: rgba(58, 48, 98, 0.35);
+  background: #0f3448;
+  border-color: rgba(90, 72, 40, 0.35);
 }
 
 .depthPrimaryCta:focus-visible {
-  outline: 2px solid rgba(107, 95, 168, 0.65);
+  outline: 2px solid #6f521f;
   outline-offset: 3px;
 }
 
@@ -466,3 +470,110 @@
   }
 }
 
+.page h1,
+.page h2,
+.viewCard {
+  font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif;
+}
+
+/* Night intro band — prototype ten.html composition without changing copy. */
+.introFold {
+  max-width: none;
+  margin: 0;
+  padding: clamp(48px, 10vw, 96px) clamp(20px, 4vw, 32px) clamp(40px, 7vw, 64px);
+  text-align: left;
+  color: #f2eadc;
+  background:
+    radial-gradient(70% 90% at 78% 110%, #17495a 0, #082236 48%, #071d2f 100%);
+}
+
+.introFold .pageTitle,
+.introFold .pageLead,
+.introFold .pageSupport,
+.introFold .systemOverviewLead {
+  color: #f2eadc;
+}
+
+.introFold .pageLead,
+.introFold .pageSupport,
+.introFold .systemOverviewLead {
+  color: #c3cbc6;
+}
+
+.introFold .pageTitle {
+  max-width: 18em;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  line-break: strict;
+  text-wrap: pretty;
+}
+
+.introFold .introSecondaryCta {
+  color: #f2eadc;
+  border-color: rgba(163, 203, 197, 0.34);
+  background: rgba(163, 203, 197, 0.08);
+}
+
+/* Narrow: stack intro CTAs so「る」「む」do not orphan alone. */
+@media (max-width: 430px) {
+  .introFold .pageTitle {
+    max-width: none;
+  }
+
+  .introCtaRow {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .introFold .introSecondaryCta {
+    width: 100%;
+    justify-content: center;
+    white-space: nowrap;
+  }
+}
+
+.galleryFold {
+  padding-top: clamp(36px, 6vw, 56px);
+}
+
+.viewCard {
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.cardImageWrap {
+  border-radius: 0;
+}
+
+.freeBridgeFold,
+.depthBridgeFold {
+  max-width: none;
+  margin: 0;
+  padding: clamp(40px, 7vw, 72px) clamp(20px, 4vw, 32px);
+}
+
+.depthBridgeFold {
+  color: #f2eadc;
+  background:
+    radial-gradient(70% 90% at 78% 110%, #17495a 0, #082236 48%, #071d2f 100%);
+  border-top: 0;
+}
+
+.depthBridgeFold .depthTitle,
+.depthBridgeFold .depthBody,
+.depthBridgeFold .depthPriceLine,
+.depthBridgeFold .depthProductEyebrow {
+  color: #f2eadc;
+}
+
+.depthBridgeFold .depthBody,
+.depthBridgeFold .depthProductEyebrow {
+  color: #c3cbc6;
+}
+
+.depthProductBlock {
+  max-width: 36rem;
+  border-color: rgba(163, 203, 197, 0.28);
+  background: rgba(163, 203, 197, 0.08);
+}

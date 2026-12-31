@@ -4,8 +4,8 @@
   margin: clamp(18px, 2.5vw, 28px) 0 clamp(6px, 1.2vw, 12px);
   padding: clamp(14px, 2.2vw, 20px) clamp(14px, 2.4vw, 20px) clamp(16px, 2.6vw, 22px);
   border-radius: 14px;
-  border: 1px solid rgba(155, 135, 225, 0.14);
-  background: linear-gradient(165deg, rgba(32, 26, 48, 0.55) 0%, rgba(24, 20, 38, 0.42) 100%);
+  border: 1px solid rgba(31, 83, 97, 0.18);
+  background: linear-gradient(165deg, rgba(7, 29, 47, 0.72) 0%, rgba(4, 18, 33, 0.55) 100%);
   box-sizing: border-box;
   position: relative;
   overflow: hidden;
@@ -16,7 +16,7 @@
   position: absolute;
   inset: 0 auto 0 0;
   width: 3px;
-  background: linear-gradient(180deg, rgba(196, 168, 232, 0.7), rgba(155, 135, 225, 0.15));
+  background: linear-gradient(180deg, rgba(205, 176, 126, 0.7), rgba(31, 83, 97, 0.2));
 }
 
 .bridgeProgress {
@@ -30,20 +30,20 @@
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  border: 1px solid rgba(196, 168, 232, 0.45);
-  background: rgba(32, 26, 48, 0.8);
+  border: 1px solid rgba(163, 203, 197, 0.45);
+  background: rgba(7, 29, 47, 0.8);
 }
 
 .bridgeProgressDot[data-active='true'] {
-  background: rgba(196, 168, 232, 0.85);
-  border-color: rgba(196, 168, 232, 0.95);
-  box-shadow: 0 0 0 3px rgba(196, 168, 232, 0.12);
+  background: rgba(205, 176, 126, 0.85);
+  border-color: rgba(205, 176, 126, 0.95);
+  box-shadow: 0 0 0 3px rgba(205, 176, 126, 0.12);
 }
 
 .bridgeProgressLine {
   flex: 1;
   height: 1px;
-  background: linear-gradient(90deg, rgba(196, 168, 232, 0.55), rgba(155, 135, 225, 0.12));
+  background: linear-gradient(90deg, rgba(205, 176, 126, 0.55), rgba(31, 83, 97, 0.16));
 }
 
 .bridgeOverline {
@@ -52,7 +52,7 @@
   font-weight: 700;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: rgba(180, 165, 220, 0.55);
+  color: rgba(163, 203, 197, 0.62);
 }
 
 .bridgeHeading {

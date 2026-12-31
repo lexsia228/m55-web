@@ -1,7 +1,8 @@
 'use client';
 
 import { useUser } from '@clerk/nextjs';
-import { Fragment, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { usePathname } from 'next/navigation';
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { promoteGuestProfileToClerkUser } from '../../lib/soul/profile';
 import { promoteGuestCoreSnapshotToClerkUser } from '../../lib/m55/coreResult/store';
 import {
@@ -14,7 +15,6 @@ import {
   essenceStabilityVizForStem,
 } from '../../lib/m55/dtrEngine';
 import {
-  LABEL_FORMAT_SAVED,
   LABEL_PRODUCT_JP,
   LABEL_STATE_OWNED,
 } from '../../lib/m55/dtrProductLabels';
@@ -73,6 +73,7 @@ import ConsultRoom from './ConsultRoom';
 import SavedSnapshotNotice from './SavedSnapshotNotice';
 import PremiumNarrativeClose from '../narrative/PremiumNarrativeClose';
 import type { PremiumPurchasedSemanticProjectionV1 } from '../../lib/m55/narrative/buildPremiumPurchasedSemanticProjectionV1';
+import type { ExpressionAxisId } from '../../lib/m55/individualization/types';
 import {
   projectPaidQuestionFirstGuideV1,
   type PaidQuestionFirstGuideV1,
@@ -101,9 +102,58 @@ import {
   trackFunnelImpressionOnce,
 } from '../../lib/m55/privacySafeFunnelAnalytics';
 import DtrMethodReportNote from './DtrMethodReportNote';
+import { attachReaderLightField } from '../reader/ReaderLightField';
 import styles from './DtrFullReader.module.css';
 
 const M55_DTR_CHAPTER_MAP_SELECTOR = '[data-m55-dtr-chapter-map="true"]';
+
+/** Existing product vocab — mirrors `buildPaidSavedReportChapterBodiesV1` AXIS_LABEL_JA. */
+const INSIGHT_AXIS_LABEL_JA: Readonly<Record<ExpressionAxisId, string>> = {
+  start: '始め方',
+  decision: '決め方',
+  recovery: '回復の仕方',
+  distance: '距離の取り方',
+  change: '変化への向き合い方',
+};
+
+type InsightCompareCue = {
+  axisId: ExpressionAxisId;
+  labelJa: string;
+  relationJa: '重なりやすい' | '少しずれる';
+  kind: 'align' | 'diverge';
+};
+
+function isInsightAxisId(id: unknown): id is ExpressionAxisId {
+  return typeof id === 'string' && Object.prototype.hasOwnProperty.call(INSIGHT_AXIS_LABEL_JA, id);
+}
+
+/**
+ * Dual-circle cues from purchase fingerprint via projection display fields.
+ * No Reader-local axis equality / meaning judgment.
+ * Fail-closed when either display axis is missing (old / incomplete purchase).
+ */
+function insightCompareFromProjection(
+  projection: PremiumPurchasedSemanticProjectionV1 | null | undefined,
+): { align: InsightCompareCue; diverge: InsightCompareCue } | null {
+  if (!projection) return null;
+  const alignAxis = projection.insightAlignAxisId;
+  const divergeAxis = projection.insightDivergeAxisId;
+  if (!isInsightAxisId(alignAxis) || !isInsightAxisId(divergeAxis)) return null;
+  return {
+    align: {
+      axisId: alignAxis,
+      labelJa: INSIGHT_AXIS_LABEL_JA[alignAxis],
+      relationJa: '重なりやすい',
+      kind: 'align',
+    },
+    diverge: {
+      axisId: divergeAxis,
+      labelJa: INSIGHT_AXIS_LABEL_JA[divergeAxis],
+      relationJa: '少しずれる',
+      kind: 'diverge',
+    },
+  };
+}
 
 function m55DtrDrawerPanelSelector(panel: DrawerHubPanelId): string {
   return `[data-m55-dtr-drawer-panel="${panel}"]`;
@@ -123,9 +173,16 @@ function m55DtrScrollOffsetPx(): number {
 }
 
 function m55DtrScrollToElement(el: HTMLElement): void {
-  const offset = m55DtrScrollOffsetPx();
-  const y = el.getBoundingClientRect().top + window.scrollY - offset;
+  const target = el.closest<HTMLElement>('[data-m55-chart-optics], [data-m55-foundation-answer-insight]') ?? el;
+  const offset = Math.max(m55DtrScrollOffsetPx(), parseFloat(getComputedStyle(target).scrollMarginTop) || 0);
+  const y = target.getBoundingClientRect().top + window.scrollY - offset;
   window.scrollTo({ top: Math.max(0, y), behavior: m55DtrScrollBehavior() });
+}
+
+function m55DtrChapterReadingLine(): number {
+  const first = document.getElementById('dtr-read-chapter-1');
+  const margin = first ? parseFloat(getComputedStyle(first).scrollMarginTop) || 0 : 0;
+  return Math.max(m55DtrScrollOffsetPx(), margin) + 2;
 }
 
 function m55DtrScrollToChapterMap(): void {
@@ -152,6 +209,503 @@ function runAfterDrawerPanelPaint(fn: () => void): void {
 }
 
 const DRAWER_HUB_SCROLL_FAB_THRESHOLD_PX = 400;
+
+const READER_PREFS_KEY = 'm55.dtr.reader.prefs.v1';
+
+function readerPrefsStorageKey(scope: string) {
+  return `${READER_PREFS_KEY}:${scope}`;
+}
+
+/** Opaque non-PII scope token. Never put nickname / birthDate / report body in the key. */
+function opaqueReaderScopeToken(material: string): string {
+  let hash = 2166136261;
+  for (let i = 0; i < material.length; i += 1) {
+    hash ^= material.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(36);
+}
+
+/**
+ * Stable reading-prefs scope.
+ * - fixture: isolated by stem lane only
+ * - owned: opaque hash of ownerId + envelope generatedAt + engineVersion
+ * - missing safe id: null → session memory only (no localStorage)
+ */
+function resolveReaderPrefsScope(input: {
+  fixtureMode: boolean;
+  ownerId: string | null;
+  generatedAt: string | null | undefined;
+  engineVersion: string | null | undefined;
+  stemLaneIndex: number;
+}): string | null {
+  if (input.fixtureMode) {
+    return `fx:${Math.max(0, Math.min(9, Math.floor(input.stemLaneIndex)))}`;
+  }
+  const owner = input.ownerId?.trim() ?? '';
+  const generatedAt = input.generatedAt?.trim() ?? '';
+  const engineVersion = input.engineVersion?.trim() ?? '';
+  if (!owner || !generatedAt) return null;
+  return `o:${opaqueReaderScopeToken(`${owner}|${generatedAt}|${engineVersion}`)}`;
+}
+
+const READER_TYPE_STEPS = ['inherit', '19px', '21px'] as const;
+const READER_TYPE_LABELS = ['標準', '大', '特大'] as const;
+
+type ReaderPrefs = {
+  night: boolean;
+  typeStep: 0 | 1 | 2;
+  bookmarkPanel: DrawerHubOpenPanel | null;
+  scrollY: number;
+};
+
+function readReaderPrefs(scope: string | null): ReaderPrefs {
+  if (!scope) return { night: false, typeStep: 0, bookmarkPanel: null, scrollY: 0 };
+  try {
+    const raw = window.localStorage.getItem(readerPrefsStorageKey(scope));
+    if (!raw) return { night: false, typeStep: 0, bookmarkPanel: null, scrollY: 0 };
+    const parsed = JSON.parse(raw) as Partial<ReaderPrefs>;
+    const typeStep = parsed.typeStep === 1 || parsed.typeStep === 2 ? parsed.typeStep : 0;
+    const bookmarkPanel =
+      parsed.bookmarkPanel === 'chapter-1' ||
+      parsed.bookmarkPanel === 'chapter-2' ||
+      parsed.bookmarkPanel === 'chapter-3' ||
+      parsed.bookmarkPanel === 'chapter-4'
+        ? parsed.bookmarkPanel
+        : null;
+    const scrollY = typeof parsed.scrollY === 'number' && parsed.scrollY > 0 ? parsed.scrollY : 0;
+    return { night: parsed.night === true, typeStep, bookmarkPanel, scrollY };
+  } catch {
+    return { night: false, typeStep: 0, bookmarkPanel: null, scrollY: 0 };
+  }
+}
+
+function writeReaderPrefs(scope: string | null, next: ReaderPrefs) {
+  if (!scope) return;
+  try {
+    window.localStorage.setItem(readerPrefsStorageKey(scope), JSON.stringify(next));
+  } catch {
+    /* session-only if storage is blocked */
+  }
+}
+
+function ReaderThreadDock({
+  openPanel,
+  onSelectPanel,
+  prefsScope,
+  stickySheet = false,
+  layersOpen = false,
+  artPage = 0,
+}: {
+  openPanel: DrawerHubOpenPanel;
+  onSelectPanel: (panel: DrawerHubOpenPanel) => void;
+  prefsScope: string | null;
+  /** V4.3: sticky top sheet tools (no bottom occlusion). */
+  stickySheet?: boolean;
+  /** V4.1 peel: dock names the layer page while planes are open. */
+  layersOpen?: boolean;
+  artPage?: number;
+}) {
+  const chapters = [
+    { panel: 'chapter-1' as const, no: 'Ⅰ', title: PAID_DTR_CHAPTER_DRAWER_INTRO['1'].hubLabelJa, img: '/m55-art/self-1.webp' },
+    { panel: 'chapter-2' as const, no: 'Ⅱ', title: PAID_DTR_CHAPTER_DRAWER_INTRO['2'].hubLabelJa, img: '/m55-art/self-2.webp' },
+    { panel: 'chapter-3' as const, no: 'Ⅲ', title: PAID_DTR_CHAPTER_DRAWER_INTRO['3'].hubLabelJa, img: '/m55-art/self-3.webp' },
+    { panel: 'chapter-4' as const, no: 'Ⅳ', title: PAID_DTR_CHAPTER_DRAWER_INTRO['4'].hubLabelJa, img: '/m55-art/self-4.webp' },
+  ];
+  const [visible, setVisible] = useState(false);
+  const [indexOpen, setIndexOpen] = useState(false);
+  const [scrollPanel, setActivePanel] = useState<DrawerHubOpenPanel>(openPanel);
+  const activePanel = stickySheet ? chapters[artPage - 1]?.panel ?? null : scrollPanel;
+  const [progress, setProgress] = useState(0);
+  const [sections, setSections] = useState<{ id: string; label: string; chapter: string }[]>([]);
+  const [prefs, setPrefs] = useState<ReaderPrefs>({ night: false, typeStep: 0, bookmarkPanel: null, scrollY: 0 });
+  const [prefsReady, setPrefsReady] = useState(false);
+  const prefsOwnerRef = useRef<string | null>(null);
+  const indexBtnRef = useRef<HTMLButtonElement>(null);
+  const currentIndex = chapters.findIndex((chapter) => chapter.panel === activePanel);
+  const current = currentIndex >= 0 ? chapters[currentIndex] : null;
+  const nextChapter = chapters[currentIndex + 1];
+
+  useEffect(() => {
+    let cancelled = false;
+    let retryTimer = 0;
+    let raf = 0;
+    let readyTimer = 0;
+    const scope = prefsScope;
+    setPrefsReady(false);
+    prefsOwnerRef.current = null;
+    const initial = readReaderPrefs(scope);
+    setPrefs(initial);
+    const root = document.querySelector<HTMLElement>('[data-m55-dtr-scroll-root="true"]');
+    if (root) {
+      root.dataset.m55Night = initial.night ? 'true' : 'false';
+      root.style.setProperty('--m55-reader-body', READER_TYPE_STEPS[initial.typeStep]);
+    }
+    // Defer ownership so a same-flush save effect cannot write the previous
+    // report's prefs into the newly selected scope.
+    readyTimer = window.setTimeout(() => {
+      if (cancelled) return;
+      prefsOwnerRef.current = scope;
+      setPrefsReady(true);
+    }, 0);
+    const restore = (tries = 0) => {
+      if (cancelled) return;
+      if (initial.bookmarkPanel) {
+        const target = document.getElementById(`dtr-read-${initial.bookmarkPanel}`);
+        if (target) {
+          m55DtrScrollToElement(target);
+          return;
+        }
+      } else if (initial.scrollY > 0) {
+        window.scrollTo({ top: initial.scrollY, behavior: 'auto' });
+        return;
+      } else {
+        return;
+      }
+      if (tries < 40) {
+        retryTimer = window.setTimeout(() => restore(tries + 1), 50);
+        return;
+      }
+      if (initial.scrollY > 0) {
+        window.scrollTo({ top: initial.scrollY, behavior: 'auto' });
+      }
+    };
+    raf = requestAnimationFrame(() => restore());
+    return () => {
+      cancelled = true;
+      window.clearTimeout(retryTimer);
+      window.clearTimeout(readyTimer);
+      cancelAnimationFrame(raf);
+    };
+  }, [prefsScope]);
+
+  useEffect(() => {
+    if (!prefsReady) return;
+    if (prefsOwnerRef.current !== prefsScope) return;
+    writeReaderPrefs(prefsScope, prefs);
+    const root = document.querySelector<HTMLElement>('[data-m55-dtr-scroll-root="true"]');
+    if (!root) return;
+    root.dataset.m55Night = prefs.night ? 'true' : 'false';
+    root.style.setProperty('--m55-reader-body', READER_TYPE_STEPS[prefs.typeStep]);
+  }, [prefs, prefsReady, prefsScope]);
+
+  useEffect(() => {
+    if (!prefsReady) return;
+    const scopeAtBind = prefsScope;
+    let timer = 0;
+    const writeScroll = (y: number) => {
+      if (prefsOwnerRef.current !== scopeAtBind) return;
+      const currentPrefs = readReaderPrefs(scopeAtBind);
+      writeReaderPrefs(scopeAtBind, { ...currentPrefs, scrollY: y });
+      setPrefs((prev) => (prev.scrollY === y ? prev : { ...prev, scrollY: y }));
+    };
+    const persist = () => {
+      const y = Math.max(0, Math.round(window.scrollY));
+      writeScroll(y);
+    };
+    const onScroll = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(persist, 400);
+    };
+    const persistNow = () => {
+      window.clearTimeout(timer);
+      persist();
+    };
+    const onHide = () => {
+      if (document.hidden) persistNow();
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('pagehide', persistNow);
+    document.addEventListener('visibilitychange', onHide);
+    return () => {
+      window.clearTimeout(timer);
+      // Ownership guard only — never write prior report scrollY into a new scope on cleanup.
+      if (prefsOwnerRef.current === scopeAtBind) {
+        const y = Math.max(0, Math.round(window.scrollY));
+        const currentPrefs = readReaderPrefs(scopeAtBind);
+        writeReaderPrefs(scopeAtBind, { ...currentPrefs, scrollY: y });
+      }
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('pagehide', persistNow);
+      document.removeEventListener('visibilitychange', onHide);
+    };
+  }, [prefsReady, prefsScope]);
+
+  useEffect(() => {
+    const collect = () => {
+      const next: { id: string; label: string; chapter: string }[] = [];
+      document.querySelectorAll<HTMLElement>('[data-m55-read-chapter]').forEach((chapter) => {
+        const chapterId = chapter.id;
+        chapter.querySelectorAll<HTMLElement>('h3').forEach((node, index) => {
+          const label = (node.textContent ?? '').trim();
+          if (!label) return;
+          if (!node.id) node.id = `${chapterId}-sec-${index}`;
+          next.push({ id: node.id, label, chapter: chapterId });
+        });
+      });
+      setSections(next);
+    };
+    collect();
+    const collectTimer = window.setTimeout(collect, 80);
+    const onScroll = () => {
+      const mid = stickySheet ? m55DtrChapterReadingLine() : window.innerHeight * 0.4;
+      let foundIndex = -1;
+      chapters.forEach((chapter, index) => {
+        const el = document.getElementById(`dtr-read-${chapter.panel}`);
+        if (el && el.getBoundingClientRect().top < mid) foundIndex = index;
+      });
+      const found = foundIndex >= 0 ? chapters[foundIndex]!.panel : null;
+      if (!stickySheet) setActivePanel(found);
+      let fraction = 0;
+      if (foundIndex >= 0) {
+        const startEl = document.getElementById(`dtr-read-${chapters[foundIndex]!.panel}`);
+        const endEl =
+          foundIndex < chapters.length - 1
+            ? document.getElementById(`dtr-read-${chapters[foundIndex + 1]!.panel}`)
+            : document.querySelector<HTMLElement>('footer');
+        if (startEl) {
+          const a = startEl.getBoundingClientRect().top;
+          const b = endEl?.getBoundingClientRect().top ?? document.documentElement.scrollHeight;
+          fraction = Math.max(0, Math.min(1, (mid - a) / Math.max(1, b - a)));
+        }
+      }
+      setProgress(foundIndex < 0 ? 0 : ((foundIndex + fraction) * 100) / chapters.length);
+      if (stickySheet) {
+        // Sticky sheet header stays visible like V4.1 `#sheet header`.
+        setVisible(true);
+        return;
+      }
+      // Keep cover meta readable: hide fixed dock while it would cover heroCoverMeta.
+      const coverMeta = document.querySelector<HTMLElement>('[data-m55-cover-meta="true"]');
+      let coverBlocked = false;
+      if (coverMeta) {
+        const r = coverMeta.getBoundingClientRect();
+        const dockReserve = 148;
+        coverBlocked =
+          r.bottom > window.innerHeight - dockReserve &&
+          r.top < window.innerHeight &&
+          r.bottom > 0;
+      }
+      setVisible(!coverBlocked && (foundIndex >= 0 || window.scrollY > 24));
+    };
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll);
+    return () => {
+      window.clearTimeout(collectTimer);
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+    };
+  }, [stickySheet, layersOpen]);
+
+  useEffect(() => {
+    if (!indexOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setIndexOpen(false);
+      indexBtnRef.current?.focus({ preventScroll: true });
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [indexOpen]);
+
+  return (
+    <>
+      <nav
+        className={`${styles.readerThreadDock}${stickySheet ? ` ${styles.readerThreadDockSticky}` : ''}${
+          visible || stickySheet ? ` ${styles.readerThreadDockOn}` : ''
+        }`}
+        aria-label="あなただけの章"
+        data-m55-reader-sheet-tools="true"
+      >
+        <button
+          type="button"
+          ref={indexBtnRef}
+          className={styles.readerThreadIndexBtn}
+          aria-label="目次を開く"
+          aria-haspopup="dialog"
+          aria-expanded={indexOpen}
+          onClick={() => setIndexOpen(true)}
+        >
+          <span className={styles.readerThreadIndexIcon} aria-hidden>
+            ☰
+          </span>
+          <span className={styles.readerThreadIndexLabel}>
+            <span className={styles.readerThreadIndexLabelWide}>あなただけの章</span>
+            <span className={styles.readerThreadIndexLabelCompact}>目次</span>
+          </span>
+        </button>
+        <div className={styles.readerThreadNow}>
+          <span
+            className={styles.readerThreadNowLabel}
+            data-m55-reader-now={current ? current.panel : layersOpen ? 'layers' : 'cover'}
+          >
+            {current ? (
+              <>
+                <span className={styles.readerThreadNowRoman}>{current.no}</span>
+                <span className={styles.readerThreadNowTitle}>&nbsp;{current.title}</span>
+              </>
+            ) : (
+              <span className={styles.readerThreadNowTitle}>{layersOpen ? '重ねて、透かす' : '表紙'}</span>
+            )}
+          </span>
+          <svg className={styles.readerThreadPos} viewBox="0 0 100 12" preserveAspectRatio="none" aria-hidden>
+            <path d="M0 6H100" />
+            {chapters.map((chapter, index) => (
+              <path key={chapter.panel} d={`M${((index + 0.5) * 100) / chapters.length} 1V11`} />
+            ))}
+            <path className={styles.readerThreadGone} d={`M0 6H${progress.toFixed(1)}`} />
+          </svg>
+        </div>
+        <button
+          type="button"
+          className={styles.readerThreadNext}
+          aria-label="次の章へ"
+          disabled={!nextChapter}
+          onClick={() => {
+            if (!nextChapter) return;
+            if (!stickySheet) setActivePanel(nextChapter.panel);
+            onSelectPanel(nextChapter.panel);
+          }}
+        >
+          →
+        </button>
+        <div className={styles.readerThreadTools} role="group" aria-label="読書の表示">
+          <button
+            type="button"
+            className={styles.readerThreadTool}
+            aria-pressed={prefs.night}
+            aria-label="夜の表示"
+            onClick={() => setPrefs((prev) => ({ ...prev, night: !prev.night }))}
+          >
+            夜
+          </button>
+          <button
+            type="button"
+            className={styles.readerThreadTool}
+            aria-label={`文字サイズ ${READER_TYPE_LABELS[prefs.typeStep]}`}
+            onClick={() =>
+              setPrefs((prev) => ({
+                ...prev,
+                typeStep: (((prev.typeStep + 1) % 3) as 0 | 1 | 2),
+              }))
+            }
+          >
+            文字
+          </button>
+          <button
+            type="button"
+            className={styles.readerThreadTool}
+            aria-pressed={
+              typeof activePanel === 'string' &&
+              activePanel.startsWith('chapter-') &&
+              prefs.bookmarkPanel === activePanel
+            }
+            aria-label={
+              typeof activePanel === 'string' &&
+              activePanel.startsWith('chapter-') &&
+              prefs.bookmarkPanel === activePanel
+                ? 'しおりを外す'
+                : 'しおりを挟む'
+            }
+            onClick={() => {
+              const fromState =
+                typeof activePanel === 'string' && activePanel.startsWith('chapter-') ? activePanel : null;
+              const fromScroll = chapters.find((chapter) => {
+                const el = document.getElementById(`dtr-read-${chapter.panel}`);
+                if (!el) return false;
+                const top = el.getBoundingClientRect().top;
+                return top < window.innerHeight * 0.55 && top + el.getBoundingClientRect().height > 80;
+              })?.panel;
+              const panel = fromState ?? fromScroll ?? null;
+              if (!panel) return;
+              setPrefs((prev) => ({
+                ...prev,
+                bookmarkPanel: prev.bookmarkPanel === panel ? null : panel,
+                scrollY: Math.max(0, Math.round(window.scrollY)),
+              }));
+            }}
+          >
+            しおり
+          </button>
+        </div>
+      </nav>
+      {indexOpen ? (
+        <div
+          className={styles.readerIndexScrim}
+          role="presentation"
+          onClick={() => setIndexOpen(false)}
+        >
+          <dialog
+            className={styles.readerIndexDialog}
+            open
+            aria-label="あなただけの章"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className={styles.readerIndexTop}>
+              <h2>あなただけの章</h2>
+              <button
+                type="button"
+                className={styles.readerIndexClose}
+                onClick={() => {
+                  setIndexOpen(false);
+                  indexBtnRef.current?.focus({ preventScroll: true });
+                }}
+              >
+                閉じる
+              </button>
+            </div>
+            <ol className={styles.readerIndexList}>
+              {chapters.map((chapter) => (
+                <li key={chapter.panel}>
+                  <button
+                    type="button"
+                    className={styles.readerIndexItem}
+                    aria-current={activePanel === chapter.panel ? 'location' : undefined}
+                    onClick={() => {
+                      setIndexOpen(false);
+                      if (!stickySheet) setActivePanel(chapter.panel);
+                      onSelectPanel(chapter.panel);
+                      indexBtnRef.current?.focus({ preventScroll: true });
+                    }}
+                  >
+                    <img src={chapter.img} alt="" />
+                    <b>
+                      <em>{chapter.no}</em>
+                      {chapter.title}
+                    </b>
+                  </button>
+                  <ul className={styles.readerIndexSections}>
+                    {sections
+                      .filter((section) => section.chapter === `dtr-read-${chapter.panel}`)
+                      .map((section) => (
+                        <li key={section.id}>
+                          <button
+                            type="button"
+                            className={styles.readerIndexSection}
+                            onClick={() => {
+                              setIndexOpen(false);
+                              indexBtnRef.current?.focus({ preventScroll: true });
+                              runAfterDrawerPanelPaint(() => {
+                                const el = document.getElementById(section.id);
+                                if (el) m55DtrScrollToElement(el);
+                              });
+                            }}
+                          >
+                            {section.label}
+                          </button>
+                        </li>
+                      ))}
+                  </ul>
+                </li>
+              ))}
+            </ol>
+          </dialog>
+        </div>
+      ) : null}
+    </>
+  );
+}
 
 function DrawerHubScrollFab({
   hidden = false,
@@ -241,6 +795,14 @@ function axisRoleInterpretLine(label: string, level: number): string {
     default:
       return `${label}は前に出すより、控えめに支える場面が多いです。`;
   }
+}
+
+/** V4.1 pair copy uses phrase spans so mobile wrap stays on punctuation, not mid-word. */
+function coverConditionPhrases(text: string): string[] {
+  const raw = text.trim();
+  if (!raw) return [];
+  const parts = raw.split(/(?<=[、。])/u).map((part) => part.trim()).filter(Boolean);
+  return parts.length ? parts : [raw];
 }
 
 /** Text after first 。 — for compact secondary lines in domain tiles. */
@@ -714,10 +1276,7 @@ function ReportPartBand({ partId }: { partId: PaidDtrReportPartId }) {
     legacyTitle && legacyTitle !== intro.hubLabelJa
       ? `第${partId}章 ${intro.hubLabelJa}。${legacyTitle}`
       : `第${partId}章 ${intro.hubLabelJa}`;
-  const bandClass =
-    partId === '1'
-      ? `${styles.reportPartBand} ${styles.reportPartBandChapterPlate}`
-      : styles.reportPartBand;
+  const bandClass = `${styles.reportPartBand} ${styles.reportPartBandChapterPlate}`;
 
   return (
     <div
@@ -726,6 +1285,12 @@ function ReportPartBand({ partId }: { partId: PaidDtrReportPartId }) {
       className={bandClass}
       aria-label={a11yLabel}
     >
+      <img
+        className={styles.reportPartBandArt}
+        src={`/m55-art/self-${partId}.webp`}
+        alt=""
+        decoding="async"
+      />
       <div className={styles.reportPartBandHeader}>
         <ReportPartMotif partId={partId} />
         <div className={styles.reportPartBandMeta}>
@@ -816,6 +1381,13 @@ function PersonalReadingDepthMap({
                 aria-expanded={isActive}
                 aria-controls={`drawer-hub-body-${panel}`}
               >
+                <img
+                  className={styles.personalReadingDepthArt}
+                  src={`/m55-art/self-${partId}.webp`}
+                  alt=""
+                  loading="lazy"
+                  decoding="async"
+                />
                 <span className={styles.personalReadingDepthRoman} aria-hidden>
                   {roman[partId]}
                 </span>
@@ -892,10 +1464,18 @@ function QuestionFirstPaidRevealGuide({
   );
 }
 
+/* Display-only wrap units. publicTitle strings stay unchanged.
+   Only natural compounds may break; katakana loanwords stay intact. */
+const TRAIT_TITLE_WRAP_UNITS: Record<string, readonly string[]> = {
+  グローバルリーダー: ['グローバル', 'リーダー'],
+};
+
 /* ─────────────────────────────────────────────────────────────────────────────
    A. Premium hero — two-column feel: left copy stack + right type image (absolute).
    v0-inspired: brand line, badge row, Blueprint h1, inset type card, dense meta grid.
    ───────────────────────────────────────────────────────────────────────────── */
+
+const READER_ART_ROMAN = ['', 'I', 'II', 'III', 'IV'] as const;
 
 function PremiumHero({
   stem,
@@ -905,10 +1485,15 @@ function PremiumHero({
   nickname,
   birthDate,
   relationBody,
+  workBody,
   premiumProjection,
   openPanel,
   onSelectPanel,
   renderPanelBody,
+  artPage = 0,
+  reading = false,
+  layersOpen,
+  onLayersOpenChange,
 }: {
   stem: TenStemDisplay;
   stemIdx: number;
@@ -917,91 +1502,590 @@ function PremiumHero({
   nickname: string;
   birthDate: string;
   relationBody?: string;
+  workBody?: string;
   premiumProjection: PremiumPurchasedSemanticProjectionV1 | null;
   openPanel: DrawerHubOpenPanel;
   onSelectPanel: (panel: DrawerHubOpenPanel) => void;
   renderPanelBody: (panel: DrawerHubPanelId) => ReactNode;
+  /** 0 = cover face; 1–4 = chapter-synced self art. */
+  artPage?: 0 | 1 | 2 | 3 | 4;
+  reading?: boolean;
+  layersOpen: boolean;
+  onLayersOpenChange: (open: boolean | ((prev: boolean) => boolean)) => void;
 }) {
   const questionFirstGuide = useMemo(
     () => projectPaidQuestionFirstGuideV1(premiumProjection),
     [premiumProjection],
   );
-  const typeImage = DTR_TYPE_IMAGE[stemIdx] ?? '/ten-views/analyst.webp';
+  const typeImage = DTR_TYPE_IMAGE[stemIdx]?.replace('/ten-views/', '/ten-views/display/');
   const nick = nickname.trim();
   const blueprintName = nick || 'You';
+  const traitTitleRef = useRef<HTMLParagraphElement | null>(null);
+  const heroRef = useRef<HTMLElement | null>(null);
+  const traitWrapUnits = TRAIT_TITLE_WRAP_UNITS[stem.publicTitle];
+  const setLayersOpen = onLayersOpenChange;
+  const [layerFocus, setLayerFocus] = useState<0 | 1 | 2>(0);
+  const layerPicks = [
+    {
+      label: '暦に基づく土台',
+      note: '生年月日から置く基調を、今の回答と分けて見ます。',
+    },
+    {
+      label: '今の回答',
+      note: '今の回答から、今表れている反応を見ます。',
+    },
+    {
+      label: '重なりとずれ',
+      // Common explanation only — not sample-specific individual judgment.
+      note: '土台と今の回答が重なるところと、ずれやすいところを並べて見ます。',
+    },
+  ] as const;
+  const workItems = workBody ? parseBlockItems(workBody) : [];
+  const powerCondition = workItems.find((item) => item.header === '力が出る条件')?.content ?? '';
+  const stuckCondition = workItems.find((item) => item.header === '詰まりやすい条件')?.content ?? '';
+
+  useLayoutEffect(() => {
+    const el = traitTitleRef.current;
+    if (!el) return;
+    const parent = el.parentElement;
+    if (!parent) return;
+    const continuity = Boolean(document.querySelector('[data-m55-continuity="true"]'));
+    const mobile = window.matchMedia('(max-width: 820px)').matches;
+    // Continuity cover: keep V4.1 nowrap size. Span the identity row before any wrap.
+    if (continuity) {
+      const layoutScale = () => {
+        const rect = parent.getBoundingClientRect();
+        return parent.clientWidth > 0 && rect.width > 0 ? rect.width / parent.clientWidth : 1;
+      };
+      const identity = parent.parentElement;
+      const availableWidth = () => {
+        const row = identity;
+        const card = row?.querySelector<HTMLElement>('[class*="stemPrint"]');
+        const gap = 16;
+        if (!row || !card) return parent.clientWidth;
+        const rowW = row.clientWidth;
+        const cardW = card.getBoundingClientRect().width / layoutScale();
+        return Math.max(48, Math.min(parent.clientWidth, rowW - cardW - gap));
+      };
+      const textWidth = () => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const rects = [...range.getClientRects()].filter((r) => r.width && r.height);
+        if (!rects.length) return el.scrollWidth;
+        return (Math.max(...rects.map((r) => r.right)) - Math.min(...rects.map((r) => r.left))) / layoutScale();
+      };
+      const fitContinuity = () => {
+        el.style.removeProperty('font-size');
+        el.style.removeProperty('letter-spacing');
+        if (mobile) el.style.letterSpacing = '0';
+        el.style.whiteSpace = 'nowrap';
+        el.style.textWrap = 'nowrap';
+        el.style.display = 'block';
+        el.style.flexWrap = 'nowrap';
+        el.dataset.m55TraitFit = 'nowrap';
+        const keepSpan = (el.textContent || '').replace(/\s/g, '').length >= 8;
+        if (!keepSpan) identity?.removeAttribute('data-m55-trait-span');
+        else identity?.setAttribute('data-m55-trait-span', 'true');
+        for (const unit of el.querySelectorAll<HTMLElement>('[data-m55-trait-unit]')) {
+          unit.style.whiteSpace = 'nowrap';
+          unit.style.removeProperty('display');
+          unit.style.removeProperty('flex-wrap');
+          unit.style.removeProperty('overflow-wrap');
+        }
+        void el.offsetWidth;
+        const columnW = availableWidth();
+        if (columnW <= 0) return;
+        if (textWidth() <= columnW + 0.5) return;
+        identity?.setAttribute('data-m55-trait-span', 'true');
+        void el.offsetWidth;
+        const spanW = identity?.clientWidth || columnW;
+        if (textWidth() <= spanW + 0.5) return;
+        if (el.querySelector('[data-m55-trait-unit]')) {
+          el.style.whiteSpace = 'normal';
+          el.style.textWrap = 'wrap';
+          el.style.display = 'flex';
+          el.style.flexWrap = 'wrap';
+          el.dataset.m55TraitFit = 'compound';
+        }
+      };
+      let cancelled = false;
+      let fitting = false;
+      const run = () => {
+        if (cancelled || fitting) return;
+        fitting = true;
+        try {
+          fitContinuity();
+        } finally {
+          fitting = false;
+        }
+      };
+      void document.fonts.ready.then(run);
+      run();
+      const retryA = window.setTimeout(run, 120);
+      const retryB = window.setTimeout(run, 480);
+      const retryC = window.setTimeout(run, 900);
+      const retryD = window.setTimeout(run, 1500);
+      const retryE = window.setTimeout(run, 2400);
+      const ro = new ResizeObserver(run);
+      ro.observe(parent);
+      ro.observe(document.documentElement);
+      const row = parent.parentElement;
+      const card = row?.querySelector<HTMLElement>('[class*="stemPrint"]');
+      if (card) ro.observe(card);
+      const img = card?.querySelector('img');
+      img?.addEventListener('load', run);
+      window.addEventListener('resize', run);
+      window.visualViewport?.addEventListener('resize', run);
+      return () => {
+        cancelled = true;
+        window.clearTimeout(retryA);
+        window.clearTimeout(retryB);
+        window.clearTimeout(retryC);
+        window.clearTimeout(retryD);
+        window.clearTimeout(retryE);
+        ro.disconnect();
+        img?.removeEventListener('load', run);
+        window.removeEventListener('resize', run);
+        window.visualViewport?.removeEventListener('resize', run);
+      };
+    }
+
+    const layoutScale = () => {
+      const rect = parent.getBoundingClientRect();
+      return parent.clientWidth > 0 && rect.width > 0 ? rect.width / parent.clientWidth : 1;
+    };
+
+    const textWidth = () => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const rects = [...range.getClientRects()].filter((r) => r.width && r.height);
+      if (!rects.length) return el.scrollWidth;
+      return (Math.max(...rects.map((r) => r.right)) - Math.min(...rects.map((r) => r.left))) / layoutScale();
+    };
+
+    const unitsOverflow = (maxW: number) =>
+      [...el.querySelectorAll<HTMLElement>('[data-m55-trait-unit]')].some(
+        (unit) => unit.getBoundingClientRect().width / layoutScale() > maxW + 0.5,
+      );
+
+    const availableWidth = () => {
+      const row = parent.parentElement;
+      const card = row?.querySelector<HTMLElement>('[class*="stemPrint"]');
+      const gap = 16;
+      if (!row || !card) return parent.clientWidth;
+      const rowW = row.clientWidth;
+      const cardW = card.getBoundingClientRect().width / layoutScale();
+      return Math.max(48, Math.min(parent.clientWidth, rowW - cardW - gap));
+    };
+
+    const fit = () => {
+      const maxW = availableWidth();
+      if (maxW <= 0) return;
+      el.style.removeProperty('font-size');
+      el.style.whiteSpace = 'nowrap';
+      el.style.textWrap = 'nowrap';
+      el.dataset.m55TraitFit = 'nowrap';
+      const mobileGuess = window.matchMedia('(max-width: 820px)').matches;
+      if (mobileGuess) el.style.letterSpacing = '0';
+      else el.style.removeProperty('letter-spacing');
+      for (const unit of el.querySelectorAll<HTMLElement>('[data-m55-trait-unit]')) {
+        unit.style.removeProperty('white-space');
+        unit.style.removeProperty('display');
+        unit.style.removeProperty('flex-wrap');
+        unit.style.removeProperty('overflow-wrap');
+      }
+      const computed = Number.parseFloat(getComputedStyle(el).fontSize) || 56;
+      const nowrapFloor = mobileGuess ? 28 : 40;
+      const wrapFloor = 24;
+      let size = computed;
+      el.style.fontSize = `${size}px`;
+      while (size > nowrapFloor && textWidth() > maxW + 0.5) {
+        size -= 0.5;
+        el.style.fontSize = `${size}px`;
+      }
+      if (textWidth() > maxW + 0.5) {
+        el.style.whiteSpace = 'normal';
+        el.style.textWrap = 'wrap';
+        el.dataset.m55TraitFit = 'wrap';
+        if (mobileGuess) el.style.letterSpacing = '0';
+        size = Math.min(computed, mobileGuess ? 44 : computed);
+        el.style.fontSize = `${size}px`;
+        const hasUnits = Boolean(el.querySelector('[data-m55-trait-unit]'));
+        while (
+          size > wrapFloor &&
+          (unitsOverflow(maxW) || (!hasUnits && textWidth() > maxW + 0.5))
+        ) {
+          size -= 0.5;
+          el.style.fontSize = `${size}px`;
+        }
+        for (const unit of el.querySelectorAll<HTMLElement>('[data-m55-trait-unit]')) {
+          const unitW = unit.getBoundingClientRect().width / layoutScale();
+          if (unitW > maxW + 0.5) {
+            if (unit.style.whiteSpace !== 'normal') unit.style.whiteSpace = 'normal';
+            if (unit.style.display !== 'inline-flex') unit.style.display = 'inline-flex';
+            if (unit.style.flexWrap !== 'wrap') unit.style.flexWrap = 'wrap';
+          } else if (unit.style.whiteSpace || unit.style.display || unit.style.flexWrap) {
+            unit.style.removeProperty('white-space');
+            unit.style.removeProperty('display');
+            unit.style.removeProperty('flex-wrap');
+            unit.style.removeProperty('overflow-wrap');
+          }
+        }
+      } else {
+        for (const unit of el.querySelectorAll<HTMLElement>('[data-m55-trait-unit]')) {
+          if (unit.style.whiteSpace || unit.style.display || unit.style.flexWrap || unit.style.overflowWrap) {
+            unit.style.removeProperty('white-space');
+            unit.style.removeProperty('display');
+            unit.style.removeProperty('flex-wrap');
+            unit.style.removeProperty('overflow-wrap');
+          }
+        }
+      }
+    };
+
+    let cancelled = false;
+    let fitting = false;
+    const run = () => {
+      if (cancelled || fitting) return;
+      fitting = true;
+      try {
+        fit();
+      } finally {
+        fitting = false;
+      }
+    };
+    void document.fonts.ready.then(run);
+    run();
+    const ro = new ResizeObserver(run);
+    ro.observe(parent);
+    ro.observe(document.documentElement);
+    window.addEventListener('resize', run);
+    window.visualViewport?.addEventListener('resize', run);
+    return () => {
+      cancelled = true;
+      ro.disconnect();
+      window.removeEventListener('resize', run);
+      window.visualViewport?.removeEventListener('resize', run);
+    };
+  }, [stem.publicTitle]);
+
+  useEffect(() => {
+    const el = heroRef.current;
+    if (!el) return;
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const canPoint = window.matchMedia('(hover: hover), (pointer: coarse)').matches;
+    if (calm || !canPoint) return;
+    let visible = true;
+    const io = new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+      if (!visible) delete el.dataset.m55LitOn;
+    });
+    io.observe(el);
+    const onMove = (event: PointerEvent) => {
+      if (!visible || document.hidden) return;
+      const box = el.getBoundingClientRect();
+      el.dataset.m55LitOn = 'true';
+      el.style.setProperty('--mx', `${((event.clientX - box.left) / box.width) * 100}%`);
+      el.style.setProperty('--my', `${((event.clientY - box.top) / box.height) * 100}%`);
+    };
+    const onLeave = () => {
+      delete el.dataset.m55LitOn;
+    };
+    const onHide = () => {
+      if (document.hidden) onLeave();
+    };
+    el.addEventListener('pointermove', onMove);
+    el.addEventListener('pointerleave', onLeave);
+    document.addEventListener('visibilitychange', onHide);
+    return () => {
+      io.disconnect();
+      el.removeEventListener('pointermove', onMove);
+      el.removeEventListener('pointerleave', onLeave);
+      document.removeEventListener('visibilitychange', onHide);
+      onLeave();
+      el.style.removeProperty('--mx');
+      el.style.removeProperty('--my');
+    };
+  }, []);
+
+  const artSrc =
+    artPage >= 1 && artPage <= 4 ? `/m55-art/self-${artPage}.webp` : '/m55-art/self-face.webp';
+  const doorIntro =
+    artPage >= 1 && artPage <= 4 ? PAID_DTR_CHAPTER_DRAWER_INTRO[String(artPage) as '1' | '2' | '3' | '4'] : null;
+  const lightHandleRef = useRef<ReturnType<typeof attachReaderLightField> | null>(null);
+
+  // Shared Reader light field on cover face only — not HOME DOM wiring; not body prose.
+  useEffect(() => {
+    const el = heroRef.current?.querySelector<HTMLElement>('[data-m55-reader-cover-light="true"]');
+    if (!el) return;
+    const handle = attachReaderLightField(el, {
+      seed: 55 + stemIdx,
+      gains: 0.78,
+      preferSceneOptics: true,
+    });
+    handle.setPage(artPage);
+    lightHandleRef.current = handle;
+    return () => {
+      handle.destroy();
+      lightHandleRef.current = null;
+    };
+    // artPage synced via setPage below — attach once per stem.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional attach boundary
+  }, [stemIdx]);
+
+  useEffect(() => {
+    const el = heroRef.current?.querySelector<HTMLElement>('[data-m55-reader-cover-light="true"]');
+    if (el) el.dataset.m55ReaderLightPage = String(artPage);
+    lightHandleRef.current?.setPage(artPage);
+  }, [artPage]);
+
+  // Imperative unfold binding — survives cases where React onClick is dropped by overlay/host remount races.
+  useEffect(() => {
+    const root = heroRef.current;
+    if (!root) return;
+    const onUnfoldClick = (event: Event) => {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      if (!target.closest('[data-m55-layer-unfold="true"]')) return;
+      event.preventDefault();
+      onLayersOpenChange((open) => {
+        if (!open) setLayerFocus(0);
+        return !open;
+      });
+    };
+    root.addEventListener('click', onUnfoldClick);
+    return () => root.removeEventListener('click', onUnfoldClick);
+  }, [onLayersOpenChange]);
 
   return (
-    <header className={styles.premiumHero} aria-label="保存済みレポート">
-      <div className={styles.heroPoster}>
-        <img
-          className={styles.heroPosterTypeImg}
-          src={typeImage}
-          alt=""
-          decoding="async"
-          aria-hidden
+    <header ref={heroRef} className={styles.premiumHero} aria-label="保存済みレポート">
+      <div
+        className={`${styles.heroFace}${layersOpen ? ` ${styles.heroFacePeeled}` : ''}`}
+        data-m55-reader-cover-light="true"
+        data-m55-art-page={String(artPage)}
+        data-m55-reading={reading ? 'true' : 'false'}
+        data-m55-reader-light-page={String(artPage)}
+        data-m55-layers-open={layersOpen ? 'true' : 'false'}
+      >
+        <div
+          className={styles.heroBackdrop}
+          style={{ backgroundImage: `url(${artSrc})` }}
+          aria-hidden="true"
         />
-        <div className={styles.heroPosterOverlay}>
-          <div className={styles.heroPosterMain}>
-            <div className={styles.heroPosterBadgeRow}>
-              <span className={`${styles.heroBadgeChip} ${styles.heroBadgeChipSaved}`}>
-                <HeroIconCheck className={styles.heroBadgeIcon} />
-                {LABEL_STATE_OWNED}
-              </span>
-              <span className={`${styles.heroBadgeChip} ${styles.heroBadgeChipPremium}`}>
-                <HeroIconShield className={styles.heroBadgeIcon} />
-                プレミアムレポート
-              </span>
+        <div className={styles.heroShade} aria-hidden="true" />
+        <img className={styles.heroFaceBase} src={artSrc} alt="" />
+        <svg className={styles.heroOrbit} viewBox="0 0 320 420" aria-hidden="true">
+          <ellipse cx="168" cy="188" rx="118" ry="156" />
+          <circle cx="78" cy="92" r="2.2" />
+          <circle cx="246" cy="128" r="1.6" />
+          <circle cx="214" cy="292" r="2" />
+          <circle cx="102" cy="318" r="1.4" />
+        </svg>
+        <span className={styles.heroDust} aria-hidden="true" />
+        {doorIntro ? (
+          <div className={styles.heroDoor} aria-hidden="true" data-m55-reader-door="true">
+            <div className={styles.heroDoorRoman}>{READER_ART_ROMAN[artPage]}</div>
+            <div className={styles.heroDoorTitle}>{doorIntro.hubLabelJa}</div>
+            <div className={styles.heroDoorSub}>{doorIntro.hubSublabelJa}</div>
+          </div>
+        ) : null}
+        <div
+          className={styles.heroPlanes}
+          data-m55-layer-step={layersOpen ? String(layerFocus) : undefined}
+          aria-hidden="true"
+        >
+          {/* V4.1 #planes .rig — 3D tilt + spread live on the inner rig, not a flat overlay. */}
+          <div className={styles.heroPlanesRig}>
+            <div
+              className={`${styles.heroPlane} ${styles.heroPlaneBase}${layersOpen && layerFocus === 0 ? ` ${styles.heroPlaneOn}` : ''}`}
+              style={{ ['--surface' as string]: 'url(/m55-art/motion/f-base.webp)' }}
+            />
+            <div
+              className={`${styles.heroPlane} ${styles.heroPlaneVeil}${layersOpen && layerFocus === 1 ? ` ${styles.heroPlaneOn}` : ''}`}
+              style={{ ['--surface' as string]: 'url(/m55-art/motion/f-veil.webp)' }}
+            />
+            <div
+              className={`${styles.heroPlane} ${styles.heroPlaneWashi}${layersOpen && layerFocus === 2 ? ` ${styles.heroPlaneOn}` : ''}`}
+              style={{ ['--surface' as string]: 'url(/m55-art/motion/f-washi.webp)' }}
+            />
+          </div>
+        </div>
+        <button
+          type="button"
+          className={styles.heroUnfold}
+          aria-pressed={layersOpen}
+          data-m55-layer-unfold="true"
+        >
+          {layersOpen ? '層をとじる' : '層をひらく'}
+        </button>
+      </div>
+      {/* Sheet column wrapper: keeps cover + intro on the right when art is left-fixed. */}
+      <div className={styles.heroSheet} data-m55-reader-sheet="true">
+        {layersOpen ? (
+          <div className={styles.heroLayerLegend} data-m55-layer-legend="true">
+            <p className={styles.heroLayerKicker}>読み解きの仕組み</p>
+            <h2 className={styles.heroLayerTitle}>重ねて、透かす。</h2>
+            <div className={styles.heroLayerPicks} role="group" aria-label="層の見方">
+              {layerPicks.map((pick, index) => (
+                <button
+                  key={pick.label}
+                  type="button"
+                  className={styles.heroLayerPick}
+                  data-m55-layer-pick={String(index)}
+                  aria-pressed={layerFocus === index}
+                  onClick={() => setLayerFocus(index as 0 | 1 | 2)}
+                >
+                  <b>{`0${index + 1}`}</b>
+                  <span>{pick.label}</span>
+                </button>
+              ))}
             </div>
-
-            <div className={styles.heroPosterBrandRow}>
-              <span className={styles.heroPosterBrandWord}>M55</span>
-              <span className={styles.heroPosterBrandSep} aria-hidden>|</span>
-              <span className={styles.heroPosterTypeMono}>{LABEL_PRODUCT_JP}</span>
+            <p className={styles.heroLayerNote} aria-live="polite">
+              {layerPicks[layerFocus].note}
+            </p>
+            <div className={styles.heroLayerActions}>
+              <button
+                type="button"
+                className={styles.heroCoverCta}
+                onClick={() => setLayersOpen(false)}
+              >
+                元のページに戻る
+              </button>
+              <button
+                type="button"
+                className={styles.heroCoverLink}
+                onClick={() => onSelectPanel('chapter-1')}
+              >
+                第1章で読む
+              </button>
             </div>
-
-            <h1 className={styles.heroBlueprintTitle}>
-              <span className={styles.heroBlueprintPrefix}>
-                {PAID_DTR_READER_HERO_READ_BACK_PREFIX_JA}
-              </span>
-              <span className={styles.heroBlueprintName}>{blueprintName}</span>
-            </h1>
-
-            <div className={styles.heroTypeCard}>
-              <div className={styles.heroTypeCardRow}>
-                <span className={styles.heroTypeCardLabel}>資質 /</span>
-                <span className={styles.heroTypeCardType}>{stem.publicTitle}</span>
+          </div>
+        ) : null}
+        {layersOpen ? null : (
+        <div className={styles.heroPoster}>
+          <div className={styles.heroPosterOverlay}>
+            <div className={`${styles.heroPosterMain} ${styles.heroCoverSurface}`}>
+              <h1 className={styles.heroCoverKicker}>M55 プレミアムレポート</h1>
+              <div
+                className={styles.heroIdentity}
+                data-m55-trait-span={stem.publicTitle.replace(/\s/g, '').length >= 8 ? 'true' : undefined}
+              >
+                <div className={styles.heroIdentityCopy}>
+                  <p className={styles.heroTypeCardLabel}>資質</p>
+                  <p ref={traitTitleRef} className={styles.heroTypeCardType}>
+                    {traitWrapUnits
+                      ? traitWrapUnits.map((unit) => (
+                          <span key={unit} className={styles.heroTypeCardTypeUnit} data-m55-trait-unit={unit}>
+                            {unit}
+                          </span>
+                        ))
+                      : stem.publicTitle}
+                  </p>
+                  <p className={styles.heroTypeCardEssence}>{stem.displayOneLine}</p>
+                </div>
+                {typeImage ? (
+                  <figure className={styles.stemPrint}>
+                    <img
+                      src={typeImage}
+                      width={470}
+                      height={588}
+                      alt={`${stem.publicTitle}の資質カード`}
+                      decoding="async"
+                    />
+                  </figure>
+                ) : null}
               </div>
-              <p className={styles.heroTypeCardEssence}>{stem.displayOneLine}</p>
-            </div>
-
-            <div className={styles.heroFirstRecord} aria-label="生年月日（購入時プロフィール）">
-              <span className={styles.heroFirstRecordLabel}>購入時プロフィール</span>
-              <span className={styles.heroFirstRecordDate}>{formatBirthDateFirstRecordLine(birthDate)}</span>
+              {powerCondition || stuckCondition ? (
+                <div className={styles.heroConditionPair}>
+                  {powerCondition ? (
+                    <section>
+                      <p className={styles.heroConditionKicker}>力が出る条件</p>
+                      <p>
+                        {coverConditionPhrases(firstSentence(powerCondition)).map((phrase) => (
+                          <span key={phrase}>{phrase}</span>
+                        ))}
+                      </p>
+                    </section>
+                  ) : null}
+                  {stuckCondition ? (
+                    <section>
+                      <p className={styles.heroConditionKicker}>詰まりやすい条件</p>
+                      <p>
+                        {coverConditionPhrases(firstSentence(stuckCondition)).map((phrase) => (
+                          <span key={phrase}>{phrase}</span>
+                        ))}
+                      </p>
+                    </section>
+                  ) : null}
+                </div>
+              ) : null}
+              <div className={styles.heroCoverActions}>
+                <button
+                  type="button"
+                  className={styles.heroCoverCta}
+                  onClick={() => onSelectPanel('chapter-1')}
+                >
+                  レポートを読む
+                </button>
+                <button
+                  type="button"
+                  className={styles.heroCoverLink}
+                  aria-pressed={layersOpen}
+                  onClick={() =>
+                    setLayersOpen((open) => {
+                      if (!open) setLayerFocus(0);
+                      return !open;
+                    })
+                  }
+                >
+                  読み解きの仕組み
+                </button>
+              </div>
+              <dl className={styles.heroCoverMeta} data-m55-cover-meta="true">
+                <div>
+                  <dt className={styles.heroFirstRecordLabel}>購入時プロフィール</dt>
+                  <dd className={styles.heroFirstRecordDate}>{formatBirthDateFirstRecordLine(birthDate)}</dd>
+                </div>
+                <div>
+                  <dt className={styles.heroBlueprintPrefix}>{LABEL_STATE_OWNED}</dt>
+                  <dd>
+                    <span className={styles.heroBlueprintTitle}>
+                      <span className={styles.heroBlueprintName}>{blueprintName}</span>
+                    </span>
+                    <span>{PAID_DTR_READER_HERO_READ_BACK_PREFIX_JA}</span>
+                  </dd>
+                </div>
+              </dl>
             </div>
           </div>
         </div>
+        )}
+
+        {layersOpen ? null : (
+          <>
+        <PremiumIntroValueBand stemIdx={stemIdx} nickname={nickname} relationBody={relationBody} />
+
+        <QuestionFirstPaidRevealGuide
+          guide={questionFirstGuide}
+          openPanel={openPanel}
+          onSelectPanel={onSelectPanel}
+        />
+
+        <PersonalReadingDepthMap
+          nickname={nickname}
+          openPanel={openPanel}
+          onSelectPart={onSelectPanel}
+        />
+
+        <PremiumDrawerHub
+          openPanel={openPanel}
+          onSelectPanel={onSelectPanel}
+          aiConsultIncluded={aiConsultIncluded}
+          renderPanelBody={renderPanelBody}
+        />
+          </>
+        )}
       </div>
-
-      <PremiumIntroValueBand stemIdx={stemIdx} nickname={nickname} relationBody={relationBody} />
-
-      <QuestionFirstPaidRevealGuide
-        guide={questionFirstGuide}
-        openPanel={openPanel}
-        onSelectPanel={onSelectPanel}
-      />
-
-      <PersonalReadingDepthMap
-        nickname={nickname}
-        openPanel={openPanel}
-        onSelectPart={onSelectPanel}
-      />
-
-      <PremiumDrawerHub
-        openPanel={openPanel}
-        onSelectPanel={onSelectPanel}
-        aiConsultIncluded={aiConsultIncluded}
-        renderPanelBody={renderPanelBody}
-      />
     </header>
   );
 }
@@ -1394,16 +2478,100 @@ function IdentityDesignFigures({ stemIdx, nickname }: { stemIdx: number; nicknam
   );
 }
 
+/** V4.1 figure.insight recovery — purchase axes only; hide when projection cues missing. */
+function FoundationAnswerInsightFigure({
+  align,
+  diverge,
+}: {
+  align: InsightCompareCue;
+  diverge: InsightCompareCue;
+}) {
+  const [focus, setFocus] = useState<'align' | 'diverge' | null>(null);
+  const titleId = 'm55-foundation-answer-insight-title';
+  const alignDescId = 'm55-foundation-answer-insight-align';
+  const divergeDescId = 'm55-foundation-answer-insight-diverge';
+
+  return (
+    <figure
+      className={styles.foundationAnswerInsight}
+      aria-labelledby={titleId}
+      data-m55-foundation-answer-insight="true"
+      data-m55-insight-align-axis={align.axisId}
+      data-m55-insight-diverge-axis={diverge.axisId}
+      data-m55-insight-focus={focus ?? undefined}
+    >
+      <h3 className={styles.foundationAnswerInsightTitle} id={titleId}>
+        <span data-m55-insight-title-side="align" data-on={focus === 'align' ? 'true' : undefined}>
+          {align.labelJa}
+        </span>
+        <span>と</span>
+        <span data-m55-insight-title-side="diverge" data-on={focus === 'diverge' ? 'true' : undefined}>
+          {diverge.labelJa}
+        </span>
+        <span>、どこが違う？</span>
+      </h3>
+      <div className={styles.foundationAnswerInsightGrid} role="group" aria-label="暦の土台と今の回答を重ねる">
+        <button
+          type="button"
+          className={`${styles.foundationAnswerInsightCol}${
+            focus === 'align' ? ` ${styles.foundationAnswerInsightColOn}` : ''
+          }`}
+          aria-pressed={focus === 'align'}
+          aria-describedby={alignDescId}
+          data-m55-insight-side="align"
+          onClick={() => setFocus((prev) => (prev === 'align' ? null : 'align'))}
+        >
+          <span className={`${styles.foundationAnswerInsightDisc} ${styles.foundationAnswerInsightDiscJoin}`} aria-hidden>
+            <b />
+          </span>
+          <span className={styles.foundationAnswerInsightCopy}>
+            <span className={styles.foundationAnswerInsightAxis}>{align.labelJa}</span>
+            <strong id={alignDescId}>{align.relationJa}</strong>
+          </span>
+        </button>
+        <button
+          type="button"
+          className={`${styles.foundationAnswerInsightCol}${
+            focus === 'diverge' ? ` ${styles.foundationAnswerInsightColOn}` : ''
+          }`}
+          aria-pressed={focus === 'diverge'}
+          aria-describedby={divergeDescId}
+          data-m55-insight-side="diverge"
+          onClick={() => setFocus((prev) => (prev === 'diverge' ? null : 'diverge'))}
+        >
+          <span className={`${styles.foundationAnswerInsightDisc} ${styles.foundationAnswerInsightDiscApart}`} aria-hidden>
+            <b />
+          </span>
+          <span className={styles.foundationAnswerInsightCopy}>
+            <span className={styles.foundationAnswerInsightAxis}>{diverge.labelJa}</span>
+            <strong id={divergeDescId}>{diverge.relationJa}</strong>
+          </span>
+        </button>
+      </div>
+      <figcaption className={styles.foundationAnswerInsightCaption}>
+        <span data-tone="foundation" data-on={focus ? 'true' : undefined}>
+          暦に基づく土台
+        </span>
+        <span data-tone="answer" data-on={focus ? 'true' : undefined}>
+          今の回答
+        </span>
+      </figcaption>
+    </figure>
+  );
+}
+
 function IdentityArticleWithBlueprint({
   section,
   stemIdx,
   nickname,
+  premiumProjection = null,
   openingLedeShown = false,
   hybridAiPrimaryBody = false,
 }: {
   section: DtrSection;
   stemIdx: number;
   nickname?: string;
+  premiumProjection?: PremiumPurchasedSemanticProjectionV1 | null;
   openingLedeShown?: boolean;
   hybridAiPrimaryBody?: boolean;
 }) {
@@ -1419,6 +2587,7 @@ function IdentityArticleWithBlueprint({
   const displayBodyParas = useSnapshot ? paras : hardcodedBodyParas;
   const showSectionTitle = hybridAiPrimaryBody || !openingLedeShown;
   const inlineLede = (hybridAiPrimaryBody || openingLedeShown) ? null : (paras[0] ?? null);
+  const insight = insightCompareFromProjection(premiumProjection);
   return (
     <article className={styles.savedWideArticle} aria-label={drawerSectionTitle(section)}>
       <VisualRole role="thesis">
@@ -1426,6 +2595,11 @@ function IdentityArticleWithBlueprint({
           <h2 className={styles.savedWideTitle}>{drawerSectionTitle(section)}</h2>
         ) : null}
         {inlineLede ? <SectionLede text={inlineLede} /> : null}
+        {insight ? (
+          <VisualRole role="visualSummary">
+            <FoundationAnswerInsightFigure align={insight.align} diverge={insight.diverge} />
+          </VisualRole>
+        ) : null}
         {displayBodyParas.length > 0 ? (
           <div className={`${styles.savedWideBody} ${styles.dtrNarrativeBody}`}>
             {displayBodyParas.map((para, i) => (
@@ -1451,35 +2625,62 @@ const STRUCTURE_AXIS_ORDER: readonly StructureAxisJa[] = [
   '安定',
 ] as const;
 
-const STR_VIZ_N = STRUCTURE_AXIS_ORDER.length;
-const STR_VIZ_CX = 50;
-const STR_VIZ_CY = 50;
-const STR_VIZ_R_MAX = 33;
-const STR_VIZ_R_MIN = 7;
-const STR_VIZ_R_LABEL = 42;
+const V41_CHART_WASHI_RINGS: ReadonlyArray<{ d: string; fill: string }> = [
+  { fill: '#1a4c5b', d: 'M423.6 220.0L421.8 241.2L418.6 262.2L407.0 280.8L399.4 299.9L389.7 318.0L377.6 334.5L363.0 348.8L350.8 365.3L335.4 378.9L317.0 388.0L298.9 397.1L280.1 405.0L260.0 408.3L239.7 407.4L220.0 411.0L200.0 410.0L180.1 407.7L160.3 403.6L138.3 403.4L119.4 394.2L100.0 385.1L82.7 372.4L65.2 359.4L56.8 338.6L46.3 320.3L40.2 300.0L35.1 280.1L37.0 258.9L31.8 239.8L31.6 220.0L31.9 200.2L35.1 180.7L34.2 159.6L41.3 140.5L50.2 122.0L60.4 104.1L71.7 86.5L88.5 74.0L105.0 61.7L121.0 48.5L139.4 39.0L159.0 32.2L178.5 24.9L198.7 17.6L220.0 19.0L241.0 20.2L261.6 24.3L281.5 30.8L297.8 45.3L315.4 54.7L330.5 68.0L345.0 81.1L356.5 97.1L374.0 108.1L385.7 124.3L398.3 140.6L407.9 159.0L420.4 177.4L421.7 198.8Z' },
+  { fill: '#2f6d78', d: 'M366.1 220.0L365.2 235.3L365.4 250.9L358.4 265.0L354.5 279.9L347.1 293.4L338.7 306.2L325.4 314.9L315.8 326.4L302.9 334.1L290.1 341.4L276.4 346.7L264.3 356.3L249.9 360.6L235.3 365.4L220.0 369.2L203.9 372.7L188.3 369.2L172.8 365.3L157.8 359.7L144.6 350.6L134.0 338.4L123.2 327.5L112.9 316.5L105.9 302.9L98.1 290.4L90.1 277.9L82.9 264.5L80.7 249.6L75.4 235.2L74.1 220.0L74.8 204.7L79.8 190.2L80.7 174.7L87.7 161.1L94.2 147.4L102.5 134.6L108.4 119.5L120.4 109.4L131.3 97.9L144.1 88.5L157.6 79.9L174.0 78.6L189.2 75.0L204.8 75.0L220.0 77.2L234.5 82.3L249.0 83.5L263.0 87.5L276.6 92.9L290.6 97.7L305.6 102.2L318.6 110.5L329.9 121.1L342.2 131.2L351.0 144.4L356.8 159.1L360.6 174.3L366.3 188.9L365.8 204.7Z' },
+  { fill: '#6d9c9b', d: 'M315.6 220.0L315.1 230.0L310.8 239.3L306.8 248.2L303.6 257.2L299.7 266.0L294.4 274.0L289.6 282.7L284.9 292.1L277.5 299.1L269.5 305.7L260.8 311.6L251.3 316.4L240.5 316.6L230.3 318.0L220.0 317.4L209.9 316.0L200.5 311.6L190.6 310.6L181.5 306.4L172.6 302.1L164.7 296.1L155.4 291.7L149.5 283.5L143.4 275.6L138.6 267.0L133.2 258.7L131.8 248.7L128.3 239.5L125.6 229.9L123.6 220.0L124.1 209.9L123.0 199.4L124.2 188.9L128.2 179.1L133.5 170.0L139.0 161.2L146.9 154.2L156.4 149.4L164.6 143.8L173.5 139.5L182.7 136.2L192.0 133.8L200.6 128.8L210.2 127.1L220.0 125.4L230.0 125.0L240.4 123.8L249.9 128.0L259.6 131.0L268.6 135.9L277.6 140.7L283.9 149.1L292.2 155.0L298.8 162.8L304.9 171.0L308.6 180.6L314.4 189.3L316.1 199.6L316.6 209.9Z' },
+  { fill: '#dfe3cf', d: 'M261.9 220.0L263.0 224.5L262.1 228.9L262.2 233.7L261.2 238.3L259.6 242.9L256.4 246.4L254.0 250.6L250.2 253.6L246.3 256.1L241.9 258.0L238.1 260.7L233.6 261.7L229.1 262.9L224.6 263.8L220.0 264.6L215.4 263.6L210.9 262.7L206.5 261.6L202.5 259.4L198.9 256.6L195.1 254.2L191.4 251.8L188.4 248.4L185.0 245.4L181.6 242.2L178.5 238.5L177.0 234.0L174.6 229.6L173.9 224.8L173.9 220.0L175.5 215.3L176.0 210.6L178.5 206.5L180.8 202.5L183.4 198.9L185.2 194.7L188.6 191.7L191.3 188.2L194.5 184.9L197.9 181.8L202.3 180.3L206.4 178.1L210.8 176.8L215.4 176.3L220.0 176.6L224.6 176.0L229.2 176.6L233.7 177.9L238.3 179.0L242.9 180.4L246.9 183.0L250.2 186.4L253.8 189.5L256.2 193.7L257.8 198.2L258.9 202.7L260.7 206.8L260.7 211.4L261.4 215.6Z' },
+] as const;
 
-function roleToRadius(role: StructureAxisRole): number {
-  const w =
-    role === 'core'   ? 1.00 :
-    role === 'strong' ? 0.72 :
-    role === 'bridge' ? 0.45 :
-                        0.20;
-  return STR_VIZ_R_MIN + w * (STR_VIZ_R_MAX - STR_VIZ_R_MIN);
+/** V4.1 map rim directions (center 220,220) — geometry only; radii from live axisRoles. */
+const V41_CHART_RIM: ReadonlyArray<{ axis: StructureAxisJa; label: string; x: number; y: number; tx: number; ty: number }> = [
+  { axis: '思考', label: '考える', x: 220, y: 108, tx: 220, ty: 81 },
+  { axis: '推進', label: '進める', x: 279, y: 200.8, tx: 311.3, ty: 177.3 },
+  { axis: '感受', label: '感じる', x: 314, y: 349.4, tx: 334, ty: 384.9 },
+  { axis: '精度', label: '仕上げる', x: 126, y: 349.4, tx: 106, ty: 384.9 },
+  { axis: '安定', label: '整える', x: 67.8, y: 170.6, tx: 35.5, ty: 145.1 },
+] as const;
+
+
+const V41_CHART_CX = 220;
+const V41_CHART_CY = 220;
+
+function structureRoleWeight(role: StructureAxisRole): number {
+  if (role === 'core') return 1;
+  if (role === 'strong') return 0.72;
+  if (role === 'bridge') return 0.45;
+  return 0.2;
 }
 
-function strPentPoint(i: number, radius: number): [number, number] {
-  const a = -Math.PI / 2 + (i / STR_VIZ_N) * Math.PI * 2;
-  return [STR_VIZ_CX + radius * Math.cos(a), STR_VIZ_CY + radius * Math.sin(a)];
+function v41ChartPointForRole(
+  rim: { x: number; y: number },
+  role: StructureAxisRole,
+): [number, number] {
+  const w = structureRoleWeight(role);
+  return [V41_CHART_CX + (rim.x - V41_CHART_CX) * w, V41_CHART_CY + (rim.y - V41_CHART_CY) * w];
 }
 
-// Colour for each readability accent level (used as inline style to avoid dynamic CSS module keys)
-const STR_MAP_READ_COLORS = {
-  front:  'rgba(155,135,225,0.95)',
-  bridge: '#c6b8ea',
-  quiet:  '#bcb0d7',
-} as const;
+/** Closed Catmull-Rom → cubic path (smooth gold curve, V4.1 feel). */
+function v41SmoothClosedPath(pts: ReadonlyArray<readonly [number, number]>): string {
+  const n = pts.length;
+  if (n < 2) return '';
+  let d = `M${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}`;
+  for (let i = 0; i < n; i += 1) {
+    const p0 = pts[(i - 1 + n) % n];
+    const p1 = pts[i];
+    const p2 = pts[(i + 1) % n];
+    const p3 = pts[(i + 2) % n];
+    const c1x = p1[0] + (p2[0] - p0[0]) / 6;
+    const c1y = p1[1] + (p2[1] - p0[1]) / 6;
+    const c2x = p2[0] - (p3[0] - p1[0]) / 6;
+    const c2y = p2[1] - (p3[1] - p1[1]) / 6;
+    d += `C${c1x.toFixed(1)} ${c1y.toFixed(1)} ${c2x.toFixed(1)} ${c2y.toFixed(1)} ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}`;
+  }
+  return d;
+}
 
-// Display names for radar axis labels — plain language, used in buttons and tips
+
+// Display names for chart axis labels — plain language (V4.1 map text)
 const STRUCTURE_AXIS_DISPLAY: Record<StructureAxisJa, string> = {
   思考: '考える',
   推進: '進める',
@@ -1488,187 +2689,132 @@ const STRUCTURE_AXIS_DISPLAY: Record<StructureAxisJa, string> = {
   安定: '整える',
 };
 
-// Short descriptions aligned to STRUCTURE_AXIS_ORDER: 思考/推進/感受/精度/安定
-const STRUCTURE_AXIS_DESC: Record<string, string> = {
-  思考: '物事を筋立てて考える傾向',
-  推進: '行動に出て場を動かす傾向',
-  感受: '空気や変化を感じ取る傾向',
-  精度: '仕上がりの質にこだわる傾向',
-  安定: '継続して場を保つ傾向',
-};
-
-/** 構成と傾向 — 傾向レーダー（paid 深読み版 · 数値なし） */
+/** 構成と傾向 — V4.1 washi-layer map + live axisRoles gold curve (no scores). */
 function StructureInteractionMapFigures({ stemIdx }: { stemIdx: number }) {
   const viz = compositionStructureVizForStem(stemIdx);
-  const [activeAxis, setActiveAxis] = useState<string | null>(null);
+  const [activeKey, setActiveKey] = useState<number | null>(null);
+  const reactId = useId();
+  const shadowId = `m55ChartSh${reactId.replace(/:/g, '')}`;
 
-  // Grid pentagons at 60 % and 100 % of max radius
-  const gridLevels = [0.60, 1.0].map((f) =>
-    STRUCTURE_AXIS_ORDER.map((_, i) => {
-      const rad = STR_VIZ_R_MIN + f * (STR_VIZ_R_MAX - STR_VIZ_R_MIN);
-      const [x, y] = strPentPoint(i, rad);
-      return `${x.toFixed(1)},${y.toFixed(1)}`;
-    }).join(' ')
+  const dataPts = V41_CHART_RIM.map((rim) =>
+    v41ChartPointForRole(rim, viz.axisRoles[rim.axis]),
   );
+  const goldPath = v41SmoothClosedPath(dataPts);
 
-  // Data pentagon from axisRoles
-  const dataPoly = STRUCTURE_AXIS_ORDER.map((axis, i) => {
-    const [x, y] = strPentPoint(i, roleToRadius(viz.axisRoles[axis]));
-    return `${x.toFixed(1)},${y.toFixed(1)}`;
-  }).join(' ');
-
-  const outerGridPoly = gridLevels[1];
-
-  // Axis grouping for summary card
-  const readRows: { label: string; accent: keyof typeof STR_MAP_READ_COLORS; axes: StructureAxisJa[] }[] = [
+  const keyRows: { label: string; axes: StructureAxisJa[] }[] = [
     {
       label: '強く出やすい',
-      accent: 'front' as const,
       axes: STRUCTURE_AXIS_ORDER.filter((a) => viz.axisRoles[a] === 'core' || viz.axisRoles[a] === 'strong'),
     },
     {
       label: '支えになる',
-      accent: 'bridge' as const,
       axes: STRUCTURE_AXIS_ORDER.filter((a) => viz.axisRoles[a] === 'bridge'),
     },
     {
       label: '整えると開く',
-      accent: 'quiet' as const,
       axes: STRUCTURE_AXIS_ORDER.filter((a) => viz.axisRoles[a] === 'quiet'),
     },
   ].filter((r) => r.axes.length > 0);
 
+  const litAxes =
+    activeKey != null && keyRows[activeKey]
+      ? new Set(keyRows[activeKey].axes)
+      : null;
+
   return (
     <div className={styles.idDesignShell} aria-label="傾向のバランス">
-      <p className={styles.idDesignOverline}>傾向のバランス</p>
-
       <div className={styles.idDesignBlock}>
-        {/* 構成タイプ名 */}
-        <p className={styles.strMapPattern}>
-          <span className={styles.strMapPatternLabel}>{viz.patternLabel}</span>
-        </p>
+        <div className={styles.strMapFig} data-m55-chart-brand="deep" data-m55-chart-optics="v4.1-washi">
+          <h3 className={styles.strMapChartTitle}>傾向のバランス</h3>
+          <p className={styles.strMapChartLead}>下の項目を選ぶと、図の対応する点が光ります。</p>
+          <p className={styles.strMapPattern}>
+            <span className={styles.strMapPatternLabel}>{viz.patternLabel}</span>
+          </p>
 
-        <div className={styles.strMapFig}>
-          <div className={styles.strMapPlot}>
           <svg
             className={styles.strMapSvg}
-            viewBox="0 0 100 100"
-            aria-hidden="true"
-            focusable="false"
+            viewBox="0 0 440 440"
+            role="img"
+            aria-label={`傾向のバランス。${keyRows.map((r) => `${r.label}：${r.axes.map((a) => STRUCTURE_AXIS_DISPLAY[a]).join('・')}`).join('。')}`}
           >
-            {/* Grid pentagons */}
-            {gridLevels.map((pts, idx) => (
-              <polygon
-                key={idx}
-                points={pts}
-                fill="none"
-                stroke="rgba(140,120,220,0.18)"
-                strokeWidth={idx === 0 ? 0.5 : 0.7}
-              />
+            <defs>
+              <filter id={shadowId} x="-20%" y="-20%" width="140%" height="140%">
+                <feDropShadow dx="0" dy="5" stdDeviation="7" floodColor="#041221" floodOpacity="0.5" />
+              </filter>
+            </defs>
+            {V41_CHART_WASHI_RINGS.map((ring) => (
+              <path key={ring.fill} d={ring.d} fill={ring.fill} filter={`url(#${shadowId})`} />
             ))}
-
-            {/* Data polygon */}
-            <polygon
-              points={dataPoly}
-              fill="rgba(115,100,195,0.22)"
-              stroke="rgba(155,135,225,0.80)"
-              strokeWidth={1.5}
-              strokeLinejoin="round"
-              className={styles.strMapDataReveal}
+            <path d={goldPath} fill="none" stroke="#263c3d" strokeWidth={3.6} strokeOpacity={0.84} strokeLinejoin="round" />
+            <path
+              d={goldPath}
+              fill="rgba(255,240,205,.14)"
+              stroke="#f0d9aa"
+              strokeWidth={1.8}
+              className={styles.strMapGoldCurve}
             />
-
-            {activeAxis
-              ? STRUCTURE_AXIS_ORDER.map((axis, i) => {
-                  if (axis !== activeAxis) return null;
-                  const [vx, vy] = strPentPoint(i, STR_VIZ_R_MAX);
-                  return (
-                    <circle
-                      key={`vertex-${axis}`}
-                      cx={vx}
-                      cy={vy}
-                      r={4}
-                      className={styles.radarAxisVertexRing}
-                    />
-                  );
-                })
-              : null}
-
-          </svg>
-          {/* Axis label tap targets — sole visible labels; SVG text removed to eliminate duplication */}
-          {STRUCTURE_AXIS_ORDER.map((axis, i) => {
-            const [lx, ly] = strPentPoint(i, STR_VIZ_R_LABEL);
-            const [gx, gy] = strPentPoint(i, STR_VIZ_R_MAX);
-            const isActive = activeAxis === axis;
-            return (
-              <button
-                key={axis}
-                className={`${styles.radarAxisBtn}${isActive ? ` ${styles.radarAxisBtnActive}` : ''}`}
-                style={{ left: `${lx}%`, top: `${ly}%` }}
-                aria-pressed={isActive}
-                aria-label={`${STRUCTURE_AXIS_DISPLAY[axis]}について詳しく見る`}
-                onClick={() => setActiveAxis(isActive ? null : axis)}
-              >
-                <span className={styles.radarAxisGlyph} aria-hidden="true">
-                  <svg viewBox="0 0 100 100" focusable="false">
-                    <polygon
-                      points={outerGridPoly}
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth={1.25}
-                    />
-                    <circle cx={gx} cy={gy} r={5} fill="currentColor" />
-                  </svg>
-                </span>
-                <span className={styles.radarAxisBtnLabel}>{STRUCTURE_AXIS_DISPLAY[axis]}</span>
-              </button>
-            );
-          })}
-          </div>
-          {activeAxis && (
-            <div className={styles.radarAxisTip} role="status">
-              <span className={styles.radarAxisTipName}>{STRUCTURE_AXIS_DISPLAY[activeAxis as StructureAxisJa]}</span>
-              <span className={styles.radarAxisTipDesc}>{STRUCTURE_AXIS_DESC[activeAxis]}</span>
-              <span className={styles.radarAxisTipRole}>
-                {viz.axisRoles[activeAxis as keyof typeof viz.axisRoles] === 'core'   && '主軸'}
-                {viz.axisRoles[activeAxis as keyof typeof viz.axisRoles] === 'strong' && '副軸'}
-                {viz.axisRoles[activeAxis as keyof typeof viz.axisRoles] === 'bridge' && '支え'}
-                {viz.axisRoles[activeAxis as keyof typeof viz.axisRoles] === 'quiet'  && '静観'}
-              </span>
-            </div>
-          )}
-          {/* 図の直後に生活語の要約 */}
-          <p className={styles.strMapLinksCaption}>{viz.patternCaption}</p>
-        </div>
-
-        {/* ── 読み取り要約カード ── */}
-        <div className={`${styles.strMapReadCard} ${styles.idBpReveal}`} style={{ animationDelay: '0.28s' }}>
-          <div className={styles.strMapReadBadge}>
-            <span className={styles.strMapReadBadgeDot} aria-hidden />
-            今出やすいところ
-          </div>
-          <div className={styles.strMapReadRows}>
-            {readRows.map(({ label, accent, axes }) => (
-              <div key={label} className={styles.strMapReadRow}>
-                <span
-                  className={styles.strMapReadLabel}
-                  style={{ color: STR_MAP_READ_COLORS[accent] }}
+            {V41_CHART_RIM.map((rim, i) => {
+              const [vx, vy] = dataPts[i];
+              const focused = litAxes ? litAxes.has(rim.axis) : false;
+              return (
+                <g
+                  key={rim.axis}
+                  className={styles.strMapVertex}
+                  data-m55-chart-axis={rim.axis}
+                  data-m55-chart-lit={focused ? 'true' : litAxes ? 'dim' : 'idle'}
                 >
-                  {label}
-                </span>
-                <span className={styles.strMapReadAxes}>{axes.map(a => STRUCTURE_AXIS_DISPLAY[a]).join('・')}</span>
-              </div>
-            ))}
+                  <circle
+                    cx={vx}
+                    cy={vy}
+                    r={12}
+                    fill="none"
+                    stroke={focused ? '#fff1bd' : '#f0d9aa'}
+                    strokeOpacity={focused ? 1 : litAxes ? 0.22 : 0.6}
+                    strokeWidth={focused ? 3 : 1}
+                    className={styles.strMapVertexHalo}
+                  />
+                  <circle cx={vx} cy={vy} r={5.5} fill="#fff6e2" stroke="#354344" strokeWidth={1.6} />
+                  <text
+                    x={rim.tx}
+                    y={rim.ty}
+                    textAnchor="middle"
+                    className={styles.strMapVertexLabel}
+                    style={focused ? { fill: '#ffdb96' } : undefined}
+                  >
+                    {rim.label}
+                  </text>
+                </g>
+              );
+            })}
+          </svg>
+
+          <div className={styles.strMapKey} role="group" aria-label="傾向の読み取り">
+            {keyRows.map((row, i) => {
+              const pressed = activeKey === i;
+              return (
+                <button
+                  key={row.label}
+                  type="button"
+                  className={styles.strMapKeyBtn}
+                  aria-pressed={pressed}
+                  data-m55-chart-key={String(i)}
+                  onClick={() => setActiveKey((cur) => (cur === i ? null : i))}
+                >
+                  <span className={styles.strMapKeyAxes}>{row.axes.map((a) => STRUCTURE_AXIS_DISPLAY[a]).join('・')}</span>
+                  {row.label}
+                </button>
+              );
+            })}
           </div>
-          <p className={styles.strMapReadLegend}>
+
+          <p className={styles.strMapLinksCaption}>{viz.patternCaption}</p>
+          <p className={styles.strMapChartNote}>
             この図は、良い・悪いの点数ではありません。外側に近いほどふだん出やすく、中心に近いほど必要な場面でゆっくり出やすい傾向として見ます。
           </p>
         </div>
 
         <div className={styles.strMapCallouts}>
-          <div
-            className={`${styles.strMapCallout} ${styles.idBpReveal}`}
-            style={{ animationDelay: '0.35s' }}
-          >
+          <div className={`${styles.strMapCallout} ${styles.idBpReveal}`} style={{ animationDelay: '0.35s' }}>
             <span className={styles.strMapCalloutLabel}>力が出やすい流れ</span>
             <p className={styles.strMapCalloutText}>{viz.strengthEmergence}</p>
           </div>
@@ -1829,9 +2975,8 @@ function commFlowShortLabel(header: string): string {
   return header.slice(0, 3);
 }
 
-function clampDisplayNick(raw: string, max: number): string {
-  const s = raw.trim();
-  return s.length <= max ? s : s.slice(0, max - 1) + '…';
+function clampDisplayNick(raw: string, _max: number): string {
+  return raw.trim();
 }
 
 /** 自分の出やすい面 — 出やすさの鍵 + 合流線（本文は親でそのまま表示） */
@@ -2249,7 +3394,7 @@ function FiveAxisModule({ stemIdx }: { stemIdx: number }) {
       <div className={styles.axisVizList}>
         {AXIS_LABELS.map((label, i) => {
           const level = data.balance[i] ?? 0;
-          const color = AXIS_COLORS[i] ?? '#9E92BE';
+          const color = AXIS_COLORS[i] ?? '#6f521f';
           const desc = AXIS_DESCS[i] ?? '';
           const role = axisRoleFromLevel(level);
 
@@ -2830,9 +3975,9 @@ const WORK_CARD_META: {
   color: string;
 }[] = [
   { key: '力が出る条件',      icon: '⚡', color: 'var(--dtr-accent)' },
-  { key: '詰まりやすい条件',  icon: '⚠', color: 'rgba(218,165,64,0.88)' },
-  { key: '環境のヒント',      icon: '◎', color: 'rgba(88,190,148,0.88)' },
-  { key: '生活のヒント',      icon: '●', color: 'rgba(140,170,220,0.88)' },
+  { key: '詰まりやすい条件',  icon: '⚠', color: '#6f521f' },
+  { key: '環境のヒント',      icon: '◎', color: '#1f5361' },
+  { key: '生活のヒント',      icon: '●', color: '#0f3448' },
 ];
 
 /** Ⅳ章 ch4-work-guide — カード見出し（engine キーはそのまま） */
@@ -2984,10 +4129,10 @@ function groundingDisplayReportTitle(engineTitle: string): string {
 function GroundingDocIcon() {
   return (
     <svg className={styles.groundingDocIcon} viewBox="0 0 32 32" fill="none" aria-hidden>
-      <rect x="6" y="4" width="20" height="24" rx="2" fill="#E8E4F0" stroke="#9B8AB8" strokeWidth="1.5" />
-      <line x1="10" y1="10" x2="22" y2="10" stroke="#9B8AB8" strokeWidth="1.5" strokeLinecap="round" />
-      <line x1="10" y1="14" x2="18" y2="14" stroke="#C4B8D6" strokeWidth="1.5" strokeLinecap="round" />
-      <line x1="10" y1="18" x2="20" y2="18" stroke="#C4B8D6" strokeWidth="1.5" strokeLinecap="round" />
+      <rect x="6" y="4" width="20" height="24" rx="2" fill="#fbf5e9" stroke="#6f521f" strokeWidth="1.5" />
+      <line x1="10" y1="10" x2="22" y2="10" stroke="#6f521f" strokeWidth="1.5" strokeLinecap="round" />
+      <line x1="10" y1="14" x2="18" y2="14" stroke="#b79a63" strokeWidth="1.5" strokeLinecap="round" />
+      <line x1="10" y1="18" x2="20" y2="18" stroke="#b79a63" strokeWidth="1.5" strokeLinecap="round" />
     </svg>
   );
 }
@@ -3119,14 +4264,71 @@ function DtrFullReaderCore({
     fixtureMode && initialOpenPanel ? initialOpenPanel : null,
   );
   const [footerWalletSnapshot, setFooterWalletSnapshot] = useState(consultWalletSnapshot);
+  const [artPage, setArtPage] = useState<0 | 1 | 2 | 3 | 4>(0);
+  const [layersOpen, setLayersOpen] = useState(false);
+  const scrollRootRef = useRef<HTMLDivElement>(null);
+  const pathname = usePathname();
+
+  // V4.3: chapter-synced left art page (cover=0, chapters 1–4).
+  useEffect(() => {
+    const onScroll = () => {
+      const mid = m55DtrChapterReadingLine();
+      let next: 0 | 1 | 2 | 3 | 4 = 0;
+      for (let i = 4; i >= 1; i -= 1) {
+        const el = document.getElementById(`dtr-read-chapter-${i}`);
+        if (el && el.getBoundingClientRect().top < mid) {
+          next = i as 1 | 2 | 3 | 4;
+          break;
+        }
+      }
+      setArtPage((prev) => (prev === next ? prev : next));
+    };
+    const root = scrollRootRef.current;
+    const dock = root?.querySelector<HTMLElement>('[data-m55-reader-sheet-tools]');
+    const measureDock = () => {
+      if (root && dock) root.style.setProperty('--reader-dock-height', `${dock.getBoundingClientRect().height}px`);
+      onScroll();
+    };
+    const observer = new ResizeObserver(measureDock);
+    if (dock) observer.observe(dock);
+    measureDock();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+    };
+  }, []);
 
   const selectPanel = useCallback((panel: DrawerHubOpenPanel) => {
+    setLayersOpen(false);
     if (panel === 'consult') {
       trackFunnelImpressionOnce(
         M55_FUNNEL_EVENTS.additionalReadingEntryView,
         'dtr_additional_reading',
         'dtr-additional-reading-entry-view',
       );
+    }
+    if (panel && panel.startsWith('chapter-')) {
+      setOpenPanel(null);
+      runAfterDrawerPanelPaint(() => {
+        const chapter = document.getElementById(`dtr-read-${panel}`);
+        if (chapter instanceof HTMLElement) {
+          m55DtrScrollToElement(chapter);
+          // V4.1 sample `main.enter` page-turn — chapter arrival only; Reduced Motion disables.
+          chapter.classList.remove(styles.readerChapterEnter);
+          void chapter.offsetWidth;
+          chapter.classList.add(styles.readerChapterEnter);
+          window.setTimeout(() => chapter.classList.remove(styles.readerChapterEnter), 700);
+          const band = chapter.querySelector('[id^="section-"]');
+          if (band instanceof HTMLElement && REPORT_PARTS.some((p) => p.anchor === band.id)) {
+            band.classList.add(styles.reportPartBandLanding);
+            window.setTimeout(() => band.classList.remove(styles.reportPartBandLanding), 1400);
+          }
+        }
+      });
+      return;
     }
     setOpenPanel(panel);
     runAfterDrawerPanelPaint(() => {
@@ -3135,14 +4337,26 @@ function DtrFullReaderCore({
         return;
       }
       m55DtrScrollToDrawerPanel(panel);
-      const panelRoot = document.querySelector(m55DtrDrawerPanelSelector(panel));
-      const band = panelRoot?.querySelector('[id^="section-"]');
-      if (band instanceof HTMLElement && REPORT_PARTS.some((p) => p.anchor === band.id)) {
-        band.classList.add(styles.reportPartBandLanding);
-        window.setTimeout(() => band.classList.remove(styles.reportPartBandLanding), 1400);
-      }
     });
   }, []);
+
+  useEffect(() => {
+    if (!initialOpenPanel || !initialOpenPanel.startsWith('chapter-')) return;
+    setOpenPanel(null);
+    let tries = 0;
+    const tick = () => {
+      const chapter = document.getElementById(`dtr-read-${initialOpenPanel}`);
+      if (chapter instanceof HTMLElement) {
+        m55DtrScrollToElement(chapter);
+        return;
+      }
+      if (tries < 24) {
+        tries += 1;
+        window.setTimeout(tick, 50);
+      }
+    };
+    runAfterDrawerPanelPaint(tick);
+  }, [initialOpenPanel]);
 
   /** Checkout / processing 経由後も、device-local → Clerk へ寄せる。 */
   useEffect(() => {
@@ -3248,6 +4462,7 @@ function DtrFullReaderCore({
                     section={s1}
                     stemIdx={stemIdx}
                     nickname={view.nickname}
+                    premiumProjection={premiumProjection}
                     hybridAiPrimaryBody={hybridAiPrimarySectionBody(displayedEnvelopeReadMode, s1.body)}
                     openingLedeShown={
                       !hybridAiPrimarySectionBody(displayedEnvelopeReadMode, s1.body) &&
@@ -3571,13 +4786,40 @@ function DtrFullReaderCore({
     }
   };
 
+  const reading = artPage > 0;
+
+  const typeImageSrc = DTR_TYPE_IMAGE[stemIdx]?.replace('/ten-views/', '/ten-views/display/') ?? '';
+
   return (
-    <div className={styles.reportRoot} data-m55-dtr-scroll-root="true">
-      <DrawerHubScrollFab
-        hidden={openPanel === 'consult'}
-        suppressOnNarrowChapter={typeof openPanel === 'string' && openPanel.startsWith('chapter-')}
-      />
+    <div
+      ref={scrollRootRef}
+      className={styles.reportRoot}
+      data-m55-dtr-scroll-root="true"
+      data-m55-continuity="true"
+      data-m55-reading={reading ? 'true' : 'false'}
+      data-m55-art-page={String(artPage)}
+      data-m55-stem-resolved={String(stemIdx)}
+      data-m55-stem-title={stem.publicTitle}
+      data-m55-stem-image={typeImageSrc}
+    >
+      {/* Preview uses real PublicHeaderContainer via DtrDrawerPreviewClient shell. */}
+      {/* Continuity mode: sticky sheet tools replace bottom FAB occlusion. */}
+      <DrawerHubScrollFab hidden suppressOnNarrowChapter={false} />
       <div className={styles.reportMain}>
+        <ReaderThreadDock
+          stickySheet
+          openPanel={openPanel}
+          onSelectPanel={selectPanel}
+          layersOpen={layersOpen}
+          artPage={artPage}
+          prefsScope={resolveReaderPrefsScope({
+            fixtureMode,
+            ownerId,
+            generatedAt: purchasedSnapshot.envelope.generatedAt,
+            engineVersion: purchasedSnapshot.envelope.engineVersion,
+            stemLaneIndex: purchasedSnapshot.envelope.auditMeta.stemLaneIndex,
+          })}
+        />
         <PremiumHero
           stem={stem}
           stemIdx={stemIdx}
@@ -3586,11 +4828,30 @@ function DtrFullReaderCore({
           nickname={view.nickname}
           birthDate={view.birthDate}
           relationBody={sec('s6_relation')?.body}
+          workBody={sec('s7_work')?.body}
           premiumProjection={premiumProjection}
           openPanel={openPanel}
           onSelectPanel={selectPanel}
           renderPanelBody={renderDrawerPanelBody}
+          artPage={artPage}
+          reading={reading}
+          layersOpen={layersOpen}
+          onLayersOpenChange={setLayersOpen}
         />
+        {layersOpen ? null : (
+        <div className={styles.readerContinuous} data-m55-continuous-read="true">
+          {(['chapter-1', 'chapter-2', 'chapter-3', 'chapter-4'] as const).map((panel) => (
+            <section
+              key={panel}
+              id={`dtr-read-${panel}`}
+              className={styles.readerContinuousChapter}
+              data-m55-read-chapter={panel}
+            >
+              {renderDrawerPanelBody(panel)}
+            </section>
+          ))}
+        </div>
+        )}
       </div>
     </div>
   );

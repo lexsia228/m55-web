@@ -32,6 +32,13 @@ export type PremiumPurchasedSemanticProjectionV1 = {
     chapter3: readonly PaidChapterEmphasisIdV1[];
     chapter4: readonly PaidChapterEmphasisIdV1[];
   }>;
+  /**
+   * Display-safe portrait cues from purchase fingerprint[0].
+   * Same selection as chapter-I body (`alignItems[0]` / `divergeItems[0]`).
+   * Not the raw fingerprint blob — axis ids only. Null when that side is absent.
+   */
+  insightAlignAxisId: ExpressionAxisId | null;
+  insightDivergeAxisId: ExpressionAxisId | null;
 };
 
 const THEME_TO_TAKEAWAY_PART: Readonly<Record<ReplyThemeId, PaidDtrReportPartId>> = {
@@ -146,6 +153,9 @@ export function buildPremiumPurchasedSemanticProjectionV1(input: {
     ),
   };
 
+  const insightAlignAxisId = fingerprint.alignItems[0]?.axisId ?? null;
+  const insightDivergeAxisId = fingerprint.divergeItems[0]?.axisId ?? null;
+
   return {
     ok: true,
     value: {
@@ -158,6 +168,8 @@ export function buildPremiumPurchasedSemanticProjectionV1(input: {
       nextActionJa: nextActionJa.length >= 4 ? nextActionJa : null,
       hiddenSpec,
       paidSemanticConsequenceIds,
+      insightAlignAxisId,
+      insightDivergeAxisId,
     },
   };
 }

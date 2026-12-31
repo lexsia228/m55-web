@@ -22,8 +22,12 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  classifyConsultSendResponse,
+  isConsultSendCommitted,
   mapConsultRoomLoadErrorToUserMessage,
   mapConsultRoomSendErrorToUserMessage,
+  parseConsultSendMarker,
+  type ConsultSendMarker,
 } from '../../lib/m55/consult/consultRoomUserFacingErrors';
 import {
   PAID_DTR_CONSULT_ENTRY_LAYOUT,
@@ -45,7 +49,6 @@ import {
 } from '../../lib/m55/consult/consultReplyWizardDisplay.v1';
 import {
   CONSULT_SEND_INPUT_MAX,
-  buildThemeOnlyConsultMessage,
 } from '../../lib/m55/consult/consultSendMessage';
 import {
   type ConsultWalletDisplaySnapshot,
@@ -57,6 +60,7 @@ import {
   trackFunnelImpressionOnce,
 } from '../../lib/m55/privacySafeFunnelAnalytics';
 import ConsultReplyCard from './ConsultReplyCard';
+import WaitScene from '../experience/WaitScene';
 import styles from './ConsultRoom.module.css';
 
 const DISPLAY_CAP_PER_REPORT = PAID_DTR_CONSULT_REPLY.totalCapPerReport;
@@ -275,10 +279,12 @@ function WizardProgress({ activeStep }: { activeStep: 1 | 2 | 3 }) {
 function EntryChoiceCard({
   themeId,
   selected,
+  locked,
   onSelect,
 }: {
   themeId: ReplyThemeId;
   selected: boolean;
+  locked: boolean;
   onSelect: () => void;
 }) {
   const card = WIZARD_ENTRY_CARD_DISPLAY[themeId];
@@ -291,6 +297,7 @@ function EntryChoiceCard({
           : `${styles.choiceCard}${themeId === 'report' ? ` ${styles.choiceCardMeta}` : ''}`
       }
       onClick={onSelect}
+      disabled={locked}
       aria-pressed={selected}
       aria-selected={selected}
     >
@@ -308,6 +315,14 @@ function EntryChoiceCard({
     </button>
   );
 }
+
+const SEND_UNCONFIRMED_JA =
+  '作成結果を確認できていません。追加読み解きが二重に使われることはありません。「結果を確認する」か、同じ内容でもう一度送ってください。';
+const SEND_RESTORED_JA =
+  '前回の送信結果を確認できていません。作成済みの場合は、ここに表示されます。もう一度送っても、二重に使われることはありません。';
+const SEND_RECOVERED_JA = '前回の送信は完了していました。作成された追加読み解きを表示しています。';
+const SEND_NOT_STARTED_JA =
+  '通信を確認できなかったため、まだ送信していません。追加読み解きは使われていません。';
 
 const DEV_PREVIEW_SEND_BLOCKED_JA = 'プレビューでは送信できません。';
 
@@ -354,8 +369,14 @@ export default function ConsultRoom({
   const sendLock = useRef(false);
   /** True only after user send; reload/focus must not scroll the thread. */
   const shouldScrollToLatestReplyRef = useRef(false);
-  const activeIdempotencyKeyRef = useRef<string | null>(null);
-  const activeSnapshotHashRef = useRef<string | null>(null);
+  /** One send intent. The key is released only after the server state settles it. */
+  const pendingMarkerRef = useRef<ConsultSendMarker | null>(null);
+  /** locked: same content only. restored: after a reload, content is re-entered under the same key. */
+  const [pendingSend, setPendingSend] = useState<'locked' | 'restored' | null>(null);
+  const pendingSendRef = useRef<'locked' | 'restored' | null>(null);
+  const [checkingResult, setCheckingResult] = useState(false);
+  const [recoveredNotice, setRecoveredNotice] = useState(false);
+  const [justCompleted, setJustCompleted] = useState(false);
 
   const historyMessages = roomData?.messages ?? [];
   const assistantReplies = useMemo(
@@ -370,6 +391,62 @@ export default function ConsultRoom({
   const hasMoreReplies = replyCount > 1;
   const visibleReplies = showAllHistory ? repliesNewestFirst : repliesNewestFirst.slice(0, 1);
   const latestReplyKey = repliesNewestFirst[0]?.messageKey ?? null;
+
+  const updatePending = useCallback((next: 'locked' | 'restored' | null) => {
+    pendingSendRef.current = next;
+    setPendingSend(next);
+  }, []);
+
+  /** Server state is the only source for replies and balance after a send. */
+  const applyAuthoritativeRoom = useCallback(
+    (room: RoomData) => {
+      setRoomData(room);
+      const updatedWallet = room.wallet ?? null;
+      if (onWalletSnapshotChange && updatedWallet) {
+        const snap = walletRowToConsultDisplaySnapshot(updatedWallet);
+        onWalletSnapshotChange(snap);
+      }
+    },
+    [onWalletSnapshotChange],
+  );
+
+  const settlePendingSend = useCallback(() => {
+    pendingMarkerRef.current = null;
+    writeConsultSendMarker(null);
+    updatePending(null);
+    setSendError(null);
+  }, [updatePending]);
+
+  const showCommittedReply = useCallback(() => {
+    settlePendingSend();
+    setSelectedThemeId(null);
+    setOptionalContext('');
+    setWizardActiveStep(1);
+    shouldScrollToLatestReplyRef.current = true;
+    setExpandLatestReply(true);
+    setJustCompleted(true);
+  }, [settlePendingSend]);
+
+  /** Returns true when the pending send is found saved on the server. */
+  const reconcilePendingSend = useCallback(
+    (room: RoomData): boolean => {
+      const marker = pendingMarkerRef.current ?? readConsultSendMarker();
+      if (!marker) return false;
+      if (marker.reportInstanceId !== (room.report_instance_id ?? null)) {
+        settlePendingSend();
+        return false;
+      }
+      pendingMarkerRef.current = marker;
+      if (isConsultSendCommitted(marker, room)) {
+        showCommittedReply();
+        setRecoveredNotice(true);
+        return true;
+      }
+      if (!pendingSendRef.current) updatePending('restored');
+      return false;
+    },
+    [settlePendingSend, showCommittedReply, updatePending],
+  );
 
   const reloadRoom = useCallback(async (cancelledRef?: { cancelled: boolean }) => {
     if (isDevPreview && devPreviewRoomData) {
@@ -390,16 +467,17 @@ export default function ConsultRoom({
         return;
       }
       const data = await res.json();
-      if (!cancelledRef?.cancelled) {
+      if (!cancelledRef?.cancelled && !sendLock.current) {
         setLoadError(null);
-        setRoomData(data as RoomData);
+        applyAuthoritativeRoom(data as RoomData);
+        reconcilePendingSend(data as RoomData);
       }
     } catch {
       if (!cancelledRef?.cancelled) {
         setLoadError(PAID_DTR_CONSULT_ROOM_UI.loadErrorJa);
       }
     }
-  }, [isDevPreview, devPreviewRoomData]);
+  }, [isDevPreview, devPreviewRoomData, applyAuthoritativeRoom, reconcilePendingSend]);
 
   useEffect(() => {
     if (isDevPreview) return;
@@ -431,6 +509,7 @@ export default function ConsultRoom({
   useEffect(() => {
     if (isDevPreview) return;
     const onFocus = () => {
+      if (sendLock.current) return;
       void reloadRoom();
     };
     window.addEventListener('focus', onFocus);
@@ -452,6 +531,7 @@ export default function ConsultRoom({
   }, [roomData?.messages, replyCount, expandLatestReply]);
 
   const selectTheme = (themeId: ReplyThemeId) => {
+    if (pendingSendRef.current === 'locked' || sendLock.current) return;
     setSelectedThemeId(themeId);
     trackFunnelAction(
       M55_FUNNEL_EVENTS.additionalReadingThemeSelected,
@@ -463,8 +543,15 @@ export default function ConsultRoom({
     );
   };
 
-  const buildSnapshotHash = (themeId: ReplyThemeId | null, context: string): string =>
-    `${themeId ?? ''}|${context.trim()}`;
+  const checkSendResult = async () => {
+    if (sendLock.current || checkingResult) return;
+    setCheckingResult(true);
+    const room = await fetchConsultRoom();
+    setCheckingResult(false);
+    if (!room || sendLock.current) return;
+    applyAuthoritativeRoom(room);
+    reconcilePendingSend(room);
+  };
 
   const handleSend = async () => {
     if (sendLock.current) return;
@@ -505,100 +592,111 @@ export default function ConsultRoom({
       optionalContext,
       wizardActiveStep,
     };
-
-    const snapshotHash = buildSnapshotHash(selectedThemeId, optionalContext);
-    if (activeSnapshotHashRef.current !== snapshotHash) {
-      activeIdempotencyKeyRef.current = crypto.randomUUID();
-      activeSnapshotHashRef.current = snapshotHash;
-    }
-    const idempotencyKey = activeIdempotencyKeyRef.current!;
-
-    const themeId = selectedThemeId;
-    const themeLabel =
-      getQuestionsForTheme(themeId)[0]?.themeLabelJa ??
-      WIZARD_ENTRY_CARD_DISPLAY[themeId].label;
-    const trimmedContext = optionalContext.trim();
+    const trimmedContext = snapshot.optionalContext.trim();
 
     sendLock.current = true;
     setSending(true);
     setSendError(null);
-    shouldScrollToLatestReplyRef.current = true;
-    setExpandLatestReply(true);
+    setRecoveredNotice(false);
+    setJustCompleted(false);
 
-    const optimisticMsg: Message = {
-      role: 'user',
-      content: trimmedContext
-        ? `${buildThemeOnlyConsultMessage(themeLabel)}\n\n${trimmedContext}`
-        : buildThemeOnlyConsultMessage(themeLabel),
+    const restoreReview = () => {
+      setSelectedThemeId(snapshot.themeId);
+      setOptionalContext(snapshot.optionalContext);
     };
-    setRoomData((prev) => (prev ? { ...prev, messages: [...prev.messages, optimisticMsg] } : prev));
 
+    let status: number | null = null;
+    let payload: ConsultSendPayload | null = null;
     try {
+      // Replies and balance are read again before every send, so a saved result is never sent twice.
+      const before = await fetchConsultRoom();
+      if (!before) {
+        setSendError(SEND_NOT_STARTED_JA);
+        return;
+      }
+      applyAuthoritativeRoom(before);
+      if (pendingMarkerRef.current && reconcilePendingSend(before)) return;
+      if (consultRoomAvailableCount(before) <= 0) {
+        settlePendingSend();
+        return;
+      }
+
+      const marker: ConsultSendMarker = pendingMarkerRef.current ?? {
+        idempotencyKey: crypto.randomUUID(),
+        reportInstanceId: before.report_instance_id ?? null,
+        sentAt: Date.now(),
+        assistantCount: countAssistantReplies(before),
+        consumedCount: before.wallet?.consumed_count ?? 0,
+      };
+      pendingMarkerRef.current = marker;
+      writeConsultSendMarker(marker);
+
       const res = await fetch('/api/room/core/send', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'X-Idempotency-Key': idempotencyKey,
+          'X-Idempotency-Key': marker.idempotencyKey,
         },
         body: JSON.stringify({
-          reply_theme_id: themeId,
+          reply_theme_id: snapshot.themeId,
           optional_context: trimmedContext || undefined,
           birthDate,
           nickname,
         }),
       });
-      const data = await res.json();
-
-      if (!res.ok) {
-        shouldScrollToLatestReplyRef.current = false;
-        setRoomData((prev) => (prev ? { ...prev, messages: prev.messages.slice(0, -1) } : prev));
-        setSendError(
-          mapConsultRoomSendErrorToUserMessage(
-            (data as { safeMessage?: string }).safeMessage,
-            (data as { error?: string }).error,
-          ),
-        );
-        setSelectedThemeId(snapshot.themeId);
-        setOptionalContext(snapshot.optionalContext);
-        setWizardActiveStep(snapshot.wizardActiveStep);
-        return;
-      }
-
-      const { reply, thread } = data as { reply: Message; thread: ThreadState };
-      activeIdempotencyKeyRef.current = null;
-      activeSnapshotHashRef.current = null;
-      setSelectedThemeId(null);
-      setOptionalContext('');
-      setWizardActiveStep(1);
-      // Optimistically decrement wallet so all counters agree immediately.
-      const prevWallet = roomData?.wallet ?? null;
-      const updatedWallet = prevWallet
-        ? {
-            ...prevWallet,
-            consumed_count: prevWallet.consumed_count + 1,
-            available_count: Math.max(0, prevWallet.available_count - 1),
-          }
-        : null;
-      setRoomData((prev) =>
-        prev
-          ? { ...prev, thread, messages: [...prev.messages, reply], wallet: updatedWallet }
-          : null,
-      );
-      if (onWalletSnapshotChange && updatedWallet) {
-        const snap = walletRowToConsultDisplaySnapshot(updatedWallet);
-        onWalletSnapshotChange(snap);
-      }
+      status = res.status;
+      payload = (await res.json().catch(() => null)) as ConsultSendPayload | null;
     } catch {
-      shouldScrollToLatestReplyRef.current = false;
-      setRoomData((prev) => (prev ? { ...prev, messages: prev.messages.slice(0, -1) } : prev));
-      setSendError('送信に失敗しました。ネットワークを確認して再度お試しください。');
-      setSelectedThemeId(snapshot.themeId);
-      setOptionalContext(snapshot.optionalContext);
+      restoreReview();
       setWizardActiveStep(snapshot.wizardActiveStep);
     } finally {
-      sendLock.current = false;
-      setSending(false);
+      if (!pendingMarkerRef.current) {
+        sendLock.current = false;
+        setSending(false);
+      }
     }
+    if (!pendingMarkerRef.current) return;
+
+    const marker = pendingMarkerRef.current;
+    const after = await fetchConsultRoom();
+    if (after) applyAuthoritativeRoom(after);
+    const outcome = classifyConsultSendResponse(status, payload?.error ?? null);
+
+    if (after && isConsultSendCommitted(marker, after)) {
+      showCommittedReply();
+    } else if (outcome === 'accepted' && payload?.reply) {
+      // Saved, but the room could not be read again. Show the returned reply; balance follows the next read.
+      const { reply, thread, consumption_applied: consumptionApplied } = payload;
+      const base = after ?? roomData;
+      const alreadyListed = base.messages.some(
+        (message) => message.role === 'assistant' && message.content === reply.content,
+      );
+      const wallet = base.wallet ?? null;
+      const consumed = !after && consumptionApplied !== false;
+      applyAuthoritativeRoom({
+        ...base,
+        thread: thread ?? base.thread,
+        messages: alreadyListed ? base.messages : [...base.messages, reply],
+        wallet:
+          wallet && consumed
+            ? {
+                ...wallet,
+                consumed_count: wallet.consumed_count + 1,
+                available_count: Math.max(0, wallet.available_count - 1),
+              }
+            : wallet,
+      });
+      showCommittedReply();
+    } else if (outcome === 'rejected') {
+      settlePendingSend();
+      restoreReview();
+      setSendError(mapConsultRoomSendErrorToUserMessage(payload?.safeMessage, payload?.error));
+    } else {
+      updatePending('locked');
+      restoreReview();
+    }
+    sendLock.current = false;
+    setSending(false);
   };
 
   if (loadError) {
@@ -646,6 +744,7 @@ export default function ConsultRoom({
   const usedCount = wallet?.consumed_count ?? 0;
 
   const actionLocked = sending || walletLoading;
+  const selectionLocked = actionLocked || pendingSend === 'locked';
   const submitDisabled =
     actionLocked ||
     sending ||
@@ -786,6 +885,7 @@ export default function ConsultRoom({
                 key={themeId}
                 themeId={themeId}
                 selected={selectedThemeId === themeId}
+                locked={selectionLocked}
                 onSelect={() => selectTheme(themeId)}
               />
             ))}
@@ -795,6 +895,7 @@ export default function ConsultRoom({
             <EntryChoiceCard
               themeId="report"
               selected={selectedThemeId === 'report'}
+              locked={selectionLocked}
               onSelect={() => selectTheme('report')}
             />
           </div>
@@ -838,6 +939,7 @@ export default function ConsultRoom({
             className={styles.textarea}
             value={optionalContext}
             onChange={(event) => setOptionalContext(event.target.value)}
+            readOnly={selectionLocked}
             maxLength={CONSULT_SEND_INPUT_MAX}
             placeholder="例：最近、仕事の進め方を見直したいと感じています。"
           />
@@ -910,6 +1012,7 @@ export default function ConsultRoom({
             <button
               type="button"
               className={styles.wizardSecondaryButton}
+              disabled={selectionLocked}
               onClick={() => setWizardActiveStep(2)}
             >
               内容を見直す
@@ -925,9 +1028,25 @@ export default function ConsultRoom({
               disabled={submitDisabled}
               aria-busy={sending}
             >
-              {sending ? PAID_DTR_CONSULT_ROOM_UI.submittingLabelJa : 'この内容で1件使って作る'}
+              {sending
+                ? PAID_DTR_CONSULT_ROOM_UI.submittingLabelJa
+                : pendingSend === 'locked'
+                  ? '同じ内容でもう一度送る'
+                  : 'この内容で1件使って作る'}
             </button>
           </div>
+          {sending ? (
+            <div className={styles.sendingStage}>
+              <WaitScene
+                kind="additional-reading"
+                finished={false}
+                label={PAID_DTR_CONSULT_ROOM_UI.generatingReplyJa}
+              />
+              <p className={styles.msgPending} aria-live="polite">
+                {PAID_DTR_CONSULT_ROOM_UI.generatingReplyJa}
+              </p>
+            </div>
+          ) : null}
           <p className={`${styles.inputNote} ${styles.wizTypoCtaNote}`}>{PAID_DTR_CONSULT_REPLY.consumeNoteJa}</p>
         </section>
       ) : null}
@@ -964,6 +1083,11 @@ export default function ConsultRoom({
         {replyCount === 0 && !isReadOnly && (
           <p className={styles.emptyMsg}>{PAID_DTR_CONSULT_ROOM_UI.emptyThreadJa}</p>
         )}
+        {justCompleted ? (
+          <div className={styles.sendingStage}>
+            <WaitScene kind="additional-reading" finished label="追加読み解きができました" />
+          </div>
+        ) : null}
         {visibleReplies.map((entry) => {
           const isLatest = entry.messageKey === latestReplyKey;
           const createdDate = formatStoredResultDate(entry.msg.created_at);
@@ -1003,11 +1127,6 @@ export default function ConsultRoom({
             )}
           </button>
         ) : null}
-        {sending && (
-          <p className={styles.msgPending} aria-live="polite">
-            {PAID_DTR_CONSULT_ROOM_UI.generatingReplyJa}
-          </p>
-        )}
       </div>
     </div>
   );
@@ -1036,6 +1155,24 @@ export default function ConsultRoom({
           {statusNotice}
         </>
       )}
+      {pendingSend && !sending ? (
+        <div className={styles.pendingNotice} role="status" data-testid="m55-consult-pending-send">
+          <p>{pendingSend === 'locked' ? SEND_UNCONFIRMED_JA : SEND_RESTORED_JA}</p>
+          <button
+            type="button"
+            className={styles.wizardSecondaryButton}
+            onClick={() => void checkSendResult()}
+            disabled={checkingResult}
+          >
+            {checkingResult ? '確認しています…' : '結果を確認する'}
+          </button>
+        </div>
+      ) : null}
+      {recoveredNotice && !sending ? (
+        <div className={styles.pendingNotice} role="status">
+          <p>{SEND_RECOVERED_JA}</p>
+        </div>
+      ) : null}
       {sendError ? (
         <ConsultRoomIssueNotice message={sendError} messageClassName={styles.sendError} />
       ) : null}
@@ -1043,4 +1180,49 @@ export default function ConsultRoom({
       {valueDeliverablesDetails}
     </section>
   );
+}
+
+type ConsultSendPayload = {
+  reply?: Message;
+  thread?: ThreadState;
+  consumption_applied?: boolean;
+  error?: string;
+  safeMessage?: string;
+};
+
+
+function countAssistantReplies(room: Pick<RoomData, 'messages'>): number {
+  return room.messages.filter((message) => message.role === 'assistant').length;
+}
+
+function consultRoomAvailableCount(room: RoomData): number {
+  if (room.wallet && room.has_wallet_row === true && room.wallet.status === 'active') {
+    return room.wallet.available_count;
+  }
+  return room.effective_credits_remaining ?? room.thread.credits_remaining;
+}
+
+async function fetchConsultRoom(): Promise<RoomData | null> {
+  const res = await fetch('/api/room/core', { cache: 'no-store' }).catch(() => null);
+  if (!res?.ok) return null;
+  return (await res.json().catch(() => null)) as RoomData | null;
+}
+
+const CONSULT_SEND_MARKER_KEY = 'm55_consult_pending_send_v1';
+
+function readConsultSendMarker(): ConsultSendMarker | null {
+  try {
+    return parseConsultSendMarker(window.sessionStorage.getItem(CONSULT_SEND_MARKER_KEY));
+  } catch {
+    return null;
+  }
+}
+
+function writeConsultSendMarker(marker: ConsultSendMarker | null): void {
+  try {
+    if (marker) window.sessionStorage.setItem(CONSULT_SEND_MARKER_KEY, JSON.stringify(marker));
+    else window.sessionStorage.removeItem(CONSULT_SEND_MARKER_KEY);
+  } catch {
+    // Storage can be unavailable; the in-memory intent still protects this page.
+  }
 }

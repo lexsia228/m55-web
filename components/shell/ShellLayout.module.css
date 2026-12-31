@@ -27,17 +27,18 @@
   width: 100%;
   box-sizing: border-box;
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
-  align-items: flex-end;
+  align-items: center;
   gap: 8px;
+  row-gap: 6px;
   /* safe-area: header absorbs status bar / notch; nav items sit in the lower 48px band */
   padding-top: calc(env(safe-area-inset-top, 0px) + 3px);
   padding-bottom: 7px;
   padding-left: max(10px, env(safe-area-inset-left, 10px));
   padding-right: max(10px, env(safe-area-inset-right, 10px));
   min-height: calc(env(safe-area-inset-top, 0px) + 48px);
-  /* M55 brand surface: dark plum tint */
-  background: rgba(28, 22, 48, 0.93);
+  background: linear-gradient(165deg, rgba(19, 55, 73, 0.97), rgba(6, 26, 43, 0.97));
   backdrop-filter: blur(20px) saturate(1.3);
   -webkit-backdrop-filter: blur(20px) saturate(1.3);
   font-family: "Hiragino Kaku Gothic ProN", "Noto Sans JP", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
@@ -51,7 +52,7 @@
   display: flex;
   align-items: center;
   min-width: 0;
-  flex: 1;
+  flex: 1 1 auto;
   gap: 4px;
 }
 
@@ -104,7 +105,7 @@
 
 @media (prefers-reduced-transparency: reduce) {
   .header {
-    background: #1c1630;
+    background: #071d2f;
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
   }
@@ -218,7 +219,7 @@
   min-width: 12rem;
   padding: 6px;
   border-radius: 10px;
-  background: rgba(28, 22, 48, 0.98);
+  background: linear-gradient(145deg, #12364a, #071c2e 82%);
   border: 1px solid rgba(255, 255, 255, 0.12);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
   z-index: 30;
@@ -283,6 +284,11 @@
 }
 
 @media (max-width: 959px) {
+  .headerStart {
+    min-width: max-content;
+    flex: 0 1 auto;
+  }
+
   .topNav {
     display: none;
   }
@@ -296,7 +302,10 @@
 .authArea {
   display: flex;
   align-items: center;
-  flex-shrink: 0;
+  flex: 0 1 auto;
+  margin-left: auto;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .authButton {
@@ -367,7 +376,7 @@
   .mobilePremiumLink {
     display: inline-flex;
     align-items: center;
-    max-width: min(42vw, 11.5rem);
+    max-width: none;
     min-height: 40px;
     padding: 5px 10px;
     font-size: 12.5px;
@@ -376,15 +385,15 @@
     border-radius: 8px;
     box-sizing: border-box;
     white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    overflow: visible;
+    text-overflow: clip;
     transition: color 0.15s ease, background 0.15s ease;
   }
 
   .mobilePremiumLink {
     min-height: 44px;
     color: rgba(255, 250, 241, 0.94);
-    background: rgba(107, 95, 168, 0.42);
+    background: rgba(31, 83, 97, 0.42);
     border: 1px solid rgba(255, 255, 255, 0.16);
   }
 
@@ -394,7 +403,7 @@
   }
 
   .mobilePremiumLink:hover {
-    background: rgba(107, 95, 168, 0.55);
+    background: rgba(31, 83, 97, 0.55);
   }
 
   .menuTrigger {
@@ -479,7 +488,7 @@
     right: 0;
     max-height: 0;
     overflow: hidden;
-    background: rgba(28, 22, 48, 0.97);
+    background: linear-gradient(145deg, #12364a, #071c2e 82%);
     backdrop-filter: blur(20px) saturate(1.3);
     -webkit-backdrop-filter: blur(20px) saturate(1.3);
     border-bottom: 1px solid rgba(255, 255, 255, 0.07);
@@ -606,5 +615,171 @@
   .navDropdownLink,
   .navDropdownTrigger {
     transition: none !important;
+  }
+}
+
+/* Brand header — same height, padding and alignment. Active line stays on nav labels only. */
+:global(:is([data-m55-brand='overlap'], [data-m55-public-shell]:not([data-m55-pathname='/']))) .header {
+  background: var(--m55-brand-clear-night, linear-gradient(180deg, rgba(13, 48, 64, 0.9), rgba(7, 29, 47, 0.94)));
+  border-bottom-color: var(--m55-brand-edge-l, #a9c8c833);
+  color: var(--m55-brand-on-dark, #f2eadc);
+}
+
+:global(:is([data-m55-brand='overlap'], [data-m55-public-shell]:not([data-m55-pathname='/']))) .brandWordmark {
+  font-family: "Hiragino Mincho ProN", "Yu Mincho", serif;
+  letter-spacing: 0.06em;
+  color: var(--m55-brand-on-dark, #f2eadc);
+}
+
+:global(:is([data-m55-brand='overlap'], [data-m55-public-shell]:not([data-m55-pathname='/']))) .topNavItem {
+  color: var(--m55-brand-on-dark-2, #e8f1ec);
+}
+
+:global(:is([data-m55-brand='overlap'], [data-m55-public-shell]:not([data-m55-pathname='/']))) .wrapper {
+  background: var(--m55-brand-paper, #f1e9db);
+}
+
+:global(:is([data-m55-brand='overlap'], [data-m55-public-shell]:not([data-m55-pathname='/']))) .main {
+  background: transparent;
+}
+
+:global([data-m55-public-shell][data-m55-pathname='/core']) .main {
+  background-color: #041221;
+  background-image:
+    radial-gradient(56% 70% at 74% 40%, #1c5566 0, #0b2d42 50%, #041221 100%);
+}
+
+:global([data-m55-public-shell][data-m55-pathname='/my']) .main {
+  background: #071d2f;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :global(:is([data-m55-brand='overlap'], [data-m55-public-shell]:not([data-m55-pathname='/']))) .header {
+    background: var(--m55-brand-navy-2, #071d2f);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+/* Shared night menus: no leftover plum on open, selected, hover, or focus. */
+.header .navDropdownPanel,
+.header .mobileMenuPanel {
+  background: linear-gradient(145deg, #12364a, #071c2e 82%);
+  border-color: #92b9bd55;
+  color: #f9f1dc;
+  box-shadow: 0 16px 36px #01142142;
+}
+
+.header :is(.navDropdownLink, .mobileMenuLink, .mobileMenuAuthButton, .menuTrigger, .topNavItem) {
+  color: #e8f1ec;
+}
+
+.header :is(.navDropdownLinkActive, .mobileMenuLinkActive, .navDropdownLink:hover, .mobileMenuLink:hover, .navDropdownTrigger[aria-expanded='true'], .topNavItem:hover, .topNavItemActive) {
+  background: #86c6c629;
+  color: #fff1d1;
+}
+
+.header :is(.navDropdownLink, .mobileMenuLink, .menuTrigger, .topNavItem, .navDropdownTrigger):focus-visible {
+  outline: 2px solid #e1c694;
+  outline-offset: -2px;
+}
+
+/* Overlay header — /dtr/lp and /dtr/core only. HOME/TEN keep the reserved night band. */
+:global([data-m55-pathname='/dtr/lp']) .header[data-m55-overlap-header='true'],
+:global([data-m55-dtr-reader-shell='true']) .header[data-m55-overlap-header='true'] {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  min-height: 76px;
+  padding-top: calc(env(safe-area-inset-top, 0px) + 8px);
+  padding-bottom: 8px;
+  background: transparent;
+  border-bottom: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  color: #f2eadc;
+  transition: background 0.35s cubic-bezier(0.22, 0.7, 0.2, 1), color 0.3s, box-shadow 0.35s;
+}
+
+:global([data-m55-pathname='/dtr/lp']) .header[data-m55-overlap-header='true'] .brandWordmark,
+:global([data-m55-dtr-reader-shell='true']) .header[data-m55-overlap-header='true'] .brandWordmark {
+  font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif;
+  font-size: 36px;
+  font-weight: 500;
+  letter-spacing: 0.055em;
+  line-height: 1;
+  color: inherit;
+}
+
+:global([data-m55-pathname='/dtr/lp']) .header[data-m55-overlap-header='true'] .topNav,
+:global([data-m55-dtr-reader-shell='true']) .header[data-m55-overlap-header='true'] .topNav {
+  gap: 32px;
+  font-size: 14.5px;
+}
+
+:global([data-m55-pathname='/dtr/lp']) .header[data-m55-header-on='true'],
+:global([data-m55-dtr-reader-shell='true']) .header[data-m55-header-on='true'] {
+  background: linear-gradient(180deg, rgba(13, 48, 64, 0.9), rgba(7, 29, 47, 0.94));
+  backdrop-filter: blur(22px) saturate(1.35);
+  -webkit-backdrop-filter: blur(22px) saturate(1.35);
+  border-bottom: 0;
+  box-shadow: inset 0 -1px 0 rgba(222, 241, 233, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  color: #f2eadc;
+}
+
+:global([data-m55-dtr-reader-shell='true']) .header[data-m55-header-ink='true']:not([data-m55-header-on='true']) .topNavItem,
+:global([data-m55-dtr-reader-shell='true']) .header[data-m55-header-ink='true']:not([data-m55-header-on='true']) .menuTrigger,
+:global([data-m55-dtr-reader-shell='true']) .header[data-m55-header-ink='true']:not([data-m55-header-on='true']) .authButton {
+  color: #17252f;
+}
+
+:global([data-m55-dtr-reader-shell='true']) .header[data-m55-header-ink='true']:not([data-m55-header-on='true']) .brandWordmark {
+  color: #f2eadc;
+}
+
+:global([data-m55-dtr-reader-shell='true']) .header[data-m55-header-ink='true']:not([data-m55-header-on='true']) .brandMark {
+  filter: brightness(0) invert(1);
+  opacity: 0.92;
+}
+
+@media (max-width: 1000px) {
+  :global([data-m55-pathname='/dtr/lp']) .header[data-m55-overlap-header='true'],
+  :global([data-m55-dtr-reader-shell='true']) .header[data-m55-overlap-header='true'] {
+    min-height: 62px;
+  }
+
+  :global([data-m55-pathname='/dtr/lp']) .header[data-m55-overlap-header='true'] .brandWordmark,
+  :global([data-m55-dtr-reader-shell='true']) .header[data-m55-overlap-header='true'] .brandWordmark {
+    font-size: 32px;
+  }
+
+  :global([data-m55-dtr-reader-shell='true']) .header[data-m55-header-ink='true']:not([data-m55-header-on='true']) .topNavItem,
+  :global([data-m55-dtr-reader-shell='true']) .header[data-m55-header-ink='true']:not([data-m55-header-on='true']) .menuTrigger,
+  :global([data-m55-dtr-reader-shell='true']) .header[data-m55-header-ink='true']:not([data-m55-header-on='true']) .authButton,
+  :global([data-m55-dtr-reader-shell='true']) .header[data-m55-header-ink='true']:not([data-m55-header-on='true']) .brandWordmark {
+    color: #f2eadc;
+  }
+
+  :global([data-m55-dtr-reader-shell='true']) .header[data-m55-header-ink='true']:not([data-m55-header-on='true']) .brandMark {
+    filter: brightness(0) invert(1);
+    opacity: 0.88;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :global([data-m55-pathname='/dtr/lp']) .header[data-m55-overlap-header='true'],
+  :global([data-m55-dtr-reader-shell='true']) .header[data-m55-overlap-header='true'] {
+    transition: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :global([data-m55-pathname='/dtr/lp']) .header[data-m55-header-on='true'],
+  :global([data-m55-dtr-reader-shell='true']) .header[data-m55-header-on='true'] {
+    background: #0c2a3e;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
   }
 }

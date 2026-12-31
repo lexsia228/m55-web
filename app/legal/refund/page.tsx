@@ -33,8 +33,8 @@ export default function RefundPage() {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: webPageJsonLdString }}
       />
-      <main style={{ maxWidth: "min(1320px, calc(100vw - 48px))", margin: "0 auto", padding: "8px clamp(20px, 3vw, 32px) clamp(48px, 7vw, 72px)", lineHeight: 1.7 }}>
-      <h1 style={{ fontSize: 22, fontWeight: 600, margin: "0 0 12px" }}>返金・キャンセル</h1>
+      <main data-m55-legal-support="" style={{ maxWidth: "42rem", margin: "0 auto", padding: "28px clamp(20px, 3vw, 32px) clamp(48px, 7vw, 72px)", lineHeight: 1.9, color: "#17252f" }}>
+      <h1 style={{ fontFamily: '"Hiragino Mincho ProN", "Yu Mincho", serif', fontSize: "clamp(28px, 4vw, 40px)", fontWeight: 600, margin: "0 0 16px", letterSpacing: "0.03em" }}>返金・キャンセル</h1>
 
       <section style={{ margin: "0 0 18px" }}>
         <h2 style={{ fontSize: 16, fontWeight: 600, margin: "0 0 8px" }}>提供形態</h2>

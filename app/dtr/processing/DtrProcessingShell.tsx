@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { LABEL_SAVED_REPORT_METADATA_JP } from '../../../lib/m55/dtrProductLabels';
+import '../../../lib/m55/commercialUx/experience/experienceControlPlane.css';
 import styles from './processing.module.css';
 
 /**
@@ -16,7 +17,7 @@ export function DtrProcessingShell({
   children?: ReactNode;
 }) {
   return (
-    <main className={styles.page} data-testid="m55-dtr-processing-main">
+    <main className={styles.page} data-testid="m55-dtr-processing-main" data-m55-brand="overlap">
       <div className={styles.inner}>
         <p className={styles.eyebrow}>{LABEL_SAVED_REPORT_METADATA_JP}</p>
         <h1 className={styles.title} data-testid="m55-dtr-processing-title">

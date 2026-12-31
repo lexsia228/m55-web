@@ -89,6 +89,7 @@ function shouldMountPanelBody(
   openPanel: DrawerHubOpenPanel,
   aiConsultIncluded: boolean,
 ): boolean {
+  if (panel.startsWith('chapter-')) return false;
   if (openPanel === panel) return true;
   return panel === 'consult' && aiConsultIncluded;
 }

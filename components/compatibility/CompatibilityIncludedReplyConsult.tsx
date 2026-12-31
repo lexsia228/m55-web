@@ -15,6 +15,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import WaitScene from '../experience/WaitScene';
 import {
   COMPATIBILITY_CONSULT_PAIR_QUESTION_IDS,
   COMPATIBILITY_CONSULT_REPLY_THEME_IDS,
@@ -846,6 +847,9 @@ export default function CompatibilityIncludedReplyConsult({ reportId }: Props) {
                       : 'この内容で追加読み解きを作成する'}
                 </button>
               </div>
+              {sending ? (
+                <WaitScene kind="additional-reading" finished={false} label="返答を生成しています" />
+              ) : null}
               {sendError && !pendingIntent ? (
                 <p className={styles.error} role="alert">
                   {sendError}

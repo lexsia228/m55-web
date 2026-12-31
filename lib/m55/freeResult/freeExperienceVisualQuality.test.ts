@@ -146,7 +146,7 @@ describe('free experience visual quality — DOB / questions / footer / hero / s
     assert.match(css, /freeQuestionnaireChoice:focus-visible/);
     assert.match(css, /freeQuestionnairePrimaryBtn:focus-visible/);
     assert.match(shareCss, /\.option:focus-visible/);
-    assert.match(css, /box-shadow: 0 0 0 3px rgba\(107, 95, 168/);
+    assert.match(css, /box-shadow: 0 0 0 3px rgba\(4, 18, 33, 0\.14\)/);
   });
 
   it('ten-views overview shows all ten identities without ranking copy', () => {

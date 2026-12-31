@@ -161,6 +161,8 @@ export function PublicHeader({ state, pathname }: PublicHeaderProps) {
   const previousPathnameRef = useRef(pathname);
   const { contextualPrimaryAction, desktopPrimaryNav, aboutDropdownNav, mobileMenuPublic } = state;
   const showDesktopContextualCta = false;
+  const overlapHeader = pathname === '/dtr/lp' || pathname === '/dtr/core';
+  const [headerOn, setHeaderOn] = useState(false);
 
   const closeMenu = () => setMenuOpen(false);
 
@@ -209,8 +211,26 @@ export function PublicHeader({ state, pathname }: PublicHeaderProps) {
     if (menuOpen) firstMenuLinkRef.current?.focus();
   }, [menuOpen]);
 
+  useEffect(() => {
+    if (!overlapHeader) {
+      setHeaderOn(false);
+      return;
+    }
+    const tick = () => setHeaderOn(pathname === '/dtr/lp' && window.scrollY > 40);
+    tick();
+    window.addEventListener('scroll', tick, { passive: true });
+    return () => window.removeEventListener('scroll', tick);
+  }, [overlapHeader, pathname]);
+
   return (
-    <header className={styles.header} aria-label={Nav.navAriaJa} data-m55-print-hide>
+    <header
+      className={styles.header}
+      aria-label={Nav.navAriaJa}
+      data-m55-print-hide
+      data-m55-overlap-header={overlapHeader ? 'true' : undefined}
+      data-m55-header-on={overlapHeader && headerOn ? 'true' : undefined}
+      data-m55-header-ink={pathname === '/dtr/core' ? 'true' : undefined}
+    >
       <div className={styles.headerStart}>
         <Link
           href="/home"

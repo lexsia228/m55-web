@@ -202,7 +202,7 @@ export default function PurchaseButton({
       {needsSignIn && (
         <p role="alert" className="m55-purchase-button-alert">
           購入にはログインが必要です。{' '}
-          <a href={signInHref} style={{ color: '#7c6fd6', textDecoration: 'underline' }}>
+          <a href={signInHref} style={{ color: '#176365', textDecoration: 'underline' }}>
             ログインして購入を続ける
           </a>
         </p>
@@ -210,7 +210,7 @@ export default function PurchaseButton({
       {needsProfile && (
         <p role="alert" className="m55-purchase-button-alert">
           購入前にマイページでニックネームと生年月日を入力してください。{' '}
-          <a href={myHref} style={{ color: '#7c6fd6', textDecoration: 'underline' }}>
+          <a href={myHref} style={{ color: '#176365', textDecoration: 'underline' }}>
             マイページでプロフィールを入力
           </a>
         </p>
@@ -218,7 +218,7 @@ export default function PurchaseButton({
       {fulfillmentPending && (
         <p role="alert" className="m55-purchase-button-alert">
           {fulfillmentPending.message}{' '}
-          <a href={fulfillmentPending.recoveryPath} style={{ color: '#7c6fd6', textDecoration: 'underline' }}>
+          <a href={fulfillmentPending.recoveryPath} style={{ color: '#176365', textDecoration: 'underline' }}>
             準備状況を確認する
           </a>
         </p>

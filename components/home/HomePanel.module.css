@@ -161,11 +161,11 @@
   margin: 0 auto;
   padding: 12px clamp(24px, 5.5vw, 36px);
   border-radius: 9999px;
-  border: 1px solid rgba(124, 111, 214, 0.28);
+  border: 1px solid rgba(31, 83, 97, 0.28);
   background: rgba(255, 255, 255, 0.74);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
-  color: #5c4f8a;
+  color: #154f52;
   font-size: clamp(13px, 2.8vw, 15px);
   font-family: "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
   font-weight: 600;
@@ -182,8 +182,8 @@
 
 .posterHeroCta:hover {
   background: rgba(255, 255, 255, 0.88);
-  border-color: rgba(124, 111, 214, 0.42);
-  color: #4a3f72;
+  border-color: rgba(31, 83, 97, 0.42);
+  color: #0b383e;
   transform: translateY(-1px);
 }
 
@@ -192,7 +192,7 @@
 }
 
 .posterHeroCta:focus-visible {
-  outline: 2px solid rgba(124, 111, 214, 0.45);
+  outline: 2px solid rgba(31, 83, 97, 0.55);
   outline-offset: 3px;
 }
 
@@ -387,7 +387,7 @@
 .posterHeroEyebrow {
   font-size: 10px;
   letter-spacing: 0.1em;
-  color: rgba(124, 111, 214, 0.9);
+  color: rgba(31, 83, 97, 0.9);
   margin: 0 0 5px;
   font-weight: 600;
   padding: 0 8px;
@@ -3333,7 +3333,7 @@
   left: 0;
   width: 44px;
   height: 2px;
-  background: linear-gradient(90deg, rgba(107, 95, 168, 0.88), rgba(125, 168, 164, 0.88));
+  background: linear-gradient(90deg, rgba(205, 176, 126, 0.92), rgba(45, 109, 121, 0.88));
   content: "";
 }
 
@@ -3400,7 +3400,7 @@
 }
 
 .posterHeroApprovedRoot .posterHeroCta:hover {
-  border-color: rgba(107, 95, 168, 0.34);
+  border-color: rgba(31, 83, 97, 0.34);
   background: #fff8ea;
   box-shadow:
     0 1px 0 rgba(255, 255, 255, 0.65) inset,
@@ -3979,4 +3979,626 @@
     margin-top: 12px;
     min-width: 0;
   }
+}
+
+/* V4.1 deep teal space wash — far haze only; canvas carries silk/particles. */
+.wrap .posterAtmosphere {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+  background:
+    radial-gradient(55% 48% at 72% 32%, rgba(61, 229, 242, 0.12), transparent 72%),
+    radial-gradient(42% 36% at 58% 52%, rgba(15, 83, 84, 0.22), transparent 70%),
+    radial-gradient(38% 30% at 78% 18%, rgba(255, 181, 86, 0.07), transparent 68%),
+    linear-gradient(180deg, rgba(0, 21, 37, 0.18), transparent 28%, transparent 70%, rgba(0, 21, 33, 0.22));
+  mix-blend-mode: screen;
+  opacity: 0.78;
+}
+
+.wrap .posterAtmosphere::before,
+.wrap .posterAtmosphere::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+}
+
+.wrap .posterAtmosphere::before {
+  inset: 6% 14% auto auto;
+  width: 48%;
+  height: 42%;
+  background: radial-gradient(ellipse at 58% 38%, rgba(61, 229, 242, 0.2), transparent 70%);
+}
+
+.wrap .posterAtmosphere::after {
+  inset: 8% 2% 14% auto;
+  width: 38%;
+  height: 68%;
+  background:
+    radial-gradient(ellipse at 70% 26%, rgba(98, 255, 241, 0.18), transparent 60%),
+    radial-gradient(ellipse at 42% 72%, rgba(255, 181, 86, 0.12), transparent 68%);
+}
+
+.wrap .posterDust {
+  position: absolute;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: rgba(242, 234, 220, 0.95);
+  box-shadow:
+    62vw 12vh 0 0 rgba(227, 200, 136, 0.72),
+    74vw 18vh 0 1px rgba(190, 230, 220, 0.78),
+    81vw 34vh 0 0 rgba(242, 234, 220, 0.7),
+    70vw 52vh 0 1px rgba(205, 176, 126, 0.62),
+    58vw 68vh 0 0 rgba(163, 203, 197, 0.66),
+    86vw 74vh 0 0 rgba(242, 234, 220, 0.58),
+    8vw 18vh 0 0 rgba(190, 230, 220, 0.42),
+    14vw 78vh 0 0 rgba(227, 200, 136, 0.38);
+  opacity: 0.86;
+}
+
+.wrap .posterDust:nth-child(2) {
+  transform: translate(8%, 12%);
+  opacity: 0.45;
+}
+
+.wrap .posterDust:nth-child(3) {
+  transform: translate(-6%, 18%);
+  opacity: 0.35;
+}
+
+/* Legacy CSS depth light — only when canvas light-field is unavailable (css-soft). */
+.wrap .posterMainVisualStack::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: radial-gradient(
+    420px circle at var(--hx, 70%) var(--hy, 40%),
+    rgba(190, 230, 220, 0.24),
+    transparent 70%
+  );
+  mix-blend-mode: screen;
+  opacity: 0;
+  transition: opacity 0.6s ease;
+}
+
+.wrap .heroSection[data-m55-light-field='webgl2'] .posterMainVisualStack::after,
+.wrap .heroSection[data-m55-light-field='canvas2d'] .posterMainVisualStack::after,
+.wrap .heroSection[data-m55-light-field='off'] .posterMainVisualStack::after {
+  content: none;
+  display: none;
+}
+
+/* Avoid static dust doubling the dynamic field. */
+.wrap .heroSection[data-m55-light-field='webgl2'] .posterDust,
+.wrap .heroSection[data-m55-light-field='canvas2d'] .posterDust {
+  opacity: 0;
+}
+
+.wrap .heroSection[data-m55-light-field='webgl2'] .posterAtmosphere,
+.wrap .heroSection[data-m55-light-field='canvas2d'] .posterAtmosphere {
+  /* Canvas carries V4.1 silk/halo/particles; wash stays subordinate. */
+  opacity: 0.42;
+  mix-blend-mode: screen;
+}
+
+.wrap .heroSection[data-m55-light-field='webgl2'] canvas[data-m55-home-light-field='true'],
+.wrap .heroSection[data-m55-light-field='canvas2d'] canvas[data-m55-home-light-field='true'] {
+  mix-blend-mode: screen;
+  opacity: 1;
+}
+
+/* Mobile: keep silk/particles readable without washing CTA. */
+@media (max-width: 700px) {
+  .wrap .heroSection[data-m55-light-field='canvas2d'] canvas[data-m55-home-light-field='true'] {
+    opacity: 0.98;
+  }
+
+  .wrap .heroSection[data-m55-light-field='canvas2d'] .posterAtmosphere {
+    opacity: 0.36;
+  }
+}
+
+.wrap .heroSection[data-luminous='on'] .posterMainVisualStack::after {
+  opacity: 1;
+}
+
+.wrap .heroSection[data-luminous='soft'] .posterMainVisualStack::after {
+  opacity: 0.42;
+  background: radial-gradient(
+    280px circle at var(--hx, 62%) var(--hy, 38%),
+    rgba(190, 230, 220, 0.14),
+    transparent 72%
+  );
+}
+
+@media (hover: none) {
+  .wrap .heroSection[data-m55-light-field='css-soft'] .posterMainVisualStack::after,
+  .wrap .heroSection:not([data-m55-light-field]) .posterMainVisualStack::after {
+    opacity: 0.38;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wrap .posterMainVisualStack::after,
+  .wrap .posterAtmosphere {
+    display: none;
+  }
+}
+
+.wrap .lowerWrap {
+  background-color: #f5f0e7;
+  background-image: url("/m55-art/grain.webp");
+  background-blend-mode: soft-light;
+}
+
+.wrap .productMapEditorial .productMapItem {
+  --map-edge: clamp(20px, 3vw, 38px);
+  padding: 0 var(--map-edge) 30px;
+  background: #faf6ee;
+  border: 1px solid #c8c6b5;
+  box-shadow: 0 12px 32px #09223609;
+}
+
+.wrap .productMapEditorial .productMapItemPrimary::before,
+.wrap .productMapEditorial .productMapItemSecondary:not(.productMapItemPremium)::before {
+  content: "";
+  display: block;
+  flex: none;
+  margin: 0 calc(-1 * var(--map-edge)) 24px;
+  height: clamp(118px, 13vw, 184px);
+  background: #0c2635 url("/m55-art/self-1.webp") center 44% / cover;
+}
+
+.wrap .productMapEditorial .productMapItemSecondary:not(.productMapItemPremium)::before {
+  background-image: url("/m55-art/pair-cover.webp");
+}
+
+.wrap .productMapEditorial .productMapItemPrimary {
+  background: #e2e9df;
+  border-color: #c6d1c4;
+}
+
+.wrap .productMapEditorial .productMapItemPremium {
+  margin-top: 24px;
+  padding: clamp(25px, 4vw, 54px) max(30%, 155px) clamp(25px, 4vw, 54px) var(--map-edge);
+  position: relative;
+  background: radial-gradient(ellipse at 85% 45%, #16485a, #071c2d 60%);
+  color: #faf2e1;
+  border-color: #264355;
+}
+
+.wrap .productMapEditorial .productMapItemPremium::before {
+  content: "";
+  position: absolute;
+  inset: 12% 5% 12% auto;
+  height: auto;
+  width: 20%;
+  margin: 0;
+  background: transparent url("/m55-art/book.webp") center / contain no-repeat;
+  filter: drop-shadow(5px 10px 9px #00101f99);
+  transform: perspective(520px) rotateY(-17deg);
+  pointer-events: none;
+}
+
+.wrap .productMapItemPremium :is(.productMapTitle, .productMapActionLink) {
+  color: #fff5df;
+}
+
+.wrap .productMapItemPremium .productMapBody {
+  color: #d0e2e3;
+}
+
+.wrap .productMapItemPremium .productMapLaneMark {
+  color: #e1c698;
+}
+
+.wrap .productMapItem .productMapTitle {
+  text-wrap: balance;
+}
+
+.wrap .productMapItem .productMapActionLink:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 4px;
+}
+
+@media (max-width: 800px) {
+  .wrap .productMapEditorial .productMapItemPremium {
+    padding: 24px var(--map-edge);
+  }
+
+  .wrap .productMapEditorial .productMapItemPremium::before {
+    position: static;
+    display: block;
+    width: 100%;
+    height: 148px;
+    margin: 0 auto 24px;
+  }
+
+  .wrap .productMapEditorial .productMapItem + .productMapItem {
+    margin-top: 20px;
+  }
+}
+
+.wrap .productMapEditorial .productMapItemSecondary:not(.productMapItemPremium) {
+  padding-top: 0;
+}
+
+/* Original HOME .rv — lower materials arrive without hiding the free path. */
+@media (prefers-reduced-motion: no-preference) {
+  .wrap .productMapItemPremium::before {
+    transition: transform 0.65s ease;
+  }
+
+  .wrap .productMapItemPremium:is(:hover, :focus-within)::before {
+    transform: perspective(520px) rotateY(-25deg);
+  }
+
+  @supports (animation-timeline: view()) {
+    .wrap .productMapItem,
+    .wrap .lowerSection:not(.productMapStage) > .sectionHeadline {
+      animation: homeArrival linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 32%;
+    }
+
+    .wrap .productMapItem:focus-within {
+      animation: none;
+    }
+  }
+}
+
+@keyframes homeArrival {
+  from {
+    opacity: 0.72;
+    translate: 0 16px;
+  }
+  to {
+    opacity: 1;
+    translate: 0;
+  }
+}
+
+/* Original HOME .draw — existing mechanism figure, not the gold thread. */
+.wrap .mechanismDiagram {
+  position: relative;
+  min-height: 220px;
+  max-width: none;
+  margin: 32px 0;
+  padding: 8px 0 0;
+  background: transparent;
+}
+
+.wrap .mechanismDiagramSources {
+  position: relative;
+  display: block;
+  min-height: 188px;
+  /* Contain absolute overlapping labels so document scrollWidth stays viewport-bound. */
+  overflow: hidden;
+}
+
+.wrap .mechanismDiagramLabel {
+  position: absolute;
+  width: 66%;
+  min-height: 118px;
+  padding: 22px 24px;
+  box-sizing: border-box;
+  border: 0;
+  font-family: "Hiragino Mincho ProN", "Yu Mincho", serif;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.7;
+}
+
+.wrap .mechanismDiagramSources .mechanismDiagramLabel:first-child {
+  left: 0;
+  top: 0;
+  z-index: 1;
+  background: linear-gradient(160deg, #154656, #2d6d79);
+  color: #f1e8d6;
+}
+
+.wrap .mechanismDiagramSources .mechanismDiagramLabel:last-child {
+  right: 0;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  background: linear-gradient(160deg, rgba(255, 249, 235, 0.8), rgba(249, 241, 224, 0.95));
+  color: #17333e;
+}
+
+.wrap .mechanismDiagramPlus {
+  display: none;
+}
+
+.wrap .mechanismDiagramFlow {
+  display: none;
+}
+
+.wrap .mechanismDiagramOutput {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  z-index: 3;
+  transform: translate(-50%, -50%);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  white-space: nowrap;
+  color: #17333e;
+}
+
+@media (max-width: 800px) {
+  .wrap .mechanismDiagramSources {
+    min-height: 168px;
+  }
+
+  .wrap .mechanismDiagramLabel {
+    width: 70%;
+    min-height: 96px;
+    padding: 16px;
+    font-size: 15px;
+  }
+
+  .wrap .mechanismDiagramOutput {
+    white-space: normal;
+    text-align: center;
+    max-width: 9em;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .wrap .mechanismDiagramSources .mechanismDiagramLabel:first-child {
+      animation: homeDrawLeft linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 42%;
+    }
+
+    .wrap .mechanismDiagramSources .mechanismDiagramLabel:last-child {
+      animation: homeDrawRight linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 42%;
+    }
+  }
+}
+
+@keyframes homeDrawLeft {
+  from {
+    opacity: 0;
+    transform: translate(-30px, -18px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes homeDrawRight {
+  from {
+    opacity: 0;
+    transform: translate(30px, 18px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Original HOME .fin — self-4 depth on the closing stage. */
+.wrap .finalLightStage {
+  position: relative;
+  overflow: hidden;
+  min-height: 420px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  background:
+    linear-gradient(#041625d9, #041625ec),
+    url("/m55-art/self-4.webp") center / cover;
+  color: #f1e8d6;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .wrap .finalLightStage {
+      animation: homeFarewell linear both;
+      animation-timeline: view();
+    }
+  }
+}
+
+@keyframes homeFarewell {
+  from {
+    background-position: center 28%, center 28%;
+  }
+  to {
+    background-position: center 72%, center 72%;
+  }
+}
+
+/* Gold thread is decoration only; it is not the original .draw figure. */
+.wrap .meaningFlow {
+  position: relative;
+}
+
+.wrap .meaningFlow::before {
+  content: "";
+  display: block;
+  position: absolute;
+  inset: 0 0 auto;
+  height: 1px;
+  background: linear-gradient(90deg, #a98753, #e3cc96, #967646);
+  transform-origin: left;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .wrap .meaningFlow::before {
+      animation: homeThread linear both;
+      animation-timeline: view();
+      animation-range: entry 0% cover 38%;
+    }
+  }
+}
+
+@keyframes homeThread {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+/* Free CTA follow dock — prototype home.html .dock (after hero CTA / until final). */
+.freeFollowDock {
+  position: fixed;
+  z-index: 45;
+  left: max(12px, env(safe-area-inset-left, 0px));
+  right: max(12px, env(safe-area-inset-right, 0px));
+  bottom: max(16px, env(safe-area-inset-bottom));
+  transform: translateY(calc(100% + 40px));
+  visibility: hidden;
+  transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s 0.5s;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px 26px;
+  width: auto;
+  max-width: none;
+  padding: 9px 9px 9px 24px;
+  font-size: 14px;
+  box-sizing: border-box;
+  background: linear-gradient(180deg, rgba(24, 66, 82, 0.93), rgba(7, 29, 47, 0.965));
+  border: 1px solid rgba(163, 203, 197, 0.28);
+  border-radius: 14px;
+  color: #f2eadc;
+  pointer-events: none;
+  container-type: inline-size;
+}
+
+.freeFollowDockOn {
+  transform: translateY(0);
+  visibility: visible;
+  transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: auto;
+}
+
+.freeFollowDock b {
+  font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif;
+  font-weight: 600;
+  font-size: 15px;
+  white-space: nowrap;
+  color: #f2eadc;
+}
+
+.freeFollowDockCta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 8px 24px;
+  font-size: 16px;
+  width: auto;
+  flex: none;
+  border: 0;
+  border-radius: 10px;
+  background: #f2eadc;
+  color: #0f2a38;
+  text-decoration: none;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.freeFollowDockCta:focus-visible {
+  outline: 2px solid #e1c694;
+  outline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+  .freeFollowDock {
+    left: max(10px, env(safe-area-inset-left, 0px));
+    right: max(62px, calc(52px + env(safe-area-inset-right, 0px)));
+    width: auto;
+    max-width: none;
+    margin-right: 0;
+    bottom: max(10px, env(safe-area-inset-bottom));
+    justify-content: space-between;
+    padding-left: 18px;
+    padding-right: max(12px, env(safe-area-inset-right));
+    gap: 12px;
+  }
+
+  .freeFollowDockCta {
+    padding: 8px 18px;
+  }
+}
+
+@container (max-width: 280px) {
+  .freeFollowDock {
+    justify-content: center;
+    padding-left: 9px;
+    padding-right: 9px;
+    gap: 8px;
+  }
+
+  .freeFollowDock b {
+    display: none;
+  }
+
+  .freeFollowDockCta {
+    width: auto;
+    max-width: 100%;
+    padding: 8px 14px;
+    font-size: 14px;
+    white-space: nowrap;
+  }
+}
+
+.freeFollowDock[data-m55-dock-compact='true'] {
+  bottom: max(72px, calc(56px + env(safe-area-inset-bottom, 0px)));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .freeFollowDock,
+  .freeFollowDockOn {
+    transition: none;
+  }
+}
+
+/* Japanese line rhythm — avoid lone punctuation / single-glyph orphans (copy unchanged). */
+@media (max-width: 640px) {
+  .wrap .posterHeroLead,
+  .wrap .posterHeroSupport,
+  .wrap .meaningFlow p,
+  .wrap .finalLightStage p,
+  .wrap .finalCtaGroup,
+  .wrap [data-testid='m55-home-final-cta'] p,
+  .wrap .lowerSection p,
+  .wrap .lowerSection h2,
+  .wrap .sectionHeadline,
+  .wrap .headlineSemanticUnit,
+  .wrap .homeLifeValueLead,
+  .wrap .planComparisonFit,
+  .wrap .premiumChapterTab {
+    overflow-wrap: anywhere;
+    word-break: normal;
+    line-break: strict;
+    text-wrap: pretty;
+    hanging-punctuation: allow-end;
+  }
+}
+
+:global(.m55-text-zoom-expanded) .wrap .posterHeroLead,
+:global(.m55-text-zoom-expanded) .wrap .lowerSection p,
+:global(.m55-text-zoom-expanded) .wrap .sectionHeadline {
+  overflow-wrap: anywhere;
+  word-break: normal;
+  text-wrap: pretty;
 }

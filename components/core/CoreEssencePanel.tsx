@@ -136,6 +136,8 @@ export function CoreEssencePanelBody({ isLoaded, userId: ownerId }: CoreEssenceC
   const [draftAnswers, setDraftAnswers] = useState<Record<string, string>>({});
   const [committedAnswers, setCommittedAnswers] = useState<Record<string, string>>({});
   const [isReanswerFlow, setIsReanswerFlow] = useState(false);
+  /** The result opens at once, so the finishing pose plays over the result art. */
+  const [resultJustCompleted, setResultJustCompleted] = useState(false);
   const [showReanswerConfirm, setShowReanswerConfirm] = useState(false);
   const [compositionError, setCompositionError] = useState<string | null>(null);
   const [completing, setCompleting] = useState(false);
@@ -594,6 +596,7 @@ export function CoreEssencePanelBody({ isLoaded, userId: ownerId }: CoreEssenceC
     setCompleting(false);
     generationFlightRef.current = false;
     setUxPhase(transitionOnRevealComplete());
+    setResultJustCompleted(true);
     trackFunnelImpressionOnce(
       M55_FUNNEL_EVENTS.resultRevealCompleted,
       'core_free_result',
@@ -615,6 +618,7 @@ export function CoreEssencePanelBody({ isLoaded, userId: ownerId }: CoreEssenceC
     setIsReanswerFlow(true);
     setDraftAnswers({ ...committedAnswers });
     setUxPhase(transitionOnReanswerEditStart());
+    setResultJustCompleted(false);
     setQuestionnaireFlowKey((n) => n + 1);
     setQuestionIndex(0);
     setCompleting(false);
@@ -637,6 +641,7 @@ export function CoreEssencePanelBody({ isLoaded, userId: ownerId }: CoreEssenceC
 
   function handleReanswerFinalizeCancel() {
     setUxPhase(transitionOnReanswerEditStart());
+    setResultJustCompleted(false);
   }
 
   const currentExpressionSummary =
@@ -804,6 +809,7 @@ export function CoreEssencePanelBody({ isLoaded, userId: ownerId }: CoreEssenceC
                 typeLabelJa={stemDisplay.publicTitle}
                 supportingTraitJa={traitIdentityLine}
                 imagePath={stemDisplay.imagePath}
+                justCompleted={resultJustCompleted}
               />
             </div>
           ) : null}

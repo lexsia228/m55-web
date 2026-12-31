@@ -24,6 +24,12 @@ import {
   PAID_DTR_CONSULT_REPLY,
 } from '../paidDtrProductCopy';
 
+import {
+  classifyConsultSendResponse,
+  isConsultSendCommitted,
+  parseConsultSendMarker,
+} from './consultRoomUserFacingErrors';
+
 const SEND_ROUTE = join(process.cwd(), 'app/api/room/core/send/route.ts');
 const CONSULT_ROOM = join(process.cwd(), 'components/dtr/ConsultRoom.tsx');
 const CONSULT_ROOM_CSS = join(process.cwd(), 'components/dtr/ConsultRoom.module.css');
@@ -281,5 +287,83 @@ describe('consultSendMessage', () => {
     assert.ok(instruction.includes(String(CONSULT_REPLY_GENERATION.minimumAcceptableJa)));
     assert.ok(instruction.includes(String(CONSULT_REPLY_GENERATION.targetMinJa)));
     assert.ok(instruction.includes(String(CONSULT_REPLY_GENERATION.targetMaxJa)));
+  });
+});
+
+
+
+describe('SELF consult send safety classification', () => {
+  it('treats definitive client errors as rejected and 5xx/network as unresolved', () => {
+    assert.equal(classifyConsultSendResponse(422, 'blocked'), 'rejected');
+    assert.equal(classifyConsultSendResponse(403, 'no credits'), 'rejected');
+    assert.equal(classifyConsultSendResponse(409, 'Report context missing. Reload and try again.'), 'rejected');
+    assert.equal(classifyConsultSendResponse(409, 'IDEMPOTENCY_CONFLICT'), 'unresolved');
+    assert.equal(classifyConsultSendResponse(503, 'AI service error'), 'unresolved');
+    assert.equal(classifyConsultSendResponse(null, null), 'unresolved');
+    assert.equal(classifyConsultSendResponse(200, null), 'accepted');
+  });
+
+  it('detects a committed send from new assistant reply or increased consumed count', () => {
+    const marker = { assistantCount: 1, consumedCount: 2 };
+    assert.equal(
+      isConsultSendCommitted(marker, {
+        messages: [
+          { role: 'user' },
+          { role: 'assistant' },
+          { role: 'assistant' },
+        ],
+        wallet: { consumed_count: 2 },
+      }),
+      true,
+    );
+    assert.equal(
+      isConsultSendCommitted(marker, {
+        messages: [
+          { role: 'user' },
+          { role: 'assistant' },
+        ],
+        wallet: { consumed_count: 3 },
+      }),
+      true,
+    );
+    assert.equal(
+      isConsultSendCommitted(marker, {
+        messages: [
+          { role: 'user' },
+          { role: 'assistant' },
+        ],
+        wallet: { consumed_count: 2 },
+      }),
+      false,
+    );
+  });
+
+  it('parses a tab-local send marker without consultation or reply text', () => {
+    const raw = JSON.stringify({
+      idempotencyKey: 'abc12345-key',
+      reportInstanceId: 'rep-1',
+      sentAt: 10,
+      assistantCount: 0,
+      consumedCount: 1,
+      userMessage: 'should-not-persist',
+    });
+    const marker = parseConsultSendMarker(raw);
+    assert.ok(marker);
+    assert.equal(marker?.idempotencyKey, 'abc12345-key');
+    assert.equal(marker?.reportInstanceId, 'rep-1');
+    assert.equal('userMessage' in (marker as object), false);
+    assert.equal(parseConsultSendMarker('{'), null);
+  });
+
+  it('ConsultRoom binds one intent key until settle and reconciles via GET', () => {
+    const src = readFileSync(CONSULT_ROOM, 'utf8');
+    assert.match(src, /pendingMarkerRef/);
+    assert.match(src, /writeConsultSendMarker/);
+    assert.match(src, /reconcilePendingSend/);
+    assert.match(src, /fetchConsultRoom/);
+    assert.match(src, /selectionLocked/);
+    assert.match(src, /同じ内容でもう一度送る/);
+    assert.match(src, /結果を確認する/);
+    assert.doesNotMatch(src, /unresolvedSendRef/);
   });
 });

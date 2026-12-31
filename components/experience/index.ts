@@ -17,3 +17,9 @@ export {
 export { EXPERIENCE_COMPONENT_OWNERS } from './experienceComponentOwners';
 export { default as PremiumExperienceSurface } from './PremiumExperienceSurface';
 export { default as PremiumDecisionSurface } from './PremiumDecisionSurface';
+export { default as WaitScene } from './WaitScene';
+export {
+  WAIT_SCENE_KINDS,
+  resolveWaitScenePhase,
+  canShowFinishedLook,
+} from './waitSceneModel';

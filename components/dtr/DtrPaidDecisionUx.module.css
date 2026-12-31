@@ -8,15 +8,15 @@
   width: 100%;
   /* Keep plan/checkout first content below the fixed public header on scroll. */
   scroll-margin-top: calc(72px + env(safe-area-inset-top, 0px));
-  --m55-paid-ink: var(--m55-subsystem-ink, rgba(28, 24, 48, 0.94));
-  --m55-paid-meta: rgba(55, 48, 82, 0.62);
+  --m55-paid-ink: var(--m55-subsystem-ink, rgba(7, 29, 47, 0.94));
+  --m55-paid-meta: #4b5557;
   --m55-paid-accent: var(--m55-subsystem-accent, rgba(196, 110, 90, 0.88));
-  --m55-paid-progress-track: rgba(107, 95, 168, 0.14);
+  --m55-paid-progress-track: rgba(31, 83, 97, 0.14);
   --m55-paid-progress-fill: var(--m55-subsystem-accent, rgba(196, 110, 90, 0.72));
   --m55-paid-card-bg: rgba(255, 255, 255, 0.78);
-  --m55-paid-card-border: var(--m55-subsystem-accent-soft, rgba(107, 95, 168, 0.22));
+  --m55-paid-card-border: var(--m55-subsystem-accent-soft, rgba(31, 83, 97, 0.22));
   --m55-paid-card-selected: var(--m55-subsystem-accent-soft, rgba(196, 110, 90, 0.1));
-  --m55-paid-primary-bg: var(--m55-subsystem-ink, rgba(28, 24, 48, 0.94));
+  --m55-paid-primary-bg: var(--m55-subsystem-ink, rgba(7, 29, 47, 0.94));
   --m55-paid-primary-fg: #fffaf1;
 }
 
@@ -32,14 +32,14 @@
   font-size: 1.28rem;
   line-height: 1.45;
   font-weight: 600;
-  color: rgba(28, 24, 48, 0.94);
+  color: #17252f;
 }
 
 .lead {
   margin: 0;
   font-size: 0.98rem;
   line-height: 1.7;
-  color: rgba(45, 40, 70, 0.82);
+  color: #17252f;
 }
 
 .progressSequence {
@@ -50,7 +50,7 @@
   gap: 0.4rem;
   counter-reset: m55-paid-step;
   border-radius: 0.9rem;
-  border: 1px solid rgba(107, 95, 168, 0.14);
+  border: 1px solid rgba(90, 72, 40, 0.22);
   background: rgba(255, 255, 255, 0.72);
 }
 
@@ -58,7 +58,7 @@
   counter-increment: m55-paid-step;
   font-size: 0.92rem;
   line-height: 1.55;
-  color: rgba(28, 24, 48, 0.9);
+  color: #17252f;
   padding-left: 1.6rem;
   position: relative;
 }
@@ -71,7 +71,7 @@
   width: 1.2rem;
   font-size: 0.78rem;
   font-weight: 700;
-  color: rgba(78, 68, 128, 0.88);
+  color: #1f5361;
 }
 
 .metaList {
@@ -85,7 +85,7 @@
 .metaList li {
   font-size: 0.9rem;
   line-height: 1.55;
-  color: rgba(45, 40, 70, 0.78);
+  color: #17252f;
   padding-left: 0.9rem;
   position: relative;
 }
@@ -98,14 +98,14 @@
   width: 0.28rem;
   height: 0.28rem;
   border-radius: 50%;
-  background: rgba(107, 95, 168, 0.55);
+  background: rgba(45, 109, 121, 0.468);
 }
 
 .hint {
   margin: 0;
   font-size: 0.86rem;
   line-height: 1.55;
-  color: rgba(55, 48, 82, 0.68);
+  color: #17252f;
 }
 
 .contextStrip {
@@ -122,7 +122,7 @@
   margin: 0;
   font-size: 0.78rem;
   letter-spacing: 0.04em;
-  color: rgba(55, 48, 82, 0.68);
+  color: #17252f;
 }
 
 .contextTrait strong {
@@ -136,14 +136,14 @@
   margin: 0;
   font-size: 0.92rem;
   line-height: 1.5;
-  color: rgba(28, 24, 48, 0.9);
+  color: #17252f;
 }
 
 .contextEffort {
   margin: 0.15rem 0 0;
   font-size: 0.8rem;
   letter-spacing: 0.02em;
-  color: rgba(78, 68, 128, 0.88);
+  color: #1f5361;
 }
 
 .progressRow {
@@ -156,7 +156,7 @@
 .progressLabel {
   font-size: 0.88rem;
   letter-spacing: 0.04em;
-  color: rgba(55, 48, 82, 0.7);
+  color: #17252f;
   font-variant-numeric: tabular-nums;
 }
 
@@ -180,7 +180,7 @@
   margin: 0;
   font-size: 0.78rem;
   letter-spacing: 0.06em;
-  color: rgba(55, 48, 82, 0.62);
+  color: #17252f;
 }
 
 .questionTitle {
@@ -188,7 +188,7 @@
   font-size: 1.1rem;
   line-height: 1.55;
   font-weight: 600;
-  color: rgba(28, 24, 48, 0.92);
+  color: #17252f;
 }
 
 .choices {
@@ -215,14 +215,14 @@
 }
 
 .choice:focus-visible {
-  outline: 2px solid rgba(107, 95, 168, 0.72);
+  outline: 2px solid #6f521f;
   outline-offset: 2px;
 }
 
 .choiceSelected {
-  border-color: rgba(107, 95, 168, 0.55);
-  background: rgba(107, 95, 168, 0.1);
-  box-shadow: inset 0 0 0 1px rgba(107, 95, 168, 0.18);
+  border-color: rgba(90, 72, 40, 0.4);
+  background: rgba(45, 109, 121, 0.085);
+  box-shadow: inset 0 0 0 1px rgba(4, 18, 33, 0.14);
 }
 
 .choiceSelected::after {
@@ -233,14 +233,14 @@
   transform: translateY(-50%);
   font-size: 0.9rem;
   font-weight: 600;
-  color: rgba(78, 68, 128, 0.88);
+  color: #1f5361;
 }
 
 .sceneContext {
   margin: 0;
   font-size: 0.9rem;
   line-height: 1.6;
-  color: rgba(55, 48, 82, 0.72);
+  color: #17252f;
 }
 
 .journeyRail {
@@ -259,47 +259,47 @@
   gap: 0.25rem;
   padding: 0.45rem 0.25rem;
   border-radius: 0.65rem;
-  border: 1px solid rgba(107, 95, 168, 0.12);
+  border: 1px solid rgba(90, 72, 40, 0.22);
   background: rgba(255, 255, 255, 0.5);
   text-align: center;
 }
 
 .journeyRailStepActive {
-  border-color: rgba(107, 95, 168, 0.42);
-  background: rgba(107, 95, 168, 0.08);
+  border-color: rgba(90, 72, 40, 0.4);
+  background: rgba(45, 109, 121, 0.068);
 }
 
 .journeyRailStepDone {
-  border-color: rgba(107, 95, 168, 0.22);
+  border-color: rgba(90, 72, 40, 0.22);
 }
 
 .journeyRailIndex {
   font-size: 0.72rem;
   font-weight: 700;
   letter-spacing: 0.04em;
-  color: rgba(78, 68, 128, 0.72);
+  color: #1f5361;
 }
 
 .journeyRailStepActive .journeyRailIndex {
-  color: rgba(52, 44, 78, 0.92);
+  color: #17252f;
 }
 
 .journeyRailLabel {
   font-size: 0.68rem;
   line-height: 1.35;
-  color: rgba(45, 40, 70, 0.78);
+  color: #17252f;
 }
 
 .journeyRailStepActive .journeyRailLabel {
   font-weight: 600;
-  color: rgba(28, 24, 48, 0.92);
+  color: #17252f;
 }
 
 .reviewStatus {
   margin: 0 0 0.85rem;
   font-size: 0.9rem;
   letter-spacing: 0.04em;
-  color: rgba(55, 48, 82, 0.68);
+  color: #17252f;
 }
 
 .answerRow {
@@ -321,15 +321,15 @@
   flex-shrink: 0;
   padding: 0.35rem 0.65rem;
   border-radius: 0.5rem;
-  border: 1px solid rgba(107, 95, 168, 0.28);
+  border: 1px solid rgba(90, 72, 40, 0.28);
   background: rgba(255, 255, 255, 0.82);
-  color: rgba(45, 40, 70, 0.88);
+  color: #17252f;
   font-size: 0.82rem;
   cursor: pointer;
 }
 
 .answerEditBtn:hover {
-  border-color: rgba(107, 95, 168, 0.42);
+  border-color: rgba(90, 72, 40, 0.4);
 }
 
 .answerStatusRow {
@@ -341,21 +341,21 @@
   margin: 0 0 0.85rem;
   padding: 0.7rem 0.85rem;
   border-radius: 0.75rem;
-  border: 1px solid rgba(107, 95, 168, 0.16);
+  border: 1px solid rgba(90, 72, 40, 0.22);
   background: rgba(255, 255, 255, 0.66);
 }
 
 .answerStatusText {
   margin: 0;
   font-size: 0.88rem;
-  color: rgba(45, 40, 70, 0.82);
+  color: #17252f;
 }
 
 .answerStatusLink {
   padding: 0;
   border: 0;
   background: transparent;
-  color: rgba(78, 68, 128, 0.92);
+  color: #1f5361;
   font-size: 0.86rem;
   text-decoration: underline;
   text-underline-offset: 0.15em;
@@ -363,14 +363,14 @@
 }
 
 .answerStatusLink:hover {
-  color: rgba(52, 44, 78, 0.96);
+  color: #17252f;
 }
 
 .planUpgradeDisclosure {
   margin: 0.15rem 0 0;
   padding: 1rem 1.05rem;
   border-radius: 1rem;
-  border: 1px solid rgba(107, 95, 168, 0.16);
+  border: 1px solid rgba(90, 72, 40, 0.22);
   background: #fbf8f3;
 }
 
@@ -380,7 +380,7 @@
   font-weight: 700;
   letter-spacing: 0.06em;
   line-height: 1.45;
-  color: rgba(55, 48, 82, 0.68);
+  color: #17252f;
 }
 
 .actions {
@@ -407,9 +407,9 @@
   margin: 0 0 0.85rem;
   padding: 0.75rem 0.9rem;
   border-radius: 0.75rem;
-  border: 1px solid rgba(107, 95, 168, 0.22);
+  border: 1px solid rgba(90, 72, 40, 0.22);
   background: rgba(255, 255, 255, 0.72);
-  color: rgba(45, 40, 70, 0.92);
+  color: #17252f;
   font-size: 0.92rem;
   line-height: 1.55;
 }
@@ -418,15 +418,15 @@
   margin: 0 0 0.85rem;
   padding: 0.85rem 0.95rem;
   border-radius: 0.75rem;
-  border: 1px solid rgba(107, 95, 168, 0.28);
-  background: rgba(107, 95, 168, 0.06);
+  border: 1px solid rgba(90, 72, 40, 0.28);
+  background: rgba(45, 109, 121, 0.051);
 }
 
 .repurchaseLead {
   margin: 0 0 0.65rem;
   font-size: 0.92rem;
   line-height: 1.55;
-  color: rgba(45, 40, 70, 0.92);
+  color: #17252f;
 }
 
 .repurchaseAckLabel {
@@ -435,7 +435,7 @@
   gap: 0.55rem;
   font-size: 0.9rem;
   line-height: 1.5;
-  color: rgba(45, 40, 70, 0.92);
+  color: #17252f;
 }
 
 .repurchaseAckLabel input {
@@ -455,7 +455,7 @@
   width: 100%;
   font-size: 0.9rem;
   line-height: 1.5;
-  color: #5a4ea0;
+  color: #6f521f;
 }
 
 .primaryCtaWrap :global(.m55-purchase-button-alert--error) {
@@ -538,8 +538,8 @@
 }
 
 .primaryBtn {
-  border: 1px solid rgba(107, 95, 168, 0.45);
-  background: rgba(107, 95, 168, 0.92);
+  border: 1px solid rgba(90, 72, 40, 0.4);
+  background: #0f3448;
   color: #fff;
 }
 
@@ -558,18 +558,18 @@
   cursor: pointer;
   text-decoration: none;
   box-sizing: border-box;
-  border: 1px solid rgba(47, 39, 80, 0.88);
-  background: #2f2750;
-  color: #fffaf1;
+  border: 1px solid #1f5361;
+  background: #071d2f;
+  color: #f2eadc;
   transition: background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease, box-shadow 0.15s ease;
 }
 
 .commercialPrimaryBtn:hover:not(:disabled) {
-  background: #281f46;
+  background: #071d2f;
 }
 
 .commercialPrimaryBtn:focus-visible {
-  outline: 2px solid rgba(104, 84, 182, 0.9);
+  outline: 2px solid #6f521f;
   outline-offset: 2px;
 }
 
@@ -579,7 +579,7 @@
 }
 
 .primaryBtn:hover:not(:disabled) {
-  background: rgba(91, 79, 150, 0.96);
+  background: rgba(15, 52, 72, 0.96);
 }
 
 .primaryBtn:disabled {
@@ -588,13 +588,13 @@
 }
 
 .secondaryBtn {
-  border: 1px solid rgba(107, 95, 168, 0.28);
+  border: 1px solid rgba(90, 72, 40, 0.28);
   background: rgba(255, 255, 255, 0.72);
-  color: rgba(45, 40, 70, 0.88);
+  color: #17252f;
 }
 
 .secondaryBtn:hover:not(:disabled) {
-  border-color: rgba(107, 95, 168, 0.42);
+  border-color: rgba(90, 72, 40, 0.4);
 }
 
 .secondaryBtn:disabled {
@@ -611,7 +611,7 @@
 }
 
 .answerItem {
-  border: 1px solid rgba(107, 95, 168, 0.16);
+  border: 1px solid rgba(90, 72, 40, 0.22);
   border-radius: 0.75rem;
   background: rgba(255, 255, 255, 0.66);
   overflow: hidden;
@@ -631,34 +631,34 @@
 }
 
 .answerSummary:focus-visible {
-  outline: 2px solid rgba(107, 95, 168, 0.72);
+  outline: 2px solid #6f521f;
   outline-offset: -2px;
 }
 
 .answerQ {
   font-size: 0.78rem;
   letter-spacing: 0.04em;
-  color: rgba(55, 48, 82, 0.62);
+  color: #17252f;
 }
 
 .answerA {
   font-size: 0.95rem;
   line-height: 1.45;
-  color: rgba(28, 24, 48, 0.9);
+  color: #17252f;
 }
 
 .answerDetail {
   padding: 0 0.9rem 0.85rem;
   font-size: 0.88rem;
   line-height: 1.55;
-  color: rgba(45, 40, 70, 0.78);
+  color: #17252f;
 }
 
 .planLead {
   margin: 0 0 0.85rem;
   font-size: 0.95rem;
   line-height: 1.65;
-  color: rgba(45, 40, 70, 0.8);
+  color: #17252f;
 }
 
 .planMethodSlot {
@@ -671,9 +671,9 @@
   margin: 0 0 1rem;
   padding: 0.95rem 1rem;
   border-radius: 1rem;
-  border: 1px solid rgba(107, 95, 168, 0.16);
+  border: 1px solid rgba(90, 72, 40, 0.22);
   background: #fff;
-  box-shadow: 0 8px 24px rgba(29, 24, 61, 0.04);
+  box-shadow: 0 8px 24px rgba(4, 18, 33, 0.04);
   scroll-margin-top: calc(72px + env(safe-area-inset-top, 0px));
 }
 
@@ -682,7 +682,7 @@
   font-size: 0.9rem;
   line-height: 1.55;
   font-weight: 600;
-  color: rgba(45, 40, 70, 0.9);
+  color: #17252f;
   word-break: keep-all;
   overflow-wrap: anywhere;
 }
@@ -698,23 +698,25 @@
   gap: 0.22rem;
   padding: 0.7rem 0.65rem;
   border-radius: 0.8rem;
-  border: 1px solid rgba(107, 95, 168, 0.12);
+  border: 1px solid rgba(90, 72, 40, 0.22);
   background: rgba(251, 248, 243, 0.9);
   min-width: 0;
 }
 
 .planCompareCellFull {
   composes: planCompareCell;
-  border-color: rgba(107, 95, 168, 0.28);
-  background: linear-gradient(180deg, #ffffff 0%, #f6f2ff 100%);
+  border-color: rgba(90, 72, 40, 0.28);
+  background: linear-gradient(180deg, #ffffff 0%, #fbf5e9 100%);
 }
 
 .planCompareName {
   font-size: 0.72rem;
   font-weight: 600;
   line-height: 1.4;
-  color: rgba(55, 48, 82, 0.7);
-  overflow-wrap: anywhere;
+  color: #17252f;
+  line-break: strict;
+  word-break: keep-all;
+  overflow-wrap: break-word;
 }
 
 .planComparePrice {
@@ -732,7 +734,7 @@
 .planCompareDelta {
   font-size: 0.78rem;
   line-height: 1.5;
-  color: rgba(45, 40, 70, 0.75);
+  color: #17252f;
   overflow-wrap: anywhere;
 }
 
@@ -753,7 +755,7 @@
   margin: 0;
   font-size: 0.78rem;
   line-height: 1.5;
-  color: rgba(45, 40, 70, 0.78);
+  color: #17252f;
   /* A sentence, not a chip label: keep amounts and counters with their units. */
   line-break: strict;
   word-break: keep-all;
@@ -775,7 +777,7 @@
   margin: 0.7rem 0 0;
   font-size: 0.8rem;
   line-height: 1.6;
-  color: rgba(45, 40, 70, 0.72);
+  color: #17252f;
 }
 
 .planStack {
@@ -790,21 +792,21 @@
   gap: 0.55rem;
   padding: 1.15rem 1.1rem 1.1rem;
   border-radius: 1rem;
-  border: 1px solid rgba(107, 95, 168, 0.16);
+  border: 1px solid rgba(90, 72, 40, 0.22);
   background: #fff;
-  box-shadow: 0 8px 24px rgba(29, 24, 61, 0.045);
+  box-shadow: 0 8px 24px rgba(4, 18, 33, 0.045);
   min-width: 0;
 }
 
 .planCardFull {
-  border-color: rgba(107, 95, 168, 0.32);
-  background: linear-gradient(180deg, #ffffff 0%, #f7f3ff 100%);
-  box-shadow: 0 12px 32px rgba(29, 24, 61, 0.06);
+  border-color: rgba(90, 72, 40, 0.32);
+  background: linear-gradient(180deg, #ffffff 0%, #fbf5e9 100%);
+  box-shadow: 0 12px 32px rgba(4, 18, 33, 0.06);
 }
 
 .planCardSelected {
-  border-color: rgba(47, 39, 80, 0.55);
-  box-shadow: 0 0 0 1px rgba(47, 39, 80, 0.28), 0 12px 28px rgba(29, 24, 61, 0.08);
+  border-color: rgba(90, 72, 40, 0.4);
+  box-shadow: 0 0 0 1px rgba(4, 18, 33, 0.14), 0 12px 28px rgba(4, 18, 33, 0.08);
   padding-right: 2.15rem;
 }
 
@@ -815,7 +817,7 @@
   right: 1rem;
   font-size: 0.86rem;
   font-weight: 700;
-  color: rgba(47, 39, 80, 0.82);
+  color: #17252f;
 }
 
 .planHeader {
@@ -829,7 +831,7 @@
   font-size: 0.86rem;
   font-weight: 600;
   line-height: 1.4;
-  color: rgba(55, 48, 82, 0.72);
+  color: #17252f;
   word-break: keep-all;
 }
 
@@ -848,28 +850,28 @@
   gap: 0.28rem;
   font-size: 0.9rem;
   line-height: 1.5;
-  color: rgba(45, 40, 70, 0.78);
+  color: #17252f;
 }
 
 .planAudience {
   margin: 0;
   font-size: 0.9rem;
   line-height: 1.55;
-  color: rgba(45, 40, 70, 0.8);
+  color: #17252f;
 }
 
 .planNote {
   margin: 0;
   font-size: 0.84rem;
   line-height: 1.5;
-  color: rgba(55, 48, 82, 0.68);
+  color: #17252f;
 }
 
 .planOneTime {
   margin: 0;
   font-size: 0.82rem;
   line-height: 1.45;
-  color: rgba(55, 48, 82, 0.66);
+  color: #17252f;
 }
 
 .planFeatures {
@@ -886,7 +888,7 @@
   font-size: 0.74rem;
   font-weight: 700;
   letter-spacing: 0.06em;
-  color: rgba(55, 48, 82, 0.62);
+  color: #17252f;
 }
 
 .planIncludedList {
@@ -897,7 +899,7 @@
   gap: 0.32rem;
   font-size: 0.92rem;
   line-height: 1.5;
-  color: rgba(28, 24, 48, 0.88);
+  color: #17252f;
 }
 
 .planIncludedList li {
@@ -912,7 +914,7 @@
   top: 0.05em;
   font-size: 0.78rem;
   font-weight: 700;
-  color: rgba(47, 39, 80, 0.72);
+  color: #17252f;
 }
 
 .planRecommendMark {
@@ -923,8 +925,8 @@
   font-size: 0.72rem;
   font-weight: 700;
   letter-spacing: 0.04em;
-  background: rgba(47, 39, 80, 0.08);
-  color: rgba(47, 39, 80, 0.88);
+  background: rgba(45, 109, 121, 0.08);
+  color: #17252f;
 }
 
 .planCtaWrap {
@@ -936,7 +938,7 @@
   margin: 0.4rem 0 0;
   font-size: 0.88rem;
   line-height: 1.7;
-  color: rgba(45, 40, 70, 0.82);
+  color: #17252f;
 }
 
 .confirmCard {
@@ -944,9 +946,9 @@
   gap: 0.7rem;
   padding: 1.1rem 1.15rem;
   border-radius: 1rem;
-  border: 1px solid rgba(107, 95, 168, 0.18);
+  border: 1px solid rgba(90, 72, 40, 0.22);
   background: #fff;
-  box-shadow: 0 8px 24px rgba(29, 24, 61, 0.045);
+  box-shadow: 0 8px 24px rgba(4, 18, 33, 0.045);
 }
 
 .checkoutDecisionCluster {
@@ -961,7 +963,7 @@
   gap: 0.35rem 0.75rem;
   font-size: 0.95rem;
   line-height: 1.5;
-  color: rgba(28, 24, 48, 0.9);
+  color: #17252f;
 }
 
 .confirmRow strong {
@@ -972,14 +974,14 @@
   margin: 0;
   font-size: 0.86rem;
   line-height: 1.55;
-  color: rgba(55, 48, 82, 0.68);
+  color: #17252f;
 }
 
 .confirmFuture {
   margin: 0;
   font-size: 0.86rem;
   line-height: 1.55;
-  color: rgba(45, 40, 70, 0.78);
+  color: #17252f;
 }
 
 .legalLinks {
@@ -994,13 +996,13 @@
 .legalLink {
   font-size: 0.82rem;
   line-height: 1.45;
-  color: rgba(78, 68, 128, 0.92);
+  color: #1f5361;
   text-decoration: underline;
   text-underline-offset: 0.12em;
 }
 
 .legalLink:focus-visible {
-  outline: 2px solid rgba(107, 95, 168, 0.55);
+  outline: 2px solid rgba(90, 72, 40, 0.4);
   outline-offset: 2px;
 }
 
@@ -1030,11 +1032,11 @@
 
 @media (hover: hover) {
   .planCard:hover {
-    border-color: rgba(107, 95, 168, 0.28);
+    border-color: rgba(90, 72, 40, 0.28);
   }
 
   .planCardFull:hover {
-    border-color: rgba(107, 95, 168, 0.42);
+    border-color: rgba(90, 72, 40, 0.4);
   }
 }
 
@@ -1048,4 +1050,44 @@
   .answerStatusLink {
     transition: none;
   }
+}
+
+/* need-free: keep body and CTA off the viewport edge at 390. */
+.shell[data-m55-paid-phase='need-free'] {
+  padding-inline: clamp(16px, 4vw, 28px);
+  box-sizing: border-box;
+}
+
+.shell[data-m55-paid-phase='need-free'] .actions {
+  padding-inline: 0;
+}
+
+.shell[data-m55-paid-phase='need-free'] .primaryBtn,
+.shell[data-m55-paid-phase='need-free'] .secondaryBtn {
+  width: 100%;
+}
+
+/* M55 V4.1 — keyboard and selection feedback. */
+.shell[data-m55-paid-phase='question'] .choice, .shell[data-m55-paid-phase='question'] .choiceSelected {
+  min-height: 48px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  border-radius: 7px;
+  background: linear-gradient(#fffcf4, #f6efdf);
+  color: #17252f;
+  border: 1px solid #958368;
+}
+.shell[data-m55-paid-phase='question'] .choiceSelected {
+  transform: none;
+  border-color: #176365;
+  box-shadow: inset 4px 0 #176365, inset 0 0 0 1px #176365;
+  background: #e1f0e9;
+  color: #0b383e;
+}
+.shell[data-m55-paid-phase='question'] .choice:focus-visible, .shell[data-m55-paid-phase='question'] .choiceSelected:focus-visible {
+  outline: 3px solid #996525;
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .shell[data-m55-paid-phase='question'] .choice, .shell[data-m55-paid-phase='question'] .choiceSelected { transition: none; }
 }

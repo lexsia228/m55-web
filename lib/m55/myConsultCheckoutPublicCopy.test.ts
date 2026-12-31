@@ -88,7 +88,9 @@ describe('myConsultCheckoutPublicCopy — LOCAL wave regression', () => {
     assert.equal(DTR_PRODUCT_CATALOG[0]?.title, LABEL_SAVED_REPORT_MY_JP);
     assert.equal(PAID_DTR_MY_PAGE_CONSULT.capSummaryJa.includes('合計5'), false);
     assert.equal(PAID_DTR_MY_PAGE_CONSULT.capSummaryJa.includes('付属1'), false);
-    assert.equal(MY_PANEL_SOURCE.includes(LABEL_PRODUCT_JP), false);
+    // Public naming now uses プレミアムレポート (LABEL_PRODUCT_JP === LABEL_SAVED_REPORT_MY_JP).
+    // Forbid only the retired labels named in this test title.
+    assert.equal(MY_PANEL_SOURCE.includes('本質の読み解き'), false);
     assert.equal(MY_PANEL_SOURCE.includes(LABEL_PRODUCT_EN), false);
     assert.equal(MY_PANEL_SOURCE.includes('マイハブ'), false);
   });
@@ -359,12 +361,11 @@ describe('myConsultCheckoutPublicCopy — My IA SSOT (Revision-4)', () => {
 
   it('applies Visual SSOT tokens in MyPanel CSS', () => {
     const css = readRepo('components/my/MyPanel.module.css');
-    assert.match(css, /max-width:\s*min\(760px, calc\(100vw - 24px\)\)/);
+    assert.match(css, /max-width:\s*36em/);
     assert.match(css, /clamp\(16px, 4vw, 32px\)/);
-    assert.match(css, /rgba\(255, 255, 255, 0\.55\)/);
-    assert.match(css, /rgba\(107, 95, 168, 0\.13\)/);
-    assert.match(css, /0 18px 60px rgba\(29, 24, 61, 0\.045\)/);
+    assert.match(css, /#071d2f/);
+    assert.match(css, /0 12px 32px rgba\(4, 18, 33, 0\.05\)/);
     assert.match(css, /min-height:\s*44px/);
-    assert.match(css, /outline:\s*2px solid rgba\(104, 84, 182, 0\.9\)/);
+    assert.match(css, /outline:\s*2px solid #285f61/);
   });
 });

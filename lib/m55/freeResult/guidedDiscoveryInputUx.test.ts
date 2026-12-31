@@ -151,7 +151,7 @@ describe('guided discovery input experience', () => {
   it('segmented DOB focus uses M55 outline tokens', () => {
     const css = read('components/core/CoreExperience.module.css');
     assert.match(css, /freeSegmentedDobInputYear:focus-visible/);
-    assert.match(css, /rgba\(107, 95, 168/);
+    assert.match(css, /rgba\(4, 18, 33, 0\.14\)/);
     assert.match(css, /freeGuidedShell/);
     assert.match(css, /@media \(min-width: 900px\)/);
   });
