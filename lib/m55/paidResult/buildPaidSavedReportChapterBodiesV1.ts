@@ -11,6 +11,7 @@
  *   Chapters II–IV weave answer facts into existing editorial paragraphs.
  *   Answer meaning is also exported for a future Hybrid payload; it is not sent.
  */
+import { buildPersonalFreeInsightSpecV2 } from '../freeResult/personalFreeInsightSpecV2';
 import type { IndividualizationDraft } from '../individualization/types';
 import type { PaidChapterEmphasisIdV1 } from '../individualization/individualizationSelectorTypesV1';
 import type { ChapterMaterialPack } from '../dtrPaidChapterMaterialPack';
@@ -113,6 +114,7 @@ export type AnswerDerivedCompositeJaV1 = {
   sceneSwitchesJa: string;
   strengthConditionsJa: string;
   loadConditionsJa: string;
+  observedLoadTimingJa: string;
   chosenActionsJa: string;
   integrationCandidatesJa: string;
   chapterDiscoveriesJa: {
@@ -354,7 +356,8 @@ function groundedIntegrationCandidatesJa(draft: IndividualizationDraft): string 
   const birthComparison = birth.start === answer.start
     ? `着手は出生仮説と回答が「${START_JA[answer.start]}」で重なる。`
     : `着手の出生仮説は「${START_JA[birth.start]}」寄りで、今の回答は「${START_JA[answer.start]}」。二つの情報の違いとして扱う。`;
-  return `${starting}${choosing}${birthComparison}`;
+  const recoveryContrast = `人と関わる距離の答えは「${DISTANCE_JA[answer.distance]}」、回復の答えは「${RECOVERY_JA[answer.recovery]}」。人と過ごす場面と、自分を整える場面では、別の手がかりが選ばれている。`;
+  return `${starting}${choosing}${birthComparison}${recoveryContrast}`;
 }
 
 function compositeChapterDiscoveriesJa(draft: IndividualizationDraft): AnswerDerivedCompositeJaV1['chapterDiscoveriesJa'] {
@@ -370,14 +373,14 @@ function compositeChapterDiscoveriesJa(draft: IndividualizationDraft): AnswerDer
     ? `距離の出生仮説と今の回答は「${DISTANCE_JA[answer.distance]}」で重なる。`
     : `距離の出生仮説は「${DISTANCE_JA[birth.distance]}」寄りで、今の回答は「${DISTANCE_JA[answer.distance]}」。`;
   return {
-    identity: `着手と予定変更の違いを情景にする。出生仮説の着手は「${START_JA[birth.start]}」、予定変更の基調は「${CHANGE_JA[birth.change]}」。${theme ? `本人が選んだ読み始めの焦点は「${theme}」。` : 'いまの入口はいま表に出ている動き方から置きます。'}`,
+    identity: `出生仮説の着手は「${START_JA[birth.start]}」、予定変更の基調は「${CHANGE_JA[birth.change]}」。${theme ? `本人が選んだ読み始めの焦点は「${theme}」。` : 'いまの入口はいま表に出ている動き方から置きます。'}`,
     work: [
       birthDecisionRelationJa(draft),
       friction ? `「${DECISION_JA[answer.decision]}」場面で本人が挙げた迷いの条件は「${friction}」。` : '',
     ].join(''),
     relation: [
       distanceHypothesis,
-      relation ? `本人が言葉について選んだ焦点は「${relation}」。距離の取り方を場面に、選んだ言葉を提案に置く。` : '',
+      relation ? `本人が言葉について選んだ焦点は「${relation}」。距離の取り方と、そこで何を言葉にするかは別の答え。` : '',
     ].join(''),
     handling: [
       birthRecoveryRelationJa(draft),
@@ -424,15 +427,15 @@ function buildAnswerDerivedCompositeJaV1(
   const axes = draft.fingerprint.freeExpression.axes;
   const signal = FATIGUE_SIGNAL_JA[paidAnswer(draft, 'paid.fatigue_signal') ?? ''];
   const alignment = alignDivergeCue(draft);
+  const shared = buildPersonalFreeInsightSpecV2(axes);
   return {
     birthHypothesesJa: birthHypothesesJa(draft),
     answerFactsJa: answerFactsJa(draft),
     relationsJa: `${alignment ? `${alignment}。` : ''}${unusedAxisRelationJa(draft)}`.trim(),
     sceneSwitchesJa: `着手の場面では「${START_JA[axes.start]}」、予定が変わった場面では「${CHANGE_JA[axes.change]}」。`,
-    strengthConditionsJa: `着手の仕方が役立つ条件は、回答にある「${START_JA[axes.start]}」という動きに照らして描く。`,
-    loadConditionsJa: signal
-      ? `負荷が表れるという回答は「${signal}」。この時点を負荷の原因や特定の強みの結果として扱わない。`
-      : '負荷が表れる時点について、本人が選んだ回答はありません。',
+    strengthConditionsJa: shared.strengthConditions[0],
+    loadConditionsJa: shared.loadConditions[1],
+    observedLoadTimingJa: signal ?? '',
     chosenActionsJa: chosenActionsJa(draft),
     integrationCandidatesJa: groundedIntegrationCandidatesJa(draft),
     chapterDiscoveriesJa: compositeChapterDiscoveriesJa(draft),

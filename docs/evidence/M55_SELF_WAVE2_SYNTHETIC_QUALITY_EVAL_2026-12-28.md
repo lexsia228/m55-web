@@ -432,3 +432,21 @@ M55 prepares the cross-axis interpretation for all supported start, decision and
 The existing premium-reading benchmark mapping and editorial findings support a recognizable scene, one concrete discovery, a short memorable line and a quiet ending. The JSON instruction now asks for blank-line escapes between semantic paragraphs, with the same four body keys, original length targets and no Reader or storage change. The existing saved-body and Reader fixtures cover decoded newline preservation. Actual paragraphing and prose are pending generated-output review.
 
 The affected offline suites cover paired birth and answer variations, a combination outside the fixed three cases, unknown or missing paid choices, dialogue and case isolation, saved-report and Reader compatibility, and the unchanged live Hybrid payload. Commercial quality remains **HOLD** pending actual generation review. Production adoption **NOT APPROVED**.
+
+## 24. V11 offline source delta
+
+Baseline V10 CASE3 had five paragraphs per chapter and passed automatic candidate checks. The Human editorial review scored it 72/100. V11 uses the comparison as an editorial reference. It does not import a named-school interpretation, recalculate the calendar, or infer a new empirical personality claim.
+
+| Existing source | Before V11 | V11 consumer |
+|---|---|---|
+| Existing ten trait profiles, `AXIS_DATA` and `INTERACTION_NOTE` | Blueprint and interaction notes supplied. The balance data was unused by the candidate. | Candidate derives tied or leading strengths and supporting strengths from the existing balance and carries the established interaction note as a hypothesis. All ten are covered by offline fixtures. |
+| `STEM_SEED_BODIES` | Present in the material pack and used by existing chapter paths. | One opening scene cue per selected profile is supplied as a hypothetical illustration. Later seed text, inferred inner states and catalog prose are omitted. |
+| Canonical birth dimensions and selected answer axes | Already shared and partly compared by scene. | Retains birth/answer contrasts and the distinction between starting and deciding. Adds the contrast between being with others and making time to recover. |
+| Existing Free strength/load context | Calculated and shown in Free. V10 provided editorial direction and a reported load timing in the candidate. | Uses the Free strength context selected by start and decision, and a load context selected by distance and change. Both are hypotheses. The selected paid load timing is a separate fact and is absent when unanswered. |
+| Seasonal and civil-day-band descriptions, auxiliary and lunar materials | V10 used optional pace/context guidance. | Reuses the season and phase references. Redundant auxiliary prose and unsupported causal links remain excluded. |
+
+The Self Free path retains its deterministic manifestation selection. It edits known opening phrases that implied an unreported intention, replaces the technical layered summary and unsupported internal monologue with the chosen start/decision order, and uses hypothetical scenes and input-dependent Premium follow-through. The Self Free projection reads the revised discovery. The shared fused spec, purchased report generation, existing Pair and additional-reading owners are unchanged.
+
+The Premium candidate now gives a ranked birth hypothesis, grounded relationships and concrete shared conditions before requesting editorial work. It drops redundant action and scene lines already present in chapter material, retains actor and dialogue order, and keeps the V10 four-chapter blank-line JSON contract. No live outbound or Reader schema changes are involved.
+
+All 123 affected offline tests passed and the scoped strict typecheck passed. The frozen V10 generated outputs and journals were not replayed. Actual prose, commercial target 85/100 and Production suitability await independent review of a separately approved V11 generation. API sends in this delta: 0. Commercial quality **HOLD**. Production adoption **NOT APPROVED**.

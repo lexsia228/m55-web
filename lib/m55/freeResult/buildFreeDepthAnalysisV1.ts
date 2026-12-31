@@ -126,7 +126,7 @@ const DISTANCE_REASON: Readonly<Record<DistanceTendency, string>> = {
 
 const CHANGE_REASON: Readonly<Record<ChangeTendency, string>> = {
   observe: 'いったん状況を見直してから整える',
-  adjust: '変わった点だけを合わせて進める',
+  adjust: '変わったところだけ直して進める',
   rebuild: '前提から組み直して整える',
 };
 
@@ -520,14 +520,14 @@ export function buildFreeDepthAnalysisV1(
     return { ok: false, code: 'selector_resolution_failed' };
   }
   const scenesJa = {
-    workJa: insight.workScene,
-    relationJa: insight.relationScene,
-    changeJa: insight.changeScene,
+    workJa: `たとえば依頼を受けたとき、${START_PATTERN[axes.start]}時間と、${DECISION_PATTERN[axes.decision]}時間を分けてみると、二つの動きが見えやすくなります。`,
+    relationJa: `身近な人と過ごすなら、${DISTANCE_REASON[axes.distance]}という距離の取り方も考えられます。`,
+    changeJa: `たとえば予定が変わったときに、${CHANGE_REASON[axes.change]}という動きが、今回の答えに近い場面です。`,
   };
   const ranked: { labelJa: string; bodyJa: string }[] = [
-    { labelJa: '仕事や判断', bodyJa: insight.workScene },
-    { labelJa: '人との距離', bodyJa: insight.relationScene },
-    { labelJa: '予定や環境の変化', bodyJa: insight.changeScene },
+    { labelJa: '仕事や判断', bodyJa: scenesJa.workJa },
+    { labelJa: '人との距離', bodyJa: scenesJa.relationJa },
+    { labelJa: '予定や環境の変化', bodyJa: scenesJa.changeJa },
   ];
   if (axes.distance === 'close' || axes.distance === 'solo') {
     ranked.unshift(ranked.splice(1, 1)[0]!);
@@ -536,46 +536,44 @@ export function buildFreeDepthAnalysisV1(
   }
   const primaryScene = ranked[0]!;
   const secondaryScene = ranked[1]!;
+  const currentExpressionJa = `今の答えでは、始めるときは${START_PATTERN[axes.start]}。決めるときは${DECISION_PATTERN[axes.decision]}。`;
+  const headlineJa = insight.headline
+    .replace('組み直したいのに、表では', '予定を組み直す余地があっても、')
+    .replace('様子を見たいのに、', '様子を見る場面でも、')
+    .replace('動かない人に見られやすい', 'すぐには動かず、様子を見る');
+  const hiddenSideJa = `動き始めるときは${START_PATTERN[axes.start]}。判断を終えるときは${DECISION_PATTERN[axes.decision]}。動き出したあとにも、決めるための時間があります。`;
   const reasons: [string, string, string] = [
-    insight.body,
-    insight.headline,
-    insight.behavioralPrediction,
+    hiddenSideJa,
+    insight.birthBaseJa,
+    `予定に変化があったときは、${CHANGE_REASON[axes.change]}という答えも選んでいます。`,
   ];
   const conciseWhyJa = buildHumanizedConciseWhyJa({
     birthBaseJa: insight.birthBaseJa,
-    currentExpressionJa: insight.currentExpressionJa,
-    fusedStackJa: insight.fusedStackJa,
-    fusedSceneJa: insight.behavioralPrediction,
-    bodyJa: insight.body,
+    currentExpressionJa,
+    fusedStackJa: reasons[2],
+    fusedSceneJa: primaryScene.bodyJa,
+    bodyJa: hiddenSideJa,
   });
-  const supportingObservation = insight.manifestation.supportingObservationJa.trim();
-  const secondarySceneBody =
-    supportingObservation &&
-    supportingObservation !== primaryScene.bodyJa &&
-    !primaryScene.bodyJa.includes(supportingObservation.slice(0, 16))
-      ? supportingObservation
-      : secondaryScene.bodyJa;
-
   const analysis: FreeDepthAnalysisV1 = {
-    headlineJa: insight.headline,
-    conclusionJa: `${insight.headline}${insight.body}${insight.birthBaseJa}`,
+    headlineJa,
+    conclusionJa: `${insight.birthBaseJa}${hiddenSideJa}${reasons[2]}`,
     reasonsJa: reasons,
-    hiddenSideJa: insight.body,
+    hiddenSideJa,
     strengthConditionsJa: [...insight.strengthConditions],
     loadConditionsJa: [...insight.loadConditions],
     scenesJa,
     conciseWhyJa,
     birthBaseJa: insight.birthBaseJa,
-    currentExpressionJa: insight.currentExpressionJa,
+    currentExpressionJa,
     trustCueJa:
       'この読みは、生年月日から見える基調と、今回の回答の重なりから組み立てています。',
-    manifestationJa: insight.manifestation.manifestationJa,
+    manifestationJa: headlineJa,
     primarySceneJa: primaryScene.bodyJa,
     primarySceneLabelJa: primaryScene.labelJa,
-    secondarySceneJa: secondarySceneBody,
+    secondarySceneJa: secondaryScene.bodyJa,
     secondarySceneLabelJa: secondaryScene.labelJa,
-    premiumOpenLoopJa: `${insight.premiumContinuation}「${primaryScene.labelJa}」での出方も、そこで読めます。`,
-    premiumOpenQuestionJa: insight.premiumOpenQuestion,
+    premiumOpenLoopJa: `プレミアムでは、${primaryScene.labelJa}のほか、「${insight.loadConditions[1]}」に何から整えられるかを読み解きます。`,
+    premiumOpenQuestionJa: `「${insight.strengthConditions[0]}」。この条件がそろうと、始める順番と決める順番はどう重なるでしょう。`,
     premiumLockedHeadingsJa: [
       `${primaryScene.labelJa}でこの動きが続く背景`,
       '同じ型が重くなる場面',

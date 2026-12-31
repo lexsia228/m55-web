@@ -14,7 +14,8 @@ import { ENGINE_VERSION_V2 } from '../compositeStem/constants';
 import { resolveDisplayedDtrEnvelope } from '../compositeStem/resolveDisplayedDtrEnvelope';
 import type { DtrReportSnapshotReadRow } from '../compositeStem/storedEnvelopeRead';
 import { composePaidIndividualizationFromEngineContext } from '../dtrPaidIndividualizationCompose';
-import { buildPaidDtrChapterMaterialPack } from '../dtrPaidChapterMaterialPack';
+import { AXIS_DATA, AXIS_LABELS, INTERACTION_NOTE } from '../dtrPaidModules';
+import { getStemSeedBody, buildPaidDtrChapterMaterialPack } from '../dtrPaidChapterMaterialPack';
 import {
   buildHybridAiAnswerMeaningCandidatePayloadV1,
   buildHybridAiPromptPayload,
@@ -179,6 +180,7 @@ describe('Wave 2 Self free-result answer grounding', () => {
     assert.equal(x.ok && y.ok, true);
     if (!x.ok || !y.ok) return;
     assert.notEqual(x.value.manifestationJa, y.value.manifestationJa);
+    assert.equal(x.value.currentExpressionJa, y.value.currentExpressionJa);
   });
 });
 
@@ -407,7 +409,7 @@ describe('Wave 2 Hybrid prompt contract', () => {
       assert.match(candidateMessages.userMessage, /休息への手順.*休んだ後の再開条件/);
       assert.match(candidateMessages.userMessage, /比較そのものが仕事になります。.*判断がさらに重く/);
     }
-    assert.equal(a.candidate.candidatePromptVersion, 'hybrid-prompt-answer-meaning-candidate-v10');
+    assert.equal(a.candidate.candidatePromptVersion, 'hybrid-prompt-answer-meaning-candidate-v11');
     assert.equal(a.meaning.workActionJa, '後回しにする作業を先に決める');
     assert.match(a.candidateMessages.userMessage, /後回しにする作業を先に決める/);
     assert.match(a.candidateMessages.userMessage, /後回しにする対象を先に一つ決める順序そのものを残す/);
@@ -797,7 +799,7 @@ describe('Wave 2 V7 portrait integration + affirmative meaning (offline candidat
   });
 });
 
-describe('Wave 2 V10 composite analysis + dialogue/paragraph contract (offline candidate)', () => {
+describe('Wave 2 V11 composite analysis + dialogue/paragraph contract (offline candidate)', () => {
   it('precomputes scene relations and chapter readings without assigning unsupported causes', () => {
     const case1 = buildPremium({
       birthDate: '1990-01-15',
@@ -841,7 +843,7 @@ describe('Wave 2 V10 composite analysis + dialogue/paragraph contract (offline c
     });
 
     for (const built of [case1, case2, case3]) {
-      assert.equal(built.candidate.candidatePromptVersion, 'hybrid-prompt-answer-meaning-candidate-v10');
+      assert.equal(built.candidate.candidatePromptVersion, 'hybrid-prompt-answer-meaning-candidate-v11');
       assert.ok(built.meaning.compositeJa);
       assert.match(built.candidateMessages.userMessage, /構造化した複合解析材料/);
       assert.match(built.candidateMessages.userMessage, /出生由来の仮説:/);
@@ -870,6 +872,29 @@ describe('Wave 2 V10 composite analysis + dialogue/paragraph contract (offline c
     assert.match(case2.meaning.compositeJa?.dialogueContractJa ?? '', /後日の返事の予告で結論を置き換えない/);
     assert.doesNotMatch(case1.candidateMessages.userMessage, /今日はここまで/);
     assert.doesNotMatch(case2.candidateMessages.userMessage, /後回しにする作業を先に決める/);
+  });
+
+  it('reuses all ten selected trait balances, complement notes, and opening seed scenes', () => {
+    const built = buildPremium({ birthDate: '1983-02-28', freeAnswerSet: freeCore(), paidAnswerSet: paidCore() });
+    assert.equal(AXIS_DATA.length, 10);
+    const profiles = AXIS_DATA.map((axisEntry, stemLaneIndex) => {
+      const candidate = buildHybridAiAnswerMeaningCandidatePayloadV1({
+        ...built.pack,
+        stemLaneIndex,
+        axisEntry,
+        interactionNote: INTERACTION_NOTE[stemLaneIndex]!,
+        seedBodies: { ...built.pack.seedBodies, s1_identity: getStemSeedBody(stemLaneIndex).identity },
+      }, built.ind, built.meaning);
+      const highest = Math.max(...axisEntry.balance);
+      for (const [i, label] of AXIS_LABELS.entries()) {
+        if (axisEntry.balance[i] === highest) assert.ok(candidate.traitReadingJa.includes(label));
+      }
+      assert.ok(candidate.traitReadingJa.includes(axisEntry.note));
+      assert.match(candidate.traitReadingJa, /想定場面の手がかり/);
+      return candidate.traitReadingJa;
+    });
+    assert.equal(new Set(profiles).size, 10);
+    assert.doesNotMatch(JSON.stringify(built.prompt), /traitReadingJa/);
   });
 
   it('traces a different combination through birth, shared answers and paid chapter choices', () => {
@@ -924,6 +949,10 @@ describe('Wave 2 V10 composite analysis + dialogue/paragraph contract (offline c
     assert.match(premium.meaning.compositeJa?.answerFactsJa ?? '', /変わった部分だけ直す/);
     assert.doesNotMatch(premium.bodies.s1_identity ?? '', /やり直すつもり/);
     assert.doesNotMatch(free.value.manifestationJa, /やり直すつもり/);
+    assert.equal(premium.meaning.compositeJa?.strengthConditionsJa, free.value.strengthConditionsJa[0]);
+    assert.equal(premium.meaning.compositeJa?.loadConditionsJa, free.value.loadConditionsJa[1]);
+    assert.match(premium.candidateMessages.userMessage, /負担になり得る場面の仮説（Freeと共有）/);
+    assert.doesNotMatch(free.value.hiddenSideJa + free.value.currentExpressionJa + free.value.conclusionJa, /レイヤー|人に見られても|内側では/);
     assert.ok((free.value.hiddenSideJa ?? '').length > 20);
     assert.match(free.value.premiumOpenLoopJa, /プレミアムでは/);
   });
@@ -1012,7 +1041,8 @@ describe('Wave 2 V10 composite analysis + dialogue/paragraph contract (offline c
     assert.doesNotMatch(missingPaid.compositeJa?.chapterDiscoveriesJa.work ?? '', /候補が多い/);
     assert.doesNotMatch(missingPaid.compositeJa?.chapterDiscoveriesJa.handling ?? '', /休んだ後に再開する条件/);
     assert.doesNotMatch(messages.userMessage, /会話例の契約:|同じ返答|感じたことを一つ返す/);
-    assert.match(missingPaid.compositeJa?.loadConditionsJa ?? '', /本人が選んだ回答はありません/);
+    assert.equal(missingPaid.compositeJa?.observedLoadTimingJa, '');
+    assert.doesNotMatch(messages.userMessage, /回答にある負荷の時点:/);
     const recovery = buildPremium({
       birthDate: chosen.fields.birthDate,
       freeAnswerSet: freeCore(),

@@ -14,6 +14,7 @@
  * - Answer-derived meaning is prepared only on the offline candidate path.
  *   Live fulfillment still uses buildHybridAiPromptPayload and does not send it.
  */
+import { AXIS_LABELS } from './dtrPaidModules';
 import type { ChapterMaterialPack } from './dtrPaidChapterMaterialPack';
 import type { PaidDtrIndividualization } from './dtrPaidIndividualization';
 import type { AnswerDerivedCompositeJaV1 } from './paidResult/buildPaidSavedReportChapterBodiesV1';
@@ -215,7 +216,7 @@ export function buildHybridAiPromptPayload(
  * Distinct from HYBRID_AI_PROMPT_VERSION so live snapshots keep the current contract.
  */
 export const HYBRID_AI_ANSWER_MEANING_CANDIDATE_VERSION =
-  'hybrid-prompt-answer-meaning-candidate-v10' as const;
+  'hybrid-prompt-answer-meaning-candidate-v11' as const;
 
 /**
  * Minimum life-language pack derived from current answers.
@@ -234,6 +235,7 @@ export type HybridAiAnswerMeaningJaV1 = {
 export type HybridAiAnswerMeaningCandidatePayloadV1 = HybridAiPromptPayload & {
   candidatePromptVersion: typeof HYBRID_AI_ANSWER_MEANING_CANDIDATE_VERSION;
   answerMeaning: HybridAiAnswerMeaningJaV1;
+  traitReadingJa: string;
 };
 
 const CANDIDATE_UNSAFE_MEANING =
@@ -249,6 +251,7 @@ function assertCandidateMeaningSafe(answerMeaning: HybridAiAnswerMeaningJaV1): v
         answerMeaning.compositeJa.sceneSwitchesJa,
         answerMeaning.compositeJa.strengthConditionsJa,
         answerMeaning.compositeJa.loadConditionsJa,
+        answerMeaning.compositeJa.observedLoadTimingJa,
         answerMeaning.compositeJa.chosenActionsJa,
         answerMeaning.compositeJa.integrationCandidatesJa,
         answerMeaning.compositeJa.dialogueContractJa,
@@ -283,9 +286,23 @@ export function buildHybridAiAnswerMeaningCandidatePayloadV1(
   answerMeaning: HybridAiAnswerMeaningJaV1,
 ): HybridAiAnswerMeaningCandidatePayloadV1 {
   assertCandidateMeaningSafe(answerMeaning);
+  const { balance, note } = materialPack.axisEntry;
+  const highest = Math.max(...balance);
+  const primary = AXIS_LABELS.filter((_, index) => balance[index] === highest);
+  const supporting = AXIS_LABELS.filter((_, index) => balance[index] === 2 && balance[index] < highest);
+  const pattern = primary.length > 1
+    ? `「${primary.join('」「')}」が同じ強さで並ぶ。`
+    : `「${primary[0]}」が前に出る。`;
+  const support = supporting.length ? `「${supporting.join('」「')}」がそれを補う。` : '';
+  // Only the opening behavior image is used; later seed prose can assert unobserved feelings.
+  const seed = materialPack.seedBodies.s1_identity.split('。', 1)[0]?.trim() ?? '';
+  const scene = seed && !CANDIDATE_UNSAFE_MEANING.test(seed)
+    ? `想定場面の手がかり: ${seed}。`
+    : '';
   return {
     ...buildHybridAiPromptPayload(materialPack, fallbackInd),
     candidatePromptVersion: HYBRID_AI_ANSWER_MEANING_CANDIDATE_VERSION,
+    traitReadingJa: `${pattern}${support}${note}${scene}`,
     answerMeaning: {
       portraitJa: answerMeaning.portraitJa.trim(),
       workJa: answerMeaning.workJa.trim(),
@@ -373,7 +390,7 @@ export function serializeHybridAnswerMeaningCandidateToMessagesV1(
     '編集原則: 解析は深く、言葉はやさしく。読んだ後に、一つの気づきが残る。',
     '出生由来の特徴、いまの回答、統合による解釈、仮定の具体例を混同しないこと。',
     'すでに照合された人物像と章ごとの発見を、読み手が日常を思い出せる言葉にする。場面が違えば現れ方も違う。裏付けのない二面性や、共存した理由、隠れた動機を創作しない。',
-    '統合解釈は、材料に置かれた候補だけを使う。相関を因果として断定しない。根拠が足りない関係は書かない。',
+    '統合解釈は、材料に置かれた候補だけを使う。資質同士の補完は出生仮説の中の関係であり、本人の経験や行動の原因を示さない。相関を因果として断定しない。根拠が足りない関係は書かない。',
     '共通指示は文章品質・安全性・意味保持に限定する。回答固有の行動・対象・順序・条件は、このリクエストの材料にだけ従う。他ケースの行動を混入させない。',
     '定型版由来の洞察は、章ごとの条件付き解釈・提案であり、本人の回答や実際に起きた出来事ではない。本人の回答と区別し、相手の内心を推測しない規則は人物像に転用しないこと。',
     '「ようです」「でしょう」「かもしれません」「大切になるでしょう」の一律反復や一般論で字数を埋めない。仮説の確かさは条件で示すこと。',
@@ -384,7 +401,7 @@ export function serializeHybridAnswerMeaningCandidateToMessagesV1(
     '回答材料の行動・対象・順序・タイミングは言い換えても意味を変えない。説明文だけでなく具体例の意味も保持する。負荷が出る時点を原因に置き換えない。書かれていない価値観・動機・不安・恐れ・他者の感情を事実として補わない。負荷の時点について、気力・不安・恐れを原因として確定することも、原因ではないと除外することもしない。',
     '読者向け本文では、行動の肯定的な意味と順番だけを書くこと。編集ルールの説明、禁止事項の言い換え、誤答例・他ケースの否定例、内部ラベルの露出は書かない。',
     '回答材料を列挙するだけで終わらず、行動が変わる条件を書くこと。単なる特徴の列挙、一般論、抽象的な励まし、過剰な比喩、根拠のない称賛を避ける。',
-    '各章で情景を一つ選び、小さな発見を短い一文に置く。柔らかい生活語と具体的な動詞を使い、性別と結び付けた決めつけや抽象的な励ましを避ける。読者が自分の経験を重ねられるところで章を閉じる。',
+    '仕事に限らず、身近な予定や暮らしの情景を選び、各章で小さな発見を短い一文に置く。柔らかい生活語と具体的な動詞を使い、性別と結び付けた決めつけや抽象的な励ましを避ける。読者が自分の経験を重ねられるところで章を閉じる。',
     '全体2200〜3000字、中心は約2600字。各章は指定字数帯の下限付近まで、具体的な場面と条件で埋める。言い換えや反復で水増ししない。',
     '読みやすさの目安として、1段落70〜140字、1文35〜55字を意識する。機械的な文字数制限ではなく編集指針として扱う。各章の値は散文とし、意味のまとまりごとに空行で段落を分ける。先に場面・発見・読み解き・生活で使う一手などの流れを組み、各章4〜7段落を目安に話題の変わり目で区切る。最終JSONの各章の文字列に空行を \\n\\n のJSONエスケープとして含める。文字数による機械的な分割はしない。見出しや箇条書きは使わない。',
     'Ⅰ 出生仮説と今の回答の重なりか違いのうち、その人を最もよく描く場面から、ケース固有の書き出しで始める。「あなたの中には」など決まった導入句は使わない。出生の基調と今の回答が重なるところ、別の動きが表に出る場面を描き、負荷の原因に結び付けず、その章だけの結びで閉じる。',
@@ -401,7 +418,7 @@ export function serializeHybridAnswerMeaningCandidateToMessagesV1(
   const userMessage = [
     '【出生由来の仮説（回答の意味を変更する根拠にしない）】',
     `関わり方の語彙（出生仮説）: ${candidate.traitContext.interactionNote}`,
-    `力を使う場面の語彙（出生仮説）: ${candidate.traitContext.blueprintDescription}`,
+    `資質の重なりと補い方（出生仮説）: ${candidate.traitReadingJa}`,
     `季節から置く生活リズム: ${candidate.dobContext.seasonDescription}`,
     `続ける・進める場面の生活リズム: ${candidate.dobContext.phaseDescription}`,
     '季節と位相の語彙は取り組む速さや区切りを描くときの補助。回答や出来事の理由には使わない。',
@@ -421,10 +438,11 @@ export function serializeHybridAnswerMeaningCandidateToMessagesV1(
           `出生由来の仮説: ${answerMeaning.compositeJa.birthHypothesesJa}`,
           `現在の回答による事実: ${answerMeaning.compositeJa.answerFactsJa}`,
           `一致・違い・共存: ${answerMeaning.compositeJa.relationsJa}`,
-          `場面による切り替わり: ${answerMeaning.compositeJa.sceneSwitchesJa}`,
-          `強みが働く条件: ${answerMeaning.compositeJa.strengthConditionsJa}`,
-          `回答にある負荷の時点: ${answerMeaning.compositeJa.loadConditionsJa}`,
-          `本人が選んだ具体的な行動: ${answerMeaning.compositeJa.chosenActionsJa}`,
+          `強みが働く場面の仮説（Freeと共有）: ${answerMeaning.compositeJa.strengthConditionsJa}`,
+          `負担になり得る場面の仮説（Freeと共有）: ${answerMeaning.compositeJa.loadConditionsJa}`,
+          ...(answerMeaning.compositeJa.observedLoadTimingJa
+            ? [`回答にある負荷の時点: ${answerMeaning.compositeJa.observedLoadTimingJa}`]
+            : []),
           `根拠のある統合解釈候補: ${answerMeaning.compositeJa.integrationCandidatesJa}`,
           `章ごとの発見: Ⅰ ${answerMeaning.compositeJa.chapterDiscoveriesJa.identity} Ⅱ ${answerMeaning.compositeJa.chapterDiscoveriesJa.work} Ⅲ ${answerMeaning.compositeJa.chapterDiscoveriesJa.relation} Ⅳ ${answerMeaning.compositeJa.chapterDiscoveriesJa.handling}`,
           ...(answerMeaning.compositeJa.dialogueContractJa
