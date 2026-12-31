@@ -503,7 +503,7 @@ export function buildFreeDepthAnalysisV1(
   const canonical = resolveCanonicalBirthProfileV2({ birthDate: input.birthDate });
   if (!canonical.ok) return canonical;
   const birth = canonical.value.birthSignature;
-  const insight = buildPersonalFreeFusedInsightSpecV3({
+  const fused = buildPersonalFreeFusedInsightSpecV3({
     birth,
     answers: axes,
     alignItems: alignDiv.value.alignItems,
@@ -516,6 +516,10 @@ export function buildFreeDepthAnalysisV1(
       tensionIds: canonical.value.tensionIds,
     },
   });
+  const insight = {
+    ...fused,
+    currentExpressionJa: `今の答えでは、始めるときは${START_PATTERN[axes.start]}。決めるときは${DECISION_PATTERN[axes.decision]}。`,
+  };
   if (insight.birthEvidenceIds.length < 1 || insight.answerEvidenceQuestionIds.length < 2) {
     return { ok: false, code: 'selector_resolution_failed' };
   }
@@ -536,7 +540,6 @@ export function buildFreeDepthAnalysisV1(
   }
   const primaryScene = ranked[0]!;
   const secondaryScene = ranked[1]!;
-  const currentExpressionJa = `今の答えでは、始めるときは${START_PATTERN[axes.start]}。決めるときは${DECISION_PATTERN[axes.decision]}。`;
   const headlineJa = insight.headline
     .replace('組み直したいのに、表では', '予定を組み直す余地があっても、')
     .replace('様子を見たいのに、', '様子を見る場面でも、')
@@ -549,7 +552,7 @@ export function buildFreeDepthAnalysisV1(
   ];
   const conciseWhyJa = buildHumanizedConciseWhyJa({
     birthBaseJa: insight.birthBaseJa,
-    currentExpressionJa,
+    currentExpressionJa: insight.currentExpressionJa,
     fusedStackJa: reasons[2],
     fusedSceneJa: primaryScene.bodyJa,
     bodyJa: hiddenSideJa,
@@ -564,7 +567,7 @@ export function buildFreeDepthAnalysisV1(
     scenesJa,
     conciseWhyJa,
     birthBaseJa: insight.birthBaseJa,
-    currentExpressionJa,
+    currentExpressionJa: insight.currentExpressionJa,
     trustCueJa:
       'この読みは、生年月日から見える基調と、今回の回答の重なりから組み立てています。',
     manifestationJa: headlineJa,
