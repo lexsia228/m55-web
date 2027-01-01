@@ -126,7 +126,7 @@ const DISTANCE_REASON: Readonly<Record<DistanceTendency, string>> = {
 
 const CHANGE_REASON: Readonly<Record<ChangeTendency, string>> = {
   observe: 'いったん状況を見直してから整える',
-  adjust: '変わった点だけを合わせて進める',
+  adjust: '変わったところだけ直して進める',
   rebuild: '前提から組み直して整える',
 };
 
@@ -167,7 +167,7 @@ const DISTANCE_SCENE: Readonly<Record<DistanceTendency, string>> = {
 };
 
 const CHANGE_SCENE: Readonly<Record<ChangeTendency, string>> = {
-  observe: '予定変更の直後に、すぐ組み替えず一日観察する場面',
+  observe: '予定変更の直後に、すぐ組み替えず様子を見る場面',
   adjust: '変更点だけを小さく直して、全体は崩さず進める場面',
   rebuild: '前提が変わったときに、スケジュールを白紙にして組み直す場面',
 };
@@ -503,7 +503,7 @@ export function buildFreeDepthAnalysisV1(
   const canonical = resolveCanonicalBirthProfileV2({ birthDate: input.birthDate });
   if (!canonical.ok) return canonical;
   const birth = canonical.value.birthSignature;
-  const insight = buildPersonalFreeFusedInsightSpecV3({
+  const fused = buildPersonalFreeFusedInsightSpecV3({
     birth,
     answers: axes,
     alignItems: alignDiv.value.alignItems,
@@ -516,18 +516,22 @@ export function buildFreeDepthAnalysisV1(
       tensionIds: canonical.value.tensionIds,
     },
   });
+  const insight = {
+    ...fused,
+    currentExpressionJa: `始めるときは${START_PATTERN[axes.start]}。決めるときは${DECISION_PATTERN[axes.decision]}。`,
+  };
   if (insight.birthEvidenceIds.length < 1 || insight.answerEvidenceQuestionIds.length < 2) {
     return { ok: false, code: 'selector_resolution_failed' };
   }
   const scenesJa = {
-    workJa: insight.workScene,
-    relationJa: insight.relationScene,
-    changeJa: insight.changeScene,
+    workJa: `たとえば依頼を受けたとき、${START_PATTERN[axes.start]}時間と、${DECISION_PATTERN[axes.decision]}時間を分けてみると、二つの動きが見えやすくなります。`,
+    relationJa: `身近な人と過ごすなら、${DISTANCE_REASON[axes.distance]}という距離の取り方も考えられます。`,
+    changeJa: `たとえば予定が変わったときに、${CHANGE_REASON[axes.change]}という動きが、今回の答えに近い場面です。`,
   };
   const ranked: { labelJa: string; bodyJa: string }[] = [
-    { labelJa: '仕事や判断', bodyJa: insight.workScene },
-    { labelJa: '人との距離', bodyJa: insight.relationScene },
-    { labelJa: '予定や環境の変化', bodyJa: insight.changeScene },
+    { labelJa: '仕事や判断', bodyJa: scenesJa.workJa },
+    { labelJa: '人との距離', bodyJa: scenesJa.relationJa },
+    { labelJa: '予定や環境の変化', bodyJa: scenesJa.changeJa },
   ];
   if (axes.distance === 'close' || axes.distance === 'solo') {
     ranked.unshift(ranked.splice(1, 1)[0]!);
@@ -536,31 +540,28 @@ export function buildFreeDepthAnalysisV1(
   }
   const primaryScene = ranked[0]!;
   const secondaryScene = ranked[1]!;
+  const headlineJa = insight.headline;
+  const hiddenSideJa = insight.body;
   const reasons: [string, string, string] = [
-    insight.body,
-    insight.headline,
-    insight.behavioralPrediction,
+    insight.currentExpressionJa,
+    insight.birthBaseJa,
+    `予定に変化があったときは、${CHANGE_REASON[axes.change]}という答えも選んでいます。`,
   ];
-  const conciseWhyJa = buildHumanizedConciseWhyJa({
+  const shared = insight.compositeReadings[0];
+  const whyLines = buildHumanizedConciseWhyJa({
     birthBaseJa: insight.birthBaseJa,
     currentExpressionJa: insight.currentExpressionJa,
-    fusedStackJa: insight.fusedStackJa,
-    fusedSceneJa: insight.behavioralPrediction,
-    bodyJa: insight.body,
+    fusedStackJa: hiddenSideJa,
+    fusedSceneJa: '',
+    bodyJa: hiddenSideJa,
   });
-  const supportingObservation = insight.manifestation.supportingObservationJa.trim();
-  const secondarySceneBody =
-    supportingObservation &&
-    supportingObservation !== primaryScene.bodyJa &&
-    !primaryScene.bodyJa.includes(supportingObservation.slice(0, 16))
-      ? supportingObservation
-      : secondaryScene.bodyJa;
-
+  const discovery = shared?.basis ?? hiddenSideJa;
+  const conciseWhyJa = [whyLines[0], whyLines[1], `この二つを合わせると、${discovery}`] as const;
   const analysis: FreeDepthAnalysisV1 = {
-    headlineJa: insight.headline,
-    conclusionJa: `${insight.headline}${insight.body}${insight.birthBaseJa}`,
+    headlineJa,
+    conclusionJa: `${insight.birthBaseJa}始め方と、変化が起きたときに「${CHANGE_REASON[axes.change]}」と選ぶことは、別々の場面からあなたを知る手がかりになります。`,
     reasonsJa: reasons,
-    hiddenSideJa: insight.body,
+    hiddenSideJa,
     strengthConditionsJa: [...insight.strengthConditions],
     loadConditionsJa: [...insight.loadConditions],
     scenesJa,
@@ -569,13 +570,17 @@ export function buildFreeDepthAnalysisV1(
     currentExpressionJa: insight.currentExpressionJa,
     trustCueJa:
       'この読みは、生年月日から見える基調と、今回の回答の重なりから組み立てています。',
-    manifestationJa: insight.manifestation.manifestationJa,
+    manifestationJa: headlineJa,
     primarySceneJa: primaryScene.bodyJa,
     primarySceneLabelJa: primaryScene.labelJa,
-    secondarySceneJa: secondarySceneBody,
+    secondarySceneJa: secondaryScene.bodyJa,
     secondarySceneLabelJa: secondaryScene.labelJa,
-    premiumOpenLoopJa: `${insight.premiumContinuation}「${primaryScene.labelJa}」での出方も、そこで読めます。`,
-    premiumOpenQuestionJa: insight.premiumOpenQuestion,
+    premiumOpenLoopJa: shared
+      ? `プレミアムでは、${primaryScene.labelJa}を手がかりに、選び方が変わる境目を具体例から読み解きます。`
+      : `プレミアムでは、${primaryScene.labelJa}で気持ちを整え直す場面を取り上げ、「${RECOVERY_PATTERN[axes.recovery]}」という選び方を日常につなげます。`,
+    premiumOpenQuestionJa: shared
+      ? `次は、${shared.premium}。身近な場面に重ねると、どんな違いが見えるでしょう。`
+      : `「${CHANGE_REASON[axes.change]}」と答えたあなたは、予定の変更を身近な人に伝えるなら、どんな言葉から始めるでしょう。`,
     premiumLockedHeadingsJa: [
       `${primaryScene.labelJa}でこの動きが続く背景`,
       '同じ型が重くなる場面',

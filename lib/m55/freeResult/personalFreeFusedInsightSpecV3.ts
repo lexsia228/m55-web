@@ -3,6 +3,7 @@
  * Reuses dal-v1 axes. Does not invent a second calendar.
  */
 
+import { compositionStructureVizForStem } from '../dtrEngine';
 import { pickFreeAlignDivergeItemV1 } from '../individualization/alignDivergeV1';
 import { FREE_AXIS_QUESTION_IDS } from '../individualization/answerIdMapsV1';
 import {
@@ -50,6 +51,7 @@ export type PersonalFreeFusedInsightSpecV3 = {
   readonly headline: string;
   readonly fusedStackJa: string;
   readonly body: string;
+  readonly compositeReadings: ReturnType<typeof sharedCompositeReadings>;
   readonly behavioralPrediction: string;
   readonly manifestation: PersonalManifestationV4;
   readonly premiumContinuation: string;
@@ -211,6 +213,64 @@ function secondaryHinge(
   return rest[0] ?? null;
 }
 
+/** Joint readings for Free and the offline Premium candidate. */
+export function sharedCompositeReadings(
+  stemLane: number | undefined,
+  birth: ExpressionAxes,
+  answers: ExpressionAxes,
+): { reading: string; premium: string; basis: string; chapter: 'work' | 'relation' | 'handling' }[] {
+  if (stemLane == null) return [];
+  const { links, axisRoles } = compositionStructureVizForStem(stemLane);
+  const linked = (first: keyof typeof axisRoles, second: keyof typeof axisRoles) =>
+    axisRoles[first] !== 'quiet' && axisRoles[second] !== 'quiet' &&
+    links.some(pair => pair.includes(first) && pair.includes(second));
+  const readings: { reading: string; premium: string; basis: string; chapter: 'work' | 'relation' | 'handling' }[] = [];
+  if (answers.start === 'try' && answers.decision === 'sort') {
+    if (linked('感受', '精度')) {
+      readings.push({
+        reading: '小さく試すことが、違いを見つけて比べるための下見にもなりそうです。',
+        chapter: 'work',
+        basis: '違いに気づき、形を整えるという読みが、小さく試して比べる二つの答えをつないでいます。',
+        premium: '試して見つけた違いのうち、何を選ぶ基準にするか',
+      });
+    } else if (linked('感受', '推進')) {
+      readings.push({
+        reading: '小さく試したときの手応えを、次の候補を比べる手がかりにできそうです。',
+        chapter: 'work',
+        basis: '周りの反応を感じ取りながら進めるという読みが、試すことと選ぶことの間をつないでいます。',
+        premium: '試した手応えをどこで次の判断に移すか',
+      });
+    }
+  }
+  if (answers.start === 'map' && answers.change === 'adjust' && birth.start === 'map') {
+    readings.push({
+      reading: '全体を見渡しておくことは、変化があったときに、直すところと残すところを分ける手がかりにもなります。',
+      chapter: 'work',
+      basis: '全体を見渡す始め方が出生の読みと回答で重なり、途中の変更には部分を直す答えが選ばれています。',
+      premium: '予定を見直すときに何を残し、何から変えるか',
+    });
+  }
+  if (answers.distance === 'close' && answers.recovery === 'pause' &&
+      linked('感受', '安定') && birth.distance === 'close') {
+    readings.push({
+      reading: '近くで言葉を交わす時間と、自分のために区切って休む時間は、別々に取ってもよさそうです。',
+      chapter: 'relation',
+      basis: '関わる近さについては読みと回答が重なり、休むときには短く区切る答えが選ばれています。',
+      premium: '話し合いを続ける場面と、ひと息つく場面をどう分けるか',
+    });
+  }
+  if (answers.decision === 'wait' && answers.recovery === 'shrink' &&
+      linked('思考', '安定')) {
+    readings.push({
+      reading: '決めるまでに間を取るとき、いま扱うことを絞っておくと、保留したことと次に確かめたいことを分けられます。',
+      chapter: 'handling',
+      basis: '考えることと整えて支えることのつながりが、間を置く判断と範囲を絞る回復を結びます。',
+      premium: '保留することと次に確かめることをどう切り分けるか',
+    });
+  }
+  return readings;
+}
+
 export function buildPersonalFreeFusedInsightSpecV3(input: {
   birth: BirthSignatureV1;
   answers: ExpressionAxes;
@@ -234,9 +294,6 @@ export function buildPersonalFreeFusedInsightSpecV3(input: {
   const interactionKind: PersonalFusionInteractionKind =
     hinge.relation === 'diverge' ? 'diverge_overlay' : 'align_overlay';
   const fusedCore = fuseLine(hinge.axisId, input.birth.dimensions, input.answers);
-  const fusedSecond = second
-    ? fuseLine(second.axisId, input.birth.dimensions, input.answers)
-    : '';
   const startFuse = START_FUSE[input.birth.dimensions.start][input.answers.start];
   const decisionFuse =
     DECISION_FUSE[input.birth.dimensions.decision][input.answers.decision];
@@ -252,10 +309,33 @@ export function buildPersonalFreeFusedInsightSpecV3(input: {
     input.answers,
     input.modifiers,
   );
-  const headline = manifestation.manifestationJa;
-  const body = fusedSecond
-    ? `${fusedSecond}始め方と決め方、距離の取り方が同じレイヤーでは動かない。`
-    : `${answerLayer.internalTension}始め方と決め方、距離の取り方が同じレイヤーでは動かない。`;
+  const birthChange = {
+    observe: 'いったん様子を見る',
+    adjust: '変わったところだけ直す',
+    rebuild: '予定の前提から組み直す',
+  } as const;
+  const answerStart = {
+    try: '小さく試してから広げる',
+    map: '全体を見渡してから動く',
+    ask: '周囲の考えを聞いてから動く',
+  } as const;
+  const change = birthChange[input.answers.change];
+  const birthMove = birthChange[input.birth.dimensions.change];
+  const birthStart = answerStart[input.birth.dimensions.start];
+  const currentStart = answerStart[input.answers.start];
+  const setting = {
+    close: '身近な人と相談しながら決める予定',
+    middle: '人とそれぞれの時間を取りながら進める予定',
+    solo: '人と話したあとで一人でも考えたい予定',
+  }[input.answers.distance];
+  const startReading = input.birth.dimensions.start === input.answers.start
+    ? `「${currentStart}」は生年月日から読む傾向とも重なります`
+    : `生年月日からは「${birthStart}」、今の答えは「${currentStart}」`;
+  const headline = `${setting}なら、${startReading}。決めたあとに変更があれば「${change}」を選んでいます。`;
+  const body = input.birth.dimensions.change === input.answers.change
+    ? `予定が変わったときに「${change}」という答えは、生年月日から見た傾向にも重なります。最初の一歩と、途中で予定を扱うときとでは、違う選び方があっても自然です。`
+    : `予定を決めたあとに変更があれば「${change}」と答えています。生年月日からは「${birthMove}」という見方もできます。ふだんの選び方と、予定が大きく変わった場面で取れる選択肢を分けて考える手がかりです。`;
+  const compositeReadings = sharedCompositeReadings(input.modifiers?.stemLane, input.birth.dimensions, input.answers);
   const birthEvidence = [
     ...new Set([
       ...evidenceIdsForAxis(hinge.axisId),
@@ -290,7 +370,8 @@ export function buildPersonalFreeFusedInsightSpecV3(input: {
     currentExpressionJa,
     headline,
     fusedStackJa: fusedStack,
-    body,
+    body: body + (compositeReadings[0]?.reading ?? ''),
+    compositeReadings,
     behavioralPrediction: manifestation.sceneCandidateJa,
     manifestation,
     premiumContinuation,

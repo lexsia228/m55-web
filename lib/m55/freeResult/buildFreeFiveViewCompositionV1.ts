@@ -187,11 +187,14 @@ const FOCUS_THEME_LABEL_JA: Readonly<Record<ReplyThemeId, string>> = {
   relation: '人との距離や関わり方',
   fatigue: '疲れたときの戻り方',
   tendency: '判断や迷いが出るとき',
-  report: '自分全体をまとめて見たい',
+  report: 'いま表に出ている動き方',
 };
 
 const FOCUS_THEME_HELPER_JA =
   '見取り図の中で、ここに関係する部分から確認します。' as const;
+
+const FOCUS_THEME_HELPER_DEFAULT_JA =
+  '関心の項目は選ばれていないため、いま表に出ている動き方から置きます。' as const;
 
 const START_EXPRESSION_PHRASE: Readonly<Record<StartTendency, string>> = {
   map: '整理してから始めやすく',
@@ -380,18 +383,23 @@ export function buildFreeFiveViewCompositionV1(
   const primary = free.value.primaryReplyTheme;
   const currentExpressionSummaryJa = buildCurrentExpressionSummaryJa(free.value.axes);
   const focusThemeLabelJa = FOCUS_THEME_LABEL_JA[primary];
+  const focusThemeHelperJa =
+    primary === 'report' ? FOCUS_THEME_HELPER_DEFAULT_JA : FOCUS_THEME_HELPER_JA;
   const composition: FreeFiveViewComposition = {
     views,
     theme: {
       primaryLabelJa: focusThemeLabelJa,
-      secondaryLabelJa: FOCUS_THEME_LABEL_JA[free.value.secondaryReplyTheme],
+      secondaryLabelJa:
+        free.value.secondaryReplyTheme === 'report'
+          ? FOCUS_THEME_LABEL_JA.report
+          : FOCUS_THEME_LABEL_JA[free.value.secondaryReplyTheme],
     },
     synthesis: {
       alignSummaryJa: summarizeAlign(alignDiv.value.alignItems),
       divergeSummaryJa: summarizeDiverge(alignDiv.value.divergeItems),
       currentExpressionSummaryJa,
       focusThemeLabelJa,
-      focusThemeHelperJa: FOCUS_THEME_HELPER_JA,
+      focusThemeHelperJa,
       primaryThemeJa: focusThemeLabelJa,
       smallActionJa: buildSmallActionJa(free.value.axes, primary),
     },

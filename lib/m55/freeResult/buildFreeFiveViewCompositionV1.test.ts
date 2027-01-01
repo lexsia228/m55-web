@@ -150,6 +150,18 @@ describe('buildFreeFiveViewCompositionV1 — CATEGORY-2-M55-FREE-PERSONAL-RESULT
     assert.equal(r.value.synthesis.focusThemeLabelJa, '仕事や物事の進め方');
   });
 
+  it('does not present the auto-completed report theme as a chosen interest', () => {
+    const r = buildFreeFiveViewCompositionV1({
+      ...BASE,
+      freeAnswerSet: freeSet({ 'free.primary_theme': 'free.primary_theme.report_preview' }),
+    });
+    assert.equal(r.ok, true);
+    if (!r.ok) return;
+    assert.equal(r.value.synthesis.focusThemeLabelJa, 'いま表に出ている動き方');
+    assert.doesNotMatch(r.value.synthesis.focusThemeLabelJa, /自分全体をまとめて見たい/);
+    assert.match(r.value.synthesis.focusThemeHelperJa, /関心の項目は選ばれていない/);
+  });
+
   it('no empty view and public titles are five views', () => {
     const r = buildFreeFiveViewCompositionV1({ ...BASE, freeAnswerSet: freeSet() });
     assert.equal(r.ok, true);

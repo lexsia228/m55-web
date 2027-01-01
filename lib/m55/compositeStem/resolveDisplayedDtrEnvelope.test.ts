@@ -222,7 +222,7 @@ describe('resolveDisplayedDtrEnvelope', () => {
     const expectedS3 = withPurchase.envelope_json.payload.fullSections.find((s) => s.id === 's3_essence')!.body;
     assert.equal(displayedS3, expectedS3);
     assert.equal(displayedS3.includes(staleMarker), false);
-    assert.match(displayedS3, /次に言葉が詰まったとき/);
+    assert.match(displayedS3, /言葉が詰まる場面では、結論の前に一つだけ返す/);
 
     const rawS3 = row.envelope_json.payload.fullSections.find((s) => s.id === 's3_essence')!.body;
     assert.equal(rawS3.includes(staleMarker), true);
