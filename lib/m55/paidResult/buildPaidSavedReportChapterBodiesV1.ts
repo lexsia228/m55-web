@@ -231,9 +231,6 @@ function handlingMeaningJa(draft: IndividualizationDraft): string {
   const axes = draft.fingerprint.freeExpression.axes;
   const signalId = paidAnswer(draft, 'paid.fatigue_signal');
   const signal = FATIGUE_SIGNAL_JA[signalId ?? ''];
-  const signalNote = signalId === 'paid.fatigue_signal.before_start'
-    ? '（始め方のリズムとして条件で見る）'
-    : '';
   const rest = RECOVERY_SEQUENCE_JA[paidAnswer(draft, 'paid.recovery_sequence') ?? ''];
   const restartId = paidAnswer(draft, 'paid.restart_condition');
   const restart = RESTART_CONDITION_JA[restartId ?? ''];
@@ -241,18 +238,11 @@ function handlingMeaningJa(draft: IndividualizationDraft): string {
     ? '（全体を見渡したうえで論点を一つに絞る）'
     : '';
   return [
-    signal ? `負荷の時点「${signal}」${signalNote}。` : '',
+    signal ? `負荷の時点「${signal}」。` : '',
     `普段の回復「${RECOVERY_JA[axes.recovery]}」。`,
     rest ? `休息への手順「${rest}」。` : '',
     restart ? `休んだ後の再開条件「${restart}」${restartNote}。` : '',
   ].join('');
-}
-
-function portraitStrengthLoadCue(draft: IndividualizationDraft): string {
-  const axes = draft.fingerprint.freeExpression.axes;
-  const signal =
-    FATIGUE_SIGNAL_JA[paidAnswer(draft, 'paid.fatigue_signal') ?? ''] ?? '負荷が表に出る時点';
-  return `「${START_JA[axes.start]}」動きが生きる場面では整えやすさが出やすく、同じ力が「${signal}」の条件では負担側へ傾きやすくなります。`;
 }
 
 function unusedAxisRelationJa(draft: IndividualizationDraft): string {
@@ -294,7 +284,7 @@ function portraitMeaningJa(draft: IndividualizationDraft): string {
   const cueSentence = cueText
     ? `このレポートで生年月日から置く基調と、今の回答を分けて見ると、${cueText}ことが手がかりになります。`
     : '';
-  return `${cueSentence}${portraitSwitchSentence(draft)}${unusedAxisRelationJa(draft)}${portraitStrengthLoadCue(draft)}${themeSentence}`;
+  return `${cueSentence}${portraitSwitchSentence(draft)}${unusedAxisRelationJa(draft)}${themeSentence}`;
 }
 
 /** Birth-start bridge for II work actions — keeps the same answer meaning. */
@@ -357,7 +347,10 @@ function groundedIntegrationCandidatesJa(draft: IndividualizationDraft): string 
     ? `着手は出生仮説と回答が「${START_JA[answer.start]}」で重なる。`
     : `着手の出生仮説は「${START_JA[birth.start]}」寄りで、今の回答は「${START_JA[answer.start]}」。二つの情報の違いとして扱う。`;
   const recoveryContrast = `人と関わる距離の答えは「${DISTANCE_JA[answer.distance]}」、回復の答えは「${RECOVERY_JA[answer.recovery]}」。人と過ごす場面と、自分を整える場面では、別の手がかりが選ばれている。`;
-  return `${starting}${choosing}${birthComparison}${recoveryContrast}`;
+  const changeHypothesis = birth.change === answer.change
+    ? `予定変更への「${CHANGE_JA[answer.change]}」は出生仮説と回答の双方にある。新しく始める場面とは別に、途中の変化をどう受け取るかを描ける。`
+    : `予定変更では出生仮説の「${CHANGE_JA[birth.change]}」と回答の「${CHANGE_JA[answer.change]}」が異なる。例えば身近な約束が変わった場面では、本人が選んだ対応を描き、別の対応は仮説の幅として残せる。`;
+  return `${starting}${choosing}${birthComparison}${changeHypothesis}${recoveryContrast}`;
 }
 
 function compositeChapterDiscoveriesJa(draft: IndividualizationDraft): AnswerDerivedCompositeJaV1['chapterDiscoveriesJa'] {
@@ -458,7 +451,7 @@ export function buildAnswerDerivedMeaningJaV1(
       return sentences.slice(0, 2).join('');
     }
     if (selected === 'paid_ch3__relation_focus_words') {
-      return '感じたことを一つ返すとは、自分の観察や反応を短く共有することです。正しさを先に整えようとすると返事が遅れ、内側だけが忙しくなることがあります。';
+      return '感じたことを一つ返すとは、自分の観察や反応を短く共有することです。たとえば相手の説明の中で分かりやすかった点を、一つだけ本人の言葉で返せます。';
     }
     if (selected === 'paid_ch3__relation_focus_timing') {
       return '結論の前に一つだけ返すのは、結論の前に短い返答を置く順番です。短い反応のあとに具体的な結論を続けると、やりとりの温度が保たれやすくなります。会話例の話し手は本人で、同じ返答の中で結論まで届けます。';
@@ -630,7 +623,7 @@ function weaveEmphasisParagraph(
     return `無理をして押し切ったあとは、余白が戻るまで動きが重くなります。いま負荷が先に出やすいのは無理をして押し切ったあとなので、押し切る前に一度止まるほうが、同じ仕事量でも翌日の入口が整います。余白が戻る前に次を積むと、疲れが「続けられない日」として表に出ます。`;
   }
   if (id === 'paid_ch4__fatigue_signal_before_start') {
-    return `着手の前に重さが先に立つ日は、始め方のリズムそのものが負荷になっています。いま負荷が先に出やすいのは着手の前に重さが先に立つときで、この重さは始め方の条件として見ます。入口を小さくする、比較を後ろに回す、どちらかを先に置くと動きが戻ります。入口を変えずに量だけ増やすと、始める前から一日が埋まります。`;
+    return `重さに気づくのは、手をつける前だと答えています。その時点を、何を減らして休むか確かめる目印にできます。`;
   }
   if (id === 'paid_ch4__fatigue_signal_long_stretch') {
     return `休めない続きや切り替えの多さは、崩れやすい条件として先に置く価値があります。いま負荷が先に出やすいのは休めない続きや切り替えが多いときなので、条件が見えていると、「今日は区切りを増やす」という戻し方を選べます。条件を見ないまま続けると、原因が自分の意志のように感じられます。`;

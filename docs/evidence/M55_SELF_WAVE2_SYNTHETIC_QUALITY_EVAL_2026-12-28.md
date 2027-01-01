@@ -450,3 +450,15 @@ The Self Free path retains its deterministic manifestation selection. It edits k
 The Premium candidate now gives a ranked birth hypothesis, grounded relationships and concrete shared conditions before requesting editorial work. It drops redundant action and scene lines already present in chapter material, retains actor and dialogue order, and keeps the V10 four-chapter blank-line JSON contract. No live outbound or Reader schema changes are involved.
 
 All 123 affected offline tests passed and the scoped strict typecheck passed. The frozen V10 generated outputs and journals were not replayed. Actual prose, commercial target 85/100 and Production suitability await independent review of a separately approved V11 generation. API sends in this delta: 0. Commercial quality **HOLD**. Production adoption **NOT APPROVED**.
+
+## 25. V12 offline source delta
+
+V11 generated three reports. Independent editorial scores were 74, 69 and 74 out of 100. The V12 comparison uses the same synthetic inputs and preserves all earlier outputs and journals.
+
+- Free uses the existing birth and answer dimensions to connect how someone begins with how they respond when plans change. The discovery distinguishes the birth reading from the selected answer and no longer supplies an elapsed time or private motive. The Premium bridge links existing everyday scenes to the person's selected way of recovering.
+- The Premium candidate uses the existing axis balance, axis descriptions, relationship note and seed scene. It distinguishes each selected axis's role, then offers a grounded comparison of how a change of plans can be handled. The existing chapter-specific judgment, dialogue and recovery material remains available. These are interpretive candidates and hypothetical scenes.
+- The candidate no longer couples reported strain timing with the cause of strain or with a strength becoming a liability. The deterministic before-start paragraph records the reported timing and presents a possible use for noticing it. The words dialogue candidate gives a concrete response instead of suggesting an unreported delay or inner state.
+- The candidate keeps the four-chapter schema, the meaningful paragraph breaks and the original dialogue actor and sequence. The live Hybrid serializer and Reader contract remain unchanged.
+- Affected offline tests passed (75). The three exact candidate requests are 19,270, 19,494 and 19,407 bytes under the existing 19,912-byte cap. No Provider calls were made.
+
+Commercial quality remains **HOLD**. Production adoption remains **NOT APPROVED**. The actual prose, depth of multi-trait integration and purchase value await a separately authorized generation and independent review.

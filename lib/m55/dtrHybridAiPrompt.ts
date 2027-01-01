@@ -14,7 +14,7 @@
  * - Answer-derived meaning is prepared only on the offline candidate path.
  *   Live fulfillment still uses buildHybridAiPromptPayload and does not send it.
  */
-import { AXIS_LABELS } from './dtrPaidModules';
+import { AXIS_DESCS, AXIS_LABELS } from './dtrPaidModules';
 import type { ChapterMaterialPack } from './dtrPaidChapterMaterialPack';
 import type { PaidDtrIndividualization } from './dtrPaidIndividualization';
 import type { AnswerDerivedCompositeJaV1 } from './paidResult/buildPaidSavedReportChapterBodiesV1';
@@ -216,7 +216,7 @@ export function buildHybridAiPromptPayload(
  * Distinct from HYBRID_AI_PROMPT_VERSION so live snapshots keep the current contract.
  */
 export const HYBRID_AI_ANSWER_MEANING_CANDIDATE_VERSION =
-  'hybrid-prompt-answer-meaning-candidate-v11' as const;
+  'hybrid-prompt-answer-meaning-candidate-v12' as const;
 
 /**
  * Minimum life-language pack derived from current answers.
@@ -293,6 +293,8 @@ export function buildHybridAiAnswerMeaningCandidatePayloadV1(
   const pattern = primary.length > 1
     ? `「${primary.join('」「')}」が同じ強さで並ぶ。`
     : `「${primary[0]}」が前に出る。`;
+  const roles = AXIS_DESCS.filter((_, index) => balance[index] === highest || balance[index] === 2);
+  const mechanisms = roles.length ? `働きの手がかりは「${roles.join('」「')}」。場面を読むときは、それぞれが何を受け取り、何を整え、どこから動きを支え得るかを分ける。` : '';
   const support = supporting.length ? `「${supporting.join('」「')}」がそれを補う。` : '';
   // Only the opening behavior image is used; later seed prose can assert unobserved feelings.
   const seed = materialPack.seedBodies.s1_identity.split('。', 1)[0]?.trim() ?? '';
@@ -302,7 +304,7 @@ export function buildHybridAiAnswerMeaningCandidatePayloadV1(
   return {
     ...buildHybridAiPromptPayload(materialPack, fallbackInd),
     candidatePromptVersion: HYBRID_AI_ANSWER_MEANING_CANDIDATE_VERSION,
-    traitReadingJa: `${pattern}${support}${note}${scene}`,
+    traitReadingJa: `${pattern}${support}${note}${mechanisms}${scene}`,
     answerMeaning: {
       portraitJa: answerMeaning.portraitJa.trim(),
       workJa: answerMeaning.workJa.trim(),
@@ -352,7 +354,7 @@ function candidateCaseFidelityNotes(answerMeaning: HybridAiAnswerMeaningJaV1): s
   }
   if (bundle.includes('不安や恐れと決めつけない') || bundle.includes('着手の前に重さが先に立つ')) {
     notes.push(
-      '肯定的な芯: 着手前の重さは、始め方のリズムとして条件で描く。根拠のない心理・動機・過去を事実として補わない。',
+      '本人が選んだ負担の時点は、手をつける前。',
     );
   }
   return notes;
@@ -390,15 +392,11 @@ export function serializeHybridAnswerMeaningCandidateToMessagesV1(
     '編集原則: 解析は深く、言葉はやさしく。読んだ後に、一つの気づきが残る。',
     '出生由来の特徴、いまの回答、統合による解釈、仮定の具体例を混同しないこと。',
     'すでに照合された人物像と章ごとの発見を、読み手が日常を思い出せる言葉にする。場面が違えば現れ方も違う。裏付けのない二面性や、共存した理由、隠れた動機を創作しない。',
-    '統合解釈は、材料に置かれた候補だけを使う。資質同士の補完は出生仮説の中の関係であり、本人の経験や行動の原因を示さない。相関を因果として断定しない。根拠が足りない関係は書かない。',
-    '共通指示は文章品質・安全性・意味保持に限定する。回答固有の行動・対象・順序・条件は、このリクエストの材料にだけ従う。他ケースの行動を混入させない。',
+    '統合解釈は、材料に置かれた候補だけを使う。資質同士の補完は出生仮説の中の関係であり、本人の経験や行動の原因を示さない。相関を因果として断定しない。材料にない重なり・相違・共存理由は作らない。出生由来材料に根拠があるときだけ、Ⅱ〜Ⅳでも個別性を足す。',
     '定型版由来の洞察は、章ごとの条件付き解釈・提案であり、本人の回答や実際に起きた出来事ではない。本人の回答と区別し、相手の内心を推測しない規則は人物像に転用しないこと。',
     '「ようです」「でしょう」「かもしれません」「大切になるでしょう」の一律反復や一般論で字数を埋めない。仮説の確かさは条件で示すこと。',
     '本人の回答を出生由来の仮説で上書きしないこと。同じ回答の意味を無理に別意味へ変換しないこと。',
-    '出生由来材料に根拠があるときだけ、Ⅱ〜Ⅳでも同じ回答の意味や行動提案に個別性を足すこと。新規の属性や根拠のない個性を追加しない。',
-    '材料に置かれた照合済み関係だけを使う。材料にない重なり・相違・共存理由は作らない。根拠が足りない関係は書かない。',
-    '意味として残すのは、回答の対象・順序・条件と、根拠ある出生仮説との関係である。説明文の言い回しは編集してよく、材料の逐語再現は求めない。',
-    '回答材料の行動・対象・順序・タイミングは言い換えても意味を変えない。説明文だけでなく具体例の意味も保持する。負荷が出る時点を原因に置き換えない。書かれていない価値観・動機・不安・恐れ・他者の感情を事実として補わない。負荷の時点について、気力・不安・恐れを原因として確定することも、原因ではないと除外することもしない。',
+    '回答材料の行動・対象・順序・タイミングは言い換えても意味を変えない。具体例でも意味を保持し、他ケースの行動を混入させない。負荷が出る時点を原因に置き換えない。書かれていない価値観・動機・不安・恐れ・他者の感情を事実として補わない。負荷の時点について、気力・不安・恐れを原因として確定することも、原因ではないと除外することもしない。',
     '読者向け本文では、行動の肯定的な意味と順番だけを書くこと。編集ルールの説明、禁止事項の言い換え、誤答例・他ケースの否定例、内部ラベルの露出は書かない。',
     '回答材料を列挙するだけで終わらず、行動が変わる条件を書くこと。単なる特徴の列挙、一般論、抽象的な励まし、過剰な比喩、根拠のない称賛を避ける。',
     '仕事に限らず、身近な予定や暮らしの情景を選び、各章で小さな発見を短い一文に置く。柔らかい生活語と具体的な動詞を使い、性別と結び付けた決めつけや抽象的な励ましを避ける。読者が自分の経験を重ねられるところで章を閉じる。',

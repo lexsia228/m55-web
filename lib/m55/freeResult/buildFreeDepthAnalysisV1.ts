@@ -167,7 +167,7 @@ const DISTANCE_SCENE: Readonly<Record<DistanceTendency, string>> = {
 };
 
 const CHANGE_SCENE: Readonly<Record<ChangeTendency, string>> = {
-  observe: '予定変更の直後に、すぐ組み替えず一日観察する場面',
+  observe: '予定変更の直後に、すぐ組み替えず様子を見る場面',
   adjust: '変更点だけを小さく直して、全体は崩さず進める場面',
   rebuild: '前提が変わったときに、スケジュールを白紙にして組み直す場面',
 };
@@ -518,7 +518,7 @@ export function buildFreeDepthAnalysisV1(
   });
   const insight = {
     ...fused,
-    currentExpressionJa: `今の答えでは、始めるときは${START_PATTERN[axes.start]}。決めるときは${DECISION_PATTERN[axes.decision]}。`,
+    currentExpressionJa: `始めるときは${START_PATTERN[axes.start]}。決めるときは${DECISION_PATTERN[axes.decision]}。`,
   };
   if (insight.birthEvidenceIds.length < 1 || insight.answerEvidenceQuestionIds.length < 2) {
     return { ok: false, code: 'selector_resolution_failed' };
@@ -540,13 +540,10 @@ export function buildFreeDepthAnalysisV1(
   }
   const primaryScene = ranked[0]!;
   const secondaryScene = ranked[1]!;
-  const headlineJa = insight.headline
-    .replace('組み直したいのに、表では', '予定を組み直す余地があっても、')
-    .replace('様子を見たいのに、', '様子を見る場面でも、')
-    .replace('動かない人に見られやすい', 'すぐには動かず、様子を見る');
-  const hiddenSideJa = `動き始めるときは${START_PATTERN[axes.start]}。判断を終えるときは${DECISION_PATTERN[axes.decision]}。動き出したあとにも、決めるための時間があります。`;
+  const headlineJa = insight.headline;
+  const hiddenSideJa = insight.body;
   const reasons: [string, string, string] = [
-    hiddenSideJa,
+    insight.currentExpressionJa,
     insight.birthBaseJa,
     `予定に変化があったときは、${CHANGE_REASON[axes.change]}という答えも選んでいます。`,
   ];
@@ -554,12 +551,12 @@ export function buildFreeDepthAnalysisV1(
     birthBaseJa: insight.birthBaseJa,
     currentExpressionJa: insight.currentExpressionJa,
     fusedStackJa: reasons[2],
-    fusedSceneJa: primaryScene.bodyJa,
+    fusedSceneJa: '',
     bodyJa: hiddenSideJa,
   });
   const analysis: FreeDepthAnalysisV1 = {
     headlineJa,
-    conclusionJa: `${insight.birthBaseJa}${hiddenSideJa}${reasons[2]}`,
+    conclusionJa: `${insight.birthBaseJa}始める順番と、${DECISION_PATTERN[axes.decision]}順番には、それぞれ違う役割があります。${reasons[2]}`,
     reasonsJa: reasons,
     hiddenSideJa,
     strengthConditionsJa: [...insight.strengthConditions],
@@ -575,8 +572,8 @@ export function buildFreeDepthAnalysisV1(
     primarySceneLabelJa: primaryScene.labelJa,
     secondarySceneJa: secondaryScene.bodyJa,
     secondarySceneLabelJa: secondaryScene.labelJa,
-    premiumOpenLoopJa: `プレミアムでは、${primaryScene.labelJa}のほか、「${insight.loadConditions[1]}」に何から整えられるかを読み解きます。`,
-    premiumOpenQuestionJa: `「${insight.strengthConditions[0]}」。この条件がそろうと、始める順番と決める順番はどう重なるでしょう。`,
+    premiumOpenLoopJa: `プレミアムでは、${primaryScene.labelJa}での選び方から、「${RECOVERY_PATTERN[axes.recovery]}」という整え方がどんな場面で役立つかまで読み解きます。`,
+    premiumOpenQuestionJa: `「${CHANGE_REASON[axes.change]}」と答えたあなたは、予定の変更を身近な人に伝えるなら、どんな言葉から始めるでしょう。`,
     premiumLockedHeadingsJa: [
       `${primaryScene.labelJa}でこの動きが続く背景`,
       '同じ型が重くなる場面',

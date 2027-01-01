@@ -140,7 +140,7 @@ describe('Wave 2 Self free-result answer grounding', () => {
     assert.equal(built.ok, true);
     if (!built.ok) return;
     assert.doesNotMatch(built.value.manifestationJa, /やり直すつもり/);
-    assert.match(built.value.manifestationJa, /変わったところだけ直している/);
+    assert.match(built.value.manifestationJa, /変わったところだけ直す/);
     assert.deepEqual(lintPersonalPrimaryCopy(built.value.headlineJa), []);
   });
 
@@ -409,7 +409,7 @@ describe('Wave 2 Hybrid prompt contract', () => {
       assert.match(candidateMessages.userMessage, /休息への手順.*休んだ後の再開条件/);
       assert.match(candidateMessages.userMessage, /比較そのものが仕事になります。.*判断がさらに重く/);
     }
-    assert.equal(a.candidate.candidatePromptVersion, 'hybrid-prompt-answer-meaning-candidate-v11');
+    assert.equal(a.candidate.candidatePromptVersion, 'hybrid-prompt-answer-meaning-candidate-v12');
     assert.equal(a.meaning.workActionJa, '後回しにする作業を先に決める');
     assert.match(a.candidateMessages.userMessage, /後回しにする作業を先に決める/);
     assert.match(a.candidateMessages.userMessage, /後回しにする対象を先に一つ決める順序そのものを残す/);
@@ -422,7 +422,7 @@ describe('Wave 2 Hybrid prompt contract', () => {
     assert.match(b.candidateMessages.userMessage, /会話例の話し手は本人/);
     assert.doesNotMatch(a.candidateMessages.userMessage, /同じ返答|結論の前に/);
     assert.doesNotMatch(b.candidateMessages.userMessage, /わかった、後で詳しく話そう|詳しい結論はこれから考えますね/);
-    assert.match(b.candidateMessages.userMessage, /始め方のリズムとして条件で描く|始め方のリズムとして条件で見る/);
+    assert.doesNotMatch(b.candidateMessages.userMessage, /始め方のリズム|内側だけが忙しくなる|同じ力が.*負担側/);
     assert.match(a.candidateMessages.userMessage, /全体の図を一度見渡して論点を一本化する/);
     assert.match(a.candidateMessages.userMessage, /全体を見渡したうえで論点を一つに絞る/);
     assert.doesNotMatch(a.candidateMessages.userMessage, /脇に退けるのではなく|わかった、後で詳しく話そう/);
@@ -432,7 +432,7 @@ describe('Wave 2 Hybrid prompt contract', () => {
     assert.doesNotMatch(b.candidateMessages.systemMessage, /後回しにする作業を先に決める|優先順位の一般論/);
     assert.match(a.candidateMessages.systemMessage, /読者向け本文では、行動の肯定的な意味と順番だけを書く/);
     assert.match(a.candidateMessages.systemMessage, /出生由来材料に根拠があるときだけ、Ⅱ〜Ⅳでも/);
-    assert.match(a.meaning.portraitJa, /負担側へ傾きやすくなります/);
+    assert.doesNotMatch(a.meaning.portraitJa, /負担側へ傾きやすくなります/);
     assert.equal(b.meaning.workActionJa, c.meaning.workActionJa);
     assert.notDeepEqual(b.meaning.chapterInsightsJa, c.meaning.chapterInsightsJa);
     assert.throws(() => buildHybridAiAnswerMeaningCandidatePayloadV1(a.pack, a.ind,
@@ -795,11 +795,11 @@ describe('Wave 2 V7 portrait integration + affirmative meaning (offline candidat
     assert.match(diverged.bodies.s2_composition ?? '', /生年月日から置く始め方の基調/);
     assert.match(diverged.bodies.s2_composition ?? '', /後回しにする作業/);
     assert.doesNotMatch(aligned.bodies.s2_composition ?? '', /生年月日から置く始め方の基調/);
-    assert.match(diverged.meaning.portraitJa, /負担側へ傾きやすくなります/);
+    assert.doesNotMatch(diverged.meaning.portraitJa, /負担側へ傾きやすくなります/);
   });
 });
 
-describe('Wave 2 V11 composite analysis + dialogue/paragraph contract (offline candidate)', () => {
+describe('Wave 2 V12 composite analysis + dialogue/paragraph contract (offline candidate)', () => {
   it('precomputes scene relations and chapter readings without assigning unsupported causes', () => {
     const case1 = buildPremium({
       birthDate: '1990-01-15',
@@ -843,7 +843,7 @@ describe('Wave 2 V11 composite analysis + dialogue/paragraph contract (offline c
     });
 
     for (const built of [case1, case2, case3]) {
-      assert.equal(built.candidate.candidatePromptVersion, 'hybrid-prompt-answer-meaning-candidate-v11');
+      assert.equal(built.candidate.candidatePromptVersion, 'hybrid-prompt-answer-meaning-candidate-v12');
       assert.ok(built.meaning.compositeJa);
       assert.match(built.candidateMessages.userMessage, /構造化した複合解析材料/);
       assert.match(built.candidateMessages.userMessage, /出生由来の仮説:/);

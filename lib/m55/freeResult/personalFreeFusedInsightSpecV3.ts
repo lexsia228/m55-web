@@ -234,9 +234,6 @@ export function buildPersonalFreeFusedInsightSpecV3(input: {
   const interactionKind: PersonalFusionInteractionKind =
     hinge.relation === 'diverge' ? 'diverge_overlay' : 'align_overlay';
   const fusedCore = fuseLine(hinge.axisId, input.birth.dimensions, input.answers);
-  const fusedSecond = second
-    ? fuseLine(second.axisId, input.birth.dimensions, input.answers)
-    : '';
   const startFuse = START_FUSE[input.birth.dimensions.start][input.answers.start];
   const decisionFuse =
     DECISION_FUSE[input.birth.dimensions.decision][input.answers.decision];
@@ -252,10 +249,32 @@ export function buildPersonalFreeFusedInsightSpecV3(input: {
     input.answers,
     input.modifiers,
   );
-  const headline = manifestation.manifestationJa;
-  const body = fusedSecond
-    ? `${fusedSecond}始め方と決め方、距離の取り方が同じレイヤーでは動かない。`
-    : `${answerLayer.internalTension}始め方と決め方、距離の取り方が同じレイヤーでは動かない。`;
+  const birthChange = {
+    observe: 'いったん様子を見る',
+    adjust: '変わったところだけ直す',
+    rebuild: '予定の前提から組み直す',
+  } as const;
+  const answerStart = {
+    try: '小さく試してから広げる',
+    map: '全体を見渡してから動く',
+    ask: '周囲の考えを聞いてから動く',
+  } as const;
+  const change = birthChange[input.answers.change];
+  const birthMove = birthChange[input.birth.dimensions.change];
+  const birthStart = answerStart[input.birth.dimensions.start];
+  const currentStart = answerStart[input.answers.start];
+  const setting = {
+    close: '身近な人と相談しながら決める予定',
+    middle: '人とそれぞれの時間を取りながら進める予定',
+    solo: '人と話したあとで一人でも考えたい予定',
+  }[input.answers.distance];
+  const startReading = input.birth.dimensions.start === input.answers.start
+    ? `「${currentStart}」は生年月日から読む傾向とも重なります`
+    : `生年月日からは「${birthStart}」、今の答えは「${currentStart}」`;
+  const headline = `${setting}なら、${startReading}。決めたあとに変更があれば「${change}」を選んでいます。`;
+  const body = input.birth.dimensions.change === input.answers.change
+    ? `予定が変わったときに「${change}」という答えは、生年月日から見た傾向にも重なります。最初の一歩と、途中で予定を扱うときとでは、違う選び方があっても自然です。`
+    : `予定を決めたあとに変更があれば「${change}」と答えています。生年月日からは「${birthMove}」という見方もできます。ふだんの選び方と、予定が大きく変わった場面で取れる選択肢を分けて考える手がかりです。`;
   const birthEvidence = [
     ...new Set([
       ...evidenceIdsForAxis(hinge.axisId),

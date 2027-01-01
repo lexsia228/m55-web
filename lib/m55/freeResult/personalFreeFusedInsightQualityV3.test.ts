@@ -110,7 +110,7 @@ describe('personal fused insight quality v3', () => {
     assert.notEqual(built.value.headlineJa, answerOnly.headline);
     assert.notEqual(built.value.headlineJa, built.value.birthBaseJa);
     assert.notEqual(built.value.headlineJa, built.value.currentExpressionJa);
-    assert.match(built.value.headlineJa, /見られ|一人|あと|帰宅|相談|決めた/);
+    assert.match(built.value.headlineJa, /予定.*生年月日.*変更/);
     assert.doesNotMatch(built.value.headlineJa, /土台では|今回の答えでは|一定の間隔|接点の入口/);
     assert.match(built.value.birthBaseJa, /生年月日の土台/);
   });
