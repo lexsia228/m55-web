@@ -1,6 +1,6 @@
 # M55_REPO_ASSET_INDEX
 
-Generated: 2026-12-31T01:41:55.509554+00:00
+Generated: 2027-01-01T01:53:59.271301+00:00
 Total records: 727
 
 - [ssot] `docs/ssot/CHECKPOINT_2026-03-02.md` (1717 bytes)
