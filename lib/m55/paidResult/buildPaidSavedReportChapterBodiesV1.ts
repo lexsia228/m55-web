@@ -132,6 +132,7 @@ export type AnswerDerivedMeaningJaV1 = {
   relationJa: string;
   handlingJa: string;
   workActionJa?: string;
+  trialDecision?: Pick<IndividualizationDraft['fingerprint']['freeExpression']['axes'], 'start' | 'decision'>;
   chapterInsightsJa?: { work: string; relation: string; handling: string };
   compositeJa?: AnswerDerivedCompositeJaV1;
 };
@@ -489,6 +490,10 @@ export function buildAnswerDerivedMeaningJaV1(
     handling: [handlingInsightCore, birthRecoveryRelationJa(draft)].filter(Boolean).join(''),
   };
   return {
+    trialDecision: {
+      start: draft.fingerprint.freeExpression.axes.start,
+      decision: draft.fingerprint.freeExpression.axes.decision,
+    },
     portraitJa: portraitMeaningJa(draft),
     workJa: workMeaningJa(draft),
     workActionJa: WORK_FOCUS_JA[paidAnswer(draft, 'paid.work_focus') ?? ''],

@@ -15,7 +15,8 @@ import { resolveDisplayedDtrEnvelope } from '../compositeStem/resolveDisplayedDt
 import type { DtrReportSnapshotReadRow } from '../compositeStem/storedEnvelopeRead';
 import { composePaidIndividualizationFromEngineContext } from '../dtrPaidIndividualizationCompose';
 import { AXIS_DATA, AXIS_LABELS, INTERACTION_NOTE } from '../dtrPaidModules';
-import { getStemSeedBody, buildPaidDtrChapterMaterialPack } from '../dtrPaidChapterMaterialPack';
+import { compositionStructureVizForStem, essenceStabilityVizForStem, identityDesignVizForStem } from '../dtrEngine';
+import { buildPaidDtrChapterMaterialPack } from '../dtrPaidChapterMaterialPack';
 import {
   buildHybridAiAnswerMeaningCandidatePayloadV1,
   buildHybridAiPromptPayload,
@@ -409,7 +410,7 @@ describe('Wave 2 Hybrid prompt contract', () => {
       assert.match(candidateMessages.userMessage, /休息への手順.*休んだ後の再開条件/);
       assert.match(candidateMessages.userMessage, /比較そのものが仕事になります。.*判断がさらに重く/);
     }
-    assert.equal(a.candidate.candidatePromptVersion, 'hybrid-prompt-answer-meaning-candidate-v12');
+    assert.equal(a.candidate.candidatePromptVersion, 'hybrid-prompt-answer-meaning-candidate-v13');
     assert.equal(a.meaning.workActionJa, '後回しにする作業を先に決める');
     assert.match(a.candidateMessages.userMessage, /後回しにする作業を先に決める/);
     assert.match(a.candidateMessages.userMessage, /後回しにする対象を先に一つ決める順序そのものを残す/);
@@ -799,7 +800,7 @@ describe('Wave 2 V7 portrait integration + affirmative meaning (offline candidat
   });
 });
 
-describe('Wave 2 V12 composite analysis + dialogue/paragraph contract (offline candidate)', () => {
+describe('Wave 2 V13 composite analysis + dialogue/paragraph contract (offline candidate)', () => {
   it('precomputes scene relations and chapter readings without assigning unsupported causes', () => {
     const case1 = buildPremium({
       birthDate: '1990-01-15',
@@ -843,7 +844,7 @@ describe('Wave 2 V12 composite analysis + dialogue/paragraph contract (offline c
     });
 
     for (const built of [case1, case2, case3]) {
-      assert.equal(built.candidate.candidatePromptVersion, 'hybrid-prompt-answer-meaning-candidate-v12');
+      assert.equal(built.candidate.candidatePromptVersion, 'hybrid-prompt-answer-meaning-candidate-v13');
       assert.ok(built.meaning.compositeJa);
       assert.match(built.candidateMessages.userMessage, /構造化した複合解析材料/);
       assert.match(built.candidateMessages.userMessage, /出生由来の仮説:/);
@@ -858,6 +859,9 @@ describe('Wave 2 V12 composite analysis + dialogue/paragraph contract (offline c
     assert.match(case1.meaning.compositeJa?.integrationCandidatesJa ?? '', /着手では「先に全体を整えてから動く」、予定が変わった場面では「変わった部分だけ直す」/);
     assert.match(case2.meaning.compositeJa?.integrationCandidatesJa ?? '', /着手では「小さく試してから広げる」、予定が変わった場面では「まず様子を見る」/);
     assert.equal(case2.meaning.compositeJa?.answerFactsJa, case3.meaning.compositeJa?.answerFactsJa);
+    assert.match(case2.candidate.answerMeaning.compositeJa?.integrationCandidatesJa ?? '', /手応えを、次の候補を比べる/);
+    assert.match(case3.candidate.answerMeaning.compositeJa?.integrationCandidatesJa ?? '', /違いを見つけて比べるための下見/);
+    assert.doesNotMatch(case1.candidate.answerMeaning.compositeJa?.integrationCandidatesJa ?? '', /ための下見/);
     assert.notEqual(case2.meaning.compositeJa?.birthHypothesesJa, case3.meaning.compositeJa?.birthHypothesesJa);
     assert.notEqual(case2.meaning.compositeJa?.chapterDiscoveriesJa.identity, case3.meaning.compositeJa?.chapterDiscoveriesJa.identity);
     assert.match(unmatched.meaning.compositeJa?.integrationCandidatesJa ?? '', /着手では「先に全体を整えてから動く」、予定が変わった場面では「まず様子を見る」/);
@@ -874,7 +878,7 @@ describe('Wave 2 V12 composite analysis + dialogue/paragraph contract (offline c
     assert.doesNotMatch(case2.candidateMessages.userMessage, /後回しにする作業を先に決める/);
   });
 
-  it('reuses all ten selected trait balances, complement notes, and opening seed scenes', () => {
+  it('reuses all ten trait balances and their existing positive interpretation and environment material', () => {
     const built = buildPremium({ birthDate: '1983-02-28', freeAnswerSet: freeCore(), paidAnswerSet: paidCore() });
     assert.equal(AXIS_DATA.length, 10);
     const profiles = AXIS_DATA.map((axisEntry, stemLaneIndex) => {
@@ -883,14 +887,20 @@ describe('Wave 2 V12 composite analysis + dialogue/paragraph contract (offline c
         stemLaneIndex,
         axisEntry,
         interactionNote: INTERACTION_NOTE[stemLaneIndex]!,
-        seedBodies: { ...built.pack.seedBodies, s1_identity: getStemSeedBody(stemLaneIndex).identity },
+        identityDesignViz: identityDesignVizForStem(stemLaneIndex),
+        compositionStructureViz: compositionStructureVizForStem(stemLaneIndex),
+        essenceStabilityViz: essenceStabilityVizForStem(stemLaneIndex),
       }, built.ind, built.meaning);
       const highest = Math.max(...axisEntry.balance);
       for (const [i, label] of AXIS_LABELS.entries()) {
         if (axisEntry.balance[i] === highest) assert.ok(candidate.traitReadingJa.includes(label));
       }
       assert.ok(candidate.traitReadingJa.includes(axisEntry.note));
-      assert.match(candidate.traitReadingJa, /想定場面の手がかり/);
+      assert.ok(candidate.traitReadingJa.includes(identityDesignVizForStem(stemLaneIndex).blueprint.core));
+      assert.ok(candidate.traitReadingJa.includes(compositionStructureVizForStem(stemLaneIndex).strengthEmergence));
+      assert.ok(candidate.traitReadingJa.includes(essenceStabilityVizForStem(stemLaneIndex).stabilize));
+      assert.ok(!candidate.traitReadingJa.includes(compositionStructureVizForStem(stemLaneIndex).flipRisk));
+      assert.ok(!candidate.traitReadingJa.includes(essenceStabilityVizForStem(stemLaneIndex).collapse));
       return candidate.traitReadingJa;
     });
     assert.equal(new Set(profiles).size, 10);
@@ -1016,6 +1026,13 @@ describe('Wave 2 V12 composite analysis + dialogue/paragraph contract (offline c
 
     const flat = { ...output(ordered), s1_identity: output(ordered).s1_identity.replace('\n\n', '\n') };
     const result = validateSelfV9Candidate(flat, 'timing');
+    const repeated = output(deferred);
+    const paragraph = '話しながら決める日も、いったん様子を見てから言葉を交わしてみる日もあります。';
+    const repeatedResult = validateSelfV9Candidate({
+      ...repeated,
+      s1_identity: `${paragraph}\n\n${paragraph}`,
+    }, 'none');
+    assert.deepEqual(repeatedResult.duplicateParagraphSections, ['s1_identity']);
     assert.equal(result.chapters[0]?.paragraphCount, 1);
     assert.equal(result.chapters[0]?.readerUnitCount, 2);
     assert.equal(result.automaticChecksPass, false);

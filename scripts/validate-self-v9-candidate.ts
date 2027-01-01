@@ -21,10 +21,18 @@ export function validateSelfV9Candidate(raw: unknown, focus: RelationFocus) {
   const bodies = (output != null && typeof output === 'object' ? output : {}) as HybridAiProviderOutput;
   const baseline = validateHybridAiOutput(bodies);
 
+  const seenParagraphs = new Set<string>();
+  const duplicateParagraphSections = new Set<string>();
   const chapters = baseline.sections.map(({ sectionId, failCodes }) => {
     const body = bodies[sectionId as keyof HybridAiProviderOutput];
     const text = typeof body === 'string' ? body.trim() : '';
     const paragraphs = text.split(/\r?\n[^\S\r\n]*\r?\n/).filter(part => part.trim());
+    for (const paragraph of paragraphs) {
+      const normalized = paragraph.normalize('NFKC').replace(/\s/gu, '');
+      if (normalized.length < 30) continue;
+      if (seenParagraphs.has(normalized)) duplicateParagraphSections.add(sectionId);
+      seenParagraphs.add(normalized);
+    }
     return {
       sectionId,
       failCodes,
@@ -52,7 +60,8 @@ export function validateSelfV9Candidate(raw: unknown, focus: RelationFocus) {
   return {
     automaticChecksPass: baseline.pass &&
       chapters.every(chapter => chapter.paragraphCount >= 2 && chapter.readerUnitCount >= 2) &&
-      dialogueFlags.length === 0,
+      dialogueFlags.length === 0 && duplicateParagraphSections.size === 0,
+    duplicateParagraphSections: [...duplicateParagraphSections],
     chapters,
     dialogueFlags: [...new Set(dialogueFlags)],
     semanticReviewRequired: [

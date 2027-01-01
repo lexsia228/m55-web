@@ -3,6 +3,7 @@
  * Reuses dal-v1 axes. Does not invent a second calendar.
  */
 
+import { compositionStructureVizForStem } from '../dtrEngine';
 import { pickFreeAlignDivergeItemV1 } from '../individualization/alignDivergeV1';
 import { FREE_AXIS_QUESTION_IDS } from '../individualization/answerIdMapsV1';
 import {
@@ -211,6 +212,28 @@ function secondaryHinge(
   return rest[0] ?? null;
 }
 
+/**
+ * A shared interpretation of two selected answers, qualified by the existing
+ * birth profile's linked roles. The result describes a possibility to explore.
+ */
+export function sharedTrialDecisionReadingJa(
+  stemLane: number | undefined,
+  answers: Pick<ExpressionAxes, 'start' | 'decision'>,
+): string {
+  if (stemLane == null || answers.start !== 'try' || answers.decision !== 'sort') return '';
+  const { links, axisRoles } = compositionStructureVizForStem(stemLane);
+  if (axisRoles.感受 === 'quiet') return '';
+  const linked = (role: '精度' | '推進') =>
+    links.some(pair => pair.includes('感受') && pair.includes(role));
+  if (linked('精度')) {
+    return '小さく試すことが、違いを見つけて比べるための下見にもなりそうです。';
+  }
+  if (linked('推進')) {
+    return '小さく試したときの手応えを、次の候補を比べる手がかりにできそうです。';
+  }
+  return '';
+}
+
 export function buildPersonalFreeFusedInsightSpecV3(input: {
   birth: BirthSignatureV1;
   answers: ExpressionAxes;
@@ -309,7 +332,7 @@ export function buildPersonalFreeFusedInsightSpecV3(input: {
     currentExpressionJa,
     headline,
     fusedStackJa: fusedStack,
-    body,
+    body: [body, sharedTrialDecisionReadingJa(input.modifiers?.stemLane, input.answers)].filter(Boolean).join(''),
     behavioralPrediction: manifestation.sceneCandidateJa,
     manifestation,
     premiumContinuation,

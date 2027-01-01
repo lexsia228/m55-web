@@ -17,7 +17,8 @@
 import { AXIS_DESCS, AXIS_LABELS } from './dtrPaidModules';
 import type { ChapterMaterialPack } from './dtrPaidChapterMaterialPack';
 import type { PaidDtrIndividualization } from './dtrPaidIndividualization';
-import type { AnswerDerivedCompositeJaV1 } from './paidResult/buildPaidSavedReportChapterBodiesV1';
+import { sharedTrialDecisionReadingJa } from './freeResult/personalFreeFusedInsightSpecV3';
+import type { AnswerDerivedCompositeJaV1, AnswerDerivedMeaningJaV1 } from './paidResult/buildPaidSavedReportChapterBodiesV1';
 
 // ── Prompt version ─────────────────────────────────────────────────────────────
 
@@ -216,7 +217,7 @@ export function buildHybridAiPromptPayload(
  * Distinct from HYBRID_AI_PROMPT_VERSION so live snapshots keep the current contract.
  */
 export const HYBRID_AI_ANSWER_MEANING_CANDIDATE_VERSION =
-  'hybrid-prompt-answer-meaning-candidate-v12' as const;
+  'hybrid-prompt-answer-meaning-candidate-v13' as const;
 
 /**
  * Minimum life-language pack derived from current answers.
@@ -228,6 +229,7 @@ export type HybridAiAnswerMeaningJaV1 = {
   relationJa: string;
   handlingJa: string;
   workActionJa?: string;
+  trialDecision?: AnswerDerivedMeaningJaV1['trialDecision'];
   chapterInsightsJa?: { work: string; relation: string; handling: string };
   compositeJa?: AnswerDerivedCompositeJaV1;
 };
@@ -296,15 +298,29 @@ export function buildHybridAiAnswerMeaningCandidatePayloadV1(
   const roles = AXIS_DESCS.filter((_, index) => balance[index] === highest || balance[index] === 2);
   const mechanisms = roles.length ? `働きの手がかりは「${roles.join('」「')}」。場面を読むときは、それぞれが何を受け取り、何を整え、どこから動きを支え得るかを分ける。` : '';
   const support = supporting.length ? `「${supporting.join('」「')}」がそれを補う。` : '';
-  // Only the opening behavior image is used; later seed prose can assert unobserved feelings.
-  const seed = materialPack.seedBodies.s1_identity.split('。', 1)[0]?.trim() ?? '';
-  const scene = seed && !CANDIDATE_UNSAFE_MEANING.test(seed)
-    ? `想定場面の手がかり: ${seed}。`
+  const { blueprint } = materialPack.identityDesignViz;
+  const { strengthEmergence, links } = materialPack.compositionStructureViz;
+  const { stabilize, maximize } = materialPack.essenceStabilityViz;
+  const linkedRoles = links.map(([first, second]) => `${first}と${second}`).join('、');
+  // Import positive descriptions and environmental conditions only. Risk,
+  // collapse, seed and recovery prose can imply facts absent from the answers.
+  const birthKnowledge = [
+    `人物像の核: ${blueprint.core}。`,
+    `資質のつながり: ${linkedRoles}。重なって出やすい持ち味: ${strengthEmergence}`,
+    `落ち着いて扱いやすい環境: ${stabilize}。力を出しやすい環境: ${maximize}。`,
+  ].join('\n');
+  if (CANDIDATE_UNSAFE_MEANING.test(birthKnowledge)) throw new Error('hybrid_candidate_unsafe_birth_knowledge');
+  const trialReading = answerMeaning.trialDecision
+    ? sharedTrialDecisionReadingJa(materialPack.stemLaneIndex, answerMeaning.trialDecision)
     : '';
+  const compositeJa = answerMeaning.compositeJa && {
+    ...answerMeaning.compositeJa,
+    integrationCandidatesJa: answerMeaning.compositeJa.integrationCandidatesJa + trialReading,
+  };
   return {
     ...buildHybridAiPromptPayload(materialPack, fallbackInd),
     candidatePromptVersion: HYBRID_AI_ANSWER_MEANING_CANDIDATE_VERSION,
-    traitReadingJa: `${pattern}${support}${note}${mechanisms}${scene}`,
+    traitReadingJa: `${pattern}${support}${note}${mechanisms}\n${birthKnowledge}`,
     answerMeaning: {
       portraitJa: answerMeaning.portraitJa.trim(),
       workJa: answerMeaning.workJa.trim(),
@@ -312,7 +328,7 @@ export function buildHybridAiAnswerMeaningCandidatePayloadV1(
       handlingJa: answerMeaning.handlingJa.trim(),
       workActionJa: answerMeaning.workActionJa,
       chapterInsightsJa: answerMeaning.chapterInsightsJa,
-      compositeJa: answerMeaning.compositeJa,
+      compositeJa,
     },
   };
 }
@@ -407,15 +423,13 @@ export function serializeHybridAnswerMeaningCandidateToMessagesV1(
     'Ⅲ 今の回答にある距離の取り方が現れるやり取りを描く。会話例の契約があるときは契約に沿う短い一例を「」で示す。契約がないときは、回答から分かる距離の取り方や場面を描く。',
     'Ⅳ 負荷が表れる時点、減らす対象、休息の取り方、休んだ後に再開する条件を順に区別する。負荷が出る時点から、どの強みが負荷を生んだかを推定しない。再開のための作業を休息中に課さない。休息前・休息中・再開時を混同しない。負荷の時点は条件として描き、気力や不安の有無を確定しない。',
     '例は「たとえば〜なら」と仮定し、本人の実体験として書かない。材料が弱い箇所は条件付きで述べる。',
-    '根拠のない性格、過去、能力、相手の内心は書かないこと。',
-    '章の役割を守り、同じ助言を言い換えて繰り返さないこと。章ごとに異なる発見・書き出し・結びを保つこと。',
+    '章ごとに異なる発見・書き出し・結びを置く。資質の関係はⅠ、選び方とそれが活きる場面はⅡ、距離と言葉はⅢ、本人が選んだ休み方から日常へ戻る筋道はⅣで深める。',
     '内部の回答ID、CASE名、解析用ラベルは本文に出さないこと。',
     '購入本文だけで読み解きが完結するよう、各章の結論を欠かさないこと。',
   ].join('\n');
 
   const userMessage = [
     '【出生由来の仮説（回答の意味を変更する根拠にしない）】',
-    `関わり方の語彙（出生仮説）: ${candidate.traitContext.interactionNote}`,
     `資質の重なりと補い方（出生仮説）: ${candidate.traitReadingJa}`,
     `季節から置く生活リズム: ${candidate.dobContext.seasonDescription}`,
     `続ける・進める場面の生活リズム: ${candidate.dobContext.phaseDescription}`,

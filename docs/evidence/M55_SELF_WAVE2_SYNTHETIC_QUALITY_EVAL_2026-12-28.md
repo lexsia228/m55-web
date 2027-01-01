@@ -462,3 +462,21 @@ V11 generated three reports. Independent editorial scores were 74, 69 and 74 out
 - Affected offline tests passed (75). The three exact candidate requests are 19,270, 19,494 and 19,407 bytes under the existing 19,912-byte cap. No Provider calls were made.
 
 Commercial quality remains **HOLD**. Production adoption remains **NOT APPROVED**. The actual prose, depth of multi-trait integration and purchase value await a separately authorized generation and independent review.
+
+## 26. V13 composite knowledge delta — offline
+
+V12 and the Zero-API A/B/C editorial observations remain the baseline. This pass changes shared interpretation and offline candidate assembly. It does not replay generated reports.
+
+| Existing authority | Prior coverage | V13 use or boundary |
+|---|---|---|
+| Canonical birth selection, AXIS_DATA / AXIS_DESCS, seasonal and phase context | COMPLETE_AND_WIRED | Preserve calculation and selected profile. Keep seasonal and phase material as context. |
+| IdentityDesignViz blueprint core | IMPLEMENTED_NOT_WIRED in the offline candidate | Use the selected profile's core as a birth hypothesis. No inferred personal history or motivation. |
+| CompositionStructureViz links, roles, strengthEmergence | IMPLEMENTED_PARTIAL in the offline candidate | Keep the existing axis balance and add the selected links and how the strengths can work together. Use links and roles for a shared interpretation of trial and comparison. |
+| EssenceStabilityViz stabilize / maximize | IMPLEMENTED_NOT_WIRED in the offline candidate | Include these as hypothetical environmental conditions. Keep them separate from the person's reported strain timing. |
+| flipRisk, collapse, guard, INTERACTION_NOTE, full seed prose, auxiliaryReading and handlingHint | COPY_ONLY for this interpretation delta | Preserve their existing owners. Do not transfer unreviewed hardship, response delay, private motives or causes to the candidate. Recovery steps come from verified selections. |
+| Offline validator and Reader parser | COMPLETE_AND_WIRED for the existing structure checks | Retain dialogue and paragraph checks and add exact substantive paragraph repetition detection. Reading for meaning and depth remains a separate review. |
+| Actual values, motives, past, other people's feelings and fatigue causes | MISSING as verified personal evidence | Leave unknown. A new interpretive source or calculation would require a product decision. |
+
+CASE1 and CASE2 share birth material but select different ways to start. CASE1 receives no trial-and-compare inference. CASE2 can treat the response to a small trial as material for comparing the next options. CASE3 shares CASE2's answers and, through the existing feeling–precision link, can treat the trial as a way to discover differences before choosing. Free and Premium reuse the same conditional reading. The rest of the shared answer facts and dialogue contract are preserved.
+
+Offline verification passed 75 affected source tests, scoped strict TypeScript, the commercial SSOT verifier, diff check, and 18 runner mocks. All exact requests fit the existing cap (19,581 / 19,907 / 19,814 of 19,912 bytes). No Provider calls were made. The fixed inputs support later comparison of fidelity, depth, variation, quality floor, latency and cost. Commercial quality remains **HOLD** and Production adoption remains **NOT APPROVED**.
