@@ -28,6 +28,7 @@ import { runHybridAiSnapshotGeneration } from '../dtrHybridAiSnapshotGeneration'
 import { ensureCompleteFreeAnswerSet } from '../freeResult/ensureFreeAnswerSetCompleteV1';
 import { resolveDobAxes, resolveFreeAxes } from '../freeResult/buildFreeFiveViewCompositionV1';
 import { buildFreeDepthAnalysisV1 } from '../freeResult/buildFreeDepthAnalysisV1';
+import { sharedCompositeReadings } from '../freeResult/personalFreeFusedInsightSpecV3';
 import { lintPersonalPrimaryCopy } from '../freeResult/personalFreeManifestationV4';
 import {
   buildAnswerDerivedMeaningJaV1,
@@ -395,7 +396,7 @@ describe('Wave 2 Hybrid prompt contract', () => {
       assert.doesNotMatch(candidateMessages.userMessage, /折り返し|月相のリズム|スタイル参考素材/);
       assert.doesNotMatch(candidateMessages.systemMessage, /の形を基本にすること|miさん/);
       assert.deepEqual(candidateMessages.systemMessage.match(/\d+〜\d+字/g),
-        ['500〜650字', '600〜800字', '600〜800字', '500〜750字', '2200〜3000字', '70〜140字', '35〜55字']);
+        ['2200〜3000字', '70〜140字', '35〜55字', '500〜650字', '600〜800字', '600〜800字', '500〜750字']);
       assert.match(candidateMessages.systemMessage, /会話例/);
       assert.match(candidateMessages.systemMessage, /あなたの中には/);
       assert.match(candidateMessages.systemMessage, /解析は深く、言葉はやさしく/);
@@ -410,7 +411,7 @@ describe('Wave 2 Hybrid prompt contract', () => {
       assert.match(candidateMessages.userMessage, /休息への手順.*休んだ後の再開条件/);
       assert.match(candidateMessages.userMessage, /比較そのものが仕事になります。.*判断がさらに重く/);
     }
-    assert.equal(a.candidate.candidatePromptVersion, 'hybrid-prompt-answer-meaning-candidate-v13');
+    assert.equal(a.candidate.candidatePromptVersion, 'hybrid-prompt-answer-meaning-candidate-v14');
     assert.equal(a.meaning.workActionJa, '後回しにする作業を先に決める');
     assert.match(a.candidateMessages.userMessage, /後回しにする作業を先に決める/);
     assert.match(a.candidateMessages.userMessage, /後回しにする対象を先に一つ決める順序そのものを残す/);
@@ -800,7 +801,7 @@ describe('Wave 2 V7 portrait integration + affirmative meaning (offline candidat
   });
 });
 
-describe('Wave 2 V13 composite analysis + dialogue/paragraph contract (offline candidate)', () => {
+describe('Wave 2 V14 composite analysis + dialogue/paragraph contract (offline candidate)', () => {
   it('precomputes scene relations and chapter readings without assigning unsupported causes', () => {
     const case1 = buildPremium({
       birthDate: '1990-01-15',
@@ -844,7 +845,7 @@ describe('Wave 2 V13 composite analysis + dialogue/paragraph contract (offline c
     });
 
     for (const built of [case1, case2, case3]) {
-      assert.equal(built.candidate.candidatePromptVersion, 'hybrid-prompt-answer-meaning-candidate-v13');
+      assert.equal(built.candidate.candidatePromptVersion, 'hybrid-prompt-answer-meaning-candidate-v14');
       assert.ok(built.meaning.compositeJa);
       assert.match(built.candidateMessages.userMessage, /構造化した複合解析材料/);
       assert.match(built.candidateMessages.userMessage, /出生由来の仮説:/);
@@ -866,7 +867,7 @@ describe('Wave 2 V13 composite analysis + dialogue/paragraph contract (offline c
     assert.notEqual(case2.meaning.compositeJa?.chapterDiscoveriesJa.identity, case3.meaning.compositeJa?.chapterDiscoveriesJa.identity);
     assert.match(unmatched.meaning.compositeJa?.integrationCandidatesJa ?? '', /着手では「先に全体を整えてから動く」、予定が変わった場面では「まず様子を見る」/);
     for (const built of [case1, case2, case3, unmatched]) {
-      assert.doesNotMatch(built.candidateMessages.userMessage, /変更箇所を見極める手がかり|同じ力が.*負担側へ/);
+      assert.doesNotMatch(built.candidateMessages.userMessage, /変更箇所を見極める手がかり|同じ力が.*負担側へ|疲れが溜まりにくい/);
       assert.match(built.candidateMessages.systemMessage, /空行を \\n\\n のJSONエスケープとして含める/);
       assert.match(built.candidateMessages.systemMessage, /どの強みが負荷を生んだかを推定しない/);
     }
@@ -876,6 +877,18 @@ describe('Wave 2 V13 composite analysis + dialogue/paragraph contract (offline c
     assert.match(case2.meaning.compositeJa?.dialogueContractJa ?? '', /後日の返事の予告で結論を置き換えない/);
     assert.doesNotMatch(case1.candidateMessages.userMessage, /今日はここまで/);
     assert.doesNotMatch(case2.candidateMessages.userMessage, /後回しにする作業を先に決める/);
+  });
+
+  it('uses only supported birth links for a relationship and recovery reading', () => {
+    const answers = {
+      start: 'ask', decision: 'deadline', change: 'observe', distance: 'close', recovery: 'pause',
+    } as const;
+    const found = sharedCompositeReadings(9, answers, answers);
+    assert.equal(found.length, 1);
+    assert.match(found[0]!.reading, /近くで言葉を交わす時間.*区切って休む時間/);
+    assert.deepEqual(sharedCompositeReadings(2, answers, answers), []);
+    assert.deepEqual(sharedCompositeReadings(9, { ...answers, distance: 'solo' }, answers), []);
+    assert.deepEqual(sharedCompositeReadings(9, answers, { ...answers, recovery: 'scene' }), []);
   });
 
   it('reuses all ten trait balances and their existing positive interpretation and environment material', () => {

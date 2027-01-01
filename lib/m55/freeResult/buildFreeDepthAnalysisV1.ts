@@ -547,16 +547,19 @@ export function buildFreeDepthAnalysisV1(
     insight.birthBaseJa,
     `予定に変化があったときは、${CHANGE_REASON[axes.change]}という答えも選んでいます。`,
   ];
-  const conciseWhyJa = buildHumanizedConciseWhyJa({
+  const shared = insight.compositeReadings[0];
+  const whyLines = buildHumanizedConciseWhyJa({
     birthBaseJa: insight.birthBaseJa,
     currentExpressionJa: insight.currentExpressionJa,
-    fusedStackJa: reasons[2],
+    fusedStackJa: hiddenSideJa,
     fusedSceneJa: '',
     bodyJa: hiddenSideJa,
   });
+  const discovery = shared?.reading ?? hiddenSideJa;
+  const conciseWhyJa = [whyLines[0], whyLines[1], `この二つを合わせると、${discovery}`] as const;
   const analysis: FreeDepthAnalysisV1 = {
     headlineJa,
-    conclusionJa: `${insight.birthBaseJa}始める順番と、${DECISION_PATTERN[axes.decision]}順番には、それぞれ違う役割があります。${reasons[2]}`,
+    conclusionJa: `始めるときと、変化に向き合うときでは、確かめたいことが変わります。${discovery}`,
     reasonsJa: reasons,
     hiddenSideJa,
     strengthConditionsJa: [...insight.strengthConditions],
@@ -572,7 +575,9 @@ export function buildFreeDepthAnalysisV1(
     primarySceneLabelJa: primaryScene.labelJa,
     secondarySceneJa: secondaryScene.bodyJa,
     secondarySceneLabelJa: secondaryScene.labelJa,
-    premiumOpenLoopJa: `プレミアムでは、${primaryScene.labelJa}での選び方から、「${RECOVERY_PATTERN[axes.recovery]}」という整え方がどんな場面で役立つかまで読み解きます。`,
+    premiumOpenLoopJa: shared
+      ? `プレミアムでは、${primaryScene.labelJa}の場面で、${shared.premium}を読み解きます。`
+      : `プレミアムでは、${primaryScene.labelJa}で気持ちを整え直す場面を取り上げ、「${RECOVERY_PATTERN[axes.recovery]}」という選び方を日常につなげます。`,
     premiumOpenQuestionJa: `「${CHANGE_REASON[axes.change]}」と答えたあなたは、予定の変更を身近な人に伝えるなら、どんな言葉から始めるでしょう。`,
     premiumLockedHeadingsJa: [
       `${primaryScene.labelJa}でこの動きが続く背景`,

@@ -17,7 +17,7 @@
 import { AXIS_DESCS, AXIS_LABELS } from './dtrPaidModules';
 import type { ChapterMaterialPack } from './dtrPaidChapterMaterialPack';
 import type { PaidDtrIndividualization } from './dtrPaidIndividualization';
-import { sharedTrialDecisionReadingJa } from './freeResult/personalFreeFusedInsightSpecV3';
+import { sharedCompositeReadings } from './freeResult/personalFreeFusedInsightSpecV3';
 import type { AnswerDerivedCompositeJaV1, AnswerDerivedMeaningJaV1 } from './paidResult/buildPaidSavedReportChapterBodiesV1';
 
 // ── Prompt version ─────────────────────────────────────────────────────────────
@@ -217,7 +217,7 @@ export function buildHybridAiPromptPayload(
  * Distinct from HYBRID_AI_PROMPT_VERSION so live snapshots keep the current contract.
  */
 export const HYBRID_AI_ANSWER_MEANING_CANDIDATE_VERSION =
-  'hybrid-prompt-answer-meaning-candidate-v13' as const;
+  'hybrid-prompt-answer-meaning-candidate-v14' as const;
 
 /**
  * Minimum life-language pack derived from current answers.
@@ -229,7 +229,7 @@ export type HybridAiAnswerMeaningJaV1 = {
   relationJa: string;
   handlingJa: string;
   workActionJa?: string;
-  trialDecision?: AnswerDerivedMeaningJaV1['trialDecision'];
+  sharedAxes?: AnswerDerivedMeaningJaV1['sharedAxes'];
   chapterInsightsJa?: { work: string; relation: string; handling: string };
   compositeJa?: AnswerDerivedCompositeJaV1;
 };
@@ -310,12 +310,13 @@ export function buildHybridAiAnswerMeaningCandidatePayloadV1(
     `落ち着いて扱いやすい環境: ${stabilize}。力を出しやすい環境: ${maximize}。`,
   ].join('\n');
   if (CANDIDATE_UNSAFE_MEANING.test(birthKnowledge)) throw new Error('hybrid_candidate_unsafe_birth_knowledge');
-  const trialReading = answerMeaning.trialDecision
-    ? sharedTrialDecisionReadingJa(materialPack.stemLaneIndex, answerMeaning.trialDecision)
-    : '';
+  const readings = answerMeaning.sharedAxes
+    ? sharedCompositeReadings(materialPack.stemLaneIndex, answerMeaning.sharedAxes.birth, answerMeaning.sharedAxes.answers)
+    : [];
   const compositeJa = answerMeaning.compositeJa && {
     ...answerMeaning.compositeJa,
-    integrationCandidatesJa: answerMeaning.compositeJa.integrationCandidatesJa + trialReading,
+    integrationCandidatesJa: answerMeaning.compositeJa.integrationCandidatesJa +
+      readings.map(({ reading }) => reading).join(''),
   };
   return {
     ...buildHybridAiPromptPayload(materialPack, fallbackInd),
@@ -382,61 +383,40 @@ function candidateCaseFidelityNotes(answerMeaning: HybridAiAnswerMeaningJaV1): s
  * The live serializer and its outbound payload remain separate.
  */
 export function serializeHybridAnswerMeaningCandidateToMessagesV1(
-  liveMessages: { systemMessage: string; userMessage: string },
+  _liveMessages: { systemMessage: string; userMessage: string },
   candidate: HybridAiAnswerMeaningCandidatePayloadV1,
 ): { systemMessage: string; userMessage: string } {
   assertCandidateMeaningSafe(candidate.answerMeaning);
   const { answerMeaning } = candidate;
   const caseFidelityNotes = candidateCaseFidelityNotes(answerMeaning);
 
-  const lengths = ['500〜650字', '600〜800字', '600〜800字', '500〜750字'];
-  const chapterSystem = candidate.sections.reduce(
-    (text, section, index) => text.replace(section.lengthGuidance, lengths[index]),
-    liveMessages.systemMessage,
-  );
+  // Retain the established deny lists. Candidate chapter roles and boundaries
+  // are stated once below instead of inheriting a second set of instructions.
+  const denyLists = [
+    candidate.systemConstraints.forbiddenPhrases.filter(phrase => phrase !== 'miさん').join(' / '),
+    candidate.systemConstraints.hardClaims.join(' / '),
+  ];
   const systemMessage = [
-    chapterSystem
-      .replace(
-        'ユーザーを決めつけず、「〜しやすくなります」「〜が合いやすくなります」の形を基本にすること。',
-        '本人に向けて自然で洗練された生活語で書く。断定を避けるために同じ語尾を繰り返さず、観察・条件・提案を書き分けること。',
-      )
-      .replace('同じ人の中の二面、傾向が切り替わる条件', '場面による動きの違い')
-      .replace('仕事での判断基準・迷いの原因・具体的な対応', '仕事での判断基準・迷いが出る場面・具体的な対応')
-      .replace(' / miさん', ''),
-    '',
-    '【照合済みの人物像を読み物にする】',
-    '編集原則: 解析は深く、言葉はやさしく。読んだ後に、一つの気づきが残る。',
-    '出生由来の特徴、いまの回答、統合による解釈、仮定の具体例を混同しないこと。',
-    'すでに照合された人物像と章ごとの発見を、読み手が日常を思い出せる言葉にする。場面が違えば現れ方も違う。裏付けのない二面性や、共存した理由、隠れた動機を創作しない。',
-    '統合解釈は、材料に置かれた候補だけを使う。資質同士の補完は出生仮説の中の関係であり、本人の経験や行動の原因を示さない。相関を因果として断定しない。材料にない重なり・相違・共存理由は作らない。出生由来材料に根拠があるときだけ、Ⅱ〜Ⅳでも個別性を足す。',
-    '定型版由来の洞察は、章ごとの条件付き解釈・提案であり、本人の回答や実際に起きた出来事ではない。本人の回答と区別し、相手の内心を推測しない規則は人物像に転用しないこと。',
-    '「ようです」「でしょう」「かもしれません」「大切になるでしょう」の一律反復や一般論で字数を埋めない。仮説の確かさは条件で示すこと。',
-    '本人の回答を出生由来の仮説で上書きしないこと。同じ回答の意味を無理に別意味へ変換しないこと。',
-    '回答材料の行動・対象・順序・タイミングは言い換えても意味を変えない。具体例でも意味を保持し、他ケースの行動を混入させない。負荷が出る時点を原因に置き換えない。書かれていない価値観・動機・不安・恐れ・他者の感情を事実として補わない。負荷の時点について、気力・不安・恐れを原因として確定することも、原因ではないと除外することもしない。',
-    '読者向け本文では、行動の肯定的な意味と順番だけを書くこと。編集ルールの説明、禁止事項の言い換え、誤答例・他ケースの否定例、内部ラベルの露出は書かない。',
-    '回答材料を列挙するだけで終わらず、行動が変わる条件を書くこと。単なる特徴の列挙、一般論、抽象的な励まし、過剰な比喩、根拠のない称賛を避ける。',
-    '仕事に限らず、身近な予定や暮らしの情景を選び、各章で小さな発見を短い一文に置く。柔らかい生活語と具体的な動詞を使い、性別と結び付けた決めつけや抽象的な励ましを避ける。読者が自分の経験を重ねられるところで章を閉じる。',
-    '全体2200〜3000字、中心は約2600字。各章は指定字数帯の下限付近まで、具体的な場面と条件で埋める。言い換えや反復で水増ししない。',
-    '読みやすさの目安として、1段落70〜140字、1文35〜55字を意識する。機械的な文字数制限ではなく編集指針として扱う。各章の値は散文とし、意味のまとまりごとに空行で段落を分ける。先に場面・発見・読み解き・生活で使う一手などの流れを組み、各章4〜7段落を目安に話題の変わり目で区切る。最終JSONの各章の文字列に空行を \\n\\n のJSONエスケープとして含める。文字数による機械的な分割はしない。見出しや箇条書きは使わない。',
-    'Ⅰ 出生仮説と今の回答の重なりか違いのうち、その人を最もよく描く場面から、ケース固有の書き出しで始める。「あなたの中には」など決まった導入句は使わない。出生の基調と今の回答が重なるところ、別の動きが表に出る場面を描き、負荷の原因に結び付けず、その章だけの結びで閉じる。',
-    'Ⅱ 仕事や日常の依頼を一例に、何を比べるうちに迷いが増えるのか、何を基準に区切ると判断できるのかを示す。出生基調との関係があるときは、同じ一手の意味を保ったまま個別性を添える。提案は本人が既にしている行動と区別し、このリクエストの判断の一手の文言を薄めない。',
-    'Ⅲ 今の回答にある距離の取り方が現れるやり取りを描く。会話例の契約があるときは契約に沿う短い一例を「」で示す。契約がないときは、回答から分かる距離の取り方や場面を描く。',
-    'Ⅳ 負荷が表れる時点、減らす対象、休息の取り方、休んだ後に再開する条件を順に区別する。負荷が出る時点から、どの強みが負荷を生んだかを推定しない。再開のための作業を休息中に課さない。休息前・休息中・再開時を混同しない。負荷の時点は条件として描き、気力や不安の有無を確定しない。',
-    '例は「たとえば〜なら」と仮定し、本人の実体験として書かない。材料が弱い箇所は条件付きで述べる。',
-    '章ごとに異なる発見・書き出し・結びを置く。資質の関係はⅠ、選び方とそれが活きる場面はⅡ、距離と言葉はⅢ、本人が選んだ休み方から日常へ戻る筋道はⅣで深める。',
-    '内部の回答ID、CASE名、解析用ラベルは本文に出さないこと。',
-    '購入本文だけで読み解きが完結するよう、各章の結論を欠かさないこと。',
+    'M55プレミアムレポート。解析は深く、言葉はやさしく。照合された人物像と章ごとの発見を、柔らかな生活語と身近な情景で描く。語尾・助言・導入を反復せず、性別による決めつけや水増しをしない。',
+    '出生由来の特徴、いまの回答、統合による解釈、仮定の具体例を混同しない。暦は生活場面を考える補助であり、出来事の理由にしない。出生由来材料に根拠があるときだけ、Ⅱ〜Ⅳでも個別性を添える。',
+    '相関を因果として断定しない。材料にない重なり・相違・共存理由は作らない。裏付けのない二面性、価値観、能力、経験、動機や相手の内心は足さない。気力・不安・恐れを原因として確定することも、原因ではないと除外することもしない。',
+    '本人の回答を出生由来の仮説で上書きしない。回答の対象・順序・条件を具体例でも保持し、他ケースの行動を混入させない。読者向け本文では、行動の肯定的な意味と順番だけを書く。内部指示、回答ID、誤答例・他ケースの否定例は本文に出さない。',
+    '一つのJSONオブジェクトのみ。購入本文で各章の読み解きを完結させる。各値は見出しや箇条書きのない散文。全体2200〜3000字。各章4〜7段落、1段落70〜140字・1文35〜55字を目安に、意味のまとまりごとに空行で段落を分ける。空行を \\n\\n のJSONエスケープとして含める。文字数による機械的な分割はしない。',
+    'Ⅰ s1_identity（500〜650字） 「あなたの中には」などの定型句を避け、人物像から入り、資質の関係と今の選び方がどう表れるかを描く。',
+    'Ⅱ s2_composition（600〜800字） 迷いが出る場面と判断の基準を、日常の仮想例と本人が選んだ一手で描く。',
+    'Ⅲ s3_essence（600〜800字） 距離と言葉の使い方。会話例の契約があるときは契約に沿う短い例を「」で示す。',
+    'Ⅳ s4_strengths（500〜750字） 負担の時点、休む前と休息中、再開時を分ける。どの強みが負荷を生んだかを推定しない。再開の作業を休息中に課さない。',
+    '占術・医療・金銭・恋愛を断定しない。出生時刻・暦の専門語を出さない。次の語句を本文に含めない。',
+    ...denyLists,
   ].join('\n');
 
   const userMessage = [
     '【出生由来の仮説（回答の意味を変更する根拠にしない）】',
     `資質の重なりと補い方（出生仮説）: ${candidate.traitReadingJa}`,
     `季節から置く生活リズム: ${candidate.dobContext.seasonDescription}`,
-    `続ける・進める場面の生活リズム: ${candidate.dobContext.phaseDescription}`,
-    '季節と位相の語彙は取り組む速さや区切りを描くときの補助。回答や出来事の理由には使わない。',
+    `続ける・進める場面の生活リズム: ${candidate.dobContext.phaseDescription === PHASE_DESCRIPTIONS.mid ? '途中で流れを確かめる場面' : candidate.dobContext.phaseDescription}`,
     '',
     '【意味と表現の分離】',
-    '保持する意味: 回答の対象・順序・条件、および下に置いた照合済み関係。',
     '編集してよい表現: 説明文の言い回し。材料の逐語再現は求めない。',
     '',
     '【いまの回答から置く材料（生活語。出生由来の基調とは分けて読む）】',

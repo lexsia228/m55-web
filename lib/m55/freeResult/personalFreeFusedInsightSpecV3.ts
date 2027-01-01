@@ -51,6 +51,7 @@ export type PersonalFreeFusedInsightSpecV3 = {
   readonly headline: string;
   readonly fusedStackJa: string;
   readonly body: string;
+  readonly compositeReadings: ReturnType<typeof sharedCompositeReadings>;
   readonly behavioralPrediction: string;
   readonly manifestation: PersonalManifestationV4;
   readonly premiumContinuation: string;
@@ -212,26 +213,52 @@ function secondaryHinge(
   return rest[0] ?? null;
 }
 
-/**
- * A shared interpretation of two selected answers, qualified by the existing
- * birth profile's linked roles. The result describes a possibility to explore.
- */
-export function sharedTrialDecisionReadingJa(
+/** Joint readings for Free and the offline Premium candidate. */
+export function sharedCompositeReadings(
   stemLane: number | undefined,
-  answers: Pick<ExpressionAxes, 'start' | 'decision'>,
-): string {
-  if (stemLane == null || answers.start !== 'try' || answers.decision !== 'sort') return '';
+  birth: ExpressionAxes,
+  answers: ExpressionAxes,
+): { reading: string; premium: string }[] {
+  if (stemLane == null) return [];
   const { links, axisRoles } = compositionStructureVizForStem(stemLane);
-  if (axisRoles.感受 === 'quiet') return '';
-  const linked = (role: '精度' | '推進') =>
-    links.some(pair => pair.includes('感受') && pair.includes(role));
-  if (linked('精度')) {
-    return '小さく試すことが、違いを見つけて比べるための下見にもなりそうです。';
+  const linked = (first: keyof typeof axisRoles, second: keyof typeof axisRoles) =>
+    axisRoles[first] !== 'quiet' && axisRoles[second] !== 'quiet' &&
+    links.some(pair => pair.includes(first) && pair.includes(second));
+  const readings: { reading: string; premium: string }[] = [];
+  if (answers.start === 'try' && answers.decision === 'sort') {
+    if (linked('感受', '精度')) {
+      readings.push({
+        reading: '小さく試すことが、違いを見つけて比べるための下見にもなりそうです。',
+        premium: '試して見つけた違いのうち、何を選ぶ基準にするか',
+      });
+    } else if (linked('感受', '推進')) {
+      readings.push({
+        reading: '小さく試したときの手応えを、次の候補を比べる手がかりにできそうです。',
+        premium: '試した手応えをどこで次の判断に移すか',
+      });
+    }
   }
-  if (linked('推進')) {
-    return '小さく試したときの手応えを、次の候補を比べる手がかりにできそうです。';
+  if (answers.start === 'map' && answers.change === 'adjust' && birth.start === 'map') {
+    readings.push({
+      reading: '全体を見渡しておくことは、変化があったときに、直すところと残すところを分ける手がかりにもなります。',
+      premium: '予定を見直すときに何を残し、何から変えるか',
+    });
   }
-  return '';
+  if (answers.distance === 'close' && answers.recovery === 'pause' &&
+      linked('感受', '安定') && birth.distance === 'close') {
+    readings.push({
+      reading: '近くで言葉を交わす時間と、自分のために区切って休む時間は、別々に取ってもよさそうです。',
+      premium: '話し合いを続ける場面と、ひと息つく場面をどう分けるか',
+    });
+  }
+  if (answers.decision === 'wait' && answers.recovery === 'shrink' &&
+      linked('思考', '安定')) {
+    readings.push({
+      reading: '決めるまでに間を取るとき、いま扱うことを絞っておくと、保留したことと次に確かめたいことを分けられます。',
+      premium: '保留することと次に確かめることをどう切り分けるか',
+    });
+  }
+  return readings;
 }
 
 export function buildPersonalFreeFusedInsightSpecV3(input: {
@@ -298,6 +325,7 @@ export function buildPersonalFreeFusedInsightSpecV3(input: {
   const body = input.birth.dimensions.change === input.answers.change
     ? `予定が変わったときに「${change}」という答えは、生年月日から見た傾向にも重なります。最初の一歩と、途中で予定を扱うときとでは、違う選び方があっても自然です。`
     : `予定を決めたあとに変更があれば「${change}」と答えています。生年月日からは「${birthMove}」という見方もできます。ふだんの選び方と、予定が大きく変わった場面で取れる選択肢を分けて考える手がかりです。`;
+  const compositeReadings = sharedCompositeReadings(input.modifiers?.stemLane, input.birth.dimensions, input.answers);
   const birthEvidence = [
     ...new Set([
       ...evidenceIdsForAxis(hinge.axisId),
@@ -332,7 +360,8 @@ export function buildPersonalFreeFusedInsightSpecV3(input: {
     currentExpressionJa,
     headline,
     fusedStackJa: fusedStack,
-    body: [body, sharedTrialDecisionReadingJa(input.modifiers?.stemLane, input.answers)].filter(Boolean).join(''),
+    body: body + (compositeReadings[0]?.reading ?? ''),
+    compositeReadings,
     behavioralPrediction: manifestation.sceneCandidateJa,
     manifestation,
     premiumContinuation,
