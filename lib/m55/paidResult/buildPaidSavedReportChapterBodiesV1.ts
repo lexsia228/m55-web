@@ -116,6 +116,8 @@ export type AnswerDerivedCompositeJaV1 = {
   loadConditionsJa: string;
   observedLoadTimingJa: string;
   chosenActionsJa: string;
+  decisionFrictionJa: string;
+  chosenThemeJa: string;
   integrationCandidatesJa: string;
   chapterDiscoveriesJa: {
     identity: string;
@@ -365,25 +367,22 @@ function compositeChapterDiscoveriesJa(draft: IndividualizationDraft): AnswerDer
   const relation = RELATION_FOCUS_JA[paidAnswer(draft, 'paid.relation_focus') ?? ''];
   const recovery = RECOVERY_SEQUENCE_JA[paidAnswer(draft, 'paid.recovery_sequence') ?? ''];
   const restart = RESTART_CONDITION_JA[paidAnswer(draft, 'paid.restart_condition') ?? ''];
-  const theme = themeLabelJa(draft);
-  const distanceHypothesis = birth.distance === answer.distance
-    ? `距離の出生仮説と今の回答は「${DISTANCE_JA[answer.distance]}」で重なる。`
-    : `距離の出生仮説は「${DISTANCE_JA[birth.distance]}」寄りで、今の回答は「${DISTANCE_JA[answer.distance]}」。`;
   return {
-    identity: `出生仮説の着手は「${START_JA[birth.start]}」、予定変更の基調は「${CHANGE_JA[birth.change]}」。${theme ? `本人が選んだ読み始めの焦点は「${theme}」。` : 'いまの入口はいま表に出ている動き方から置きます。'}`,
-    work: [
-      birthDecisionRelationJa(draft),
-      friction ? `「${DECISION_JA[answer.decision]}」場面で本人が挙げた迷いの条件は「${friction}」。` : '',
-    ].join(''),
-    relation: [
-      distanceHypothesis,
-      relation ? `本人が言葉について選んだ焦点は「${relation}」。距離の取り方と、そこで何を言葉にするかは別の答え。` : '',
-    ].join(''),
-    handling: [
-      birthRecoveryRelationJa(draft),
-      recovery ? `「${recovery}」は回復への一手。` : '',
-      restart ? `「${restart}」は休んだ後に再開する条件。` : '',
-    ].join(''),
+    identity: birth.start === answer.start
+      ? '始め方に共通する輪郭を軸に、予定が変わった場面では別の選び方が出る余地を描く。'
+      : '自然に取りやすい始め方と、今選んだ入り方を分ける。場面が違えば両方が役立ち得る。',
+    work: friction === DECISION_FRICTION_JA['paid.decision_friction.too_many']
+      ? '比較そのものが仕事になるほど候補がある場面では、見比べる条件と、どこまで扱うかの境界を別に置ける。'
+      : friction
+      ? '迷いを性格に還元せず、どんな選択肢の並びで判断しづらくなるかと、本人の一手がどこを変えるかを結ぶ。'
+      : '始めるための判断と、選択を確定する判断は分けて考えられる。',
+    relation: (birth.distance === answer.distance
+      ? '関わりやすい距離が重なる場面で、本人が何を言葉にするかを見せる。'
+      : '人と関わるときの距離と、一人で整えるための距離は、別の場面で共存し得る。') +
+      (relation ? '言葉の具体例は本人が選んだ焦点に沿わせる。' : ''),
+    handling: recovery || restart
+      ? '負担に気づく時点と、休息や再開を選ぶ時点を分ける。負担の原因や休息の効果は未確認。'
+      : '回答された回復の選び方の範囲で、何を切り替えるかを扱う。',
   };
 }
 
@@ -434,6 +433,8 @@ function buildAnswerDerivedCompositeJaV1(
     loadConditionsJa: shared.loadConditions[1],
     observedLoadTimingJa: signal ?? '',
     chosenActionsJa: chosenActionsJa(draft),
+    decisionFrictionJa: DECISION_FRICTION_JA[paidAnswer(draft, 'paid.decision_friction') ?? ''] ?? '',
+    chosenThemeJa: themeLabelJa(draft) ?? '',
     integrationCandidatesJa: groundedIntegrationCandidatesJa(draft),
     chapterDiscoveriesJa: compositeChapterDiscoveriesJa(draft),
     dialogueContractJa: dialogueContractJa(draft),
@@ -461,7 +462,7 @@ export function buildAnswerDerivedMeaningJaV1(
       return '結論の前に一つだけ返すのは、結論の前に短い返答を置く順番です。短い反応のあとに具体的な結論を続けると、やりとりの温度が保たれやすくなります。会話例の話し手は本人で、同じ返答の中で結論まで届けます。';
     }
     if (selected === 'paid_ch4__recovery_sequence_pause_first') {
-      return '休みの前に決めごとを増やすと、休んでいても判断が続く場合があります。';
+      return '決めごとを減らすのは休む前の手順。休息中には次の作業を割り当てない。';
     }
     return sentences.length > 2 ? sentences[0] + sentences[sentences.length - 1] : paragraph;
   };

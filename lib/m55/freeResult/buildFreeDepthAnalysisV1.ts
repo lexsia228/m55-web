@@ -555,11 +555,11 @@ export function buildFreeDepthAnalysisV1(
     fusedSceneJa: '',
     bodyJa: hiddenSideJa,
   });
-  const discovery = shared?.reading ?? hiddenSideJa;
+  const discovery = shared?.basis ?? hiddenSideJa;
   const conciseWhyJa = [whyLines[0], whyLines[1], `この二つを合わせると、${discovery}`] as const;
   const analysis: FreeDepthAnalysisV1 = {
     headlineJa,
-    conclusionJa: `始めるときと、変化に向き合うときでは、確かめたいことが変わります。${discovery}`,
+    conclusionJa: `${insight.birthBaseJa}始め方と、変化が起きたときに「${CHANGE_REASON[axes.change]}」と選ぶことは、別々の場面からあなたを知る手がかりになります。`,
     reasonsJa: reasons,
     hiddenSideJa,
     strengthConditionsJa: [...insight.strengthConditions],
@@ -576,9 +576,11 @@ export function buildFreeDepthAnalysisV1(
     secondarySceneJa: secondaryScene.bodyJa,
     secondarySceneLabelJa: secondaryScene.labelJa,
     premiumOpenLoopJa: shared
-      ? `プレミアムでは、${primaryScene.labelJa}の場面で、${shared.premium}を読み解きます。`
+      ? `プレミアムでは、${primaryScene.labelJa}を手がかりに、選び方が変わる境目を具体例から読み解きます。`
       : `プレミアムでは、${primaryScene.labelJa}で気持ちを整え直す場面を取り上げ、「${RECOVERY_PATTERN[axes.recovery]}」という選び方を日常につなげます。`,
-    premiumOpenQuestionJa: `「${CHANGE_REASON[axes.change]}」と答えたあなたは、予定の変更を身近な人に伝えるなら、どんな言葉から始めるでしょう。`,
+    premiumOpenQuestionJa: shared
+      ? `次は、${shared.premium}。身近な場面に重ねると、どんな違いが見えるでしょう。`
+      : `「${CHANGE_REASON[axes.change]}」と答えたあなたは、予定の変更を身近な人に伝えるなら、どんな言葉から始めるでしょう。`,
     premiumLockedHeadingsJa: [
       `${primaryScene.labelJa}でこの動きが続く背景`,
       '同じ型が重くなる場面',

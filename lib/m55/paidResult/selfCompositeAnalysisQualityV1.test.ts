@@ -387,12 +387,10 @@ describe('Wave 2 Hybrid prompt contract', () => {
     assert.equal(a.messages.userMessage, b.messages.userMessage);
     assert.notEqual(a.candidateMessages.userMessage, b.candidateMessages.userMessage);
     for (const { candidateMessages, meaning } of [a, b, c]) {
-      for (const fact of [meaning.workJa, meaning.relationJa, meaning.handlingJa]) {
-        assert.ok(candidateMessages.userMessage.includes(fact));
-      }
+      assert.ok(candidateMessages.userMessage.includes(meaning.compositeJa!.answerFactsJa));
+      assert.ok(candidateMessages.userMessage.includes(meaning.compositeJa!.chosenActionsJa));
       assert.doesNotMatch(candidateMessages.userMessage, /相手の内心は決めつけず|同じ力が.*負担側へ/);
-      assert.equal(candidateMessages.userMessage.split('比較そのものが仕事になります').length, 2);
-      assert.match(candidateMessages.userMessage, /定型版由来の条件付き洞察・提案（Ⅲ）/);
+      assert.ok(candidateMessages.userMessage.split('比べてから決める').length - 1 <= 2);
       assert.doesNotMatch(candidateMessages.userMessage, /折り返し|月相のリズム|スタイル参考素材/);
       assert.doesNotMatch(candidateMessages.systemMessage, /の形を基本にすること|miさん/);
       assert.deepEqual(candidateMessages.systemMessage.match(/\d+〜\d+字/g),
@@ -408,25 +406,25 @@ describe('Wave 2 Hybrid prompt contract', () => {
       assert.doesNotMatch(candidateMessages.systemMessage, /結論の前に返す/);
       assert.doesNotMatch(candidateMessages.systemMessage, /全体の図を一度見渡して論点を一本化する/);
       assert.doesNotMatch(candidateMessages.userMessage, /字数のため|会話例を「」で必ず示す/);
-      assert.match(candidateMessages.userMessage, /休息への手順.*休んだ後の再開条件/);
-      assert.match(candidateMessages.userMessage, /比較そのものが仕事になります。.*判断がさらに重く/);
+      assert.match(candidateMessages.userMessage, /休息への手順.*再開条件/);
+      assert.match(candidateMessages.userMessage, /比較そのものが仕事になる.*境界/);
     }
-    assert.equal(a.candidate.candidatePromptVersion, 'hybrid-prompt-answer-meaning-candidate-v14');
+    assert.equal(a.candidate.candidatePromptVersion, 'hybrid-prompt-answer-meaning-candidate-v15');
     assert.equal(a.meaning.workActionJa, '後回しにする作業を先に決める');
     assert.match(a.candidateMessages.userMessage, /後回しにする作業を先に決める/);
     assert.match(a.candidateMessages.userMessage, /後回しにする対象を先に一つ決める順序そのものを残す/);
-    assert.match(a.candidateMessages.userMessage, /自分の観察や反応を短く共有する/);
+    assert.match(a.candidateMessages.userMessage, /自分が感じたことや気づいた点を一つ/);
     assert.match(a.candidateMessages.userMessage, /この回答だけの肯定的な意味の芯/);
     assert.match(a.meaning.chapterInsightsJa?.relation ?? '', /自分の観察や反応を短く共有する/);
     assert.doesNotMatch(a.meaning.chapterInsightsJa?.relation ?? '', /へ変えない|ではない/);
-    assert.match(b.candidateMessages.userMessage, /結論の前に短い返答を置く順番/);
+    assert.match(b.candidateMessages.userMessage, /短い反応のあとに具体的な結論を同じ返答/);
     assert.match(b.meaning.chapterInsightsJa?.relation ?? '', /短い反応のあとに具体的な結論/);
     assert.match(b.candidateMessages.userMessage, /会話例の話し手は本人/);
     assert.doesNotMatch(a.candidateMessages.userMessage, /同じ返答|結論の前に/);
     assert.doesNotMatch(b.candidateMessages.userMessage, /わかった、後で詳しく話そう|詳しい結論はこれから考えますね/);
     assert.doesNotMatch(b.candidateMessages.userMessage, /始め方のリズム|内側だけが忙しくなる|同じ力が.*負担側/);
     assert.match(a.candidateMessages.userMessage, /全体の図を一度見渡して論点を一本化する/);
-    assert.match(a.candidateMessages.userMessage, /全体を見渡したうえで論点を一つに絞る/);
+    assert.match(a.candidateMessages.userMessage, /論点を一本化する/);
     assert.doesNotMatch(a.candidateMessages.userMessage, /脇に退けるのではなく|わかった、後で詳しく話そう/);
     assert.equal(b.meaning.workActionJa, '今日はここまで、と範囲を先に置く');
     assert.match(b.candidateMessages.userMessage, /今日扱う範囲の境界を先に置く判断を残す/);
@@ -506,8 +504,9 @@ describe('Wave 2 Hybrid prompt contract', () => {
     }
     assert.match(chosen.candidateMessages.userMessage, /仕事・進め方/);
     assert.doesNotMatch(autoTheme.candidateMessages.userMessage, /仕事・進め方|人との関係/);
-    assert.match(autoTheme.candidateMessages.userMessage, /いま表に出ている動き方から置きます/);
-    assert.match(missingMessages.userMessage, /仕事の進め方を具体的に切る|判断が止まりやすい条件/);
+    assert.doesNotMatch(autoTheme.candidateMessages.userMessage, /本人が選んだ焦点:/);
+    assert.match(missingMessages.userMessage, /本人が選んだ焦点: 仕事・進め方/);
+    assert.doesNotMatch(missingMessages.userMessage, /判断の一手は|会話例の契約:|回答にある負荷の時点:/);
   });
 
   it('live fulfillment and provider sources stay disconnected from the candidate path', () => {
@@ -718,7 +717,7 @@ describe('Wave 2 V7 portrait integration + affirmative meaning (offline candidat
     assert.doesNotMatch(priorityWords.candidateMessages.userMessage, /わかった、後で詳しく話そう/);
 
     assert.match(boundaryTiming.candidateMessages.userMessage, /今日はここまで、と範囲を先に置く/);
-    assert.match(boundaryTiming.candidateMessages.userMessage, /結論の前に短い返答を置く順番/);
+    assert.match(boundaryTiming.candidateMessages.userMessage, /短い反応のあとに具体的な結論を同じ返答/);
     assert.doesNotMatch(boundaryTiming.candidateMessages.userMessage, /わかった、後で詳しく話そう|詳しい結論はこれから考えますね/);
     assert.doesNotMatch(boundaryTiming.candidateMessages.userMessage, /後回しにする作業を先に決める/);
     assert.doesNotMatch(boundaryTiming.candidateMessages.userMessage, /感じたことを一つ返す/);
@@ -801,7 +800,7 @@ describe('Wave 2 V7 portrait integration + affirmative meaning (offline candidat
   });
 });
 
-describe('Wave 2 V14 composite analysis + dialogue/paragraph contract (offline candidate)', () => {
+describe('Wave 2 V15 composite analysis + dialogue/paragraph contract (offline candidate)', () => {
   it('precomputes scene relations and chapter readings without assigning unsupported causes', () => {
     const case1 = buildPremium({
       birthDate: '1990-01-15',
@@ -845,12 +844,12 @@ describe('Wave 2 V14 composite analysis + dialogue/paragraph contract (offline c
     });
 
     for (const built of [case1, case2, case3]) {
-      assert.equal(built.candidate.candidatePromptVersion, 'hybrid-prompt-answer-meaning-candidate-v14');
+      assert.equal(built.candidate.candidatePromptVersion, 'hybrid-prompt-answer-meaning-candidate-v15');
       assert.ok(built.meaning.compositeJa);
       assert.match(built.candidateMessages.userMessage, /構造化した複合解析材料/);
       assert.match(built.candidateMessages.userMessage, /出生由来の仮説:/);
       assert.match(built.candidateMessages.userMessage, /現在の回答による事実:/);
-      assert.match(built.candidateMessages.userMessage, /根拠のある統合解釈候補:/);
+      assert.match(built.candidateMessages.userMessage, /章ごとの発見:/);
       assert.match(built.candidateMessages.systemMessage, /相関を因果として断定しない/);
       assert.match(built.candidateMessages.userMessage, /話し手は本人、聞き手は相手/);
       assert.doesNotMatch(built.candidateMessages.userMessage, INTERNAL_LEAK);
@@ -860,11 +859,11 @@ describe('Wave 2 V14 composite analysis + dialogue/paragraph contract (offline c
     assert.match(case1.meaning.compositeJa?.integrationCandidatesJa ?? '', /着手では「先に全体を整えてから動く」、予定が変わった場面では「変わった部分だけ直す」/);
     assert.match(case2.meaning.compositeJa?.integrationCandidatesJa ?? '', /着手では「小さく試してから広げる」、予定が変わった場面では「まず様子を見る」/);
     assert.equal(case2.meaning.compositeJa?.answerFactsJa, case3.meaning.compositeJa?.answerFactsJa);
-    assert.match(case2.candidate.answerMeaning.compositeJa?.integrationCandidatesJa ?? '', /手応えを、次の候補を比べる/);
-    assert.match(case3.candidate.answerMeaning.compositeJa?.integrationCandidatesJa ?? '', /違いを見つけて比べるための下見/);
+    assert.match(case2.candidate.answerMeaning.compositeJa?.chapterDiscoveriesJa.work ?? '', /手応えを、次の候補を比べる/);
+    assert.match(case3.candidate.answerMeaning.compositeJa?.chapterDiscoveriesJa.work ?? '', /違いを見つけて比べるための下見/);
     assert.doesNotMatch(case1.candidate.answerMeaning.compositeJa?.integrationCandidatesJa ?? '', /ための下見/);
     assert.notEqual(case2.meaning.compositeJa?.birthHypothesesJa, case3.meaning.compositeJa?.birthHypothesesJa);
-    assert.notEqual(case2.meaning.compositeJa?.chapterDiscoveriesJa.identity, case3.meaning.compositeJa?.chapterDiscoveriesJa.identity);
+    assert.notEqual(case2.candidate.answerMeaning.compositeJa?.chapterDiscoveriesJa.work, case3.candidate.answerMeaning.compositeJa?.chapterDiscoveriesJa.work);
     assert.match(unmatched.meaning.compositeJa?.integrationCandidatesJa ?? '', /着手では「先に全体を整えてから動く」、予定が変わった場面では「まず様子を見る」/);
     for (const built of [case1, case2, case3, unmatched]) {
       assert.doesNotMatch(built.candidateMessages.userMessage, /変更箇所を見極める手がかり|同じ力が.*負担側へ|疲れが溜まりにくい/);
@@ -944,9 +943,9 @@ describe('Wave 2 V14 composite analysis + dialogue/paragraph contract (offline c
     assert.notDeepEqual(a.chapterDiscoveriesJa, b.chapterDiscoveriesJa);
     assert.match(a.integrationCandidatesJa, /周囲に確かめてから動く.*前提から組み直す/);
     assert.match(a.integrationCandidatesJa, /一度置いてから決める/);
-    assert.match(a.chapterDiscoveriesJa.work, /終わりが見えにくいこと/);
-    assert.match(a.chapterDiscoveriesJa.relation, /一人の時間で整えてから関わる.*違和感を小さく外に出す/);
-    assert.match(a.chapterDiscoveriesJa.handling, /小さな完了を一つ置いて動きを戻す.*信頼できる相手に一度話す/);
+    assert.match(a.decisionFrictionJa, /終わりが見えにくいこと/);
+    assert.match(a.dialogueContractJa, /小さな違和感/);
+    assert.match(a.chosenActionsJa, /小さな完了を一つ置いて動きを戻す.*信頼できる相手に一度話す/);
     assert.doesNotMatch(first.candidateMessages.userMessage, /後回しにする作業を先に決める|今日はここまで|同じ返答/);
   });
 

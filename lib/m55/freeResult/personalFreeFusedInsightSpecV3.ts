@@ -218,22 +218,26 @@ export function sharedCompositeReadings(
   stemLane: number | undefined,
   birth: ExpressionAxes,
   answers: ExpressionAxes,
-): { reading: string; premium: string }[] {
+): { reading: string; premium: string; basis: string; chapter: 'work' | 'relation' | 'handling' }[] {
   if (stemLane == null) return [];
   const { links, axisRoles } = compositionStructureVizForStem(stemLane);
   const linked = (first: keyof typeof axisRoles, second: keyof typeof axisRoles) =>
     axisRoles[first] !== 'quiet' && axisRoles[second] !== 'quiet' &&
     links.some(pair => pair.includes(first) && pair.includes(second));
-  const readings: { reading: string; premium: string }[] = [];
+  const readings: { reading: string; premium: string; basis: string; chapter: 'work' | 'relation' | 'handling' }[] = [];
   if (answers.start === 'try' && answers.decision === 'sort') {
     if (linked('感受', '精度')) {
       readings.push({
         reading: '小さく試すことが、違いを見つけて比べるための下見にもなりそうです。',
+        chapter: 'work',
+        basis: '違いに気づき、形を整えるという読みが、小さく試して比べる二つの答えをつないでいます。',
         premium: '試して見つけた違いのうち、何を選ぶ基準にするか',
       });
     } else if (linked('感受', '推進')) {
       readings.push({
         reading: '小さく試したときの手応えを、次の候補を比べる手がかりにできそうです。',
+        chapter: 'work',
+        basis: '周りの反応を感じ取りながら進めるという読みが、試すことと選ぶことの間をつないでいます。',
         premium: '試した手応えをどこで次の判断に移すか',
       });
     }
@@ -241,6 +245,8 @@ export function sharedCompositeReadings(
   if (answers.start === 'map' && answers.change === 'adjust' && birth.start === 'map') {
     readings.push({
       reading: '全体を見渡しておくことは、変化があったときに、直すところと残すところを分ける手がかりにもなります。',
+      chapter: 'work',
+      basis: '全体を見渡す始め方が出生の読みと回答で重なり、途中の変更には部分を直す答えが選ばれています。',
       premium: '予定を見直すときに何を残し、何から変えるか',
     });
   }
@@ -248,6 +254,8 @@ export function sharedCompositeReadings(
       linked('感受', '安定') && birth.distance === 'close') {
     readings.push({
       reading: '近くで言葉を交わす時間と、自分のために区切って休む時間は、別々に取ってもよさそうです。',
+      chapter: 'relation',
+      basis: '関わる近さについては読みと回答が重なり、休むときには短く区切る答えが選ばれています。',
       premium: '話し合いを続ける場面と、ひと息つく場面をどう分けるか',
     });
   }
@@ -255,6 +263,8 @@ export function sharedCompositeReadings(
       linked('思考', '安定')) {
     readings.push({
       reading: '決めるまでに間を取るとき、いま扱うことを絞っておくと、保留したことと次に確かめたいことを分けられます。',
+      chapter: 'handling',
+      basis: '考えることと整えて支えることのつながりが、間を置く判断と範囲を絞る回復を結びます。',
       premium: '保留することと次に確かめることをどう切り分けるか',
     });
   }

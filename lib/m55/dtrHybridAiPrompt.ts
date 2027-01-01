@@ -217,7 +217,7 @@ export function buildHybridAiPromptPayload(
  * Distinct from HYBRID_AI_PROMPT_VERSION so live snapshots keep the current contract.
  */
 export const HYBRID_AI_ANSWER_MEANING_CANDIDATE_VERSION =
-  'hybrid-prompt-answer-meaning-candidate-v14' as const;
+  'hybrid-prompt-answer-meaning-candidate-v15' as const;
 
 /**
  * Minimum life-language pack derived from current answers.
@@ -255,6 +255,8 @@ function assertCandidateMeaningSafe(answerMeaning: HybridAiAnswerMeaningJaV1): v
         answerMeaning.compositeJa.loadConditionsJa,
         answerMeaning.compositeJa.observedLoadTimingJa,
         answerMeaning.compositeJa.chosenActionsJa,
+        answerMeaning.compositeJa.decisionFrictionJa,
+        answerMeaning.compositeJa.chosenThemeJa,
         answerMeaning.compositeJa.integrationCandidatesJa,
         answerMeaning.compositeJa.dialogueContractJa,
         ...Object.values(answerMeaning.compositeJa.chapterDiscoveriesJa),
@@ -315,8 +317,15 @@ export function buildHybridAiAnswerMeaningCandidatePayloadV1(
     : [];
   const compositeJa = answerMeaning.compositeJa && {
     ...answerMeaning.compositeJa,
-    integrationCandidatesJa: answerMeaning.compositeJa.integrationCandidatesJa +
-      readings.map(({ reading }) => reading).join(''),
+    chapterDiscoveriesJa: {
+      ...answerMeaning.compositeJa.chapterDiscoveriesJa,
+      ...Object.fromEntries((['work', 'relation', 'handling'] as const).map(chapter => [
+        chapter,
+        answerMeaning.compositeJa!.chapterDiscoveriesJa[chapter] +
+          readings.filter(item => item.chapter === chapter).map(item =>
+            `${item.reading} 購入前の問い「${item.premium}」をこの章で回収する。`).join(''),
+      ])),
+    },
   };
   return {
     ...buildHybridAiPromptPayload(materialPack, fallbackInd),
@@ -404,7 +413,7 @@ export function serializeHybridAnswerMeaningCandidateToMessagesV1(
     '一つのJSONオブジェクトのみ。購入本文で各章の読み解きを完結させる。各値は見出しや箇条書きのない散文。全体2200〜3000字。各章4〜7段落、1段落70〜140字・1文35〜55字を目安に、意味のまとまりごとに空行で段落を分ける。空行を \\n\\n のJSONエスケープとして含める。文字数による機械的な分割はしない。',
     'Ⅰ s1_identity（500〜650字） 「あなたの中には」などの定型句を避け、人物像から入り、資質の関係と今の選び方がどう表れるかを描く。',
     'Ⅱ s2_composition（600〜800字） 迷いが出る場面と判断の基準を、日常の仮想例と本人が選んだ一手で描く。',
-    'Ⅲ s3_essence（600〜800字） 距離と言葉の使い方。会話例の契約があるときは契約に沿う短い例を「」で示す。',
+    'Ⅲ s3_essence（600〜800字） 距離と言葉の使い方。会話例の契約があるときは契約に沿う短い例を「」で示す。結論が必要な回答では、後日への持ち越しの予告で具体的な結論を置き換えない。',
     'Ⅳ s4_strengths（500〜750字） 負担の時点、休む前と休息中、再開時を分ける。どの強みが負荷を生んだかを推定しない。再開の作業を休息中に課さない。',
     '占術・医療・金銭・恋愛を断定しない。出生時刻・暦の専門語を出さない。次の語句を本文に含めない。',
     ...denyLists,
@@ -420,22 +429,27 @@ export function serializeHybridAnswerMeaningCandidateToMessagesV1(
     '編集してよい表現: 説明文の言い回し。材料の逐語再現は求めない。',
     '',
     '【いまの回答から置く材料（生活語。出生由来の基調とは分けて読む）】',
-    `仕事と判断: ${answerMeaning.workJa}`,
-    `関わりと言葉: ${answerMeaning.relationJa}`,
-    `負荷と戻り方: ${answerMeaning.handlingJa}`,
+    ...(!answerMeaning.compositeJa ? [
+      `仕事と判断: ${answerMeaning.workJa}`,
+      `関わりと言葉: ${answerMeaning.relationJa}`,
+      `負荷と戻り方: ${answerMeaning.handlingJa}`,
+    ] : []),
     '',
     ...(answerMeaning.compositeJa
       ? [
           '【構造化した複合解析材料】',
           `出生由来の仮説: ${answerMeaning.compositeJa.birthHypothesesJa}`,
           `現在の回答による事実: ${answerMeaning.compositeJa.answerFactsJa}`,
-          `一致・違い・共存: ${answerMeaning.compositeJa.relationsJa}`,
           `強みが働く場面の仮説（Freeと共有）: ${answerMeaning.compositeJa.strengthConditionsJa}`,
           `負担になり得る場面の仮説（Freeと共有）: ${answerMeaning.compositeJa.loadConditionsJa}`,
           ...(answerMeaning.compositeJa.observedLoadTimingJa
             ? [`回答にある負荷の時点: ${answerMeaning.compositeJa.observedLoadTimingJa}`]
             : []),
-          `根拠のある統合解釈候補: ${answerMeaning.compositeJa.integrationCandidatesJa}`,
+          ...(answerMeaning.compositeJa.decisionFrictionJa
+            ? [`回答にある迷いの条件: ${answerMeaning.compositeJa.decisionFrictionJa}`] : []),
+          ...(answerMeaning.compositeJa.chosenThemeJa
+            ? [`本人が選んだ焦点: ${answerMeaning.compositeJa.chosenThemeJa}`] : []),
+          `本人が選んだ行動: ${answerMeaning.compositeJa.chosenActionsJa}`,
           `章ごとの発見: Ⅰ ${answerMeaning.compositeJa.chapterDiscoveriesJa.identity} Ⅱ ${answerMeaning.compositeJa.chapterDiscoveriesJa.work} Ⅲ ${answerMeaning.compositeJa.chapterDiscoveriesJa.relation} Ⅳ ${answerMeaning.compositeJa.chapterDiscoveriesJa.handling}`,
           ...(answerMeaning.compositeJa.dialogueContractJa
             ? [`会話例の契約: ${answerMeaning.compositeJa.dialogueContractJa}`]
@@ -444,18 +458,18 @@ export function serializeHybridAnswerMeaningCandidateToMessagesV1(
         ]
       : []),
     ...(!answerMeaning.compositeJa ? ['【回答と出生仮説を照合した読み（Ⅰ）】', answerMeaning.portraitJa] : []),
-    ...([
+    ...(!answerMeaning.compositeJa ? ([
       ['Ⅱ', answerMeaning.chapterInsightsJa?.work],
       ['Ⅲ', answerMeaning.chapterInsightsJa?.relation],
       ['Ⅳ', answerMeaning.chapterInsightsJa?.handling],
     ] as const).flatMap(([chapter, insight]) => insight?.trim()
       ? [`【定型版由来の条件付き洞察・提案（${chapter}）】`, insight.trim()]
-      : []),
+      : []) : []),
     '',
     ...(answerMeaning.workActionJa
       ? [
           '【判断の一手（Ⅱ・提案）】',
-          answerMeaning.workActionJa,
+          ...(!answerMeaning.compositeJa ? [answerMeaning.workActionJa] : []),
           `（${candidateWorkActionFidelityNote(answerMeaning.workActionJa)}）`,
         ]
       : []),

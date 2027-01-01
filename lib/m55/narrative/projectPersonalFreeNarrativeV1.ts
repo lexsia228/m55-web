@@ -68,9 +68,10 @@ export function projectPersonalFreeNarrativeV1(
         }
       : null;
   const hidden = hiddenPick?.text ?? '';
-  const hiddenBody = hiddenPick
+  const discovery = fused.compositeReadings[0]?.reading;
+  const hiddenBody = discovery ?? (hiddenPick
     ? firstSentenceJa(depth.value.hiddenSideJa)
-    : compactSentencesJa(depth.value.hiddenSideJa, 2);
+    : compactSentencesJa(depth.value.hiddenSideJa, 2));
 
   const shareCandidates: ShareCandidateV1[] = [
     {
@@ -125,7 +126,7 @@ export function projectPersonalFreeNarrativeV1(
         provenanceIds: [...fused.answerEvidenceQuestionIds],
       },
       fusedDiscovery: {
-        text: compactSentencesJa(depth.value.hiddenSideJa, 2),
+        text: discovery ?? compactSentencesJa(depth.value.hiddenSideJa, 2),
         provenanceIds: [fused.interactionId, fused.hingeAxisId],
       },
       contextSections: [
